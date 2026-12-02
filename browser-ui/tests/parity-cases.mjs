@@ -316,4 +316,56 @@ export const PARITY_CASES = [
     },
   },
   { slot: "m09", name: "empty vault", params: { builtin: false, query: "anything", kind: "bogus", limit: 0 } },
+  { slot: "m04", name: "sample", params: {} },
+  { slot: "m04", name: "diff-only overlay", params: { mode: "diff", opacity: 0.3, rulers: false } },
+  { slot: "m04", name: "normal blend, zero threshold, bad settings", params: { mode: "x", blend: "y", opacity: 7, threshold: -3 } },
+  {
+    slot: "m04",
+    name: "blocked reference and scroll sync",
+    params: {
+      referenceBlocked: true,
+      reference: "https://example.com",
+      scroll: { top: 250, referenceHeight: 1500, localhostHeight: 1800, viewportHeight: 1000 },
+    },
+  },
+  {
+    slot: "m04",
+    name: "ascii snapshots with transparency",
+    params: {
+      referenceImage: { rows: ["aaaa", "aaaa"], palette: { a: "#000" } },
+      localhostImage: { rows: ["abaa", "a  a"], palette: { a: "#000", b: "#fff", " ": "transparent" } },
+      sync: false,
+      scroll: { top: 10 },
+    },
+  },
+  {
+    slot: "m04",
+    name: "hex vs data, dpr and size normalization",
+    params: {
+      referenceImage: { width: 3, height: 2, hex: "ff000080000000ff00ff00ff112233445566778899aabbccdd" },
+      localhostImage: { width: 2, height: 2, dpr: 0.5, data: [255, 0, 0, 128, 0, 0, 255, 255, 1, 2, 3, 4, 250, 250, 250, 255] },
+    },
+  },
+  {
+    slot: "m04",
+    name: "global drift",
+    params: {
+      referenceImage: {
+        rows: Array.from({ length: 24 }, (_, y) => Array.from({ length: 24 }, (_, x) => ((Math.floor(x / 3) + Math.floor(y / 4)) % 2 ? "b" : "a")).join("")),
+        palette: { a: "#000", b: "#fff" },
+      },
+      localhostImage: {
+        rows: Array.from({ length: 24 }, (_, y) =>
+          Array.from({ length: 24 }, (_, x) => {
+            const sx = x - 3;
+            const sy = y - 1;
+            return sx < 0 || sy < 0 || (Math.floor(sx / 3) + Math.floor(sy / 4)) % 2 === 0 ? "a" : "b";
+          }).join(""),
+        ),
+        palette: { a: "#000", b: "#fff" },
+      },
+    },
+  },
+  { slot: "m04", name: "snapshot errors degrade", params: { referenceImage: { rows: ["ab", "a"], palette: { zz: "red", a: "blue" } }, localhostImage: {} } },
+  { slot: "m04", name: "one snapshot only", params: { localhostImage: { rows: ["a"], palette: { a: "red" } } } },
 ];

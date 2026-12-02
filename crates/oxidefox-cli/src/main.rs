@@ -62,9 +62,16 @@ fn cmd_status() -> ExitCode {
     println!("  capabilities   : {} slots", registry.len());
     println!();
     println!("Capability table (m01–m15):");
-    println!("  {:<5} {:<26} {:<16} {}", "ID", "NAME", "SHORTCUT", "SUMMARY");
+    println!(
+        "  {:<5} {:<26} {:<16} {}",
+        "ID", "NAME", "SHORTCUT", "SUMMARY"
+    );
     println!("  {}", "-".repeat(96));
-    for handler in registry.slot_ids().iter().map(|id| registry.get(id).unwrap()) {
+    for handler in registry
+        .slot_ids()
+        .iter()
+        .map(|id| registry.get(id).unwrap())
+    {
         println!(
             "  {:<5} {:<26} {:<16} {}",
             handler.id(),
@@ -78,7 +85,11 @@ fn cmd_status() -> ExitCode {
 
 fn cmd_capabilities() -> ExitCode {
     let registry = CapabilityRegistry::with_builtin_slots();
-    for handler in registry.slot_ids().iter().map(|id| registry.get(id).unwrap()) {
+    for handler in registry
+        .slot_ids()
+        .iter()
+        .map(|id| registry.get(id).unwrap())
+    {
         println!("[{}] {}", handler.id(), handler.name());
         println!("    summary       : {}", handler.summary());
         println!("    keyboard      : {}", handler.keyboard_shortcut());
@@ -156,7 +167,10 @@ fn cmd_serve(rest: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    println!("oxidefox daemon listening on 0.0.0.0:{port} ({} slots)", registry.len());
+    println!(
+        "oxidefox daemon listening on 0.0.0.0:{port} ({} slots)",
+        registry.len()
+    );
     let server = Server::new(registry);
     match server.serve(listener) {
         Ok(()) => ExitCode::SUCCESS,

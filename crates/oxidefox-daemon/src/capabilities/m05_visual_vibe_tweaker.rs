@@ -11,7 +11,8 @@ impl_handler!(
     VisualVibeTweaker,
     id = "m05",
     name = "Visual Vibe Tweaker",
-    summary = "Edit CSS visually with an undoable mutation AST and emit an exact code-change prompt.",
+    summary =
+        "Edit CSS visually with an undoable mutation AST and emit an exact code-change prompt.",
     shortcut = "Alt+V",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m05_visual_vibe_tweaker.rs",
@@ -20,9 +21,15 @@ impl_handler!(
     ],
     sample = |_| {
         Json::obj(vec![
-            ("mutation", Json::String("set .btn color = oklch(70% 0.18 40)".into())),
+            (
+                "mutation",
+                Json::String("set .btn color = oklch(70% 0.18 40)".into()),
+            ),
             ("undoable", Json::Bool(true)),
-            ("prompt", Json::String("Change the button color to oklch(70% 0.18 40).".into())),
+            (
+                "prompt",
+                Json::String("Change the button color to oklch(70% 0.18 40).".into()),
+            ),
         ])
     }
 );

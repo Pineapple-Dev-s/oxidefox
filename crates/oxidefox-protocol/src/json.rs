@@ -132,7 +132,10 @@ impl Parser {
     fn expect(&mut self, c: char) -> Result<(), String> {
         match self.next() {
             Some(got) if got == c => Ok(()),
-            other => Err(format!("expected '{}', got {:?} at index {}", c, other, self.pos)),
+            other => Err(format!(
+                "expected '{}', got {:?} at index {}",
+                c, other, self.pos
+            )),
         }
     }
 
@@ -144,7 +147,10 @@ impl Parser {
             Some('t') | Some('f') => self.parse_bool(),
             Some('n') => self.parse_null(),
             Some(c) if c == '-' || c.is_ascii_digit() => self.parse_number(),
-            Some(c) => Err(format!("unexpected character '{}' at index {}", c, self.pos)),
+            Some(c) => Err(format!(
+                "unexpected character '{}' at index {}",
+                c, self.pos
+            )),
             None => Err("unexpected end of input".to_string()),
         }
     }
@@ -212,10 +218,9 @@ impl Parser {
                         '"' => '"',
                         '\\' => '\\',
                         'u' => {
-                            let hex: String = (0..4)
-                                .filter_map(|_| self.next())
-                                .collect();
-                            let code = u32::from_str_radix(&hex, 16).map_err(|_| "bad \\u escape")?;
+                            let hex: String = (0..4).filter_map(|_| self.next()).collect();
+                            let code =
+                                u32::from_str_radix(&hex, 16).map_err(|_| "bad \\u escape")?;
                             char::from_u32(code).unwrap_or('\u{FFFD}')
                         }
                         c => {
@@ -315,9 +320,7 @@ impl std::ops::Index<&str> for Json {
 impl std::ops::IndexMut<&str> for Json {
     fn index_mut(&mut self, key: &str) -> &mut Json {
         match self {
-            Json::Object(map) => map
-                .entry(key.to_string())
-                .or_insert(Json::Null),
+            Json::Object(map) => map.entry(key.to_string()).or_insert(Json::Null),
             _ => {
                 *self = Json::Object(BTreeMap::new());
                 if let Json::Object(map) = self {

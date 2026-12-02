@@ -75,10 +75,17 @@ else
   fail "CLI profile-build smoke test failed"
 fi
 
-# --- Optional formatting check ---------------------------------------------
+# --- Formatting check ------------------------------------------------------
+# Optional locally (the PyPI shim ships no rustfmt; see scripts/bootstrap-rust.sh
+# --fmt), mandatory when OXIDEFOX_REQUIRE_FMT=1 (CI sets it).
 if "${RUST_ENV[@]}" cargo fmt --version >/dev/null 2>&1; then
-  step "bonus  cargo fmt --check"
-  if "${RUST_ENV[@]}" cargo fmt --check; then pass "rustfmt clean"; else fail "rustfmt reported formatting differences"; fi
+  step "fmt  cargo fmt --check"
+  if "${RUST_ENV[@]}" cargo fmt --check; then pass "rustfmt clean"; else fail "rustfmt reported formatting differences (run: cargo fmt)"; fi
+elif [[ "${OXIDEFOX_REQUIRE_FMT:-0}" == "1" ]]; then
+  step "fmt  cargo fmt --check"
+  fail "rustfmt is required (OXIDEFOX_REQUIRE_FMT=1) but not installed"
+else
+  echo; echo "    - rustfmt not installed; skipping format check (bash scripts/bootstrap-rust.sh --fmt)"
 fi
 
 echo

@@ -11,7 +11,8 @@ impl_handler!(
     ElementStealer,
     id = "m01",
     name = "Element Stealer",
-    summary = "Alt+Click to surgically extract a DOM node, its CSS, and motion into a clean AI prompt.",
+    summary =
+        "Alt+Click to surgically extract a DOM node, its CSS, and motion into a clean AI prompt.",
     shortcut = "Alt+Click",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m01_element_stealer.rs",
@@ -22,7 +23,10 @@ impl_handler!(
         Json::obj(vec![
             ("selector", Json::String("header.hero".into())),
             ("tag", Json::String("header".into())),
-            ("prompt", Json::String("Recreate this header using semantic HTML and OKLCH colors.".into())),
+            (
+                "prompt",
+                Json::String("Recreate this header using semantic HTML and OKLCH colors.".into()),
+            ),
         ])
     }
 );

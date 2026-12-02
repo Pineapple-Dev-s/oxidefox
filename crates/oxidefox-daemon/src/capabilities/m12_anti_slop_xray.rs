@@ -21,7 +21,14 @@ impl_handler!(
     sample = |_| {
         Json::obj(vec![
             ("score", Json::Number(92.0)),
-            ("checks", Json::Array(vec![Json::String("contrast-aa".into()), Json::String("tap-target".into()), Json::String("cls".into())])),
+            (
+                "checks",
+                Json::Array(vec![
+                    Json::String("contrast-aa".into()),
+                    Json::String("tap-target".into()),
+                    Json::String("cls".into()),
+                ]),
+            ),
         ])
     }
 );

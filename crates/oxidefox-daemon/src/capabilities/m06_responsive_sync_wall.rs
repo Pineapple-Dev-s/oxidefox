@@ -11,7 +11,8 @@ impl_handler!(
     ResponsiveSyncWall,
     id = "m06",
     name = "Responsive Sync Wall",
-    summary = "Drive mobile, tablet, and desktop viewports with synchronized scroll, pointer, and input.",
+    summary =
+        "Drive mobile, tablet, and desktop viewports with synchronized scroll, pointer, and input.",
     shortcut = "Alt+R",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m06_responsive_sync_wall.rs",
@@ -20,7 +21,14 @@ impl_handler!(
     ],
     sample = |_| {
         Json::obj(vec![
-            ("viewports", Json::Array(vec![Json::String("390x844".into()), Json::String("768x1024".into()), Json::String("1440x900".into())])),
+            (
+                "viewports",
+                Json::Array(vec![
+                    Json::String("390x844".into()),
+                    Json::String("768x1024".into()),
+                    Json::String("1440x900".into()),
+                ]),
+            ),
             ("sync", Json::String("scroll+pointer+input".into())),
         ])
     }

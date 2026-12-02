@@ -11,7 +11,8 @@ impl_handler!(
     VerticalZenChrome,
     id = "m15",
     name = "Vertical Zen Chrome",
-    summary = "120fps collapsible vertical tabs, borderless Zen mode, and a Rust telemetry status bar.",
+    summary =
+        "120fps collapsible vertical tabs, borderless Zen mode, and a Rust telemetry status bar.",
     shortcut = "Cmd+Shift+Z",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m15_vertical_zen_chrome.rs",

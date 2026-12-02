@@ -37,18 +37,13 @@ impl Server {
                 let report = Json::obj(vec![
                     ("daemon_up", Json::Bool(true)),
                     ("port", Json::Number(9477.0)),
-                    (
-                        "capability_count",
-                        Json::Number(self.registry.len() as f64),
-                    ),
+                    ("capability_count", Json::Number(self.registry.len() as f64)),
                     ("memory_mb", Json::Number(0.0)),
                     ("uptime_secs", Json::Number(0.0)),
                 ]);
                 RpcResponse::ok(id, report)
             }
-            "capability.list" => {
-                RpcResponse::ok(id, Json::Array(self.registry.describe_all()))
-            }
+            "capability.list" => RpcResponse::ok(id, Json::Array(self.registry.describe_all())),
             "capability.describe" => {
                 let slot = request
                     .params
@@ -81,7 +76,11 @@ impl Server {
                     None => RpcResponse::err(request.id, ERR_METHOD_NOT_FOUND, "slot not found"),
                 }
             }
-            other => RpcResponse::err(id, ERR_METHOD_NOT_FOUND, format!("unknown method '{}'", other)),
+            other => RpcResponse::err(
+                id,
+                ERR_METHOD_NOT_FOUND,
+                format!("unknown method '{}'", other),
+            ),
         }
     }
 
@@ -130,7 +129,10 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> std::io::Result<
 }
 
 /// Bind a server to the given port and serve in a background thread.
-pub fn spawn(registry: Arc<CapabilityRegistry>, port: u16) -> std::io::Result<thread::JoinHandle<()>> {
+pub fn spawn(
+    registry: Arc<CapabilityRegistry>,
+    port: u16,
+) -> std::io::Result<thread::JoinHandle<()>> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let server = Server::new(registry);
     Ok(thread::spawn(move || {
@@ -170,7 +172,11 @@ mod tests {
 
     #[test]
     fn describe_known_slot() {
-        let req = RpcRequest::new(4, "capability.describe", Json::obj(vec![("id", Json::String("m01".into()))]));
+        let req = RpcRequest::new(
+            4,
+            "capability.describe",
+            Json::obj(vec![("id", Json::String("m01".into()))]),
+        );
         let res = server().dispatch(&req);
         assert!(res.error.is_none());
         assert_eq!(res.result.unwrap()["id"], Json::String("m01".into()));
@@ -178,7 +184,11 @@ mod tests {
 
     #[test]
     fn unknown_slot_errors() {
-        let req = RpcRequest::new(5, "capability.describe", Json::obj(vec![("id", Json::String("m99".into()))]));
+        let req = RpcRequest::new(
+            5,
+            "capability.describe",
+            Json::obj(vec![("id", Json::String("m99".into()))]),
+        );
         let res = server().dispatch(&req);
         assert!(res.error.is_some());
     }
@@ -187,7 +197,10 @@ mod tests {
     fn unknown_method_errors() {
         let req = RpcRequest::new(6, "nope.do", Json::Null);
         let res = server().dispatch(&req);
-        assert_eq!(res.error.unwrap()["code"], Json::Number(ERR_METHOD_NOT_FOUND as f64));
+        assert_eq!(
+            res.error.unwrap()["code"],
+            Json::Number(ERR_METHOD_NOT_FOUND as f64)
+        );
     }
 
     #[test]

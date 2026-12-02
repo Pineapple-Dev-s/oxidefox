@@ -11,7 +11,8 @@ impl_handler!(
     OnionSkinSplit,
     id = "m04",
     name = "Onion Skin Split",
-    summary = "Overlay a reference site over localhost with pixel-diff blending and alignment rulers.",
+    summary =
+        "Overlay a reference site over localhost with pixel-diff blending and alignment rulers.",
     shortcut = "Alt+O",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m04_onion_skin_split.rs",

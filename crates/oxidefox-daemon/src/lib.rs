@@ -181,7 +181,10 @@ mod tests {
             .iter()
             .map(|d| d["id"].as_string().unwrap().clone())
             .collect();
-        assert_eq!(ids, SLOT_IDS.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            ids,
+            SLOT_IDS.iter().map(|s| s.to_string()).collect::<Vec<_>>()
+        );
     }
 
     #[test]

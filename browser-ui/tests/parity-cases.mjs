@@ -494,4 +494,36 @@ export const PARITY_CASES = [
       active: "app (2)",
     },
   },
+  { slot: "m15", name: "sample chrome", params: {} },
+  {
+    slot: "m15",
+    name: "zen and rail toggles, shortcuts, resize, hover",
+    params: {
+      events: [
+        "toggle-zen",
+        { type: "key", key: "ctrl + shift + z" },
+        { type: "key", key: "Option+Command+B" },
+        "toggle-zen",
+        { type: "resize", width: 700.7 },
+        "hover",
+        "bogus",
+        { type: "resize" },
+      ],
+    },
+  },
+  {
+    slot: "m15",
+    name: "stale telemetry and status levels",
+    params: {
+      fps: 60,
+      tabs: ["a", "b", "c"],
+      telemetry: { samples: [20, 40, "x"], ipcMs: 7.256, slots: { ready: 12, total: 15 }, now: 5000, updatedAt: 2500 },
+    },
+  },
+  {
+    slot: "m15",
+    name: "virtualized rail scrolled to the end, expanded",
+    params: { zen: false, collapsed: false, tabs: 1000, scrollTop: 999999, expandedWidth: 333.3, viewport: { width: 1920, height: 1080 } },
+  },
+  { slot: "m15", name: "horizontal tabs without status bar", params: { params: { vertical: false, statusBar: false, tabs: -3 } } },
 ];

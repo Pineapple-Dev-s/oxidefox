@@ -1,0 +1,92 @@
+/* OxideFox design system — industrial Obsidian + Rust Oxide tokens.
+   tabular-nums, hairline borders, zero slop. */
+
+:root {
+  /* Palette */
+  --ox-obsidian: #09090b;
+  --ox-carbon: #121216;
+  --ox-hairline: #27272a;
+  --ox-titanium: #f4f4f6;
+  --ox-muted: #a1a1aa;
+  --ox-rust: #ff4f00;
+  --ox-amber: #ffb000;
+  --ox-green: #10b981;
+
+  /* Typography */
+  --ox-font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --ox-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Radii & elevation */
+  --ox-radius: 8px;
+  --ox-radius-sm: 6px;
+  --ox-shadow: 0 1px 0 var(--ox-hairline);
+
+  /* Spacing scale */
+  --ox-space-1: 4px;
+  --ox-space-2: 8px;
+  --ox-space-3: 12px;
+  --ox-space-4: 16px;
+  --ox-space-6: 24px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  font-family: var(--ox-font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Hairline utility */
+.ox-hairline {
+  border: 1px solid var(--ox-hairline);
+}
+
+.ox-mono {
+  font-family: var(--ox-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accent buttons */
+.ox-btn {
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  border-radius: var(--ox-radius-sm);
+  padding: var(--ox-space-2) var(--ox-space-3);
+  cursor: pointer;
+  transition: border-color 80ms ease, color 80ms ease;
+}
+
+.ox-btn:hover {
+  border-color: var(--ox-rust);
+  color: var(--ox-rust);
+}
+
+.ox-btn--primary {
+  background: var(--ox-rust);
+  border-color: var(--ox-rust);
+  color: var(--ox-obsidian);
+}
+
+/* Status pills */
+.ox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ox-space-1);
+  padding: 2px var(--ox-space-2);
+  border: 1px solid var(--ox-hairline);
+  border-radius: 999px;
+  font-family: var(--ox-font-mono);
+  font-size: 11px;
+  color: var(--ox-muted);
+}
+
+.ox-pill--ok { color: var(--ox-green); border-color: var(--ox-green); }
+.ox-pill--warn { color: var(--ox-amber); border-color: var(--ox-amber); }
+.ox-pill--err { color: var(--ox-rust); border-color: var(--ox-rust); }

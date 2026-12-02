@@ -1,0 +1,61 @@
+{
+  "manifest_version": 2,
+  "name": "OxideFox HUD",
+  "version": "0.1.0",
+  "description": "The OxideFox privileged browser HUD: 15 AI-native capability slots over a zero-dependency Rust IPC daemon.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "oxidefox@oxidefox.dev",
+      "strict_min_version": "115.0"
+    }
+  },
+  "applications": {
+    "gecko": {
+      "strict_min_version": "115.0"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.svg",
+    "96": "icons/icon-96.svg"
+  },
+  "background": {
+    "scripts": ["src/core/slot-registry.mjs", "src/background.mjs"],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/core/event-bus.mjs", "src/core/dom-distiller.mjs", "src/content.mjs"],
+      "run_at": "document_idle"
+    }
+  ],
+  "devtools_page": "devtools/devtools.html",
+  "sidebar_action": {
+    "default_title": "OxideFox HUD",
+    "default_panel": "sidebar/sidebar.html"
+  },
+  "commands": {
+    "_execute_sidebar": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+E",
+        "mac": "Command+Shift+E"
+      },
+      "description": "Toggle the OxideFox sidebar"
+    },
+    "open-command-bar": {
+      "suggested_key": {
+        "default": "Ctrl+K",
+        "mac": "Command+K"
+      },
+      "description": "Open the OxideFox Raycast command bar"
+    },
+    "steal-element": {
+      "suggested_key": {
+        "default": "Alt+Click"
+      },
+      "description": "Alt+Click to steal the element under the cursor"
+    }
+  },
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "content_security_policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ws://127.0.0.1:9477 http://127.0.0.1:9477"
+}

@@ -1,0 +1,73 @@
+/* m15 — Vertical Zen Chrome.
+   120fps collapsible vertical tab rail, borderless Zen mode, and a Rust
+   telemetry status bar. Owned exclusively by the m15 slot. */
+
+:root {
+  --ox-zen-rail-width: 40px;
+  --ox-zen-rail-bg: #09090b;
+  --ox-zen-rail-hairline: #27272a;
+  --ox-zen-accent: #ff4f00;
+  --ox-zen-amber: #ffb000;
+  --ox-zen-green: #10b981;
+}
+
+/* ---- Collapsible vertical tab rail ---- */
+#tabbrowser-tabs[zen-vertical="true"] {
+  flex-direction: column !important;
+  width: var(--ox-zen-rail-width) !important;
+  min-width: var(--ox-zen-rail-width) !important;
+  background: var(--ox-zen-rail-bg) !important;
+  border: none !important;
+  overflow: hidden !important;
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  border: none !important;
+  border-bottom: 1px solid var(--ox-zen-rail-hairline) !important;
+  padding: 12px 4px !important;
+  max-height: 48px !important;
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab[selected="true"] {
+  background: var(--ox-zen-accent) !important;
+  color: var(--ox-obsidian) !important;
+}
+
+/* ---- Zen mode: borderless, distraction-free ---- */
+body[zen-mode="true"] #navigator-toolbox,
+body[zen-mode="true"] #TabsToolbar,
+body[zen-mode="true"] #urlbar-container {
+  display: none !important;
+}
+
+body[zen-mode="true"] #content {
+  margin: 0 !important;
+  border: none !important;
+}
+
+/* ---- Rust telemetry status bar ---- */
+#ox-telemetry-status {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 12px;
+  padding: 4px 10px;
+  background: var(--ox-zen-rail-bg);
+  color: var(--ox-zen-green);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--ox-zen-rail-hairline);
+  z-index: 2147483647;
+}
+
+#ox-telemetry-status .ox-stat--warn {
+  color: var(--ox-zen-amber);
+}
+
+#ox-telemetry-status .ox-stat--err {
+  color: var(--ox-zen-accent);
+}

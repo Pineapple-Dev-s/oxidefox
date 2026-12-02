@@ -1,0 +1,11 @@
+[package]
+name = "oxidefox-protocol"
+description = "Zero-dependency JSON / JSON-RPC wire protocol and strongly-typed message structs for OxideFox."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Intentionally empty: pure std, no serde, no crates.io.
+[dependencies]

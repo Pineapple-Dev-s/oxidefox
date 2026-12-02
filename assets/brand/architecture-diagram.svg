@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="OxideFox architecture diagram">
+  <defs>
+    <linearGradient id="ox-arch-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#09090B"/>
+      <stop offset="1" stop-color="#121216"/>
+    </linearGradient>
+    <linearGradient id="ox-arch-rust" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF4F00"/>
+      <stop offset="1" stop-color="#FFB000"/>
+    </linearGradient>
+    <pattern id="ox-arch-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#27272A" stroke-width="0.75"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="520" fill="url(#ox-arch-bg)"/>
+  <rect width="1200" height="520" fill="url(#ox-arch-grid)" opacity="0.4"/>
+
+  <text x="40" y="56" font-family="'Inter', system-ui, sans-serif" font-size="30" font-weight="800" fill="#F4F4F6">OxideFox Architecture</text>
+  <text x="40" y="82" font-family="ui-monospace, monospace" font-size="13" fill="#A1A1AA">Four layers · one zero-dependency IPC bus · 15 capability slots</text>
+
+  <!-- Layer 1: Gecko runtime -->
+  <g>
+    <rect x="40" y="112" width="1120" height="74" rx="10" fill="#121216" stroke="#27272A" stroke-width="1"/>
+    <text x="64" y="146" font-family="'Inter', system-ui, sans-serif" font-size="17" font-weight="700" fill="#FF4F00">1 · Hardened Gecko Runtime</text>
+    <text x="64" y="170" font-family="ui-monospace, monospace" font-size="12" fill="#A1A1AA">user.js · policies.json · userChrome.css · WebRender 120Hz</text>
+    <g font-family="ui-monospace, monospace" font-size="12" fill="#F4F4F6">
+      <rect x="1060" y="128" width="92" height="42" rx="8" fill="#121216" stroke="#27272A"/><text x="1086" y="154" text-anchor="middle" fill="#10B981">120Hz</text>
+    </g>
+  </g>
+
+  <line x1="320" y1="186" x2="320" y2="204" stroke="#27272A" stroke-width="1"/>
+  <line x1="480" y1="186" x2="480" y2="204" stroke="#27272A" stroke-width="1"/>
+  <line x1="720" y1="186" x2="720" y2="204" stroke="#27272A" stroke-width="1"/>
+  <line x1="880" y1="186" x2="880" y2="204" stroke="#27272A" stroke-width="1"/>
+
+  <!-- Layer 2: Browser UI / HUD -->
+  <g>
+    <rect x="40" y="204" width="1120" height="74" rx="10" fill="#121216" stroke="#27272A" stroke-width="1"/>
+    <text x="64" y="238" font-family="'Inter', system-ui, sans-serif" font-size="17" font-weight="700" fill="#FFB000">2 · Privileged Browser HUD &amp; 15 UI Capabilities</text>
+    <text x="64" y="262" font-family="ui-monospace, monospace" font-size="12" fill="#A1A1AA">browser-ui/ · manifest.json · content script · devtools panel · sidebar · workbench</text>
+  </g>
+
+  <line x1="320" y1="278" x2="320" y2="296" stroke="#27272A" stroke-width="1"/>
+  <line x1="480" y1="278" x2="480" y2="296" stroke="#27272A" stroke-width="1"/>
+  <line x1="720" y1="278" x2="720" y2="296" stroke="#27272A" stroke-width="1"/>
+  <line x1="880" y1="278" x2="880" y2="296" stroke="#27272A" stroke-width="1"/>
+
+  <!-- JSON-RPC bus -->
+  <g>
+    <rect x="40" y="296" width="1120" height="60" rx="10" fill="url(#ox-arch-rust)" opacity="0.12" stroke="#FF4F00" stroke-width="1.25"/>
+    <text x="64" y="331" font-family="'Inter', system-ui, sans-serif" font-size="17" font-weight="700" fill="#FF4F00">JSON-RPC IPC Bus</text>
+    <text x="64" y="353" font-family="ui-monospace, monospace" font-size="12" fill="#A1A1AA">line-oriented TCP · sub-millisecond · ping · describe · execute_sample · thread-safe RingBuffer</text>
+  </g>
+
+  <line x1="320" y1="356" x2="320" y2="374" stroke="#27272A" stroke-width="1"/>
+  <line x1="480" y1="356" x2="480" y2="374" stroke="#27272A" stroke-width="1"/>
+  <line x1="720" y1="356" x2="720" y2="374" stroke="#27272A" stroke-width="1"/>
+  <line x1="880" y1="356" x2="880" y2="374" stroke="#27272A" stroke-width="1"/>
+
+  <!-- Layer 3: Rust daemon -->
+  <g>
+    <rect x="40" y="374" width="1120" height="74" rx="10" fill="#121216" stroke="#27272A" stroke-width="1"/>
+    <text x="64" y="408" font-family="'Inter', system-ui, sans-serif" font-size="17" font-weight="700" fill="#10B981">3 · Zero-Dep Multi-Threaded Rust Daemon</text>
+    <text x="64" y="432" font-family="ui-monospace, monospace" font-size="12" fill="#A1A1AA">crates/oxidefox-daemon · std::net · CapabilityRegistry · RingBuffer&lt;T&gt; · 15 pre-wired slots (m01–m15)</text>
+  </g>
+
+  <line x1="320" y1="448" x2="320" y2="466" stroke="#27272A" stroke-width="1"/>
+  <line x1="480" y1="448" x2="480" y2="466" stroke="#27272A" stroke-width="1"/>
+  <line x1="720" y1="448" x2="720" y2="466" stroke="#27272A" stroke-width="1"/>
+  <line x1="880" y1="448" x2="880" y2="466" stroke="#27272A" stroke-width="1"/>
+
+  <!-- Layer 4: AI agents -->
+  <g>
+    <rect x="40" y="466" width="1120" height="40" rx="10" fill="#121216" stroke="#27272A" stroke-width="1"/>
+    <text x="64" y="491" font-family="'Inter', system-ui, sans-serif" font-size="15" font-weight="700" fill="#F4F4F6">4 · AI Coding Agents</text>
+    <text x="720" y="491" font-family="ui-monospace, monospace" font-size="12" fill="#A1A1AA">Claude Code · Cursor · Codex · CLI</text>
+  </g>
+</svg>

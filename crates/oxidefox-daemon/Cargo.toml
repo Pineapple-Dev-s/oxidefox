@@ -1,0 +1,12 @@
+[package]
+name = "oxidefox-daemon"
+description = "Zero-dependency multi-threaded Rust IPC daemon hosting the 15 OxideFox capability slots."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Pure std — no external crates, no crates.io access required.
+[dependencies]
+oxidefox-protocol = { path = "../oxidefox-protocol" }

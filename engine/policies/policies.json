@@ -1,0 +1,59 @@
+{
+  "policies": {
+    "DisableAppUpdate": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableDefaultBrowserAgent": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableFeedbackCommands": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableTelemetry": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableDataReporting": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableStudies": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisablePocket": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableAds": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "DisableSupportButton": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "Certificates": {
+      "InvalidCertificateAction": "block",
+      "IgnoreUnknownCA": false
+    },
+    "DontCheckDefaultBrowser": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "EncryptedClientHello": {
+      "Value": true,
+      "Status": "enabled"
+    },
+    "NetworkPrediction": {
+      "Value": false,
+      "Status": "enabled"
+    },
+    "WebsiteFilter": {
+      "Exceptions": ["127.0.0.1", "localhost", "*.localhost"]
+    }
+  }
+}

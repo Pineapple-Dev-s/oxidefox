@@ -1,0 +1,44 @@
+name: Capability Proposal
+description: Propose a new capability slot beyond the existing m01–m15.
+labels: ["enhancement", "proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OxideFox ships 15 slots (`m01`–`m15`). Use this template to propose a
+        new slot. Maintainers and the agent swarm review proposals here before
+        any work starts.
+  - type: input
+    id: name
+    attributes:
+      label: Proposed capability name
+    validations:
+      required: true
+  - type: input
+    id: shortcut
+    attributes:
+      label: Proposed keyboard shortcut
+      placeholder: "Alt+P"
+    validations:
+      required: true
+  - type: textarea
+    id: vision
+    attributes:
+      label: Vision
+      description: What does this capability do, and why does it belong in OxideFox?
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Proposed allowed files
+      description: List the exact files this slot would own (Rust module, UI module, spec).
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will we know this slot is done?
+    validations:
+      required: true

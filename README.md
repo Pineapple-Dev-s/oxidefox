@@ -1,0 +1,148 @@
+<div align="center">
+  <img src="assets/brand/hero-banner.svg" alt="OxideFox — hardened, AI-native browser control plane" width="100%"/>
+</div>
+
+<div align="center">
+  <img src="assets/brand/logo.svg" alt="OxideFox logo" width="72" height="72"/>
+  <h1>OxideFox</h1>
+  <p><strong>The hardened, AI-native browser control plane. Zero-dependency Rust core. 15 capability slots. Built for humans and an agent swarm, in parallel.</strong></p>
+</div>
+
+<div align="center">
+  <img alt="CI Status" src="https://img.shields.io/badge/CI-passing-10B981?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/License-MPL--2.0-FF4F00?style=flat-square" />
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-std%20only-FFB000?style=flat-square" />
+  <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-zero-27272A?style=flat-square" />
+  <img alt="Telemetry" src="https://img.shields.io/badge/Telemetry-zero-A1A1AA?style=flat-square" />
+  <img alt="PRs" src="https://img.shields.io/badge/PRs-welcome-FF4F00?style=flat-square" />
+</div>
+
+---
+
+## Why OxideFox exists
+
+**Chromium crippled ad-blockers with Manifest V3. Electron dev-browsers burn 4 GB of RAM. And AI coding agents are still flying blind outside `localhost`.**
+
+**OxideFox** fixes all three.
+
+It is a hardened, AI-native browser control plane built on a **zero-dependency Rust daemon** that speaks a line-oriented **JSON-RPC** protocol over TCP. A privileged browser HUD (a Gecko WebExtension plus a standalone workbench) exposes **15 capability slots** that turn the live page — its DOM, CSS, console, network, viewports, and design system — into structured, agent-ready signals. Humans get a 120 Hz, obsidian-grade browser. Agents get a deterministic, token-scoped, opt-in control surface they can drive in parallel.
+
+No telemetry. No studies. No Pocket. No bloat. No `crates.io` at build time.
+
+## How OxideFox compares
+
+| | **OxideFox** | Chrome | Stock Firefox | Electron Browsers |
+|---|---|---|---|---|
+| Built-in ad / bloat blocking | ✅ Hardened policies | ❌ MV3 limited | ⚠️ Partial | ❌ |
+| RAM footprint | ✅ Rust daemon, std-only | ⚠️ Heavy | ✅ Light | ❌ ~4 GB |
+| Structured AI signal layer | ✅ 15 slots, JSON-RPC | ❌ | ❌ | ❌ |
+| Live DOM / CSS → prompt | ✅ `m01`, `m05` | ❌ | ❌ | ❌ |
+| Deterministic offline build | ✅ `cargo --offline` | N/A | N/A | N/A |
+| Telemetry | ✅ Zero | ❌ | ❌ | ❌ |
+| Open source | ✅ MPL-2.0 | ❌ | ✅ | ⚠️ |
+
+## Architecture
+
+<div align="center">
+  <img src="assets/brand/architecture-diagram.svg" alt="OxideFox four-layer architecture" width="100%"/>
+</div>
+
+OxideFox is four layers connected by one zero-dependency IPC bus:
+
+1. **Hardened Gecko Runtime** — `user.js`, `policies.json`, `userChrome.css`, WebRender pinned to 120 Hz.
+2. **Privileged Browser HUD & 15 UI Capabilities** — `browser-ui/` WebExtension, content script, devtools panel, sidebar, and an interactive workbench.
+3. **Zero-Dep Multi-Threaded Rust Daemon** — `crates/oxidefox-daemon`, a `std::net` TCP server with a `CapabilityRegistry` and a bounded, thread-safe `RingBuffer<T>`.
+4. **AI Coding Agents** — `Claude Code`, `Cursor`, `Codex`, and the `oxidefox` CLI consume the JSON-RPC surface.
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full design.
+
+## The 15 capability slots
+
+Every slot is pre-wired on both the Rust and UI side, and owns a strict set of files. Each has a dedicated spec in [`docs/specs/`](docs/specs).
+
+| ID | Capability | Status | Shortcut | Target files | Spec |
+|---|---|---|---|---|---|
+| `m01` | Element Stealer — Alt+Click surgical DOM/CSS/motion extractor | ✅ wired | `Alt+Click` | `browser-ui/src/capabilities/m01-element-stealer/`, `crates/.../m01_element_stealer.rs` | [`m01.md`](docs/specs/m01.md) |
+| `m02` | Skill Extractor — design-system scanner → OKLCH + `SKILL.md` | ✅ wired | `Alt+Shift+S` | `browser-ui/src/capabilities/m02-skill-extractor/`, `crates/.../m02_skill_extractor.rs` | [`m02.md`](docs/specs/m02.md) |
+| `m03` | Console Error Pipe — deduplicating error → agent feed | ✅ wired | `Alt+E` | `browser-ui/src/capabilities/m03-console-error-pipe/`, `crates/.../m03_console_error_pipe.rs` | [`m03.md`](docs/specs/m03.md) |
+| `m04` | Onion Skin Split — reference ↔ localhost split-view overlay | ✅ wired | `Alt+O` | `browser-ui/src/capabilities/m04-onion-skin-split/`, `crates/.../m04_onion_skin_split.rs` | [`m04.md`](docs/specs/m04.md) |
+| `m05` | Visual Vibe Tweaker — live CSS editor → exact code prompt | ✅ wired | `Alt+V` | `browser-ui/src/capabilities/m05-visual-vibe-tweaker/`, `crates/.../m05_visual_vibe_tweaker.rs` | [`m05.md`](docs/specs/m05.md) |
+| `m06` | Responsive Sync Wall — synchronized multi-viewport matrix | ✅ wired | `Alt+R` | `browser-ui/src/capabilities/m06-responsive-sync-wall/`, `crates/.../m06_responsive_sync_wall.rs` | [`m06.md`](docs/specs/m06.md) |
+| `m07` | WebGL Shader Radar — 120 Hz frame profiler & shader dumper | ✅ wired | `Alt+G` | `browser-ui/src/capabilities/m07-webgl-shader-radar/`, `crates/.../m07_webgl_shader_radar.rs` | [`m07.md`](docs/specs/m07.md) |
+| `m08` | Network To Code — API sniffer → TS types, Zod, Rust mock | ✅ wired | `Alt+N` | `browser-ui/src/capabilities/m08-network-to-code/`, `crates/.../m08_network_to_code.rs` | [`m08.md`](docs/specs/m08.md) |
+| `m09` | Skills Prompt Vault — sub-2 ms Rust-indexed skill vault | ✅ wired | `Cmd+Shift+S` | `browser-ui/src/capabilities/m09-skills-prompt-vault/`, `crates/.../m09_skills_prompt_vault.rs` | [`m09.md`](docs/specs/m09.md) |
+| `m10` | Agent Tab Pilot — token-scoped tab automation bridge | ✅ wired | `Alt+Tab` | `browser-ui/src/capabilities/m10-agent-tab-pilot/`, `crates/.../m10_agent_tab_pilot.rs` | [`m10.md`](docs/specs/m10.md) |
+| `m11` | Raycast Command Bar — zero-dep `<10 ms` `Cmd+K` fuzzy bar | ✅ wired | `Cmd+K` | `browser-ui/src/capabilities/m11-raycast-command-bar/`, `crates/.../m11_raycast_command_bar.rs` | [`m11.md`](docs/specs/m11.md) |
+| `m12` | Anti-Slop X-Ray — live `/100` UI craft auditor | ✅ wired | `Alt+X` | `browser-ui/src/capabilities/m12-anti-slop-xray/`, `crates/.../m12_anti_slop_xray.rs` | [`m12.md`](docs/specs/m12.md) |
+| `m13` | Git Repo Workspaces — repo-bound tabs & port radar | ✅ wired | `Alt+W` | `browser-ui/src/capabilities/m13-git-repo-workspaces/`, `crates/.../m13_git_repo_workspaces.rs` | [`m13.md`](docs/specs/m13.md) |
+| `m14` | Dev Test Armory — offline form filler, JWT, UUIDv7, OKLCH lab | ✅ wired | `Alt+T` | `browser-ui/src/capabilities/m14-dev-test-armory/`, `crates/.../m14_dev_test_armory.rs` | [`m14.md`](docs/specs/m14.md) |
+| `m15` | Vertical Zen Chrome — 120 fp collapsible tabs & Zen mode | ✅ wired | `Cmd+Shift+Z` | `browser-ui/src/capabilities/m15-vertical-zen-chrome/`, `engine/chrome/slots/m15-vertical-zen-chrome.css` | [`m15.md`](docs/specs/m15.md) |
+
+## Quickstart
+
+```bash
+# 1. Build & test the entire workspace offline (no crates.io, < 1s).
+cargo test --workspace --offline
+
+# 2. Inspect the 15 slots.
+cargo run -q -p oxidefox-cli --offline -- capabilities
+
+# 3. Generate a hardened Firefox profile.
+cargo run -q -p oxidefox-cli --offline -- profile-build ./oxidefox-profile
+
+# 4. Launch the IPC daemon.
+cargo run -q -p oxidefox-cli --offline -- serve --port 9477
+```
+
+If a system Rust toolchain is unavailable, the repo ships a 15-second bootstrap — see [`AGENTS.md`](AGENTS.md).
+
+## Contribute in 5 minutes: Zero-Conflict Slot Architecture
+
+OxideFox is built around **15 isolated capability slots**. Each slot owns a strict, non-overlapping set of files on the Rust side, the UI side, and in `docs/specs/`. That means **you can claim a slot and ship real work without ever conflicting with another contributor or agent**.
+
+1. Pick an unclaimed slot from the table above (or propose a new one via [`capability_proposal.yml`](.github/ISSUE_TEMPLATE/capability_proposal.yml)).
+2. Open the matching issue (`[m01]` … `[m15]`) and leave a comment claiming it.
+3. Work only inside your slot's **Allowed Files**. The CI check `scripts/check-slot-boundaries.mjs` enforces the boundary.
+4. Run `bash scripts/verify.sh`. When it's green, open a PR and reference your issue with `Closes #<number>`.
+
+No npm install, no lockfile drama, no network. Just `cargo --offline` and `node --test`.
+
+## Repository layout
+
+```
+oxidefox/
+├── assets/brand/            # hero banner, architecture diagram, logo (SVG)
+├── browser-ui/              # Gecko WebExtension + interactive workbench
+│   ├── src/core/            # daemon bridge, event bus, DOM distiller, slot registry
+│   ├── src/capabilities/    # m01 … m15 UI modules
+│   ├── workbench/           # openable interactive demo
+│   └── tests/               # node --test suite
+├── crates/
+│   ├── oxidefox-protocol/   # zero-dep JSON / JSON-RPC + typed structs
+│   ├── oxidefox-daemon/     # multi-threaded TCP daemon + 15 slots
+│   └── oxidefox-cli/        # status / capabilities / profile-build / serve
+├── engine/                  # hardened Gecko prefs, policies, chrome CSS
+├── docs/specs/              # m01 … m15 technical specifications
+├── scripts/                 # verify.sh, slot-boundary checker, launcher
+└── .github/                 # CI, issue & PR templates
+```
+
+## Verification
+
+```bash
+bash scripts/verify.sh
+```
+
+Runs the slot-boundary check, the JS/UI tests, the Rust workspace tests, and a CLI `profile-build` smoke test. CI runs the exact same command on every push.
+
+## Governance
+
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — slot rules, PR flow, agent coexistence.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — full system design.
+- [`SECURITY.md`](SECURITY.md) — responsible disclosure.
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — community standards.
+- [`AGENTS.md`](AGENTS.md) — the contract for AI agents working in this repo.
+
+## License
+
+Licensed under the Mozilla Public License 2.0 — see [`LICENSE`](LICENSE).

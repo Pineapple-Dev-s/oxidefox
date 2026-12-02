@@ -1,0 +1,16 @@
+[package]
+name = "oxidefox-cli"
+description = "The OxideFox command-line interface: status, capabilities, profile-build, and serve."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+oxidefox-protocol = { path = "../oxidefox-protocol" }
+oxidefox-daemon = { path = "../oxidefox-daemon" }
+
+[[bin]]
+name = "oxidefox"
+path = "src/main.rs"

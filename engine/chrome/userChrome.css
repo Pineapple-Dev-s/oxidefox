@@ -1,0 +1,92 @@
+/* OxideFox chrome theme — Obsidian + Rust Oxide industrial skin.
+   Industrial palette: no gradients, hairline borders, tabular numbers. */
+
+:root {
+  --ox-obsidian: #09090b;
+  --ox-carbon: #121216;
+  --ox-hairline: #27272a;
+  --ox-titanium: #f4f4f6;
+  --ox-muted: #a1a1aa;
+  --ox-rust: #ff4f00;
+  --ox-amber: #ffb000;
+  --ox-green: #10b981;
+}
+
+/* ---- Base shell ---- */
+#browser,
+#navigator-toolbox,
+#tabbrowser-tabs,
+#tabs-toolbox {
+  background-color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium) !important;
+}
+
+#TabsToolbar,
+#tabbrowser-tabs,
+#tabs-toolbox {
+  border: none !important;
+  border-bottom: 1px solid var(--ox-hairline) !important;
+}
+
+#navigator-toolbox {
+  border-bottom: none !important;
+}
+
+/* ---- Tabs ---- */
+.tabbrowser-tab {
+  background: var(--ox-carbon) !important;
+  color: var(--ox-titanium) !important;
+  border-color: var(--ox-hairline) !important;
+  border-top-left-radius: 8px !important;
+  border-top-right-radius: 8px !important;
+}
+
+.tabbrowser-tab:hover {
+  background: var(--ox-hairline) !important;
+}
+
+.tabbrowser-tab[selected="true"] {
+  background: var(--ox-rust) !important;
+  color: var(--ox-obsidian) !important;
+}
+
+.tab-close-button {
+  fill: var(--ox-muted) !important;
+}
+
+/* ---- Toolbars ---- */
+#urlbar,
+#searchbar {
+  background: var(--ox-carbon) !important;
+  color: var(--ox-titanium) !important;
+  border: 1px solid var(--ox-hairline) !important;
+  border-radius: 8px !important;
+}
+
+#urlbar input {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-variant-numeric: tabular-nums;
+}
+
+toolbarbutton {
+  color: var(--ox-titanium) !important;
+}
+
+toolbarbutton:hover {
+  color: var(--ox-rust) !important;
+}
+
+/* ---- Status bar ---- */
+#status-bar {
+  background: var(--ox-carbon) !important;
+  color: var(--ox-muted) !important;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--ox-hairline) !important;
+}
+
+/* ---- Zen mode affordance ---- */
+#zen-space-state {
+  background: var(--ox-rust) !important;
+  color: var(--ox-obsidian) !important;
+}

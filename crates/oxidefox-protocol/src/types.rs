@@ -496,6 +496,31 @@ impl Json {
             _ => None,
         }
     }
+
+    /// Borrow the elements of a JSON array.
+    pub fn as_array(&self) -> Option<&Vec<Json>> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// Borrow the entries of a JSON object.
+    pub fn as_object(&self) -> Option<&std::collections::BTreeMap<String, Json>> {
+        match self {
+            Json::Object(map) => Some(map),
+            _ => None,
+        }
+    }
+
+    /// Build a JSON array of strings.
+    pub fn strings<I, S>(items: I) -> Json
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Json::Array(items.into_iter().map(|s| Json::String(s.into())).collect())
+    }
 }
 
 #[cfg(test)]

@@ -11,6 +11,8 @@
 //! matter how many events are produced.
 
 pub mod capabilities;
+pub mod color;
+pub mod params;
 pub mod ring;
 pub mod server;
 

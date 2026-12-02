@@ -6,6 +6,7 @@
 //! - `oxidefox capabilities` — a detailed listing of slots `m01`–`m15`.
 //! - `oxidefox profile-build <dir>` — generate a hardened Firefox profile.
 //! - `oxidefox serve --port <port>` — start the local IPC daemon.
+//! - `oxidefox exec <slot> [json]` — run one slot in-process and print JSON.
 
 use std::fs;
 use std::path::Path;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 
 use oxidefox_daemon::server::Server;
 use oxidefox_daemon::CapabilityRegistry;
+use oxidefox_protocol::Json;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
@@ -26,6 +28,7 @@ fn main() -> ExitCode {
         "capabilities" => cmd_capabilities(),
         "profile-build" => cmd_profile_build(&args[2..]),
         "serve" => cmd_serve(&args[2..]),
+        "exec" => cmd_exec(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -50,6 +53,46 @@ fn print_usage() {
     println!("  oxidefox capabilities");
     println!("  oxidefox profile-build <target-dir>");
     println!("  oxidefox serve [--port <port>]");
+    println!("  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON");
+}
+
+/// `oxidefox exec <slot> [json]` — run one slot in-process and print its
+/// result as a single JSON line. Params default to `{}`; `-` reads stdin.
+fn cmd_exec(rest: &[String]) -> ExitCode {
+    let Some(slot) = rest.first() else {
+        eprintln!("usage: oxidefox exec <slot> [json-params | -]");
+        return ExitCode::from(2);
+    };
+    let raw = match rest.get(1).map(String::as_str) {
+        Some("-") => {
+            let mut buf = String::new();
+            if let Err(err) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf) {
+                eprintln!("failed to read stdin: {err}");
+                return ExitCode::FAILURE;
+            }
+            buf
+        }
+        Some(text) => text.to_string(),
+        None => "{}".to_string(),
+    };
+    let params = match Json::parse(raw.trim()) {
+        Ok(p) => p,
+        Err(err) => {
+            eprintln!("invalid JSON params: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let registry = CapabilityRegistry::with_builtin_slots();
+    match registry.get(slot) {
+        Some(handler) => {
+            println!("{}", handler.execute_sample(&params));
+            ExitCode::SUCCESS
+        }
+        None => {
+            eprintln!("unknown slot '{slot}' (expected m01..m15)");
+            ExitCode::from(2)
+        }
+    }
 }
 
 fn cmd_status() -> ExitCode {

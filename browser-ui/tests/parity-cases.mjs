@@ -368,4 +368,41 @@ export const PARITY_CASES = [
   },
   { slot: "m04", name: "snapshot errors degrade", params: { referenceImage: { rows: ["ab", "a"], palette: { zz: "red", a: "blue" } }, localhostImage: {} } },
   { slot: "m04", name: "one snapshot only", params: { localhostImage: { rows: ["a"], palette: { a: "red" } } } },
+  { slot: "m06", name: "sample replay", params: {} },
+  { slot: "m06", name: "preset set", params: { preset: "all-classes", canvasWidth: 1200, canvasHeight: 700 } },
+  {
+    slot: "m06",
+    name: "viewport validation",
+    params: { viewports: ["390 × 844", "desktop", { width: 768, height: 1024 }, "390x844", "10x10", "bogus", 3, null] },
+  },
+  {
+    slot: "m06",
+    name: "sync toggles, master and detach",
+    params: { sync: "pointer, scroll, zoom", master: "1440x900", detached: ["768x1024", "1440x900", "4k"] },
+  },
+  {
+    slot: "m06",
+    name: "custom trace: coalescing, redaction, content heights",
+    params: {
+      fps: 60,
+      contentHeights: { "390x844": 6000, "1440x900": 1200 },
+      events: [
+        { type: "scroll", t: 0, viewport: "390x844", top: 100.5 },
+        { type: "scroll", t: 10, viewport: "390x844", top: 9999 },
+        { type: "pointer", t: 12, viewport: "390x844", x: -4, y: 900 },
+        { type: "focus", t: 40, viewport: "1440x900", target: "#card" },
+        { type: "input", t: 41, viewport: "1440x900", target: "#card", value: "4242" },
+        { type: "input", t: 42, viewport: "1440x900", target: "#name", value: "Ada" },
+        { type: "scroll", t: 43, viewport: "390x844", top: 5 },
+        { type: "blur", t: 90, viewport: "1440x900" },
+        { type: "zoom", t: 91, viewport: "390x844" },
+        { type: "scroll", t: -5, viewport: "800x600" },
+      ],
+    },
+  },
+  {
+    slot: "m06",
+    name: "nested params, unknown preset, sync none",
+    params: { params: { preset: "watch", sync: "none", events: [{ type: "scroll", viewport: "390x844", top: 10 }] } },
+  },
 ];

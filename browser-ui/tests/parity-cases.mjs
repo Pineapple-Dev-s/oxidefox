@@ -164,4 +164,59 @@ export const PARITY_CASES = [
   },
   { slot: "m12", name: "cls only + negative", params: { cls: 0.175, prefersContrast: "  " } },
   { slot: "m12", name: "nothing measurable", params: { elements: [{ hidden: true, text: "x" }], cls: -1 } },
+  { slot: "m14", name: "sample", params: {} },
+  {
+    slot: "m14",
+    name: "ids: skew, overflow-free counters, odd timestamps",
+    params: { seed: "", timestamps: [5, 5, 4, 281474976710655, 281474976710655, -1, 1.9, "7", null, 0], hex: "  ABC  " },
+  },
+  {
+    slot: "m14",
+    name: "jwt edge cases",
+    params: {
+      jwt: "bearer  eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4IiwiZXhwIjoxNzAwMDAwMDAwLjUsIm5iZiI6MTgwMDAwMDAwMCwibmFtZSI6Ilpvw6sg8J-miiJ9.",
+      now: 1750000000,
+      count: 40.7,
+      hex: "#12345",
+      oklch: "OKLCH(70% 0.4 150 / 50%)",
+    },
+  },
+  { slot: "m14", name: "jwt malformed header", params: { jwt: "WzFd.e30.", hex: "#0000", oklch: "#fff" } },
+  { slot: "m14", name: "jwt bad utf-8 payload", params: { jwt: "e30.gA.", timestamp: 0, count: 0 } },
+  { slot: "m14", name: "jwt bad signature", params: { jwt: "e30.e30.*", timestamp: 1e20 } },
+  {
+    slot: "m14",
+    name: "cookies: odd input",
+    params: {
+      cookie: ' a=1;;  b = "two words" ; =bare; é=x; csrf_token=eyJ.a.b; id=123e4567-e89b-12d3-a456-426614174000; pct=%E2%82%AC%zz%; bad=%FF; ',
+      setCookie: [
+        "__Secure-x=1; Max-Age=-0; SameSite=strict; Partitioned",
+        "__Host-y=2; Path=/app; Secure; Domain=...EXAMPLE.org; SameSite=bogus; Max-Age=1e3",
+        "novalue",
+        "",
+        42,
+      ],
+    },
+  },
+  { slot: "m14", name: "set-cookie only", params: { setCookie: ["sid=1; Secure; SameSite=None; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT"] } },
+  {
+    slot: "m14",
+    name: "form: every kind",
+    params: {
+      seed: "fox",
+      form: {
+        fields: [
+          { name: "first_name" }, { name: "lname", label: "Surname" }, { name: "org", placeholder: "Company" },
+          { name: "zip" }, { name: "city" }, { name: "country" }, { name: "addr", label: "Street address" },
+          { name: "site", type: "url" }, { name: "homepage", label: "Website" }, { name: "pw", type: "password" },
+          { name: "n1", type: "number", min: 10, max: 2 }, { name: "n2", type: "range", min: 0.5, max: 0.7 },
+          { name: "n3", type: "number", min: -1e12, max: 1e12 }, { name: "t", type: "time" },
+          { name: "dt", type: "datetime-local" }, { name: "m", type: "month" }, { name: "c", type: "color" },
+          { name: "r", type: "radio", options: ["a", "b", 3] }, { name: "s", type: "select-one", options: [] },
+          { name: "cb", type: "checkbox" }, { type: "SUBMIT" }, { type: "text" }, null,
+          { name: "short", type: "textarea", maxLength: 7.9 }, { name: "zero", maxLength: 0 },
+        ],
+      },
+    },
+  },
 ];

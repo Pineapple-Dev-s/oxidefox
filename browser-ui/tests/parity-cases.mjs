@@ -219,4 +219,74 @@ export const PARITY_CASES = [
       },
     },
   },
+  { slot: "m05", name: "sample", params: {} },
+  {
+    slot: "m05",
+    name: "known rules: change, remove, add, create, multi-match",
+    params: {
+      rules: [
+        { selector: ".btn", source: "src/button.css:12", matches: 3, declarations: [["color", "#09090b"], ["padding", "8px 12px"]] },
+        { selector: ".card", declarations: [["gap", "1rem !IMPORTANT"], [1, "x"], ["Margin", "0"]] },
+        { selector: ".btn", declarations: [] },
+        { selector: "bad{", declarations: [] },
+      ],
+      matches: { ".card": 2.7, ".btn": 1 },
+      mutations: [
+        { type: "set", selector: ".btn", prop: "color", value: "#111" },
+        { type: "set", selector: ".btn", prop: "color", value: "oklch(70% 0.18 40)" },
+        { type: "remove", selector: ".btn", prop: "padding" },
+        { type: "set", selector: ".btn", prop: "Border-Radius", value: "12px  !important" },
+        { type: "set", selector: ".card", prop: "gap", value: "1rem" },
+        { type: "remove", selector: ".card", prop: "margin" },
+        { type: "remove", selector: ".card", prop: "margin" },
+        { type: "set", selector: "  .new   >  a ", prop: "--brand-é", value: "var(--x)" },
+        { type: "set", selector: ".btn", prop: "colour", value: "red" },
+      ],
+    },
+  },
+  {
+    slot: "m05",
+    name: "undo/redo bookkeeping",
+    params: {
+      rules: [{ selector: ".a", declarations: [["color", "red"]] }],
+      mutations: [
+        { type: "set", selector: ".a", prop: "color", value: "blue" },
+        { type: "set", selector: ".b", prop: "width", value: "10px" },
+        { type: "set", selector: ".a", prop: "color", value: "red" },
+      ],
+      undo: 2.9,
+      redo: 5,
+    },
+  },
+  {
+    slot: "m05",
+    name: "nested params and blind removals",
+    params: {
+      params: {
+        mutation: { type: "remove", selector: "#hero  h1", prop: "letter-spacing", value: "ignored" },
+        mutations: [
+          { type: "set", selector: "#hero h1", prop: "letter-spacing", value: "-0.02em" },
+          { type: "set", selector: "#hero h1", prop: "letter-spacing", value: "-0.02em" },
+        ],
+        undo: -1,
+      },
+    },
+  },
+  {
+    slot: "m05",
+    name: "rejections",
+    params: {
+      mutations: [
+        null, 7, "set", { type: "toggle" }, { type: "set", selector: "", prop: "color", value: "red" },
+        { type: "set", selector: "a[href", prop: "color", value: "red" }, { type: "set", selector: ".a", prop: "widht", value: "1px" },
+        { type: "set", selector: ".a", prop: "--", value: "1" }, { type: "set", selector: ".a", prop: " ", value: "1" },
+        { type: "set", selector: ".a", prop: "color", value: "url(javascript:alert(1))" },
+        { type: "set", selector: ".a", prop: "opacity", value: "150%" }, { type: "set", selector: ".a", prop: "display", value: "flex grid block" },
+        { type: "set", selector: ".a", prop: "font-weight", value: "1001" }, { type: "set", selector: ".a", prop: "z-index", value: "1.5" },
+        { type: "set", selector: ".a", prop: "line-height", value: "-1" }, { type: "set", selector: ".a", prop: "flex-grow", value: "-1" },
+        { type: "set", selector: ".a", prop: "border-radius", value: "1px / 2px / 3px" }, { type: "set", selector: ".a", prop: "color", value: "!important" },
+        { type: "set", selector: ".a", prop: "-webkit-width", value: "10" }, { type: "set", selector: ".a", prop: "content", value: "'it\\'s'" },
+      ],
+    },
+  },
 ];

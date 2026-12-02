@@ -289,4 +289,31 @@ export const PARITY_CASES = [
       ],
     },
   },
+  { slot: "m09", name: "sample", params: {} },
+  { slot: "m09", name: "multi-token trie query", params: { query: "  Design   SYS " } },
+  { slot: "m09", name: "fuzzy and substring tiers", params: { query: "mdl", limit: 50 } },
+  {
+    slot: "m09",
+    name: "empty query: pinned, recent, latest",
+    params: { query: "", recent: ["toast.md", "nope.md", "BUTTON.md"], pinned: ["card.md"], unpinned: ["oklch-only-colors.md"], limit: 6.9 },
+  },
+  { slot: "m09", name: "kind prefix and suggestion", params: { query: "rule: lyaout" } },
+  { slot: "m09", name: "no suggestion and inert special characters", params: { query: "(.*)\\[]" } },
+  {
+    slot: "m09",
+    name: "user entries, m02 vaultEntry, overrides, rejects",
+    params: {
+      query: "skill:",
+      kind: "Rule",
+      entries: [
+        { vaultEntry: { name: "acme-design-system.md", kind: "skill", tags: ["Design-System", "acme", "acme"], body: "---\nname: acme\n---\n\n# SKILL\n\nUse the acme palette." } },
+        { name: "Button.MD", kind: "snippet", tags: ["mine"], body: "mine", pinned: true },
+        { name: "  ", kind: "rule" },
+        { name: "x", kind: "prompt" },
+        "not an entry",
+        { name: "Café-Crème", kind: "SKILL", tags: ["Ünïcode"], body: "\r\n# Heading only" },
+      ],
+    },
+  },
+  { slot: "m09", name: "empty vault", params: { builtin: false, query: "anything", kind: "bogus", limit: 0 } },
 ];

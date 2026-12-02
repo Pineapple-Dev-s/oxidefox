@@ -405,4 +405,53 @@ export const PARITY_CASES = [
     name: "nested params, unknown preset, sync none",
     params: { params: { preset: "watch", sync: "none", events: [{ type: "scroll", viewport: "390x844", top: 10 }] } },
   },
+  { slot: "m07", name: "sample profile", params: {} },
+  { slot: "m07", name: "plain frame timestamps", params: { frames: [0, 10, 20, 40, 50, 58.33, 75], refreshRate: 60 } },
+  {
+    slot: "m07",
+    name: "competing RAF loops and throttling",
+    params: {
+      visibility: "hidden",
+      raf: [
+        { t: 0, callback: "three" },
+        { t: 0, callback: "gsap" },
+        { t: 0, callback: "three" },
+        { t: 8, callback: "gsap" },
+        { t: 8, callback: "three" },
+        { t: 4, callback: "once" },
+        { t: "late" },
+        { t: 16 },
+      ],
+    },
+  },
+  {
+    slot: "m07",
+    name: "WebGPU modules, GLSL dialects, invalid shaders",
+    params: {
+      frames: [0, 8.33],
+      globals: ["PIXI", "THREE", "PIXI", "jQuery"],
+      contexts: [
+        {
+          type: "WebGPU",
+          label: "canvas#gpu",
+          modules: [
+            {
+              label: "scene",
+              source:
+                "@group(0) @binding(0) var<uniform> params : Params;\n@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f { }\n// @fragment fn hidden()\n@compute @workgroup_size(64) fn cs() {}",
+            },
+            { source: 3 },
+          ],
+        },
+        {
+          type: "webgl",
+          programs: [
+            { shaders: [{ stage: "compute", source: "x" }, { stage: "Vertex", source: "/* c */ uniform mediump float a[2], b;\nuniform Block { mat4 m; };" }] },
+            7,
+          ],
+        },
+        { type: "2d" },
+      ],
+    },
+  },
 ];

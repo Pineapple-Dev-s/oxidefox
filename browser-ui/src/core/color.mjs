@@ -127,6 +127,35 @@ function hslToRgb(h, s, l) {
  * @returns {Rgba | null}
  */
 export function parseColor(input) {
+  const full = parseColorFull(input);
+  return full ? full.rgb : null;
+}
+
+/**
+ * Parse a CSS color and report whether it was gamut-clipped (only `oklch()`
+ * input can fall outside sRGB).
+ * @param {string} input
+ * @returns {{ rgb: Rgba, clipped: boolean } | null}
+ */
+export function parseColorFull(input) {
+  const plain = parsePlain(input);
+  if (plain) return { rgb: plain, clipped: false };
+  if (typeof input !== "string") return null;
+  const s = input.trim().toLowerCase();
+  if (!s.startsWith("oklch(") || !s.endsWith(")")) return null;
+  const split = splitChannels(s.slice(6, -1));
+  if (!split) return null;
+  const a = split.alpha === null ? 1 : parseAlpha(split.alpha);
+  if (a === null) return null;
+  const [c0, c1, c2] = split.channels;
+  const l = c0.endsWith("%") ? num(c0.slice(0, -1)) / 100 : num(c0);
+  const c = num(c1);
+  const h = num(c2.replace(/deg$/, ""));
+  if ([l, c, h].some(Number.isNaN)) return null;
+  return oklchToRgb({ l, c, h, alpha: a });
+}
+
+function parsePlain(input) {
   if (typeof input !== "string") return null;
   const s = input.trim().toLowerCase();
   if (s === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
@@ -153,13 +182,6 @@ export function parseColor(input) {
     const light = num(c2.replace(/%$/, "")) / 100;
     if ([h, sat, light].some(Number.isNaN)) return null;
     return { ...hslToRgb(h, clamp01(sat), clamp01(light)), a };
-  }
-  if (fn === "oklch") {
-    const l = c0.endsWith("%") ? num(c0.slice(0, -1)) / 100 : num(c0);
-    const c = num(c1);
-    const h = num(c2.replace(/deg$/, ""));
-    if ([l, c, h].some(Number.isNaN)) return null;
-    return oklchToRgb({ l, c, h, alpha: a }).rgb;
   }
   return null;
 }

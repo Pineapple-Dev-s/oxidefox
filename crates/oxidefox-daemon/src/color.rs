@@ -59,20 +59,29 @@ const NAMED: [(&str, &str); 24] = [
 /// Parse a CSS color. Returns `None` for unsupported or malformed input
 /// (including `currentColor`, `inherit`, and `var(...)`).
 pub fn parse_color(input: &str) -> Option<Rgba> {
+    parse_color_full(input).map(|(rgb, _)| rgb)
+}
+
+/// Parse a CSS color and report whether it had to be gamut-clipped (only
+/// `oklch()` input can fall outside sRGB).
+pub fn parse_color_full(input: &str) -> Option<(Rgba, bool)> {
     let s = input.trim().to_ascii_lowercase();
     if s == "transparent" {
-        return Some(Rgba {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 0.0,
-        });
+        return Some((
+            Rgba {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            },
+            false,
+        ));
     }
     if let Some((_, hex)) = NAMED.iter().find(|(name, _)| *name == s) {
-        return parse_hex(hex);
+        return parse_hex(hex).map(|c| (c, false));
     }
     if s.starts_with('#') {
-        return parse_hex(&s);
+        return parse_hex(&s).map(|c| (c, false));
     }
     let open = s.find('(')?;
     if !s.ends_with(')') {
@@ -99,12 +108,15 @@ pub fn parse_color(input: &str) -> Option<Rgba> {
                 }
                 .clamp(0.0, 1.0);
             }
-            Some(Rgba {
-                r: out[0],
-                g: out[1],
-                b: out[2],
-                a: alpha,
-            })
+            Some((
+                Rgba {
+                    r: out[0],
+                    g: out[1],
+                    b: out[2],
+                    a: alpha,
+                },
+                false,
+            ))
         }
         "hsl" | "hsla" => {
             if channels.len() != 3 {
@@ -114,7 +126,7 @@ pub fn parse_color(input: &str) -> Option<Rgba> {
             let sat = channels[1].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
             let light = channels[2].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
             let (r, g, b) = hsl_to_rgb(h, sat.clamp(0.0, 1.0), light.clamp(0.0, 1.0));
-            Some(Rgba { r, g, b, a: alpha })
+            Some((Rgba { r, g, b, a: alpha }, false))
         }
         "oklch" => {
             if channels.len() != 3 {
@@ -127,8 +139,7 @@ pub fn parse_color(input: &str) -> Option<Rgba> {
             };
             let c = channels[1].parse::<f64>().ok()?;
             let h = channels[2].trim_end_matches("deg").parse::<f64>().ok()?;
-            let (rgb, _) = oklch_to_rgb_clipped(Oklch { l, c, h, alpha });
-            Some(rgb)
+            Some(oklch_to_rgb_clipped(Oklch { l, c, h, alpha }))
         }
         _ => None,
     }

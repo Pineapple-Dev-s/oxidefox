@@ -454,4 +454,44 @@ export const PARITY_CASES = [
       ],
     },
   },
+  { slot: "m13", name: "sample workspaces", params: {} },
+  { slot: "m13", name: "isolation off, switch, custom radar", params: { isolate: false, active: "blog", ports: [3000, 5173, 8080, "x", 1.5] } },
+  {
+    slot: "m13",
+    name: "probe classification and conflicts",
+    params: {
+      ports: [3000, 5173, 8080, 5432],
+      repos: ["/w/a", "relative/path", { root: "C:\\work\\c", name: "client" }],
+      probes: [
+        { port: 3000, open: true, status: 200, body: '<div id="__nuxt"></div>', cwd: "/w/a" },
+        { port: 3000, open: true, status: 200, cwd: "/w/b" },
+        { port: 5173, open: true, status: 404, headers: { server: "Vite/5", Server: "x" }, cwd: "/w/a/pkg" },
+        { port: 8080, open: false },
+        { port: 5432, open: true },
+        { port: 9999, open: true, status: 200 },
+      ],
+      tabs: [
+        { url: "http://localhost:8080/" },
+        { url: "http://[::1]:5432/" },
+        { id: " ", url: "http://u@APP.localhost:3000" },
+        { url: "https://example.com", cwd: "c:/work/c/src/../docs" },
+        5,
+      ],
+    },
+  },
+  {
+    slot: "m13",
+    name: "name collisions, duplicate ids, moves",
+    params: {
+      repos: [{ root: "/x/app" }, { root: "/y/app" }, "/z/Unsorted"],
+      tabs: [
+        { id: "t", url: "https://a.test", cwd: "/x/app" },
+        { id: "t", url: "https://b.test", cwd: "/y/app/src" },
+        { url: "https://c.test" },
+        { url: "https://d.test", cwd: "/z/Unsorted/" },
+      ],
+      moves: [{ tab: "tab-3", workspace: "app (2)" }, { tab: "nope", workspace: "app" }, { tab: "t", workspace: "zzz" }, { tab: "t" }],
+      active: "app (2)",
+    },
+  },
 ];

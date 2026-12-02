@@ -7,6 +7,7 @@
 #   2. JS / UI unit tests (node --test browser-ui/tests/*.test.mjs)
 #   3. Rust workspace tests (cargo test --workspace --offline)
 #   4. CLI smoke test (oxidefox profile-build, then cleanup)
+#   5. Rust <-> UI parity (node scripts/parity.mjs against `oxidefox exec`)
 #
 # On machines without a system Rust toolchain, this script transparently uses
 # the zero-network /tmp/oxidefox-rust shim documented in AGENTS.md.
@@ -73,6 +74,14 @@ if "${RUST_ENV[@]}" cargo run -q -p oxidefox-cli --offline -- profile-build "$PR
   rm -rf "$PROFILE_DIR"
 else
   fail "CLI profile-build smoke test failed"
+fi
+
+# --- 5. Rust <-> UI parity --------------------------------------------------
+step "parity  Rust daemon vs UI executeSample (scripts/parity.mjs)"
+if "${RUST_ENV[@]}" cargo build -q -p oxidefox-cli --offline && node scripts/parity.mjs; then
+  pass "Rust and UI slots return identical JSON"
+else
+  fail "Rust/UI parity check failed"
 fi
 
 # --- Formatting check ------------------------------------------------------

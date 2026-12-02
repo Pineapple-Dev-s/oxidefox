@@ -66,4 +66,54 @@ export const PARITY_CASES = [
       ],
     },
   },
+  { slot: "m03", name: "sample", params: {} },
+  { slot: "m03", name: "single trap", params: { trap: { message: "boom 1234abcdef" } } },
+  {
+    slot: "m03",
+    name: "redaction shapes",
+    params: {
+      traps: [
+        { message: "password: hunter2 and url?api_key=abc&x=1 with AKIAIOSFODNN7EXAMPLE" },
+        { message: "gh ghp_16C7e42F292c6912E7710c838347Ae178B4a sha 3f786850e387550fdab836ed7e6dc881de23001b" },
+        { message: "Unexpected token in JSON at position 0 — see https://example.com/a?session=x" },
+        { message: "Authorization: Basic dXNlcjpwYXNz; Cookie= sid; secret_key=s3cr3t éèà 🦊" },
+        { message: "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.c2lnbmF0dXJl and eyJ.short" },
+      ],
+    },
+  },
+  {
+    slot: "m03",
+    name: "stacks + source maps + origins",
+    params: {
+      pageOrigin: "http://localhost:5173/",
+      traps: [
+        { message: "a", stack: "f@http://localhost:5173/assets/index-4f2a.js:2:7\n@http://x/b.js:1:1" },
+        { message: "b", stack: "Error\n    at http://localhost:5173/assets/index-4f2a.js?t=1:1:12" },
+        { message: "c", stack: "no frames\n  at weird (file.js:+1:2)\n  at ok (http://cdn.test/v.js:99999999999:1)" },
+        { message: "d", source: "http://localhost:5173/x.js", line: 1, column: 1, crossOrigin: true },
+        { message: "e", source: "http://localhost:5173/bad.js", line: 1, column: 1 },
+        { message: "f", source: "http://localhost:5173/null.js", line: 1, column: 1 },
+        { message: "Script error", source: "" },
+      ],
+      sourceMaps: {
+        "http://other/index-4f2a.js": { sources: ["src/main.ts", "src/app.vue"], mappings: "AAAA,KACA;ACCA,SAAS" },
+        "http://localhost:5173/bad.js": { sources: ["x"], mappings: "g" },
+        "http://localhost:5173/null.js": null,
+      },
+    },
+  },
+  {
+    slot: "m03",
+    name: "capacity + seen + odd traps",
+    params: {
+      params: { capacity: 2.9, seen: ["deadbeef", 7, "cafebabe", "00000000"] },
+      traps: [null, 42, "str", [], { message: 5, level: "warn" }, { message: "x 1", line: -3 }, { message: "x 2", line: 1e12 }],
+      records: [{ status: 500 }, { status: "502", method: "post" }, { status: 599.9, method: "straße", url: "http://h/ü" }],
+    },
+  },
+  {
+    slot: "m03",
+    name: "long message + whitespace",
+    params: { traps: [{ message: `${"é".repeat(2100)}` }, { message: `${"é".repeat(2000)}x` }, { message: "  a \t\n b  " }, { message: "a b" }] },
+  },
 ];

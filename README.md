@@ -80,9 +80,35 @@ Every slot is pre-wired on both the Rust and UI side, and owns a strict set of f
 
 ## Download
 
-Prebuilt archives for **Windows (x64)**, Linux (x64) and macOS (Apple Silicon) are on the [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases). On Windows, extract the whole `.zip` and double-click `OxideFox.cmd`. Firefox must be installed (Developer Edition recommended); if it is missing, the launcher offers to download the official installer. Pushing a `v*` tag builds and publishes a release (`.github/workflows/release.yml`).
+The [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases) hosts the **standalone browser** for Windows (x64) and Linux (x64). Extract the whole archive and run `OxideFox.exe` (or `./OxideFox`). Nothing else is needed:
+
+```
+OxideFox(.exe)    desktop entry point (oxidefox-browser): engine + profile + daemon + HUD
+oxidefox(.exe)    CLI and daemon (`oxidefox launch` is the same as OxideFox.exe, with flags)
+gecko/            Mozilla's official unbranded Gecko build, rebranded OxideFox, with policies
+browser-ui/       the HUD extension
+```
+
+`scripts/package-browser.py` assembles the archive. It fetches the latest unbranded "add-on-devel" release build from Mozilla's Taskcluster index; that build accepts unsigned add-ons, so the HUD loads straight from the profile. The script then renames the brand strings in `browser/omni.ja`, writes `gecko/distribution/policies.json` and the `oxidefox-engine.json` marker, and archives the result. The macOS archive still runs on an installed Firefox.
+
+Pushing a `v*` tag builds, tests and publishes a release (`.github/workflows/release.yml`). Before upload, every standalone archive is started headless (`scripts/browser-e2e.mjs`). The test waits until the HUD, running inside the bundled Gecko, opens its WebSocket to the daemon. CI runs the same test on every push, against the runner's Firefox and against a freshly packaged standalone build.
 
 ## Run the browser
+
+```bash
+cargo run -q -p oxidefox-cli --offline -- launch            # bundled engine, else an installed Firefox
+cargo run -q -p oxidefox-cli --offline -- launch --dry-run  # print the plan
+cargo run -q -p oxidefox-cli --offline -- launch -- https://example.org   # engine args after --
+```
+
+`oxidefox launch [--gecko <firefox>] [--profile <dir>] [--daemon-port n] [--rdp-port n] [--addon auto|rdp|profile] [--no-daemon]`:
+1. Finds the engine: `gecko/` next to the executable first, then Firefox Developer Edition, Nightly, ESR, then release.
+2. Writes the profile to `%LOCALAPPDATA%\OxideFox\profile`, `~/Library/Application Support/OxideFox/profile` or `~/.local/share/oxidefox/profile`.
+3. Serves the daemon from a thread of the same process, or reuses a running one.
+4. Loads the HUD from the profile (unbranded engine) or installs it over RDP (branded Firefox).
+5. Waits for the browser to exit.
+
+The script launchers remain available:
 
 ```bash
 scripts/launch-gecko.sh                 # Firefox Developer Edition / Nightly / ESR / release

@@ -1,20 +1,36 @@
 ## Télécharger (FR)
 
-| Système | Fichier |
-|---|---|
-| **Windows 10/11 (x64)** | `OxideFox-…-windows-x64.zip` |
-| Linux (x64) | `OxideFox-…-linux-x64.tar.gz` |
-| macOS (Apple Silicon) | `OxideFox-…-macos-arm64.tar.gz` |
-| Extension seule | `oxidefox-hud-….xpi` |
+| Système | Fichier | Contenu |
+|---|---|---|
+| **Windows 10/11 (x64)** | `OxideFox-…-windows-x64.zip` | **navigateur complet** (moteur inclus) |
+| Linux (x64) | `OxideFox-…-linux-x64.tar.gz` | **navigateur complet** (moteur inclus) |
+| macOS (Apple Silicon) | `OxideFox-…-macos-arm64.tar.gz` | lanceur, nécessite Firefox |
+| Extension seule | `oxidefox-hud-….xpi` | le HUD |
 
-**Windows :** extrayez tout le `.zip`, puis double-cliquez sur **`OxideFox.cmd`**.
+**Windows :** extrayez **tout** le `.zip`, puis double-cliquez sur **`OxideFox.exe`**. C'est tout, pas besoin d'installer Firefox.
 
-OxideFox fonctionne **par-dessus Firefox** (Developer Edition recommandé). Si Firefox est absent, le lanceur propose de télécharger l'installateur officiel depuis mozilla.org. OxideFox ouvre Firefox avec un **profil séparé** (votre Firefox habituel n'est pas touché), démarre le daemon Rust et installe le HUD.
+L'archive contient le navigateur entier :
+- le moteur **Gecko**, l'édition officielle *non marquée* de Mozilla, renommée OxideFox ;
+- le daemon Rust, qui tourne dans le même processus ;
+- le panneau OxideFox (HUD).
 
-Raccourcis : <kbd>Alt</kbd>+<kbd>K</kbd> barre de commandes · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> panneau HUD · <kbd>Alt</kbd>+clic voler un élément · <kbd>Alt</kbd>+<kbd>X</kbd> audit anti-slop · DevTools → onglet **OxideFox**.
+Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
-> Version préliminaire : chaque archive est compilée et testée sur GitHub Actions (tests Rust et JS, daemon ↔ HUD de bout en bout, lanceur à sec), mais elle n'a pas encore été testée à la main dans un vrai Firefox. Windows SmartScreen peut avertir, car `oxidefox.exe` n'est pas signé : « Informations complémentaires » → « Exécuter quand même ». Signalez les problèmes dans les issues.
+**Raccourcis :**
+- <kbd>Alt</kbd>+<kbd>K</kbd> : barre de commandes
+- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> : panneau HUD
+- <kbd>Alt</kbd>+clic : voler un élément
+- <kbd>Alt</kbd>+<kbd>X</kbd> : audit anti-slop
+- DevTools → onglet **OxideFox**
+
+> **Version préliminaire.** Avant d'être publiée, chaque archive est démarrée sur GitHub Actions avec son propre moteur, en mode sans fenêtre (headless). Le test vérifie que le HUD se connecte au daemon depuis l'intérieur du navigateur. L'archive n'a pas encore été testée à la main.
+>
+> Windows SmartScreen peut afficher un avertissement, car les exécutables ne sont pas signés : cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
 
 ## Download (EN)
 
-Extract the whole archive and run `OxideFox.cmd` (Windows) or `./oxidefox-launch.sh` (Linux/macOS). Firefox must be installed (Developer Edition recommended). OxideFox runs it with a separate hardened profile, the Rust daemon on `127.0.0.1:9477`, and the HUD extension. This is a preview: CI-built and CI-tested, not yet hand-tested in a real Firefox. Checksums are in `SHA256SUMS.txt`.
+Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
+
+macOS: the archive is the launcher package and needs an installed Firefox.
+
+Each archive is started headless in CI with its bundled engine before it is published, and the test checks that the HUD connects to the daemon. It has not been hand-tested yet. Checksums are in `SHA256SUMS.txt`.

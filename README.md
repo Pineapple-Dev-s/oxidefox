@@ -96,6 +96,39 @@ cargo run -q -p oxidefox-cli --offline -- serve --port 9477
 
 If a system Rust toolchain is unavailable, the repo ships a 15-second bootstrap — see [`AGENTS.md`](AGENTS.md).
 
+## Live workbench
+
+**[pineapple-dev-s.github.io/oxidefox](https://pineapple-dev-s.github.io/oxidefox/)** — every capability slot running live in your browser.
+
+The workbench is not a mock-up: each page imports the real slot module from `browser-ui/src/capabilities/` and sends every call as a JSON-RPC 2.0 frame through the in-process daemon bridge, so it returns the same JSON as `oxidefox exec`. The chrome is itself m15 (vertical rail, Zen mode, status bar), the telemetry panel is m07 profiling the page, m12 audits it, and <kbd>Ctrl/Cmd</kbd>+<kbd>K</kbd> is the m11 command bar.
+
+| Slot | What you can do on its page |
+|---|---|
+| m01 | Alt+Click any element and get its prompt (secrets redacted) |
+| m02 | Extract an OKLCH palette and a SKILL.md from a demo page |
+| m03 | Raise real errors and watch them dedupe and redact |
+| m04 | Diff a 1× and a 2× snapshot: split, onion, diff, thresholds |
+| m05 | Restyle a card with undoable mutations and copy the change prompt |
+| m06 | Scroll, point, and type across three synced viewports |
+| m07 | Profile a WebGL2 scene, spawn a rogue RAF loop, read its shaders |
+| m08 | Sniff a real `fetch` and get TypeScript, Zod, and a Rust mock |
+| m09 | Fuzzy-search the prompt vault in well under 2 ms |
+| m10 | Opt in, then see the compressed accessibility tree an agent gets |
+| m11 | Rank and run commands (loopback-only origin nuke, port scan) |
+| m12 | Audit a page live, inject AI slop, watch the score drop |
+| m13 | Switch Git workspaces with the port radar and cookie partitions |
+| m14 | Fill forms per seed, mint UUIDv7/ULIDs, decode JWTs, convert HEX ↔ OKLCH |
+| m15 | Toggle Zen and the rail; inspect the layers and the status ring buffer |
+
+Run it locally (zero dependencies):
+
+```bash
+node scripts/serve-workbench.mjs     # http://localhost:8000
+node scripts/build-site.mjs          # static build in _site/ (what Pages deploys)
+```
+
+The site deploys from `main` through `.github/workflows/pages.yml` (repository **Settings → Pages → Source: GitHub Actions**).
+
 ## Contribute in 5 minutes: Zero-Conflict Slot Architecture
 
 OxideFox is built around **15 isolated capability slots**. Each slot owns a strict, non-overlapping set of files on the Rust side, the UI side, and in `docs/specs/`. That means **you can claim a slot and ship real work without ever conflicting with another contributor or agent**.
@@ -115,7 +148,7 @@ oxidefox/
 ├── browser-ui/              # Gecko WebExtension + interactive workbench
 │   ├── src/core/            # daemon bridge, event bus, DOM distiller, slot registry
 │   ├── src/capabilities/    # m01 … m15 UI modules
-│   ├── workbench/           # openable interactive demo
+│   ├── workbench/           # live site: all 15 slots, real modules
 │   └── tests/               # node --test suite
 ├── crates/
 │   ├── oxidefox-protocol/   # zero-dep JSON / JSON-RPC + typed structs

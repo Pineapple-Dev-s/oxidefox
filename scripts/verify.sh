@@ -8,6 +8,7 @@
 #   3. Rust workspace tests (cargo test --workspace --offline)
 #   4. CLI smoke test (oxidefox profile-build, then cleanup)
 #   5. Rust <-> UI parity (node scripts/parity.mjs against `oxidefox exec`)
+#   6. Workbench static site build and link check (node scripts/build-site.mjs)
 #
 # On machines without a system Rust toolchain, this script transparently uses
 # the zero-network /tmp/oxidefox-rust shim documented in AGENTS.md.
@@ -82,6 +83,15 @@ if "${RUST_ENV[@]}" cargo build -q -p oxidefox-cli --offline && node scripts/par
   pass "Rust and UI slots return identical JSON"
 else
   fail "Rust/UI parity check failed"
+fi
+
+# --- Static site build ------------------------------------------------------
+step "site  Workbench static build + link check (scripts/build-site.mjs)"
+if node scripts/build-site.mjs --out target/site-verify; then
+  pass "workbench site builds and every relative link resolves"
+  rm -rf target/site-verify
+else
+  fail "workbench site build failed"
 fi
 
 # --- Formatting check ------------------------------------------------------

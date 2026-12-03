@@ -53,8 +53,17 @@ A Gecko-compatible WebExtension plus a standalone workbench.
   - `slot-registry.mjs` — imports and validates the 15 UI capability modules.
 - `browser-ui/src/capabilities/m01-*/index.mjs` … `m15-*/index.mjs` — one
   module per slot, each with `ping`, `describe`, and `execute_sample`.
-- `browser-ui/workbench/index.html` — a self-contained, openable demo of the
-  full OxideFox interface.
+- `browser-ui/workbench/` — the live site (deployed to GitHub Pages). It has
+  no build step and no dependencies: `index.html` loads `app.mjs`, which
+  imports the slot registry and routes JSON-RPC frames through
+  `DaemonBridge` + `InProcessTransport` with the same dispatch as
+  `server.rs`. Its chrome is m15 (`createZenChrome`), its telemetry is m07
+  (`createFrameProfiler`) and m12, and Cmd/Ctrl+K is the m11 `CommandBar`.
+  `demos.mjs` mounts one live demo per slot from the slot's exported API;
+  `highlights.mjs` holds the pure, tested summary logic; `demo-page.html`
+  and `fixtures/` are same-origin targets for the demos.
+  `scripts/serve-workbench.mjs` serves it locally and
+  `scripts/build-site.mjs` builds and link-checks the Pages artifact.
 
 ## Layer 3 — Zero-Dep Rust Daemon (`crates/`)
 

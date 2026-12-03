@@ -9,9 +9,10 @@
 //! - `oxidefox call <method> [json]` — send one JSON-RPC request to a daemon.
 //! - `oxidefox install-addon [dir]` — load the HUD into a running Firefox.
 //! - `oxidefox exec <slot> [json]` — run one slot in-process and print JSON.
+//! - `oxidefox launch` — run the whole browser (engine, profile, daemon, HUD).
 
-mod profile;
-mod rdp;
+use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
+use oxidefox_cli::{profile, rdp};
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, TcpStream};
@@ -40,6 +41,7 @@ fn main() -> ExitCode {
         "call" => cmd_call(&args[2..]),
         "install-addon" => cmd_install_addon(&args[2..]),
         "exec" => cmd_exec(&args[2..]),
+        "launch" => cmd_launch(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -68,6 +70,11 @@ fn print_usage() {
     println!("  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]");
     println!("  oxidefox install-addon [extension-dir] [--rdp-port <n>] [--wait <secs>]");
     println!("  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON");
+    println!("  oxidefox launch [--gecko <firefox>] [--profile <dir>] [--extension <dir>]");
+    println!("                  [--daemon-port <n>] [--rdp-port <n>] [--addon auto|rdp|profile]");
+    println!(
+        "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]"
+    );
 }
 
 /// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.
@@ -445,6 +452,60 @@ fn cmd_install_addon(rest: &[String]) -> ExitCode {
         }
         Err(err) => {
             eprintln!("installTemporaryAddon failed: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `oxidefox launch` — run the whole browser: engine, profile, in-process
+/// daemon, and HUD. Everything after `--` is passed to the engine.
+fn cmd_launch(rest: &[String]) -> ExitCode {
+    let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
+    let (own, engine_args) = (&rest[..split], rest.get(split + 1..).unwrap_or(&[]));
+    let (flags, positional) = match parse_flags(own, &["--no-daemon", "--dry-run"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if let Some(extra) = positional.first() {
+        return usage_error(&format!(
+            "unexpected argument '{extra}' (engine arguments go after --)"
+        ));
+    }
+    let addon = match flag(&flags, "--addon").unwrap_or("auto") {
+        "auto" => AddonMode::Auto,
+        "rdp" => AddonMode::Rdp,
+        "profile" => AddonMode::Profile,
+        other => {
+            return usage_error(&format!(
+                "invalid --addon value '{other}' (auto, rdp, profile)"
+            ))
+        }
+    };
+    let (daemon_port, rdp_port) = match (
+        port_flag(&flags, "--daemon-port", DEFAULT_DAEMON_PORT),
+        port_flag(&flags, "--rdp-port", DEFAULT_RDP_PORT),
+    ) {
+        (Ok(d), Ok(r)) if d != r && d != 0 && r != 0 => (d, r),
+        (Ok(_), Ok(_)) => {
+            return usage_error("the daemon and RDP ports must be distinct and non-zero")
+        }
+        (Err(err), _) | (_, Err(err)) => return usage_error(&err),
+    };
+    let options = LaunchOptions {
+        gecko: flag(&flags, "--gecko").map(PathBuf::from),
+        profile: flag(&flags, "--profile").map(PathBuf::from),
+        extension: flag(&flags, "--extension").map(PathBuf::from),
+        daemon_port,
+        rdp_port,
+        addon,
+        daemon: flag(&flags, "--no-daemon").is_none(),
+        gecko_args: engine_args.to_vec(),
+        dry_run: flag(&flags, "--dry-run").is_some(),
+    };
+    match launch::run(&options, &mut |line| eprintln!("==> {line}")) {
+        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Err(err) => {
+            eprintln!("oxidefox launch: {err}");
             ExitCode::FAILURE
         }
     }

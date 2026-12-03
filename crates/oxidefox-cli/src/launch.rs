@@ -1,0 +1,524 @@
+//! `oxidefox launch` — run the whole browser from one process.
+//!
+//! 1. Find the Gecko engine: the one bundled next to the executable
+//!    (`gecko/`, shipped by the release packager), else an installed Firefox
+//!    (Developer Edition, Nightly, ESR, release).
+//! 2. Write the hardened profile ([`crate::profile::build`]) into the user's
+//!    data directory and, for a bundled engine, the enterprise policies into
+//!    `gecko/distribution/` — the only place Firefox reads them from.
+//! 3. Serve the daemon on `127.0.0.1:<daemon-port>` from a thread of this
+//!    process (or reuse a daemon that already answers there), so it lives
+//!    exactly as long as the browser.
+//! 4. Start Gecko on the profile. A bundled engine is a Mozilla *unbranded*
+//!    build that honours `xpinstall.signatures.required = false`, so it loads
+//!    the HUD from the profile directly. A branded Firefox refuses unsigned
+//!    add-ons, so the HUD is installed as a temporary add-on over the Remote
+//!    Debugging Protocol ([`crate::rdp`]) on a loopback-only port.
+//! 5. Wait for the browser to exit.
+//!
+//! When the profile is already running, Gecko hands the launch to the running
+//! instance (a new window) and this process exits.
+
+use std::env;
+use std::fs;
+use std::io;
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use oxidefox_daemon::server::{bind_loopback, Server, ServerConfig};
+use oxidefox_daemon::CapabilityRegistry;
+
+use crate::profile::{self, ProfileOptions, DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
+use crate::rdp;
+
+/// Marker the release packager writes into a bundled engine's directory.
+pub const ENGINE_MARKER: &str = "oxidefox-engine.json";
+
+/// How the HUD gets into the browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddonMode {
+    /// Profile proxy for engines that accept unsigned add-ons, RDP otherwise.
+    Auto,
+    /// Always install over the Remote Debugging Protocol.
+    Rdp,
+    /// Never open a debugger port; rely on the profile proxy file.
+    Profile,
+}
+
+/// Everything `launch` needs; [`LaunchOptions::default`] is the double-click
+/// behaviour.
+#[derive(Clone, Debug)]
+pub struct LaunchOptions {
+    /// Explicit engine binary (`firefox`, `firefox.exe`).
+    pub gecko: Option<PathBuf>,
+    /// Profile directory; defaults to [`default_profile_dir`].
+    pub profile: Option<PathBuf>,
+    /// Unpacked HUD; defaults to [`profile::default_extension_dir`].
+    pub extension: Option<PathBuf>,
+    /// Daemon port.
+    pub daemon_port: u16,
+    /// Remote Debugging Protocol port (only opened when needed).
+    pub rdp_port: u16,
+    /// How the HUD is installed.
+    pub addon: AddonMode,
+    /// Serve (or reuse) the daemon.
+    pub daemon: bool,
+    /// Extra arguments passed to Gecko (a URL, `--headless`, …).
+    pub gecko_args: Vec<String>,
+    /// Print the plan instead of running it.
+    pub dry_run: bool,
+}
+
+impl Default for LaunchOptions {
+    fn default() -> Self {
+        LaunchOptions {
+            gecko: None,
+            profile: None,
+            extension: None,
+            daemon_port: DEFAULT_DAEMON_PORT,
+            rdp_port: DEFAULT_RDP_PORT,
+            addon: AddonMode::Auto,
+            daemon: true,
+            gecko_args: Vec::new(),
+            dry_run: false,
+        }
+    }
+}
+
+/// A Gecko binary and what it allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Engine {
+    /// The executable.
+    pub path: PathBuf,
+    /// True for a packaged OxideFox engine (unbranded, policies writable).
+    pub bundled: bool,
+}
+
+impl Engine {
+    /// Inspect an engine binary: it is "bundled" when the packager's marker
+    /// sits next to it.
+    pub fn at(path: PathBuf) -> Engine {
+        let bundled = path
+            .parent()
+            .map_or(false, |dir| dir.join(ENGINE_MARKER).is_file());
+        Engine { path, bundled }
+    }
+
+    /// The engine's install directory.
+    pub fn dir(&self) -> Option<&Path> {
+        self.path.parent()
+    }
+}
+
+/// The engine's executable name on this platform.
+pub fn gecko_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "firefox.exe"
+    } else {
+        "firefox"
+    }
+}
+
+/// Engine candidates in preference order: bundled first, then installed
+/// Firefox channels. `env_var` abstracts the environment for tests.
+pub fn engine_candidates(
+    exe_dir: Option<&Path>,
+    env_var: &dyn Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(dir) = exe_dir {
+        out.push(dir.join("gecko").join(gecko_exe_name()));
+        if cfg!(target_os = "macos") {
+            out.push(dir.join("gecko/OxideFox Engine.app/Contents/MacOS/firefox"));
+        }
+    }
+    let channels = [
+        "Firefox Developer Edition",
+        "Firefox Nightly",
+        "Mozilla Firefox ESR",
+        "Mozilla Firefox",
+    ];
+    if cfg!(windows) {
+        let roots: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+            .iter()
+            .filter_map(|v| env_var(v))
+            .map(PathBuf::from)
+            .chain(env_var("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs")))
+            .collect();
+        for channel in channels {
+            for root in &roots {
+                out.push(root.join(channel).join("firefox.exe"));
+            }
+        }
+    } else if cfg!(target_os = "macos") {
+        let home = env_var("HOME").map(PathBuf::from);
+        for app in ["Firefox Developer Edition", "Firefox Nightly", "Firefox"] {
+            out.push(PathBuf::from(format!(
+                "/Applications/{app}.app/Contents/MacOS/firefox"
+            )));
+            if let Some(home) = &home {
+                out.push(home.join(format!("Applications/{app}.app/Contents/MacOS/firefox")));
+            }
+        }
+    } else {
+        let path = env_var("PATH").unwrap_or_default();
+        for name in [
+            "firefox-developer-edition",
+            "firefox-nightly",
+            "firefox-esr",
+            "firefox",
+        ] {
+            for dir in env::split_paths(&path) {
+                out.push(dir.join(name));
+            }
+        }
+        for fixed in [
+            "/usr/lib/firefox/firefox",
+            "/opt/firefox/firefox",
+            "/usr/lib/firefox-esr/firefox-esr",
+        ] {
+            out.push(PathBuf::from(fixed));
+        }
+    }
+    out
+}
+
+/// Find the engine: `explicit` if given, else the first existing candidate.
+pub fn find_engine(explicit: Option<&Path>) -> Result<Engine, String> {
+    if let Some(path) = explicit {
+        return if path.is_file() {
+            Ok(Engine::at(path.to_path_buf()))
+        } else {
+            Err(format!("no Gecko binary at {}", path.display()))
+        };
+    }
+    let exe_dir = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf));
+    engine_candidates(exe_dir.as_deref(), &|name| env::var(name).ok())
+        .into_iter()
+        .find(|p| p.is_file())
+        .map(Engine::at)
+        .ok_or_else(|| {
+            "no browser engine found: the release archive ships one in gecko/ (extract the whole archive), \
+             or install Firefox (Developer Edition recommended), or pass --gecko <path>"
+                .to_string()
+        })
+}
+
+/// Per-user profile location: `%LOCALAPPDATA%\OxideFox\profile`,
+/// `~/Library/Application Support/OxideFox/profile`, or
+/// `$XDG_DATA_HOME/oxidefox/profile` (`~/.local/share/oxidefox/profile`).
+pub fn default_profile_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    if cfg!(windows) {
+        let base = env_var("LOCALAPPDATA")
+            .or_else(|| env_var("APPDATA"))
+            .unwrap_or_else(|| ".".into());
+        PathBuf::from(base).join("OxideFox").join("profile")
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(env_var("HOME").unwrap_or_else(|| ".".into()))
+            .join("Library/Application Support/OxideFox/profile")
+    } else {
+        env_var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env_var("HOME").unwrap_or_else(|| ".".into())).join(".local/share")
+            })
+            .join("oxidefox/profile")
+    }
+}
+
+/// Whether the HUD must be installed over RDP for this engine.
+pub fn needs_rdp(mode: AddonMode, engine: &Engine) -> bool {
+    match mode {
+        AddonMode::Rdp => true,
+        AddonMode::Profile => false,
+        AddonMode::Auto => !engine.bundled,
+    }
+}
+
+/// Gecko's command line.
+pub fn gecko_args(profile_dir: &Path, rdp_port: Option<u16>, extra: &[String]) -> Vec<String> {
+    let mut args = Vec::new();
+    if cfg!(windows) {
+        // Keep the launcher process alive until the browser exits.
+        args.push("--wait-for-browser".to_string());
+    }
+    args.push("--profile".to_string());
+    args.push(profile_dir.display().to_string());
+    if let Some(port) = rdp_port {
+        // A port, not host:port (that would be read as a socket path);
+        // `devtools.debugger.force-local` keeps it on loopback.
+        args.push("--start-debugger-server".to_string());
+        args.push(port.to_string());
+    }
+    args.extend(extra.iter().cloned());
+    args
+}
+
+/// Ping a daemon on `127.0.0.1:port` with the line protocol.
+pub fn daemon_answers(port: u16) -> bool {
+    use std::io::{BufRead, BufReader, Write};
+    let Ok(stream) =
+        TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300))
+    else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let Ok(mut writer) = stream.try_clone() else {
+        return false;
+    };
+    if writer
+        .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).is_ok() && line.contains("pong")
+}
+
+/// Serve the daemon from a background thread of this process.
+pub fn serve_in_background(port: u16) -> io::Result<()> {
+    let listener = bind_loopback(port)?;
+    let server = Server::with_config(
+        Arc::new(CapabilityRegistry::with_builtin_slots()),
+        ServerConfig {
+            port,
+            allowed_origins: Vec::new(),
+        },
+    );
+    thread::Builder::new()
+        .name("oxidefox-daemon".into())
+        .spawn(move || {
+            let _ = server.serve(listener);
+        })?;
+    Ok(())
+}
+
+/// Run the browser. `log` receives one human-readable line per step.
+/// Returns Gecko's exit code.
+pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, String> {
+    let engine = find_engine(options.gecko.as_deref())?;
+    let extension = match &options.extension {
+        Some(dir) => dir.clone(),
+        None => profile::default_extension_dir().ok_or(
+            "the HUD (browser-ui/) was not found next to the executable; extract the whole archive",
+        )?,
+    };
+    let profile_dir = options
+        .profile
+        .clone()
+        .unwrap_or_else(|| default_profile_dir(&|name| env::var(name).ok()));
+    let rdp = needs_rdp(options.addon, &engine);
+    let args = gecko_args(
+        &profile_dir,
+        rdp.then_some(options.rdp_port),
+        &options.gecko_args,
+    );
+
+    log(&format!(
+        "engine: {} ({})",
+        engine.path.display(),
+        if engine.bundled {
+            "bundled OxideFox engine"
+        } else {
+            "installed Firefox"
+        }
+    ));
+    if options.dry_run {
+        log(&format!("profile: {}", profile_dir.display()));
+        log(&format!("hud: {}", extension.display()));
+        if options.daemon {
+            log(&format!(
+                "daemon: 127.0.0.1:{} (in-process)",
+                options.daemon_port
+            ));
+        }
+        log(&format!(
+            "run: {} {}",
+            engine.path.display(),
+            args.join(" ")
+        ));
+        if rdp {
+            log(&format!(
+                "then: install the HUD over RDP on 127.0.0.1:{}",
+                options.rdp_port
+            ));
+        }
+        return Ok(0);
+    }
+
+    // Profile.
+    let mut profile_options = ProfileOptions::new(&profile_dir);
+    profile_options.daemon_port = options.daemon_port;
+    profile_options.rdp_port = options.rdp_port;
+    profile_options.extension = Some(extension.clone());
+    profile::build(&profile_options)?;
+    log(&format!("profile: {}", profile_dir.display()));
+    if engine.bundled {
+        if let Some(dir) = engine.dir() {
+            let target = dir.join("distribution").join("policies.json");
+            let written = fs::create_dir_all(dir.join("distribution"))
+                .and_then(|_| fs::write(&target, profile::policies_json(&profile_options)));
+            match written {
+                Ok(()) => log(&format!("policies: {}", target.display())),
+                Err(err) => log(&format!(
+                    "warning: could not write {}: {err}",
+                    target.display()
+                )),
+            }
+        }
+    }
+
+    // Daemon.
+    let mut reused = false;
+    if options.daemon {
+        if daemon_answers(options.daemon_port) {
+            reused = true;
+            log(&format!(
+                "daemon: reusing 127.0.0.1:{}",
+                options.daemon_port
+            ));
+        } else {
+            serve_in_background(options.daemon_port).map_err(|err| {
+                format!(
+                    "port {} is taken by another program ({err}); pass --daemon-port <n>",
+                    options.daemon_port
+                )
+            })?;
+            log(&format!("daemon: 127.0.0.1:{}", options.daemon_port));
+        }
+    }
+
+    // Gecko.
+    let mut child: Child = Command::new(&engine.path)
+        .args(&args)
+        .spawn()
+        .map_err(|err| format!("could not start {}: {err}", engine.path.display()))?;
+    log(&format!("browser: started (pid {})", child.id()));
+
+    if rdp && !reused {
+        let addr = format!("127.0.0.1:{}", options.rdp_port);
+        match rdp::connect_with_retry(&addr, Duration::from_secs(45))
+            .and_then(|mut client| client.install_temporary_addon(&extension))
+        {
+            Ok(id) => log(&format!("hud: installed {id} over the debugger protocol")),
+            Err(err) => log(&format!(
+                "warning: the HUD could not be installed over RDP ({err}); load {} from about:debugging",
+                extension.join("manifest.json").display()
+            )),
+        }
+    } else {
+        log("hud: loaded from the profile");
+    }
+
+    let status = child
+        .wait()
+        .map_err(|err| format!("waiting for the browser: {err}"))?;
+    log("browser: exited");
+    Ok(status.code().unwrap_or(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("oxidefox-launch-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn bundled_engine_comes_first_and_is_detected_by_its_marker() {
+        let dir = temp_dir("bundled");
+        let gecko = dir.join("gecko");
+        fs::create_dir_all(&gecko).unwrap();
+        fs::write(gecko.join(gecko_exe_name()), "").unwrap();
+        let candidates = engine_candidates(Some(&dir), &|_| None);
+        assert_eq!(candidates[0], gecko.join(gecko_exe_name()));
+        assert!(!Engine::at(candidates[0].clone()).bundled);
+        fs::write(gecko.join(ENGINE_MARKER), "{}").unwrap();
+        let engine = find_engine(Some(&candidates[0])).unwrap();
+        assert!(engine.bundled);
+        assert!(!needs_rdp(AddonMode::Auto, &engine));
+        assert!(needs_rdp(AddonMode::Rdp, &engine));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn installed_firefox_needs_rdp_unless_told_otherwise() {
+        let engine = Engine {
+            path: PathBuf::from("firefox"),
+            bundled: false,
+        };
+        assert!(needs_rdp(AddonMode::Auto, &engine));
+        assert!(!needs_rdp(AddonMode::Profile, &engine));
+    }
+
+    #[test]
+    fn gecko_args_use_a_bare_rdp_port() {
+        let args = gecko_args(Path::new("/p"), Some(9478), &["--headless".to_string()]);
+        let tail: Vec<&str> = args
+            .iter()
+            .map(String::as_str)
+            .skip_while(|a| *a != "--profile")
+            .collect();
+        assert_eq!(
+            tail,
+            [
+                "--profile",
+                "/p",
+                "--start-debugger-server",
+                "9478",
+                "--headless"
+            ]
+        );
+        assert!(!gecko_args(Path::new("/p"), None, &[])
+            .contains(&"--start-debugger-server".to_string()));
+    }
+
+    #[test]
+    fn missing_engine_is_a_clear_error() {
+        let err = find_engine(Some(Path::new("/definitely/not/firefox"))).unwrap_err();
+        assert!(err.contains("no Gecko binary"));
+    }
+
+    #[test]
+    fn profile_dir_follows_platform_conventions() {
+        let env = |name: &str| match name {
+            "LOCALAPPDATA" => Some("C:\\Users\\a\\AppData\\Local".to_string()),
+            "HOME" => Some("/home/a".to_string()),
+            _ => None,
+        };
+        let dir = default_profile_dir(&env);
+        if cfg!(windows) {
+            assert!(dir.ends_with("OxideFox\\profile"));
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(
+                dir,
+                PathBuf::from("/home/a/Library/Application Support/OxideFox/profile")
+            );
+        } else {
+            assert_eq!(dir, PathBuf::from("/home/a/.local/share/oxidefox/profile"));
+        }
+    }
+
+    #[test]
+    fn in_process_daemon_answers_pings() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        assert!(!daemon_answers(port));
+        serve_in_background(port).unwrap();
+        assert!(daemon_answers(port));
+    }
+}

@@ -1,8 +1,12 @@
 name: Release
 
-# Push a tag such as `v0.2.0-preview.1` to build OxideFox for Windows, Linux
-# and macOS and publish a GitHub release with the archives, the HUD as an
-# .xpi, and SHA-256 checksums.
+# Push a tag such as `v0.3.0-preview.1` to build OxideFox and publish a GitHub
+# release with SHA-256 checksums:
+#
+# - Windows and Linux: the standalone browser (OxideFox launcher + Mozilla's
+#   unbranded Gecko engine + HUD + daemon), tested headless before upload.
+# - macOS: the launcher package that runs on an installed Firefox.
+# - The HUD as an .xpi.
 on:
   push:
     tags: ["v*"]
@@ -20,14 +24,20 @@ jobs:
           - os: windows-latest
             target: windows-x64
             bin: oxidefox.exe
+            exe: .exe
+            standalone: true
           - os: ubuntu-latest
             target: linux-x64
             bin: oxidefox
+            exe: ""
+            standalone: true
           - os: macos-latest
             target: macos-arm64
             bin: oxidefox
+            exe: ""
+            standalone: false
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
@@ -38,6 +48,11 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Test
         run: cargo test --workspace --offline
@@ -53,20 +68,24 @@ jobs:
           test -f "$RUNNER_TEMP/profile/distribution/policies.json"
           node scripts/hud-e2e.mjs target/release/${{ matrix.bin }}
 
-      - name: Stage
+      - name: Package the standalone browser
+        if: matrix.standalone
+        shell: bash
+        run: |
+          python scripts/package-browser.py --target ${{ matrix.target }} --version "$GITHUB_REF_NAME" \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
+          stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}"
+
+      - name: Stage (launcher package)
+        if: ${{ !matrix.standalone }}
         shell: bash
         run: node scripts/stage-release.mjs --version "$GITHUB_REF_NAME" --target ${{ matrix.target }} --bin target/release/${{ matrix.bin }} --out dist
 
-      - name: Archive (Windows)
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $name = "OxideFox-$env:GITHUB_REF_NAME-${{ matrix.target }}"
-          & ".\dist\$name\OxideFox.ps1" -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
-          Compress-Archive -Path "dist\$name" -DestinationPath "dist\$name.zip"
-
-      - name: Archive (Linux, macOS)
-        if: runner.os != 'Windows'
+      - name: Archive (launcher package)
+        if: ${{ !matrix.standalone }}
         run: |
           name="OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
           "dist/$name/oxidefox-launch.sh" --dry-run --binary firefox
@@ -77,6 +96,7 @@ jobs:
         run: |
           cd "dist/OxideFox-$GITHUB_REF_NAME-linux-x64/browser-ui"
           zip -qr "../../oxidefox-hud-$GITHUB_REF_NAME.xpi" .
+          cd ../.. && rm -rf "OxideFox-$GITHUB_REF_NAME-linux-x64"
 
       - uses: actions/upload-artifact@v4
         with:

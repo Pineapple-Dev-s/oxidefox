@@ -69,3 +69,64 @@ jobs:
           node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/release/oxidefox.exe --out dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
+
+  browser:
+    name: Real browser · ${{ matrix.target }} (system Firefox + standalone OxideFox)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            exe: ""
+          - os: windows-latest
+            target: windows-x64
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: cargo build --release --offline -p oxidefox-cli
+
+      - name: HUD inside the runner's Firefox (installed over RDP)
+        shell: bash
+        run: |
+          ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
+          node scripts/browser-e2e.mjs --launcher target/release/oxidefox${{ matrix.exe }}
+
+      - name: Package the standalone browser (Mozilla unbranded Gecko)
+        shell: bash
+        run: |
+          python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
+          cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
+
+      - name: HUD inside the bundled engine (no system Firefox involved)
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
+          grep -q "bundled OxideFox engine" launch-plan.txt
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+          path: dist/OxideFox-ci-${{ matrix.target }}/
+          retention-days: 14

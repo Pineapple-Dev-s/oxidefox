@@ -216,6 +216,12 @@ fn options(key: &str) -> Option<Json> {
                     .map(|(id, _)| (id.to_string(), id.to_string())),
             )
             .collect(),
+        "clear_on_exit" => vec![
+            ("none".into(), "Nothing".into()),
+            ("cookies".into(), "Cookies and site data".into()),
+            ("history".into(), "History and session".into()),
+            ("all".into(), "Everything".into()),
+        ],
         "language" => LANGUAGES
             .iter()
             .map(|(v, l)| (v.to_string(), l.to_string()))

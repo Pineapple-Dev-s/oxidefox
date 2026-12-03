@@ -144,7 +144,16 @@ async function tour(port) {
     await m.send("WebDriver:SetWindowRect", { width: 1366, height: 860 }).catch(() => {});
     const shot = async (name) => {
       await new Promise((r) => setTimeout(r, 1500));
-      const { value } = await m.send("WebDriver:TakeScreenshot", { full: false });
+      let value;
+      try {
+        ({ value } = await m.send("WebDriver:TakeScreenshot", { full: false }));
+      } catch (err) {
+        // Privileged page: capture the whole browser window instead.
+        console.log(`browser-e2e: ${name}: content screenshot refused (${err.message.trim()}), capturing the window`);
+        await m.send("Marionette:SetContext", { value: "chrome" });
+        ({ value } = await m.send("WebDriver:TakeScreenshot", { full: false }));
+        await m.send("Marionette:SetContext", { value: "content" });
+      }
       writeFileSync(join(shotsDir, `${name}.png`), Buffer.from(value, "base64"));
       results.shots.push(name);
     };
@@ -173,14 +182,29 @@ async function tour(port) {
       startUrl = `moz-extension://${HUD_UUID}/pages/start.html`;
     }
     if (startUrl) await m.send("WebDriver:Navigate", { url: startUrl }).catch(() => {});
-    const title = (await m.send("WebDriver:GetTitle")).value;
+    await new Promise((r) => setTimeout(r, 1500));
+    let title = "";
+    try {
+      title = (await m.send("WebDriver:GetTitle")).value;
+    } catch (err) {
+      if (!chrome) throw err;
+      // Privileged page: read the title from the browser chrome instead.
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      title = (await m.send("WebDriver:ExecuteScript", { script: "return gBrowser.selectedBrowser.contentTitle;", args: [] })).value;
+      await m.send("Marionette:SetContext", { value: "content" });
+    }
     results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
     console.log(`browser-e2e: new tab → ${startUrl || "(default)"} ("${title}")`);
     await shot("01-start-page");
     if (startUrl.startsWith("moz-extension://")) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
       await new Promise((r) => setTimeout(r, 2000));
-      const rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;
+      let rows = 0;
+      try {
+        rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;
+      } catch (err) {
+        console.log(`browser-e2e: could not inspect the settings page (${err.message.trim()})`);
+      }
       results.settings = rows >= 10;
       console.log(`browser-e2e: settings page shows ${rows} settings`);
       await shot("02-settings");
@@ -259,7 +283,9 @@ console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);
 const child = spawn(launcher, launchArgs, {
   stdio: ["ignore", "inherit", "inherit"],
   detached: process.platform !== "win32",
-  env: { ...process.env, MOZ_HEADLESS: "1" },
+  // Gecko 138+: Marionette needs system access for chrome-context scripts
+  // and for privileged (moz-extension://) pages.
+  env: { ...process.env, MOZ_HEADLESS: "1", ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));

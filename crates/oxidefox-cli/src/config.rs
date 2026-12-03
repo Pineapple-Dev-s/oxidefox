@@ -50,7 +50,8 @@ pub enum Privacy {
 pub struct Config {
     /// `"start"` (the OxideFox start page) or an `http(s)` URL.
     pub homepage: String,
-    /// Search engine id, see [`SEARCH_ENGINES`].
+    /// Search engine id (see [`SEARCH_ENGINES`]) or a custom query URL
+    /// containing `{q}`.
     pub search: String,
     /// Chrome colour scheme.
     pub theme: Theme,
@@ -73,6 +74,11 @@ pub struct Config {
     pub adblock: bool,
     /// Native vertical tabs.
     pub vertical_tabs: bool,
+    /// HTTPS-Only mode (plain-HTTP sites ask before loading).
+    pub https_only: bool,
+    /// What to erase when OxideFox closes: `"none"`, `"cookies"`,
+    /// `"history"` or `"all"`.
+    pub clear_on_exit: String,
     /// Daemon port.
     pub daemon_port: u16,
     /// Remote Debugging Protocol port.
@@ -100,6 +106,8 @@ impl Default for Config {
             doh: "off".into(),
             adblock: true,
             vertical_tabs: true,
+            https_only: true,
+            clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
             rdp_port: DEFAULT_RDP_PORT,
             shortcuts: true,
@@ -163,6 +171,13 @@ pub const SEARCH_ENGINES: &[SearchEngine] = &[
     },
 ];
 
+/// Search engines Firefox always ships under these exact names; the others
+/// are added through the `SearchEngines` policy.
+pub const BUILT_IN_ENGINES: &[&str] = &["duckduckgo", "google", "bing"];
+
+/// Accepted `clear_on_exit` values.
+pub const CLEAR_ON_EXIT: &[&str] = &["none", "cookies", "history", "all"];
+
 /// Named DNS-over-HTTPS resolvers.
 pub const DOH_RESOLVERS: &[(&str, &str)] = &[
     ("cloudflare", "https://mozilla.cloudflare-dns.com/dns-query"),
@@ -190,8 +205,8 @@ pub const KEYS: &[KeyDoc] = &[
     },
     KeyDoc {
         key: "search",
-        values: "duckduckgo | google | bing | qwant | startpage | brave | ecosia | wikipedia",
-        help: "default search engine",
+        values: "duckduckgo | google | bing | qwant | startpage | brave | ecosia | wikipedia | https://…{q}…",
+        help: "default search engine (or your own query URL with {q})",
     },
     KeyDoc {
         key: "theme",
@@ -242,6 +257,16 @@ pub const KEYS: &[KeyDoc] = &[
         key: "vertical_tabs",
         values: "true | false",
         help: "tabs in a vertical sidebar",
+    },
+    KeyDoc {
+        key: "https_only",
+        values: "true | false",
+        help: "HTTPS-Only mode: plain-HTTP sites ask before loading",
+    },
+    KeyDoc {
+        key: "clear_on_exit",
+        values: "none | cookies | history | all",
+        help: "erase cookies and site data, history (and the session), or both when OxideFox closes",
     },
     KeyDoc {
         key: "daemon_port",
@@ -410,11 +435,25 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             }
         }
         "search" => {
-            let s = want_str(value)?.to_ascii_lowercase();
+            let raw = want_str(value)?;
+            let s = raw.to_ascii_lowercase();
             if SEARCH_ENGINES.iter().any(|e| e.id == s) {
                 config.search = s;
+            } else if is_web_url(&raw) && (raw.contains("{q}") || raw.contains("%s")) {
+                config.search = raw.replace("%s", "{q}");
             } else {
-                return Err(format!("unknown search engine '{s}'"));
+                return Err(format!(
+                    "unknown search engine '{raw}' (or give a query URL containing {{q}})"
+                ));
+            }
+        }
+        "https_only" => config.https_only = want_bool(value)?,
+        "clear_on_exit" => {
+            let s = want_str(value)?.to_ascii_lowercase();
+            if CLEAR_ON_EXIT.contains(&s.as_str()) {
+                config.clear_on_exit = s;
+            } else {
+                return Err(format!("'{s}' is not none, cookies, history or all"));
             }
         }
         "theme" => {
@@ -519,7 +558,14 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
             Ok(b)
                 if !matches!(
                     key,
-                    "homepage" | "search" | "theme" | "accent" | "language" | "privacy" | "doh"
+                    "homepage"
+                        | "search"
+                        | "theme"
+                        | "accent"
+                        | "language"
+                        | "privacy"
+                        | "doh"
+                        | "clear_on_exit"
                 ) =>
             {
                 Json::Bool(b)
@@ -544,6 +590,8 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "doh" => Json::String(config.doh.clone()),
         "adblock" => Json::Bool(config.adblock),
         "vertical_tabs" => Json::Bool(config.vertical_tabs),
+        "https_only" => Json::Bool(config.https_only),
+        "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
         "daemon_port" => Json::Number(config.daemon_port as f64),
         "rdp_port" => Json::Number(config.rdp_port as f64),
         "shortcuts" => Json::Bool(config.shortcuts),
@@ -570,12 +618,47 @@ pub fn privacy_name(privacy: Privacy) -> &'static str {
     }
 }
 
-/// The configured search engine (falls back to DuckDuckGo).
-pub fn search_engine(config: &Config) -> &'static SearchEngine {
-    SEARCH_ENGINES
-        .iter()
-        .find(|e| e.id == config.search)
-        .unwrap_or(&SEARCH_ENGINES[0])
+/// The effective search engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveEngine {
+    /// Name shown in Gecko's search settings.
+    pub name: String,
+    /// Query URL template (`{q}` = the terms).
+    pub url: String,
+    /// Whether Firefox ships it under `name` (otherwise the policies add it).
+    pub built_in: bool,
+}
+
+/// The configured search engine: a known one, or a custom query URL (named
+/// after its host); falls back to DuckDuckGo.
+pub fn search_engine(config: &Config) -> ActiveEngine {
+    if let Some(engine) = SEARCH_ENGINES.iter().find(|e| e.id == config.search) {
+        return ActiveEngine {
+            name: engine.name.into(),
+            url: engine.url.into(),
+            built_in: BUILT_IN_ENGINES.contains(&engine.id),
+        };
+    }
+    if config.search.contains("{q}") && is_web_url(&config.search) {
+        let host = config
+            .search
+            .split("://")
+            .nth(1)
+            .and_then(|rest| rest.split(['/', '?', ':']).next())
+            .unwrap_or("Custom")
+            .trim_start_matches("www.");
+        return ActiveEngine {
+            name: host.to_string(),
+            url: config.search.clone(),
+            built_in: false,
+        };
+    }
+    let fallback = &SEARCH_ENGINES[0];
+    ActiveEngine {
+        name: fallback.name.into(),
+        url: fallback.url.into(),
+        built_in: true,
+    }
 }
 
 /// The DoH resolver URL, or `None` when DoH is off.
@@ -680,6 +763,8 @@ mod tests {
         assert_eq!(c.theme, Theme::Light);
         assert_eq!(c.accent, "#00aaff");
         assert_eq!(c.search, "qwant");
+        assert!(c.https_only);
+        assert_eq!(c.clear_on_exit, "none");
         assert_eq!(c.language, "fr");
         assert_eq!(c.privacy, Privacy::Strict);
         assert!(c.drm);
@@ -763,5 +848,44 @@ mod tests {
         for bad in ["", "f", "french!", "en_US", "e1"] {
             assert!(!is_locale(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn custom_search_urls_and_new_privacy_keys() {
+        let mut c = Config::default();
+        apply(
+            &mut c,
+            "search",
+            &Json::String("https://www.example.org/find?q=%s".into()),
+        )
+        .unwrap();
+        let engine = search_engine(&c);
+        assert_eq!(engine.name, "example.org");
+        assert_eq!(engine.url, "https://www.example.org/find?q={q}");
+        assert!(!engine.built_in);
+        assert!(apply(
+            &mut c,
+            "search",
+            &Json::String("https://no-placeholder.org/".into())
+        )
+        .is_err());
+        apply(&mut c, "search", &Json::String("Google".into())).unwrap();
+        assert!(search_engine(&c).built_in);
+        apply(&mut c, "search", &Json::String("qwant".into())).unwrap();
+        assert!(!search_engine(&c).built_in, "Qwant is added by policy");
+
+        apply(&mut c, "clear_on_exit", &Json::String("All".into())).unwrap();
+        assert_eq!(c.clear_on_exit, "all");
+        assert!(apply(&mut c, "clear_on_exit", &Json::String("everything".into())).is_err());
+        apply(&mut c, "https_only", &value_from_cli("https_only", "non")).unwrap();
+        assert!(!c.https_only);
+        assert_eq!(
+            value_from_cli("clear_on_exit", "none"),
+            Json::String("none".into())
+        );
+        let doc = to_document(&c);
+        let reparsed = parse(&doc);
+        assert!(reparsed.warnings.is_empty(), "{:?}", reparsed.warnings);
+        assert_eq!(reparsed.config, c);
     }
 }

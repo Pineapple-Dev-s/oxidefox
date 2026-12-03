@@ -133,6 +133,44 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     ));
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
 
+    // HTTPS-Only mode.
+    out.push((
+        "dom.security.https_only_mode",
+        Pref::Bool(config.https_only),
+    ));
+    out.push((
+        "dom.security.https_only_mode_ever_enabled",
+        Pref::Bool(config.https_only),
+    ));
+
+    // Clear on exit (both the classic and the v2 sanitizer prefs).
+    let cookies = matches!(config.clear_on_exit.as_str(), "cookies" | "all");
+    let history = matches!(config.clear_on_exit.as_str(), "history" | "all");
+    out.push((
+        "privacy.sanitize.sanitizeOnShutdown",
+        Pref::Bool(cookies || history),
+    ));
+    for name in [
+        "privacy.clearOnShutdown.cookies",
+        "privacy.clearOnShutdown.offlineApps",
+        "privacy.clearOnShutdown.cache",
+        "privacy.clearOnShutdown_v2.cookiesAndStorage",
+        "privacy.clearOnShutdown_v2.cache",
+    ] {
+        out.push((name, Pref::Bool(cookies)));
+    }
+    for name in [
+        "privacy.clearOnShutdown.history",
+        "privacy.clearOnShutdown.formdata",
+        "privacy.clearOnShutdown.downloads",
+        "privacy.clearOnShutdown.sessions",
+        "privacy.clearOnShutdown_v2.historyFormDataAndDownloads",
+        "privacy.clearOnShutdown_v2.browsingHistoryAndDownloads",
+        "privacy.clearOnShutdown_v2.formdata",
+    ] {
+        out.push((name, Pref::Bool(history)));
+    }
+
     // DRM.
     out.push(("media.eme.enabled", Pref::Bool(config.drm)));
     out.push(("media.gmp-widevinecdm.enabled", Pref::Bool(config.drm)));
@@ -235,8 +273,8 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
     );
     map.insert("accent".into(), Json::String(config.accent.clone()));
     map.insert("homepage".into(), Json::String(config.homepage.clone()));
-    map.insert("searchName".into(), Json::String(engine.name.into()));
-    map.insert("searchUrl".into(), Json::String(engine.url.into()));
+    map.insert("searchName".into(), Json::String(engine.name));
+    map.insert("searchUrl".into(), Json::String(engine.url));
     map.insert("language".into(), Json::String(config.language.clone()));
     map.insert("checkUpdates".into(), Json::Bool(config.check_updates));
     map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
@@ -265,10 +303,35 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         ]),
     };
     policies["PasswordManagerEnabled"] = Json::Bool(config.passwords);
-    policies["SearchEngines"] = Json::obj(vec![(
-        "Default",
-        Json::String(config::search_engine(config).name.into()),
-    )]);
+    let engine = config::search_engine(config);
+    let mut search = vec![("Default", Json::String(engine.name.clone()))];
+    if !engine.built_in {
+        // Not shipped by Firefox in every region: add it (a duplicate of a
+        // regional built-in engine is ignored by Gecko).
+        let origin: String = engine
+            .url
+            .splitn(4, '/')
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("/");
+        search.push((
+            "Add",
+            Json::Array(vec![Json::obj(vec![
+                ("Name", Json::String(engine.name.clone())),
+                (
+                    "URLTemplate",
+                    Json::String(engine.url.replace("{q}", "{searchTerms}")),
+                ),
+                ("Method", Json::String("GET".into())),
+                ("IconURL", Json::String(format!("{origin}/favicon.ico"))),
+                (
+                    "Description",
+                    Json::String(format!("{} (OxideFox)", engine.name)),
+                ),
+            ])]),
+        ));
+    }
+    policies["SearchEngines"] = Json::obj(search);
     if config.language != "auto" {
         policies["RequestedLocales"] = Json::Array(vec![Json::String(config.language.clone())]);
     }

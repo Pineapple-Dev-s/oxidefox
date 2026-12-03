@@ -9,7 +9,7 @@
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "vertical_tabs", "language"] },
   { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "drm"] },
-  { id: "privacy", keys: ["privacy", "doh", "check_updates"] },
+  { id: "privacy", keys: ["privacy", "https_only", "doh", "clear_on_exit", "check_updates"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
@@ -31,6 +31,8 @@ export const LABELS = Object.freeze({
       drm: "Contenus protégés DRM (Netflix, Spotify…)",
       privacy: "Niveau de protection",
       doh: "DNS chiffré (DNS over HTTPS)",
+      https_only: "Mode HTTPS uniquement",
+      clear_on_exit: "Effacer à la fermeture",
       check_updates: "Signaler les nouvelles versions",
       daemon_port: "Port du daemon",
       rdp_port: "Port du débogueur",
@@ -61,6 +63,7 @@ export const LABELS = Object.freeze({
       privacy: { balanced: "Équilibré", strict: "Strict" },
       doh: { off: "Désactivé" },
       language: { auto: "Automatique (système)" },
+      clear_on_exit: { none: "Rien", cookies: "Cookies et données de sites", history: "Historique et session", all: "Tout" },
     },
   },
   en: {
@@ -79,6 +82,8 @@ export const LABELS = Object.freeze({
       drm: "DRM content (Netflix, Spotify…)",
       privacy: "Protection level",
       doh: "Encrypted DNS (DNS over HTTPS)",
+      https_only: "HTTPS-Only mode",
+      clear_on_exit: "Clear when closing",
       check_updates: "Tell me about new releases",
       daemon_port: "Daemon port",
       rdp_port: "Debugger port",

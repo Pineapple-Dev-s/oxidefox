@@ -1,5 +1,5 @@
 //! The browser-level subcommands of `oxidefox`: `launch`, `config`,
-//! `doctor`, `shortcuts`, `default-browser` and `profile-reset`.
+//! `doctor`, `shortcuts`, `default-browser`, `backup` and `profile-reset`.
 
 use std::env;
 use std::fs;
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use oxidefox_cli::backup;
 use oxidefox_cli::config::{self, KEYS};
 use oxidefox_cli::default_browser::{self, Registered};
 use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
@@ -272,6 +273,20 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             n => format!("{n} start-up crashes in a row: the next start uses safe mode (no extra prefs, no user-overrides.js)"),
         },
     );
+    let backups = backup::list(&backup::backups_dir(&launch::data_dir(&env_var)));
+    report(
+        true,
+        "backups",
+        match backups.first() {
+            Some(newest) => format!(
+                "{} backup(s), newest {} ({})",
+                backups.len(),
+                newest.name,
+                backup::human_size(newest.bytes)
+            ),
+            None => "none yet (taken automatically every week)".to_string(),
+        },
+    );
     if let Some(is_default) = default_browser::is_default() {
         report(
             true,
@@ -490,5 +505,94 @@ pub fn cmd_default_browser(rest: &[String]) -> ExitCode {
             eprintln!("oxidefox default-browser: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// `oxidefox backup [list | now | restore <name>] [--profile <dir>]` —
+/// profile backups (bookmarks, history, passwords, cookies, session).
+pub fn cmd_backup(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let profile_dir = flag(&flags, "--profile")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| launch::default_profile_dir(&env_var));
+    let dir = backup::backups_dir(&launch::data_dir(&env_var));
+    let action = positional.first().map(String::as_str).unwrap_or("list");
+    match action {
+        "list" => {
+            let all = backup::list(&dir);
+            if all.is_empty() {
+                println!("no backup yet in {}", dir.display());
+            }
+            for b in all {
+                println!("{:<40} {:>9}", b.name, backup::human_size(b.bytes));
+            }
+            ExitCode::SUCCESS
+        }
+        "now" | "create" => {
+            if launch::profile_locked(&profile_dir) {
+                eprintln!("oxidefox backup: OxideFox is running; close it first so the databases are consistent");
+                return ExitCode::FAILURE;
+            }
+            if !backup::has_user_data(&profile_dir) {
+                println!("nothing to back up in {}", profile_dir.display());
+                return ExitCode::SUCCESS;
+            }
+            match backup::create(&profile_dir, &dir, "manual") {
+                Ok(b) => {
+                    println!(
+                        "backup: {} ({})",
+                        b.path.display(),
+                        backup::human_size(b.bytes)
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "restore" => {
+            let Some(name) = positional.get(1) else {
+                return usage_error("oxidefox backup restore <name> (see oxidefox backup list)");
+            };
+            let source = if Path::new(name).is_absolute() {
+                PathBuf::from(name)
+            } else {
+                dir.join(name)
+            };
+            if launch::profile_locked(&profile_dir) {
+                eprintln!("oxidefox backup: OxideFox is running; close it first");
+                return ExitCode::FAILURE;
+            }
+            // A safety copy of the current state first, so a restore can be undone.
+            if backup::has_user_data(&profile_dir) {
+                if let Err(err) = backup::create(&profile_dir, &dir, "before-restore") {
+                    eprintln!("oxidefox backup: could not save the current profile first ({err})");
+                    return ExitCode::FAILURE;
+                }
+            }
+            match backup::restore(&source, &profile_dir) {
+                Ok(bytes) => {
+                    println!(
+                        "restored {} into {} ({})",
+                        source.display(),
+                        profile_dir.display(),
+                        backup::human_size(bytes)
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        other => usage_error(&format!(
+            "unknown backup action '{other}' (list, now, restore <name>)"
+        )),
     }
 }

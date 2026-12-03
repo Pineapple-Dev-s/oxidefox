@@ -11,8 +11,10 @@
 //! - [`browser_host`] — the `browser.*` settings methods of the daemon.
 //! - [`shortcuts`] — Start-menu / application-menu integration.
 //! - [`default_browser`] — registers OxideFox as the default browser.
+//! - [`backup`] — automatic and manual profile backups.
 //! - [`resilience`] — crash guard (safe mode) and launch-log rotation.
 
+pub mod backup;
 pub mod browser_host;
 pub mod config;
 pub mod default_browser;

@@ -1,0 +1,361 @@
+//! Profile backups: bookmarks, history, passwords, cookies, session and
+//! site permissions, copied to `<data dir>/backups/<stamp>[-label]/`.
+//!
+//! The launcher takes one automatically before starting the engine when the
+//! newest backup is older than [`AUTO_INTERVAL`], and before the first run
+//! of a different Gecko version (an engine update migrates the profile, so
+//! the copy is the way back). Only [`KEEP`] backups are kept.
+//! `oxidefox backup` lists, takes and restores them.
+//!
+//! Backups are only taken and restored while the engine is stopped, so the
+//! SQLite databases are consistent (their `-wal` journals are copied too).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::resilience;
+
+/// Profile files worth saving (missing ones are skipped).
+pub const FILES: &[&str] = &[
+    "places.sqlite",
+    "favicons.sqlite",
+    "logins.json",
+    "logins-backup.json",
+    "key4.db",
+    "cert9.db",
+    "cookies.sqlite",
+    "permissions.sqlite",
+    "content-prefs.sqlite",
+    "formhistory.sqlite",
+    "storage.sqlite",
+    "sessionstore.jsonlz4",
+    "prefs.js",
+    "handlers.json",
+    "search.json.mozlz4",
+    "containers.json",
+    "extension-settings.json",
+    "xulstore.json",
+    "compatibility.ini",
+];
+
+/// Profile folders worth saving.
+pub const DIRS: &[&str] = &["bookmarkbackups", "sessionstore-backups"];
+
+/// Backups kept (oldest removed first).
+pub const KEEP: usize = 5;
+
+/// Automatic backup period.
+pub const AUTO_INTERVAL: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// Marker file written into every backup.
+const MANIFEST: &str = "oxidefox-backup.txt";
+
+/// One backup on disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backup {
+    /// Folder name (`2026-12-03_041500-auto`).
+    pub name: String,
+    /// Folder path.
+    pub path: PathBuf,
+    /// Seconds since the Unix epoch when it was taken.
+    pub taken: u64,
+    /// Total size in bytes.
+    pub bytes: u64,
+    /// Milliseconds since the epoch (orders backups taken in one second).
+    taken_ms: u128,
+}
+
+/// `<data dir>/backups`.
+pub fn backups_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("backups")
+}
+
+fn now() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+fn now_secs() -> u64 {
+    now().as_secs()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
+    let mut bytes = 0;
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            bytes += copy_tree(&entry.path(), &target)?;
+        } else {
+            bytes += fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(bytes)
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| match e.file_type() {
+                    Ok(t) if t.is_dir() => dir_size(&e.path()),
+                    _ => e.metadata().map(|m| m.len()).unwrap_or(0),
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// Whether `profile` holds anything worth backing up.
+pub fn has_user_data(profile: &Path) -> bool {
+    ["places.sqlite", "logins.json", "cookies.sqlite"]
+        .iter()
+        .any(|f| profile.join(f).is_file())
+}
+
+/// Copy the important files of `profile` into a new backup; prunes old
+/// backups to [`KEEP`]. `label` is appended to the folder name.
+pub fn create(profile: &Path, dir: &Path, label: &str) -> io::Result<Backup> {
+    let at = now();
+    let (taken, taken_ms) = (at.as_secs(), at.as_millis());
+    let stamp = resilience::timestamp(Duration::from_secs(taken))
+        .replace(' ', "_")
+        .replace(':', "");
+    let name = if label.is_empty() {
+        stamp
+    } else {
+        format!("{stamp}-{label}")
+    };
+    let base = name;
+    let mut name = base.clone();
+    let mut path = dir.join(&name);
+    let mut n = 2;
+    while path.exists() {
+        name = format!("{base}-{n}");
+        path = dir.join(&name);
+        n += 1;
+    }
+    let partial = dir.join(format!(".{name}.partial"));
+    let _ = fs::remove_dir_all(&partial);
+    fs::create_dir_all(&partial)?;
+    let mut bytes = 0;
+    for file in FILES {
+        for suffix in ["", "-wal"] {
+            let src = profile.join(format!("{file}{suffix}"));
+            if src.is_file() {
+                bytes += fs::copy(&src, partial.join(format!("{file}{suffix}")))?;
+            }
+        }
+    }
+    for sub in DIRS {
+        let src = profile.join(sub);
+        if src.is_dir() {
+            bytes += copy_tree(&src, &partial.join(sub))?;
+        }
+    }
+    fs::write(
+        partial.join(MANIFEST),
+        format!(
+            "OxideFox profile backup\ntaken {taken}\ntaken_ms {taken_ms}\nprofile {}\nversion {}\n",
+            profile.display(),
+            env!("CARGO_PKG_VERSION")
+        ),
+    )?;
+    fs::rename(&partial, &path)?;
+    prune(dir, KEEP);
+    Ok(Backup {
+        name,
+        path,
+        taken,
+        bytes,
+        taken_ms,
+    })
+}
+
+/// Every backup in `dir`, newest first.
+pub fn list(dir: &Path) -> Vec<Backup> {
+    let mut out: Vec<Backup> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.path().join(MANIFEST).is_file())
+                .map(|e| {
+                    let path = e.path();
+                    let manifest = fs::read_to_string(path.join(MANIFEST)).unwrap_or_default();
+                    let field = |key: &str| -> Option<u128> {
+                        manifest
+                            .lines()
+                            .find_map(|l| l.strip_prefix(key)?.trim().parse().ok())
+                    };
+                    let taken = field("taken ").unwrap_or(0) as u64;
+                    let taken_ms = field("taken_ms ").unwrap_or(u128::from(taken) * 1000);
+                    Backup {
+                        name: e.file_name().to_string_lossy().into_owned(),
+                        bytes: dir_size(&path),
+                        path,
+                        taken,
+                        taken_ms,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| {
+        b.taken_ms
+            .cmp(&a.taken_ms)
+            .then_with(|| b.name.cmp(&a.name))
+    });
+    out
+}
+
+/// Keep the `keep` newest backups.
+pub fn prune(dir: &Path, keep: usize) {
+    for old in list(dir).into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(old.path);
+    }
+}
+
+/// Whether an automatic backup is due (none yet, or the newest is older
+/// than `interval`).
+pub fn due(dir: &Path, interval: Duration) -> bool {
+    match list(dir).first() {
+        Some(newest) => now_secs().saturating_sub(newest.taken) >= interval.as_secs(),
+        None => true,
+    }
+}
+
+/// Copy `backup` back into `profile`. The engine must be stopped. Stale
+/// SQLite journals of the restored databases are removed.
+pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
+    if !backup.join(MANIFEST).is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not an OxideFox backup", backup.display()),
+        ));
+    }
+    fs::create_dir_all(profile)?;
+    let mut bytes = 0;
+    for file in FILES {
+        let src = backup.join(file);
+        if !src.is_file() {
+            continue;
+        }
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(profile.join(format!("{file}{suffix}")));
+        }
+        bytes += fs::copy(&src, profile.join(file))?;
+        let wal = backup.join(format!("{file}-wal"));
+        if wal.is_file() {
+            bytes += fs::copy(&wal, profile.join(format!("{file}-wal")))?;
+        }
+    }
+    for sub in DIRS {
+        let src = backup.join(sub);
+        if src.is_dir() {
+            let _ = fs::remove_dir_all(profile.join(sub));
+            bytes += copy_tree(&src, &profile.join(sub))?;
+        }
+    }
+    Ok(bytes)
+}
+
+/// The Gecko version that last ran `profile` (`compatibility.ini`).
+pub fn profile_gecko_version(profile: &Path) -> Option<String> {
+    let ini = fs::read_to_string(profile.join("compatibility.ini")).ok()?;
+    ini.lines()
+        .find_map(|l| l.strip_prefix("LastVersion="))
+        .map(|v| v.split('_').next().unwrap_or(v).trim().to_string())
+}
+
+/// The version of the engine in `gecko_dir` (`application.ini`).
+pub fn engine_version(gecko_dir: &Path) -> Option<String> {
+    let ini = fs::read_to_string(gecko_dir.join("application.ini")).ok()?;
+    ini.lines()
+        .find_map(|l| l.strip_prefix("Version="))
+        .map(|v| v.trim().to_string())
+}
+
+/// `1.2 MB`-style size.
+pub fn human_size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / (1u64 << 30) as f64),
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
+        b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / 1024.0),
+        b => format!("{b} B"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("oxidefox-backup-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn backup_restore_round_trip_and_pruning() {
+        let root = temp_dir("roundtrip");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(profile.join("bookmarkbackups")).unwrap();
+        assert!(!has_user_data(&profile));
+        fs::write(profile.join("places.sqlite"), "bookmarks v1").unwrap();
+        fs::write(profile.join("places.sqlite-wal"), "journal").unwrap();
+        fs::write(profile.join("logins.json"), "{}").unwrap();
+        fs::write(profile.join("bookmarkbackups/b.jsonlz4"), "bk").unwrap();
+        fs::write(profile.join("cache2"), "not saved").unwrap();
+        assert!(has_user_data(&profile));
+        assert!(due(&dir, AUTO_INTERVAL));
+
+        let first = create(&profile, &dir, "test").unwrap();
+        assert!(first.name.ends_with("-test"));
+        assert!(first.path.join("places.sqlite-wal").is_file());
+        assert!(!first.path.join("cache2").exists());
+        assert!(!due(&dir, AUTO_INTERVAL));
+        assert!(due(&dir, Duration::from_secs(0)));
+
+        fs::write(profile.join("places.sqlite"), "bookmarks v2 (broken)").unwrap();
+        fs::write(profile.join("places.sqlite-shm"), "stale").unwrap();
+        fs::remove_file(profile.join("bookmarkbackups/b.jsonlz4")).unwrap();
+        restore(&first.path, &profile).unwrap();
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "bookmarks v1"
+        );
+        assert!(!profile.join("places.sqlite-shm").exists());
+        assert!(profile.join("bookmarkbackups/b.jsonlz4").is_file());
+
+        for _ in 0..KEEP + 2 {
+            create(&profile, &dir, "").unwrap();
+        }
+        assert_eq!(list(&dir).len(), KEEP);
+        assert!(restore(&root, &profile).is_err(), "not a backup folder");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn versions_and_sizes() {
+        let root = temp_dir("versions");
+        fs::write(
+            root.join("compatibility.ini"),
+            "[Compatibility]\nLastVersion=140.0_20250101000000/20250101000000\n",
+        )
+        .unwrap();
+        fs::write(root.join("application.ini"), "[App]\nVersion=141.0\n").unwrap();
+        assert_eq!(profile_gecko_version(&root).as_deref(), Some("140.0"));
+        assert_eq!(engine_version(&root).as_deref(), Some("141.0"));
+        assert_eq!(human_size(512), "512 B");
+        assert_eq!(human_size(3 * 1024 * 1024), "3.0 MB");
+        let _ = fs::remove_dir_all(root);
+    }
+}

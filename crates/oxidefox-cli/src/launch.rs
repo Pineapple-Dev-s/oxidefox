@@ -572,6 +572,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     let mut config = config;
     let mut overrides = overrides;
     let guard = CrashGuard::new(&data_dir(&env_var));
+    auto_backup(&engine, &profile_dir, &data_dir(&env_var), log);
     loop {
         // Safe mode after repeated start-up crashes: leave out the user's
         // extra prefs, the usual culprits, for one session.
@@ -690,6 +691,31 @@ fn run_engine_once(
         )),
     }
     Ok(status.code().unwrap_or(0))
+}
+
+/// Back the profile up before the engine starts, when a backup is due
+/// (weekly) or the engine version changed since the profile last ran.
+fn auto_backup(engine: &Engine, profile_dir: &Path, data: &Path, log: &mut dyn FnMut(&str)) {
+    use crate::backup;
+    if !backup::has_user_data(profile_dir) {
+        return;
+    }
+    let dir = backup::backups_dir(data);
+    let engine_version = engine.dir().and_then(backup::engine_version);
+    let profile_version = backup::profile_gecko_version(profile_dir);
+    let label = match (&engine_version, &profile_version) {
+        (Some(new), Some(old)) if new != old => format!("before-gecko-{new}"),
+        _ if backup::due(&dir, backup::AUTO_INTERVAL) => "auto".to_string(),
+        _ => return,
+    };
+    match backup::create(profile_dir, &dir, &label) {
+        Ok(done) => log(&format!(
+            "backup: {} ({})",
+            done.path.display(),
+            backup::human_size(done.bytes)
+        )),
+        Err(err) => log(&format!("warning: profile backup failed ({err})")),
+    }
 }
 
 /// The release's desktop entry point (`OxideFox.exe` next to `gecko/`), when

@@ -14,6 +14,7 @@
 //! - `oxidefox doctor` — diagnose a launch problem.
 //! - `oxidefox shortcuts` — Start-menu / desktop shortcuts.
 //! - `oxidefox default-browser` — make OxideFox the default browser.
+//! - `oxidefox backup` — list, take and restore profile backups.
 //! - `oxidefox profile-reset` — start over with a fresh profile.
 
 mod commands;
@@ -53,6 +54,7 @@ fn main() -> ExitCode {
         "shortcuts" => commands::cmd_shortcuts(&args[2..]),
         "default-browser" => commands::cmd_default_browser(&args[2..]),
         "profile-reset" => commands::cmd_profile_reset(&args[2..]),
+        "backup" => commands::cmd_backup(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -90,6 +92,7 @@ fn print_usage() {
     println!("  oxidefox doctor                      check the engine, HUD, config, ports");
     println!("  oxidefox shortcuts [--desktop] [--remove]");
     println!("  oxidefox default-browser [--status] [--remove]");
+    println!("  oxidefox backup [list | now | restore <name>]   profile backups");
     println!("  oxidefox profile-reset               move the profile aside, start fresh");
 }
 

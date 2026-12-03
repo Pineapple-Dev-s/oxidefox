@@ -132,6 +132,16 @@ jobs:
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
           exit $status
 
+      - name: Screenshot previews (small JPEGs as annotations, readable without artifacts)
+        if: always() && matrix.target == 'linux-x64'
+        shell: bash
+        run: |
+          for f in screenshots-${{ matrix.target }}/*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize 960x -quality 50 /tmp/preview.jpg || continue
+            echo "::notice title=screenshot $(basename "$f")::$(base64 -w0 /tmp/preview.jpg)"
+          done
+
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()
         uses: actions/upload-artifact@v4

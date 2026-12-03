@@ -101,12 +101,52 @@ cargo run -q -p oxidefox-cli --offline -- launch --dry-run  # print the plan
 cargo run -q -p oxidefox-cli --offline -- launch -- https://example.org   # engine args after --
 ```
 
-`oxidefox launch [--gecko <firefox>] [--profile <dir>] [--daemon-port n] [--rdp-port n] [--addon auto|rdp|profile] [--no-daemon]`:
+`oxidefox launch [--gecko <firefox>] [--profile <dir>] [--config <file>] [--daemon-port n] [--rdp-port n] [--addon auto|rdp|profile] [--no-daemon]`:
 1. Finds the engine: `gecko/` next to the executable first, then Firefox Developer Edition, Nightly, ESR, then release.
-2. Writes the profile to `%LOCALAPPDATA%\OxideFox\profile`, `~/Library/Application Support/OxideFox/profile` or `~/.local/share/oxidefox/profile`.
-3. Serves the daemon from a thread of the same process, or reuses a running one.
+2. Reads `config.json` and writes the profile to `%LOCALAPPDATA%\OxideFox\profile`, `~/Library/Application Support/OxideFox/profile` or `~/.local/share/oxidefox/profile`. A weekly backup of the profile (and one before every engine update) is taken first.
+3. Serves the daemon from a thread of the same process (the next free port if 9477 is taken), or reuses a running one.
 4. Loads the HUD from the profile (unbranded engine) or installs it over RDP (branded Firefox).
-5. Waits for the browser to exit.
+5. Waits for the browser to exit, and starts it again when the settings page asked for a restart.
+
+A second launch while OxideFox runs opens a new window in the running browser (links from other apps included).
+
+### Personalise it
+
+Every setting lives in one file, `config.json`, in the data folder. You can change it in three ways: the **Settings** button on the start page (the HUD's options page), `oxidefox config`, or a text editor.
+
+| Key | Values | Default |
+|---|---|---|
+| `homepage` | `start` (the OxideFox start page) or a URL | `start` |
+| `search` | `duckduckgo`, `google`, `bing`, `qwant`, `startpage`, `brave`, `ecosia`, `wikipedia`, or your own `https://…{q}…` | `duckduckgo` |
+| `theme` · `accent` | `dark`, `light`, `system` · `#rrggbb` | `dark` · `#ff4f00` |
+| `language` | `auto`, `fr`, `en-US`, `de`, `es-ES`, `it`, `pt-BR`, `nl`, `pl` (language packs ship with the engine) | `auto` |
+| `privacy` | `balanced`, `strict` (fingerprinting resistance, memory-only cache, strict DoH) | `balanced` |
+| `https_only` · `doh` | HTTPS-Only mode · `off`, `cloudflare`, `quad9`, `mullvad`, `nextdns`, a URL | `true` · `off` |
+| `clear_on_exit` | `none`, `cookies`, `history`, `all` | `none` |
+| `adblock` · `drm` · `passwords` · `restore_session` · `vertical_tabs` | `true` / `false` | uBlock Origin on, DRM off, the rest on |
+| `shortcuts` · `check_updates` | Start-menu shortcut · start-page notice when a release is out | `true` |
+| `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
+
+```bash
+oxidefox config show                     # every value; `keys` documents them
+oxidefox config set theme light          # validated; "restart OxideFox to apply"
+oxidefox config set search "https://kagi.com/search?q={q}"
+oxidefox config reset
+```
+
+Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js` next to it; it is appended last to `user.js`. The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
+
+### Keep it running
+
+| Command | What it does |
+|---|---|
+| `oxidefox doctor` | checks the engine, HUD, config, profile, ports, policies, crashes, backups and the default browser, and tells you what to fix |
+| `oxidefox default-browser [--status] [--remove]` | registers OxideFox per user, without admin rights (Windows registry under `HKCU`, `xdg-settings` on Linux); the settings page has the same button |
+| `oxidefox shortcuts [--desktop] [--remove]` | Start-menu / desktop shortcut (also refreshed automatically when the folder moves) |
+| `oxidefox backup [list \| now \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; five are kept, and a restore saves the current state first |
+| `oxidefox profile-reset` | moves the profile aside and starts fresh |
+
+If the engine crashes at start-up twice in a row, the next start uses **safe mode**: it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
 
 The script launchers remain available:
 

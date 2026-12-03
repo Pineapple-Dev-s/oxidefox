@@ -160,6 +160,27 @@ Methods: `ping`, `health.status`, `capability.list`, `capability.describe`,
 `capability.ping`, `capability.execute`. Error codes follow JSON-RPC 2.0
 (`-32700` parse error, `-32601` method not found, `-32602` invalid params).
 
+#### Host methods (launcher only)
+
+An embedding program can add methods through `Server::with_host_methods`.
+They are consulted only for names the contract above does not define, so
+they extend the wire contract but never change it. The OxideFox launcher
+(`oxidefox launch`, `OxideFox.exe`) uses this to serve the settings page
+(`crates/oxidefox-cli/src/browser_host.rs`):
+
+| Method | Params | Result |
+|---|---|---|
+| `browser.info` | — | version, engine, bundled, profile, config path, daemon port, `restartNeeded`, `safeMode` |
+| `browser.config.get` | — | `{ path, config, warnings, keys: [{ key, values, help, options? }], restartNeeded }` |
+| `browser.config.set` | `{ "values": { key: value, … } }` | the same snapshot; `-32602` and nothing written when a value is invalid |
+| `browser.config.reset` | — | the snapshot with the defaults |
+| `browser.restart` | — | `{ "restarting": true }`: the HUD then closes the windows and the launcher starts Gecko again with the new settings |
+| `browser.default.get` | — | `{ supported, isDefault }` |
+| `browser.default.set` | — | `{ isDefault, confirmInSettings }` |
+
+`-32010` means the settings file could not be written. A daemon started with
+`oxidefox serve` has no host methods and answers `-32601`.
+
 ## Layer 4 — AI Coding Agents
 
 Agents consume the JSON-RPC surface. `m10` (Agent Tab Pilot) provides

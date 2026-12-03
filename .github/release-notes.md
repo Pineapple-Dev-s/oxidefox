@@ -16,6 +16,13 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.4 :**
+- **Réglages dans le navigateur** (bouton « Réglages » de la page de démarrage) : thème, couleur d'accent, langue (9 langues incluses), moteur de recherche (ou le vôtre), bloqueur de pubs, DNS chiffré, mode HTTPS uniquement, effacement à la fermeture, vie privée stricte… « Enregistrer et redémarrer » applique tout, vos onglets sont restaurés.
+- **Page de démarrage OxideFox** (nouvel onglet et accueil) : horloge, recherche, sites favoris, outils, avis de nouvelle version.
+- **Navigateur par défaut** en un clic, raccourci dans le menu Démarrer, icône OxideFox.
+- **Robustesse** : sauvegarde automatique du profil (chaque semaine et avant chaque mise à jour du moteur), mode sans échec après deux plantages au démarrage, port de secours si 9477 est pris, journaux conservés.
+- **En ligne de commande** : `oxidefox config`, `oxidefox doctor`, `oxidefox backup`, `oxidefox default-browser`, `oxidefox shortcuts`, `oxidefox profile-reset`.
+
 **Raccourcis :**
 - <kbd>Alt</kbd>+<kbd>K</kbd> : barre de commandes
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> : panneau HUD
@@ -33,4 +40,6 @@ Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./Oxid
 
 macOS: the archive is the launcher package and needs an installed Firefox.
 
-Each archive is started headless in CI with its bundled engine before it is published, and the test checks that the HUD connects to the daemon. It has not been hand-tested yet. Checksums are in `SHA256SUMS.txt`.
+New in 0.4: in-browser settings with one-click restart (theme, accent, 9 languages, search engine or your own, ad blocker, DoH, HTTPS-Only, clear on exit, strict privacy), the OxideFox start page, default-browser registration, Start-menu shortcut and icon, automatic profile backups, safe mode after repeated start-up crashes, daemon port fallback, and the `config`, `doctor`, `backup`, `default-browser`, `shortcuts` and `profile-reset` commands.
+
+Each archive is started headless in CI with its bundled engine before it is published: the test checks that the HUD connects to the daemon, that the settings methods answer, and drives the browser over Marionette to open the start and settings pages and take screenshots. It has not been hand-tested yet. Checksums are in `SHA256SUMS.txt`.

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <script type="module" src="start.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <span id="daemon" class="pill" role="status"><span class="dot"></span><span id="daemon-text"></span></span>
+      <a id="update" class="pill update" hidden></a>
+    </header>
+    <main>
+      <img class="logo" src="../icons/icon.svg" alt="" width="72" height="72" />
+      <h1><span id="greeting"></span><span class="clock" id="clock"></span></h1>
+      <form id="search-form" role="search">
+        <input id="search" type="search" autocomplete="off" spellcheck="false" autofocus />
+        <button type="submit" aria-label="Go">↵</button>
+      </form>
+      <section aria-labelledby="sites-title">
+        <h2 id="sites-title"></h2>
+        <ol id="sites" class="tiles"></ol>
+        <p id="no-sites" class="hint" hidden></p>
+      </section>
+      <section aria-labelledby="tools-title">
+        <h2 id="tools-title"></h2>
+        <div class="tools">
+          <button type="button" id="open-hud"></button>
+          <button type="button" id="open-wall"></button>
+          <button type="button" id="open-private"></button>
+          <button type="button" id="open-settings"></button>
+        </div>
+        <p id="keys" class="hint"></p>
+        <p id="settings-help" class="hint" hidden></p>
+      </section>
+    </main>
+  </body>
+</html>

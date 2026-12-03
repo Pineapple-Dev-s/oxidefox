@@ -1,0 +1,223 @@
+/* OxideFox start page. The accent and the light palette are applied by
+   start.mjs from the profile's settings (storage.managed). */
+
+:root {
+  --ox-accent: var(--ox-rust);
+  --ox-on-accent: #09090b;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --ox-obsidian: #f6f6f7;
+  --ox-carbon: #ffffff;
+  --ox-hairline: #e4e4e7;
+  --ox-titanium: #18181b;
+  --ox-muted: #52525b;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --ox-obsidian: #f6f6f7;
+    --ox-carbon: #ffffff;
+    --ox-hairline: #e4e4e7;
+    --ox-titanium: #18181b;
+    --ox-muted: #52525b;
+    color-scheme: light;
+  }
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 500px at 50% -200px, color-mix(in srgb, var(--ox-accent) 14%, transparent), transparent),
+    var(--ox-obsidian);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ox-space-2);
+  padding: var(--ox-space-3) var(--ox-space-4);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ox-muted);
+  border: 1px solid var(--ox-hairline);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--ox-carbon);
+  text-decoration: none;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ox-amber);
+}
+
+.pill[data-up="true"] .dot {
+  background: var(--ox-green);
+}
+
+.update {
+  color: var(--ox-on-accent);
+  background: var(--ox-accent);
+  border-color: var(--ox-accent);
+  font-weight: 600;
+}
+
+main {
+  width: min(720px, 92vw);
+  margin: 6vh auto 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ox-space-6);
+}
+
+.logo {
+  filter: drop-shadow(0 8px 24px color-mix(in srgb, var(--ox-accent) 30%, transparent));
+}
+
+h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--ox-muted);
+  font-weight: 400;
+}
+
+#search-form {
+  width: 100%;
+  display: flex;
+  border: 1px solid var(--ox-hairline);
+  border-radius: 14px;
+  background: var(--ox-carbon);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+#search-form:focus-within {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+}
+
+#search-form input {
+  flex: 1;
+  font: inherit;
+  font-size: 17px;
+  padding: 14px 18px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ox-titanium);
+}
+
+#search-form button {
+  border: 0;
+  padding: 0 18px;
+  font-size: 18px;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}
+
+section {
+  width: 100%;
+}
+
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ox-muted);
+  margin: 0 0 var(--ox-space-2);
+}
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ox-space-2);
+}
+
+.tiles a,
+.tools button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  text-decoration: none;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tiles a:hover,
+.tools button:hover,
+.tiles a:focus-visible,
+.tools button:focus-visible {
+  border-color: var(--ox-accent);
+  outline: none;
+}
+
+.tiles img,
+.tiles .letter {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 5px;
+}
+
+.tiles .letter {
+  display: grid;
+  place-items: center;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.tiles span.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--ox-space-2);
+}
+
+.hint {
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin: var(--ox-space-2) 0 0;
+}

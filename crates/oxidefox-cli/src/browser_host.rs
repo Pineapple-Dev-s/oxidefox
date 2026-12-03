@@ -1,0 +1,297 @@
+//! `browser.*` JSON-RPC methods served by the launcher's in-process daemon,
+//! so the HUD's settings page can read and change `config.json` and restart
+//! the browser:
+//!
+//! | Method                 | Params                              | Result                         |
+//! |------------------------|-------------------------------------|--------------------------------|
+//! | `browser.info`         | —                                   | versions, paths, engine        |
+//! | `browser.config.get`   | —                                   | [`BrowserHost::snapshot`]      |
+//! | `browser.config.set`   | `{ "values": { key: value, … } }`   | snapshot after the change      |
+//! | `browser.config.reset` | —                                   | snapshot with the defaults     |
+//! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
+//!
+//! `browser.config.set` validates every value first and writes nothing if
+//! one is invalid. `browser.restart` only raises a flag: the HUD then closes
+//! the browser windows, Gecko exits with the session saved, and the launcher
+//! applies the new settings and starts Gecko again.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use oxidefox_daemon::server::{HostMethods, ERR_INVALID_PARAMS};
+use oxidefox_protocol::json::Json;
+
+use crate::config::{self, Config, DOH_RESOLVERS, KEYS, SEARCH_ENGINES};
+
+/// Error code for an I/O failure while saving the settings.
+pub const ERR_SAVE_FAILED: i64 = -32010;
+
+/// Interface languages offered by the settings page (Mozilla language packs
+/// bundled with the engine, plus English).
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("auto", "Automatic (system)"),
+    ("fr", "Français"),
+    ("en-US", "English"),
+    ("es-ES", "Español"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("pt-BR", "Português (Brasil)"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+];
+
+/// State shared between the daemon thread and the launcher.
+pub struct BrowserHost {
+    config_file: PathBuf,
+    info: Json,
+    applied: Mutex<Config>,
+    restart: Arc<AtomicBool>,
+}
+
+impl BrowserHost {
+    /// A host for `config_file`; `applied` is the config the running
+    /// browser was started with; `info` is returned by `browser.info`.
+    pub fn new(config_file: PathBuf, applied: Config, info: Json) -> Self {
+        BrowserHost {
+            config_file,
+            info,
+            applied: Mutex::new(applied),
+            restart: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Whether `browser.restart` was called; clears the flag.
+    pub fn take_restart(&self) -> bool {
+        self.restart.swap(false, Ordering::SeqCst)
+    }
+
+    /// Record the config the (re)started browser now runs with.
+    pub fn set_applied(&self, config: Config) {
+        if let Ok(mut applied) = self.applied.lock() {
+            *applied = config;
+        }
+    }
+
+    /// Everything the settings page needs: path, values, warnings, the key
+    /// reference with selectable options, and whether a restart is pending.
+    pub fn snapshot(&self) -> Json {
+        let loaded = config::load(&self.config_file);
+        let values: Vec<(&str, Json)> = KEYS
+            .iter()
+            .filter_map(|doc| config::get(&loaded.config, doc.key).map(|v| (doc.key, v)))
+            .collect();
+        let keys = KEYS
+            .iter()
+            .map(|doc| {
+                let mut entry = vec![
+                    ("key", Json::String(doc.key.into())),
+                    ("values", Json::String(doc.values.into())),
+                    ("help", Json::String(doc.help.into())),
+                ];
+                if let Some(options) = options(doc.key) {
+                    entry.push(("options", options));
+                }
+                Json::obj(entry)
+            })
+            .collect();
+        let restart_needed = self
+            .applied
+            .lock()
+            .map(|applied| *applied != loaded.config)
+            .unwrap_or(false);
+        Json::obj(vec![
+            ("path", Json::String(self.config_file.display().to_string())),
+            ("config", Json::obj(values)),
+            (
+                "warnings",
+                Json::Array(loaded.warnings.into_iter().map(Json::String).collect()),
+            ),
+            ("keys", Json::Array(keys)),
+            ("restartNeeded", Json::Bool(restart_needed)),
+        ])
+    }
+
+    fn set(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let values = match params.get("values") {
+            Some(Json::Object(map)) if !map.is_empty() => map,
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "expected { \"values\": { key: value, … } }".into(),
+                ))
+            }
+        };
+        let mut next = config::load(&self.config_file).config;
+        let mut errors = Vec::new();
+        for (key, value) in values {
+            if let Err(err) = config::apply(&mut next, key, value) {
+                errors.push(format!("{key}: {err}"));
+            }
+        }
+        if next.daemon_port == next.rdp_port {
+            errors.push("daemon_port and rdp_port must differ".into());
+        }
+        if !errors.is_empty() {
+            return Err((ERR_INVALID_PARAMS, errors.join("; ")));
+        }
+        config::save(&self.config_file, &next).map_err(|e| (ERR_SAVE_FAILED, e))?;
+        Ok(self.snapshot())
+    }
+}
+
+/// Selectable options for enumerated keys: `[{ value, label }]`.
+fn options(key: &str) -> Option<Json> {
+    let pairs: Vec<(String, String)> = match key {
+        "search" => SEARCH_ENGINES
+            .iter()
+            .map(|e| (e.id.into(), e.name.into()))
+            .collect(),
+        "theme" => vec![
+            ("dark".into(), "Obsidian (dark)".into()),
+            ("light".into(), "Paper (light)".into()),
+            ("system".into(), "System".into()),
+        ],
+        "privacy" => vec![
+            ("balanced".into(), "Balanced".into()),
+            ("strict".into(), "Strict".into()),
+        ],
+        "doh" => std::iter::once(("off".to_string(), "Off".to_string()))
+            .chain(
+                DOH_RESOLVERS
+                    .iter()
+                    .map(|(id, _)| (id.to_string(), id.to_string())),
+            )
+            .collect(),
+        "language" => LANGUAGES
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect(),
+        _ => return None,
+    };
+    Some(Json::Array(
+        pairs
+            .into_iter()
+            .map(|(value, label)| {
+                Json::obj(vec![
+                    ("value", Json::String(value)),
+                    ("label", Json::String(label)),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+impl HostMethods for BrowserHost {
+    fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+        Some(match method {
+            "browser.info" => {
+                let mut info = self.info.clone();
+                info["restartNeeded"] = self.snapshot()["restartNeeded"].clone();
+                Ok(info)
+            }
+            "browser.config.get" => Ok(self.snapshot()),
+            "browser.config.set" => self.set(params),
+            "browser.config.reset" => config::save(&self.config_file, &Config::default())
+                .map(|_| self.snapshot())
+                .map_err(|e| (ERR_SAVE_FAILED, e)),
+            "browser.restart" => {
+                self.restart.store(true, Ordering::SeqCst);
+                Ok(Json::obj(vec![("restarting", Json::Bool(true))]))
+            }
+            _ => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host(tag: &str) -> (BrowserHost, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("oxidefox-host-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = config::config_path(&dir);
+        (
+            BrowserHost::new(
+                file.clone(),
+                Config::default(),
+                Json::obj(vec![("version", Json::String("x".into()))]),
+            ),
+            dir,
+        )
+    }
+
+    fn values(pairs: Vec<(&str, Json)>) -> Json {
+        Json::obj(vec![("values", Json::obj(pairs))])
+    }
+
+    #[test]
+    fn get_set_reset_round_trip_and_track_pending_restart() {
+        let (host, dir) = host("roundtrip");
+        let snap = host
+            .call("browser.config.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(snap["config"]["theme"], Json::String("dark".into()));
+        assert_eq!(snap["restartNeeded"], Json::Bool(false));
+        assert!(snap["keys"].to_string().contains("\"options\""));
+
+        let after = host
+            .call(
+                "browser.config.set",
+                &values(vec![
+                    ("theme", Json::String("light".into())),
+                    ("accent", Json::String("#2563eb".into())),
+                ]),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(after["config"]["accent"], Json::String("#2563eb".into()));
+        assert_eq!(after["restartNeeded"], Json::Bool(true));
+
+        let info = host.call("browser.info", &Json::Null).unwrap().unwrap();
+        assert_eq!(info["restartNeeded"], Json::Bool(true));
+
+        let reset = host
+            .call("browser.config.reset", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reset["config"]["theme"], Json::String("dark".into()));
+        assert_eq!(reset["restartNeeded"], Json::Bool(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_values_write_nothing() {
+        let (host, dir) = host("invalid");
+        let err = host
+            .call(
+                "browser.config.set",
+                &values(vec![
+                    ("theme", Json::String("light".into())),
+                    ("accent", Json::String("red".into())),
+                ]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
+        assert!(err.1.contains("accent"));
+        assert!(!config::config_path(&dir).exists());
+        assert!(host
+            .call("browser.config.set", &Json::Null)
+            .unwrap()
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restart_flag_and_unknown_methods() {
+        let (host, _dir) = host("restart");
+        assert!(!host.take_restart());
+        host.call("browser.restart", &Json::Null).unwrap().unwrap();
+        assert!(host.take_restart());
+        assert!(!host.take_restart(), "the flag is consumed");
+        assert!(host.call("browser.nope", &Json::Null).is_none());
+    }
+}

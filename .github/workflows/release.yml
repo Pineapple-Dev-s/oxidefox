@@ -59,6 +59,8 @@ jobs:
 
       - name: Build
         run: cargo build --release --offline -p oxidefox-cli
+        env:
+          OXIDEFOX_RELEASE: ${{ github.ref_name }}
 
       - name: Smoke test
         shell: bash

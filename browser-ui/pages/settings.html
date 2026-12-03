@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox · Settings</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="settings.css" />
+    <script type="module" src="settings.mjs"></script>
+  </head>
+  <body>
+    <main class="settings">
+      <header class="head">
+        <img src="../icons/icon.svg" alt="" width="40" height="40" />
+        <h1 id="title">OxideFox</h1>
+      </header>
+      <p id="banner" class="banner" role="status" hidden></p>
+      <form id="form" novalidate></form>
+      <footer class="actions">
+        <button type="button" id="reset" class="ghost"></button>
+        <span class="spacer"></span>
+        <button type="button" id="save"></button>
+        <button type="button" id="save-restart" class="primary"></button>
+      </footer>
+      <p id="path" class="hint"></p>
+    </main>
+  </body>
+</html>

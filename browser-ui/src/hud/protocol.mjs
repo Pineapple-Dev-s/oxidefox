@@ -47,6 +47,8 @@ export const MSG = Object.freeze({
   WORKSPACES: "oxidefox:workspaces",
   /** sidebar → background: settings `{ daemonPort? }` (read when omitted). */
   SETTINGS: "oxidefox:settings",
+  /** settings page → background: restart the browser through the launcher. */
+  RESTART_BROWSER: "oxidefox:restart-browser",
 });
 
 /** Where a command runs. */

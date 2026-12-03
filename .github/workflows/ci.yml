@@ -123,7 +123,17 @@ jobs:
           stage=dist/OxideFox-ci-${{ matrix.target }}
           "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}"
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}" \
+            --screenshots screenshots-${{ matrix.target }} --expect-start-page
+
+      - name: Screenshots of the real browser (start page, settings, web page, window)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OxideFox-screenshots-${{ matrix.target }}
+          path: screenshots-${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:

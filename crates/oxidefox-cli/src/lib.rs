@@ -5,8 +5,16 @@
 //!
 //! - [`profile`] — writes the hardened Gecko profile.
 //! - [`rdp`] — a std-only Firefox Remote Debugging Protocol client.
+//! - [`config`] — the user's `config.json`.
+//! - [`personalize`] — turns the config into prefs, CSS and policies.
 //! - [`launch`] — finds the engine and runs the whole browser.
+//! - [`browser_host`] — the `browser.*` settings methods of the daemon.
+//! - [`shortcuts`] — Start-menu / application-menu integration.
 
+pub mod browser_host;
+pub mod config;
 pub mod launch;
+pub mod personalize;
 pub mod profile;
 pub mod rdp;
+pub mod shortcuts;

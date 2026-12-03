@@ -56,6 +56,16 @@ impl Default for ServerConfig {
     }
 }
 
+/// Methods provided by the program hosting the daemon (the browser
+/// launcher), e.g. `browser.config.get`. They are consulted only for methods
+/// the daemon itself does not know, so they can never shadow the built-in
+/// wire contract.
+pub trait HostMethods: Send + Sync {
+    /// Handle `method`; `None` means "not mine" (method not found).
+    /// `Err((code, message))` becomes a JSON-RPC error.
+    fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>>;
+}
+
 /// Connection and request counters reported by `health.status`.
 #[derive(Debug, Default)]
 pub struct Stats {
@@ -83,6 +93,7 @@ pub struct Server {
     config: Arc<ServerConfig>,
     stats: Arc<Stats>,
     started: Instant,
+    host: Option<Arc<dyn HostMethods>>,
 }
 
 impl Server {
@@ -98,7 +109,14 @@ impl Server {
             config: Arc::new(config),
             stats: Arc::new(Stats::default()),
             started: Instant::now(),
+            host: None,
         }
+    }
+
+    /// Add host-provided methods (see [`HostMethods`]).
+    pub fn with_host_methods(mut self, host: Arc<dyn HostMethods>) -> Self {
+        self.host = Some(host);
+        self
     }
 
     /// The `health.status` report.
@@ -175,11 +193,19 @@ impl Server {
                     None => RpcResponse::err(request.id, ERR_METHOD_NOT_FOUND, "slot not found"),
                 }
             }
-            other => RpcResponse::err(
-                id,
-                ERR_METHOD_NOT_FOUND,
-                format!("unknown method '{}'", other),
-            ),
+            other => match self
+                .host
+                .as_ref()
+                .and_then(|h| h.call(other, &request.params))
+            {
+                Some(Ok(result)) => RpcResponse::ok(id, result),
+                Some(Err((code, message))) => RpcResponse::err(id, code, message),
+                None => RpcResponse::err(
+                    id,
+                    ERR_METHOD_NOT_FOUND,
+                    format!("unknown method '{}'", other),
+                ),
+            },
         }
     }
 
@@ -416,6 +442,43 @@ pub fn spawn(registry: Arc<CapabilityRegistry>, port: u16) -> io::Result<thread:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Echo;
+
+    impl HostMethods for Echo {
+        fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+            match method {
+                "host.echo" => Some(Ok(params.clone())),
+                "host.fail" => Some(Err((ERR_INVALID_PARAMS, "nope".into()))),
+                "ping" => Some(Ok(Json::String("shadowed".into()))),
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn host_methods_extend_but_never_shadow_the_contract() {
+        let server = Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+            .with_host_methods(Arc::new(Echo));
+        let echo = server.dispatch(&RpcRequest::new(
+            1,
+            "host.echo",
+            Json::obj(vec![("a", Json::Bool(true))]),
+        ));
+        assert_eq!(echo.to_json()["result"]["a"], Json::Bool(true));
+        let fail = server.dispatch(&RpcRequest::new(2, "host.fail", Json::Null));
+        assert_eq!(
+            fail.to_json()["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
+        let ping = server.dispatch(&RpcRequest::new(3, "ping", Json::Null));
+        assert_eq!(ping.to_json()["result"], Json::String("pong".into()));
+        let missing = server.dispatch(&RpcRequest::new(4, "host.nothing", Json::Null));
+        assert_eq!(
+            missing.to_json()["error"]["code"],
+            Json::Number(ERR_METHOD_NOT_FOUND as f64)
+        );
+    }
     use crate::CapabilityRegistry;
 
     fn server() -> Server {

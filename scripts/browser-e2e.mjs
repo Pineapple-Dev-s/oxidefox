@@ -14,12 +14,20 @@
  * profile, the add-on install (profile proxy or RDP), the extension's
  * background page booting, and the WebSocket handshake. It then sends an RPC
  * through the daemon as a final liveness check and tears everything down.
+ *
+ * With `--screenshots <dir>` it also drives Gecko over Marionette (Firefox's
+ * automation protocol, spoken here in plain Node): it opens a new tab and
+ * checks that the OxideFox start page answers, reads the settings through
+ * the daemon (`browser.config.get`, as the settings page does), and saves
+ * PNG screenshots of the start page, the settings page, a web page and the
+ * whole browser window.
  */
 
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -32,6 +40,8 @@ const launcher = opt("launcher", null);
 const gecko = opt("gecko", null);
 const addon = opt("addon", "auto");
 const timeoutMs = Number(opt("timeout", "120")) * 1000;
+const shotsDir = opt("screenshots", null);
+const expectStart = args.includes("--expect-start-page");
 if (!launcher) {
   console.error("usage: browser-e2e.mjs --launcher <oxidefox> [--gecko <firefox>] [--addon auto|rdp|profile]");
   process.exit(2);
@@ -46,6 +56,136 @@ const freePort = () =>
       srv.close(() => resolve(port));
     });
   });
+
+const rpc = (port, method, params = null) =>
+  new Promise((resolve) => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+    const req = request(
+      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout: 5000, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
+      (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(text));
+          } catch {
+            resolve(null);
+          }
+        });
+      },
+    );
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => req.destroy());
+    req.end(body);
+  });
+
+/** A minimal Marionette client: `len:json` frames, `[0, id, name, params]` commands. */
+class Marionette {
+  static async open(port, deadline) {
+    while (Date.now() < deadline) {
+      try {
+        const m = new Marionette();
+        await m._connect(port);
+        return m;
+      } catch {
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    throw new Error(`Marionette did not answer on port ${port}`);
+  }
+  _connect(port) {
+    return new Promise((resolve, reject) => {
+      this.buf = Buffer.alloc(0);
+      this.waiters = [];
+      this.id = 0;
+      this.sock = connect(port, "127.0.0.1");
+      this.sock.on("error", reject);
+      this.sock.on("data", (chunk) => {
+        this.buf = Buffer.concat([this.buf, chunk]);
+        for (;;) {
+          const colon = this.buf.indexOf(58);
+          if (colon < 0) break;
+          const len = Number(this.buf.subarray(0, colon).toString());
+          if (this.buf.length < colon + 1 + len) break;
+          const msg = JSON.parse(this.buf.subarray(colon + 1, colon + 1 + len).toString());
+          this.buf = this.buf.subarray(colon + 1 + len);
+          const w = this.waiters.shift();
+          if (w) w(msg);
+        }
+      });
+      this.waiters.push(() => resolve());
+    });
+  }
+  send(name, params = {}) {
+    const id = ++this.id;
+    const body = Buffer.from(JSON.stringify([0, id, name, params]));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${name} timed out`)), 30000);
+      this.waiters.push((msg) => {
+        clearTimeout(timer);
+        if (msg[2]) reject(new Error(`${name}: ${msg[2].error ?? ""} ${msg[2].message ?? ""}`));
+        else resolve(msg[3]);
+      });
+      this.sock.write(`${body.length}:`);
+      this.sock.write(body);
+    });
+  }
+  close() {
+    this.sock?.destroy();
+  }
+}
+
+async function tour(port) {
+  const results = { startPage: false, settings: false, shots: [] };
+  mkdirSync(shotsDir, { recursive: true });
+  const m = await Marionette.open(port, Date.now() + 60000);
+  try {
+    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    await m.send("WebDriver:SetWindowRect", { width: 1366, height: 860 }).catch(() => {});
+    const shot = async (name) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      const { value } = await m.send("WebDriver:TakeScreenshot", { full: false });
+      writeFileSync(join(shotsDir, `${name}.png`), Buffer.from(value, "base64"));
+      results.shots.push(name);
+    };
+    // The new tab page must be the HUD's start page (chrome_url_overrides):
+    // ask the browser chrome which URL a new tab opens, then load it.
+    await m.send("Marionette:SetContext", { value: "chrome" });
+    let startUrl = "";
+    for (let i = 0; i < 15 && !startUrl.startsWith("moz-extension://"); i += 1) {
+      startUrl = String(
+        (
+          await m.send("WebDriver:ExecuteScript", {
+            script: 'const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs"); return AboutNewTab.newTabURL;',
+            args: [],
+          })
+        ).value ?? "",
+      );
+      if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
+    }
+    await m.send("Marionette:SetContext", { value: "content" });
+    if (startUrl) await m.send("WebDriver:Navigate", { url: startUrl }).catch(() => {});
+    const title = (await m.send("WebDriver:GetTitle")).value;
+    results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
+    console.log(`browser-e2e: new tab → ${startUrl || "(default)"} ("${title}")`);
+    await shot("01-start-page");
+    if (startUrl.startsWith("moz-extension://")) {
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
+      await new Promise((r) => setTimeout(r, 2000));
+      const rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;
+      results.settings = rows >= 10;
+      console.log(`browser-e2e: settings page shows ${rows} settings`);
+      await shot("02-settings");
+    }
+    await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
+    await shot("03-web-page");
+    await m.send("Marionette:SetContext", { value: "chrome" });
+    await shot("04-browser-window");
+  } finally {
+    m.close();
+  }
+  return results;
+}
 
 const health = (port) =>
   new Promise((resolve) => {
@@ -70,11 +210,28 @@ const health = (port) =>
 const daemonPort = Number(opt("daemon-port", "9477"));
 let rdpPort = await freePort();
 while (rdpPort === daemonPort) rdpPort = await freePort();
+const marionettePort = shotsDir ? await freePort() : null;
 const profile = mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
+const configFile = join(profile + "-config.json");
+// A config exercising the personalisation path; Marionette's "recommended
+// prefs" are turned off so the test sees the profile exactly as users do.
+writeFileSync(
+  configFile,
+  JSON.stringify({
+    theme: "dark",
+    accent: "#10b981",
+    adblock: false,
+    shortcuts: false,
+    check_updates: false,
+    prefs: marionettePort ? { "marionette.port": marionettePort, "remote.prefs.recommended": false } : {},
+  }),
+);
 
-const launchArgs = ["launch", "--profile", profile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
+const launchArgs = ["launch", "--profile", profile, "--config", configFile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
 if (gecko) launchArgs.push("--gecko", gecko);
-launchArgs.push("--", "--headless", "about:blank");
+launchArgs.push("--", "--headless");
+if (marionettePort) launchArgs.push("--marionette");
+launchArgs.push("about:blank");
 
 console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);
 const child = spawn(launcher, launchArgs, {
@@ -115,6 +272,25 @@ try {
   if (ok) {
     console.log(`browser-e2e: the HUD connected to the daemon from inside Gecko after ${seconds}s`);
     console.log(`browser-e2e: health ${JSON.stringify(last)}`);
+    const snapshot = await rpc(daemonPort, "browser.config.get");
+    const accent = snapshot?.result?.config?.accent;
+    console.log(`browser-e2e: browser.config.get → accent ${accent}, ${snapshot?.result?.keys?.length ?? 0} keys`);
+    if (accent !== "#10b981") {
+      console.error("browser-e2e: the launcher's settings methods did not answer as expected");
+      ok = false;
+    }
+    if (ok && marionettePort) {
+      try {
+        const t = await tour(marionettePort);
+        console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);
+        if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
+        if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");
+        if (expectStart && !(t.startPage && t.settings)) ok = false;
+      } catch (err) {
+        console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
+        if (expectStart) ok = false;
+      }
+    }
   } else {
     console.error(`browser-e2e: no extension client after ${seconds}s; last health: ${JSON.stringify(last)}`);
   }
@@ -123,6 +299,7 @@ try {
   await new Promise((r) => setTimeout(r, 1500));
   try {
     rmSync(profile, { recursive: true, force: true });
+    rmSync(configFile, { force: true });
   } catch {
     /* Windows may keep files locked briefly */
   }

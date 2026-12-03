@@ -56,6 +56,12 @@ INDEX = {
     for target, platform in PLATFORM.items()
 }
 TARGET_ARTIFACT = re.compile(r"^public/build/target\.(zip|tar\.bz2|tar\.xz)$")
+# Official Mozilla language packs bundled with the engine (installed into
+# new profiles from gecko/distribution/extensions/). English is built in.
+LANGPACKS = ["fr", "es-ES", "de", "it", "pt-BR", "nl", "pl"]
+ARCHIVE = "https://archive.mozilla.org/pub/firefox/releases"
+ARCHIVE_PLATFORM = {"windows-x64": "win64", "linux-x64": "linux-x86_64"}
+BRANDING = ROOT / "engine" / "branding"
 HUD_RUNTIME = ["manifest.json", "background", "sidebar", "devtools", "pages", "icons", "src"]
 BRAND = "OxideFox"
 
@@ -163,6 +169,46 @@ def rebrand_omni(omni: Path) -> int:
     return changed
 
 
+def install_icons(gecko: Path) -> int:
+    """Window and taskbar icons: Gecko looks them up in
+    browser/chrome/icons/default/ (main-window.ico on Windows, defaultNN.png
+    on Linux)."""
+    icons = gecko / "browser" / "chrome" / "icons" / "default"
+    icons.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for name in ("main-window.ico", "default.ico"):
+        shutil.copy(BRANDING / "oxidefox.ico", icons / name)
+        count += 1
+    for size in (16, 32, 48, 128):
+        shutil.copy(BRANDING / f"oxidefox-{size}.png", icons / f"default{size}.png")
+        count += 1
+    shutil.copy(BRANDING / "oxidefox-256.png", icons / "default256.png")
+    return count + 1
+
+
+def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | None) -> list[str]:
+    """Bundle Mozilla's signed language packs matching the engine version."""
+    dest = gecko / "distribution" / "extensions"
+    dest.mkdir(parents=True, exist_ok=True)
+    installed = []
+    for locale in LANGPACKS:
+        name = f"langpack-{locale}@firefox.mozilla.org.xpi"
+        try:
+            if local_dir is not None:
+                source = local_dir / f"{locale}.xpi"
+                if not source.exists():
+                    continue
+                shutil.copy(source, dest / name)
+            else:
+                url = f"{ARCHIVE}/{version}/{ARCHIVE_PLATFORM[target]}/xpi/{locale}.xpi"
+                with urllib.request.urlopen(url, timeout=120) as response:
+                    (dest / name).write_bytes(response.read())
+            installed.append(locale)
+        except OSError as err:
+            log(f"warning: language pack {locale} unavailable ({err})")
+    return installed
+
+
 def engine_version(gecko: Path) -> str:
     ini = (gecko / "application.ini").read_text(encoding="utf-8", errors="replace")
     match = re.search(r"(?m)^Version=(.+)$", ini)
@@ -177,6 +223,8 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--gecko-archive", type=Path, help="use a local engine archive instead of downloading")
+    parser.add_argument("--langpacks-dir", type=Path, help="use local <locale>.xpi files instead of downloading")
+    parser.add_argument("--no-langpacks", action="store_true", help="ship English only")
     args = parser.parse_args()
 
     windows = args.target.startswith("windows")
@@ -207,6 +255,10 @@ def main() -> int:
     except (zipfile.BadZipFile, UnicodeDecodeError, OSError) as err:
         log(f"warning: brand strings left unchanged ({err})")
 
+    log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
+    languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
+    log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")
+
     # Policies (written again at each launch, with the chosen daemon port) and
     # the about-dialog customization line.
     with tempfile.TemporaryDirectory() as tmp:
@@ -221,7 +273,14 @@ def main() -> int:
     )
     (gecko / "oxidefox-engine.json").write_text(
         json.dumps(
-            {"product": BRAND, "gecko": version, "source": engine_source, "unbranded": True, "accepts_unsigned": True},
+            {
+                "product": BRAND,
+                "gecko": version,
+                "source": engine_source,
+                "unbranded": True,
+                "accepts_unsigned": True,
+                "languages": ["en-US", *languages],
+            },
             indent=2,
         )
         + "\n",
@@ -243,6 +302,8 @@ def main() -> int:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(src, dst)
     shutil.copy(ROOT / "LICENSE", stage / "LICENSE.txt")
+    shutil.copytree(BRANDING, stage / "branding", ignore=shutil.ignore_patterns("*.md"))
+    langs = ", ".join(["en-US", *languages])
     start = "Double-cliquez sur OxideFox.exe" if windows else "Lancez ./OxideFox"
     start_en = "Double-click OxideFox.exe" if windows else "Run ./OxideFox"
     readme = f"""OxideFox {args.version} ({args.target}): Gecko {version}
@@ -257,6 +318,18 @@ installer.
 2. {start}.
 
 Votre profil OxideFox est séparé de tout autre navigateur.
+Langues incluses : {langs} (la langue du système est choisie
+automatiquement).
+
+Personnaliser : bouton « Réglages » de la page de démarrage (thème,
+couleur, moteur de recherche, bloqueur de pubs, DNS chiffré, vie privée…),
+ou en ligne de commande :
+  oxidefox config show            oxidefox config set theme light
+  oxidefox doctor                 diagnostic complet
+  oxidefox shortcuts --desktop    raccourci sur le bureau
+  oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
+Les préférences Gecko personnelles vont dans user-overrides.js, à côté de
+config.json (%LOCALAPPDATA%\\OxideFox sous Windows).
 Raccourcis : Alt+K barre de commandes · Alt+Shift+H panneau HUD ·
 Alt+Clic voler un élément · Alt+X audit anti-slop · Alt+T remplir le
 formulaire · Alt+Shift+Z mode Zen · DevTools > onglet « OxideFox ».
@@ -270,6 +343,11 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 
 1. Extract the WHOLE archive into a folder.
 2. {start_en}.
+
+Languages: {langs}. Settings: the start page's "Settings" button, or
+`oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
+`oxidefox profile-reset`. Personal Gecko prefs: user-overrides.js next to
+config.json.
 
 Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
 Mozilla Public License 2.0, like OxideFox.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "OxideFox HUD",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "The OxideFox browser HUD: 15 AI-native capability slots, a Raycast-style command bar, and a live link to the zero-dependency Rust daemon.",
   "author": "OxideFox contributors",
   "homepage_url": "https://github.com/Pineapple-Dev-s/oxidefox",
@@ -39,8 +39,14 @@
     "open_at_install": false
   },
   "devtools_page": "devtools/devtools.html",
+  "chrome_url_overrides": {
+    "newtab": "pages/start.html"
+  },
+  "chrome_settings_overrides": {
+    "homepage": "pages/start.html?home=1"
+  },
   "options_ui": {
-    "page": "sidebar/sidebar.html",
+    "page": "pages/settings.html",
     "open_in_tab": true
   },
   "commands": {
@@ -82,7 +88,9 @@
     "downloads",
     "menus",
     "storage",
-    "tabs"
+    "sessions",
+    "tabs",
+    "topSites"
   ],
-  "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
+  "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.github.com ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
 }

@@ -1,0 +1,436 @@
+//! Turn a [`Config`] into the generated parts of a profile: `user.js` prefs,
+//! the `userChrome.css` palette, and the enterprise policies (including the
+//! HUD's `storage.managed` block).
+//!
+//! Everything here is a pure function of the configuration, so the output is
+//! deterministic and unit-testable.
+
+use std::collections::BTreeMap;
+
+use oxidefox_protocol::json::Json;
+
+use crate::config::{self, Config, Privacy, Theme};
+use crate::profile::EXTENSION_ID;
+
+/// The uBlock Origin add-on id.
+pub const UBLOCK_ID: &str = "uBlock0@raymondhill.net";
+/// uBlock Origin's latest signed release on addons.mozilla.org.
+pub const UBLOCK_URL: &str =
+    "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
+/// Marks the HUD as a distribution add-on (see [`prefs`]).
+pub const DISTRO_PREF: &str = "extensions.installedDistroAddon.oxidefox@oxidefox.dev";
+/// Release feed the start page checks for updates.
+pub const RELEASES_API: &str =
+    "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5";
+
+/// The release this binary belongs to: the tag the release workflow builds
+/// (`OXIDEFOX_RELEASE`, e.g. `v0.4.0-preview.1`), else the crate version.
+pub fn release_version() -> &'static str {
+    option_env!("OXIDEFOX_RELEASE")
+        .filter(|v| !v.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// A pref value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pref {
+    /// `true` / `false`.
+    Bool(bool),
+    /// An integer.
+    Int(i64),
+    /// A string.
+    Str(String),
+}
+
+impl Pref {
+    fn literal(&self) -> String {
+        match self {
+            Pref::Bool(b) => b.to_string(),
+            Pref::Int(n) => n.to_string(),
+            Pref::Str(s) => Json::String(s.clone()).to_string(),
+        }
+    }
+}
+
+fn s(v: &str) -> Pref {
+    Pref::Str(v.to_string())
+}
+
+/// The prefs implied by `config`, in write order.
+pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
+    let mut out: Vec<(&'static str, Pref)> = Vec::new();
+    let strict = config.privacy == Privacy::Strict;
+
+    // Start-up and session.
+    out.push((
+        "browser.startup.page",
+        Pref::Int(if config.restore_session { 3 } else { 1 }),
+    ));
+    out.push((
+        "browser.sessionstore.resume_from_crash",
+        Pref::Bool(config.restore_session),
+    ));
+    if config.homepage != "start" {
+        out.push(("browser.startup.homepage", s(&config.homepage)));
+    }
+    // The HUD provides the start page and the new tab page. Keep Gecko's new
+    // tab machinery on so the override is honoured, and mark the HUD as a
+    // distribution add-on: Firefox then skips the "an extension changed your
+    // new tab page — keep / disable" doorhanger, whose "disable" would turn
+    // the whole HUD off (ExtensionControlledPopup.userHasConfirmed).
+    out.push(("browser.newtabpage.enabled", Pref::Bool(true)));
+    out.push((DISTRO_PREF, Pref::Bool(true)));
+
+    // Theme.
+    let (theme_id, scheme, devtools) = match config.theme {
+        Theme::Dark => ("firefox-compact-dark@mozilla.org", 0, "dark"),
+        Theme::Light => ("firefox-compact-light@mozilla.org", 1, "light"),
+        Theme::System => ("default-theme@mozilla.org", 2, "auto"),
+    };
+    out.push(("extensions.activeThemeID", s(theme_id)));
+    out.push(("browser.theme.toolbar-theme", Pref::Int(scheme)));
+    out.push(("browser.theme.content-theme", Pref::Int(scheme)));
+    out.push((
+        "layout.css.prefers-color-scheme.content-override",
+        Pref::Int(scheme),
+    ));
+    out.push(("devtools.theme", s(devtools)));
+
+    // Tabs.
+    out.push(("sidebar.revamp", Pref::Bool(true)));
+    out.push(("sidebar.verticalTabs", Pref::Bool(config.vertical_tabs)));
+
+    // Language: "" = follow the operating system.
+    let requested = if config.language == "auto" {
+        String::new()
+    } else if config.language.starts_with("en") {
+        config.language.clone()
+    } else {
+        format!("{},en-US", config.language)
+    };
+    out.push(("intl.locale.requested", Pref::Str(requested)));
+    out.push(("intl.regional_prefs.use_os_locales", Pref::Bool(true)));
+    if config.language != "auto" {
+        let primary = config.language.split('-').next().unwrap_or("en");
+        let accept = if config.language.contains('-') {
+            format!("{}, {primary}, en-US, en", config.language)
+        } else if primary == "en" {
+            "en-US, en".to_string()
+        } else {
+            format!("{primary}, en-US, en")
+        };
+        out.push(("intl.accept_languages", Pref::Str(accept)));
+    }
+
+    // Privacy and performance.
+    out.push(("signon.rememberSignons", Pref::Bool(config.passwords)));
+    out.push(("browser.cache.disk.enable", Pref::Bool(!strict)));
+    out.push(("privacy.resistFingerprinting", Pref::Bool(strict)));
+    out.push(("privacy.fingerprintingProtection", Pref::Bool(true)));
+    out.push((
+        "browser.contentblocking.category",
+        s(if strict { "strict" } else { "standard" }),
+    ));
+    out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
+
+    // DRM.
+    out.push(("media.eme.enabled", Pref::Bool(config.drm)));
+    out.push(("media.gmp-widevinecdm.enabled", Pref::Bool(config.drm)));
+    out.push(("media.gmp-widevinecdm.visible", Pref::Bool(config.drm)));
+
+    // DNS over HTTPS: mode 2 falls back to the system resolver (robust),
+    // mode 3 never does (strict), mode 5 is "off by choice".
+    match config::doh_url(config) {
+        Some(url) => {
+            out.push(("network.trr.mode", Pref::Int(if strict { 3 } else { 2 })));
+            out.push(("network.trr.uri", Pref::Str(url.clone())));
+            out.push(("network.trr.custom_uri", Pref::Str(url)));
+        }
+        None => out.push(("network.trr.mode", Pref::Int(5))),
+    }
+    out
+}
+
+/// The `user.js` section generated from `config`: implied prefs, then the
+/// user's extra prefs (which win).
+pub fn user_js_section(config: &Config) -> String {
+    let mut out = String::from(
+        "\n/* =============================================================================\n \
+         * 10. PERSONALISATION — generated from config.json (`oxidefox config`)\n \
+         * =========================================================================== */\n",
+    );
+    for (name, value) in prefs(config) {
+        out.push_str(&format!("user_pref(\"{name}\", {});\n", value.literal()));
+    }
+    if !config.prefs.is_empty() {
+        out.push_str("// config.json \"prefs\"\n");
+        for (name, value) in &config.prefs {
+            let literal = match value {
+                Json::Bool(b) => b.to_string(),
+                Json::Number(n) => format!("{}", *n as i64),
+                other => other.to_string(),
+            };
+            out.push_str(&format!("user_pref(\"{name}\", {literal});\n"));
+        }
+    }
+    out
+}
+
+/// Relative luminance of a `#rrggbb` colour (0 = black, 1 = white).
+pub fn luminance(hex: &str) -> f64 {
+    let channel = |i: usize| {
+        let v =
+            u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f64 / 255.0;
+        if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+}
+
+/// Readable text colour on top of `accent`.
+pub fn on_accent(accent: &str) -> &'static str {
+    if luminance(accent) > 0.22 {
+        "#09090b"
+    } else {
+        "#ffffff"
+    }
+}
+
+const DARK_PALETTE: &str = "--ox-obsidian: #09090b;\n    --ox-carbon: #121216;\n    --ox-hairline: #27272a;\n    --ox-titanium: #f4f4f6;\n    --ox-muted: #a1a1aa;";
+const LIGHT_PALETTE: &str = "--ox-obsidian: #f6f6f7;\n    --ox-carbon: #ffffff;\n    --ox-hairline: #e4e4e7;\n    --ox-titanium: #18181b;\n    --ox-muted: #52525b;";
+
+/// The palette block appended to `userChrome.css` / `userContent.css`.
+pub fn palette_css(config: &Config) -> String {
+    let accent = &config.accent;
+    let on = on_accent(accent);
+    let accent_vars = format!(
+        "--ox-rust: {accent};\n    --ox-zen-accent: {accent};\n    --ox-accent: {accent};\n    --ox-on-accent: {on};"
+    );
+    let palette = match config.theme {
+        Theme::Dark => format!(":root {{\n    {DARK_PALETTE}\n    {accent_vars}\n}}\n"),
+        Theme::Light => format!(":root {{\n    {LIGHT_PALETTE}\n    {accent_vars}\n}}\n"),
+        Theme::System => format!(
+            ":root {{\n    {DARK_PALETTE}\n    {accent_vars}\n}}\n@media (prefers-color-scheme: light) {{\n  :root {{\n    {LIGHT_PALETTE}\n  }}\n}}\n"
+        ),
+    };
+    format!(
+        "\n/* ==== Personalisation — generated from config.json (theme: {}, accent: {accent}) ==== */\n{palette}\
+         .tabbrowser-tab[selected=\"true\"],\n.tabbrowser-tab[selected=\"true\"] .tab-label {{\n  color: var(--ox-on-accent) !important;\n}}\n\
+         :root {{\n  --focus-outline-color: var(--ox-accent) !important;\n  accent-color: var(--ox-accent);\n}}\n",
+        config::theme_name(config.theme)
+    )
+}
+
+/// The HUD's managed-storage block (`3rdparty.Extensions[EXTENSION_ID]`).
+pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
+    let engine = config::search_engine(config);
+    let mut map = BTreeMap::new();
+    map.insert("daemonPort".into(), Json::Number(daemon_port as f64));
+    map.insert(
+        "theme".into(),
+        Json::String(config::theme_name(config.theme).into()),
+    );
+    map.insert("accent".into(), Json::String(config.accent.clone()));
+    map.insert("homepage".into(), Json::String(config.homepage.clone()));
+    map.insert("searchName".into(), Json::String(engine.name.into()));
+    map.insert("searchUrl".into(), Json::String(engine.url.into()));
+    map.insert("language".into(), Json::String(config.language.clone()));
+    map.insert("checkUpdates".into(), Json::Bool(config.check_updates));
+    map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
+    map.insert("version".into(), Json::String(release_version().into()));
+    Json::Object(map)
+}
+
+/// Rewrite the base policies document for `config`.
+pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
+    let mut doc = base.clone();
+    let policies = &mut doc["policies"];
+    policies["EncryptedMediaExtensions"] = Json::obj(vec![
+        ("Enabled", Json::Bool(config.drm)),
+        ("Locked", Json::Bool(false)),
+    ]);
+    policies["DNSOverHTTPS"] = match config::doh_url(config) {
+        Some(url) => Json::obj(vec![
+            ("Enabled", Json::Bool(true)),
+            ("ProviderURL", Json::String(url)),
+            ("Fallback", Json::Bool(config.privacy != Privacy::Strict)),
+            ("Locked", Json::Bool(false)),
+        ]),
+        None => Json::obj(vec![
+            ("Enabled", Json::Bool(false)),
+            ("Locked", Json::Bool(false)),
+        ]),
+    };
+    policies["PasswordManagerEnabled"] = Json::Bool(config.passwords);
+    policies["SearchEngines"] = Json::obj(vec![(
+        "Default",
+        Json::String(config::search_engine(config).name.into()),
+    )]);
+    if config.language != "auto" {
+        policies["RequestedLocales"] = Json::Array(vec![Json::String(config.language.clone())]);
+    }
+    if config.adblock {
+        policies["ExtensionSettings"][UBLOCK_ID] = Json::obj(vec![
+            ("installation_mode", Json::String("normal_installed".into())),
+            ("install_url", Json::String(UBLOCK_URL.into())),
+            ("private_browsing", Json::Bool(true)),
+        ]);
+    }
+    policies["3rdparty"] = Json::obj(vec![(
+        "Extensions",
+        Json::obj(vec![(EXTENSION_ID, managed_storage(config, daemon_port))]),
+    )]);
+    doc
+}
+
+/// Pretty-print JSON with two-space indentation (stable key order).
+pub fn pretty(value: &Json) -> String {
+    fn walk(value: &Json, indent: usize, out: &mut String) {
+        let pad = " ".repeat(indent);
+        match value {
+            Json::Object(map) if !map.is_empty() => {
+                out.push_str("{\n");
+                for (i, (k, v)) in map.iter().enumerate() {
+                    out.push_str(&format!("{pad}  {}: ", Json::String(k.clone())));
+                    walk(v, indent + 2, out);
+                    out.push_str(if i + 1 < map.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&format!("{pad}}}"));
+            }
+            Json::Array(items) if !items.is_empty() => {
+                out.push_str("[\n");
+                for (i, v) in items.iter().enumerate() {
+                    out.push_str(&format!("{pad}  "));
+                    walk(v, indent + 2, out);
+                    out.push_str(if i + 1 < items.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&format!("{pad}]"));
+            }
+            other => out.push_str(&other.to_string()),
+        }
+    }
+    let mut out = String::new();
+    walk(value, 0, &mut out);
+    out.push('\n');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pref<'a>(list: &'a [(&'static str, Pref)], name: &str) -> Option<&'a Pref> {
+        list.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| v)
+    }
+
+    #[test]
+    fn defaults_are_everyday_friendly() {
+        let p = prefs(&Config::default());
+        assert_eq!(pref(&p, "browser.startup.page"), Some(&Pref::Int(3)));
+        assert_eq!(pref(&p, "signon.rememberSignons"), Some(&Pref::Bool(true)));
+        assert_eq!(
+            pref(&p, "browser.cache.disk.enable"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "intl.locale.requested"),
+            Some(&Pref::Str(String::new()))
+        );
+        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(5)));
+        assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(false)));
+        assert!(pref(&p, "browser.startup.homepage").is_none());
+    }
+
+    #[test]
+    fn strict_light_french_with_doh() {
+        let mut c = Config::default();
+        c.privacy = Privacy::Strict;
+        c.theme = Theme::Light;
+        c.language = "fr".into();
+        c.doh = "mullvad".into();
+        c.drm = true;
+        c.homepage = "https://example.org/".into();
+        let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "privacy.resistFingerprinting"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "extensions.activeThemeID"),
+            Some(&s("firefox-compact-light@mozilla.org"))
+        );
+        assert_eq!(pref(&p, "intl.locale.requested"), Some(&s("fr,en-US")));
+        assert_eq!(pref(&p, "intl.accept_languages"), Some(&s("fr, en-US, en")));
+        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(3)));
+        assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(true)));
+        assert_eq!(
+            pref(&p, "browser.startup.homepage"),
+            Some(&s("https://example.org/"))
+        );
+    }
+
+    #[test]
+    fn user_js_section_is_well_formed_and_extra_prefs_come_last() {
+        let mut c = Config::default();
+        c.prefs
+            .insert("browser.startup.page".into(), Json::Number(0.0));
+        c.prefs.insert(
+            "general.useragent.locale".into(),
+            Json::String("fr \"x\"".into()),
+        );
+        let js = user_js_section(&c);
+        for line in js.lines().filter(|l| l.starts_with("user_pref(")) {
+            assert!(line.ends_with(");"), "{line}");
+        }
+        assert!(js.contains("user_pref(\"general.useragent.locale\", \"fr \\\"x\\\"\");"));
+        let last = js.rfind("browser.startup.page").unwrap();
+        assert!(js[last..].starts_with("browser.startup.page\", 0);"));
+    }
+
+    #[test]
+    fn palette_follows_theme_and_contrast() {
+        assert_eq!(on_accent("#ff4f00"), "#09090b");
+        assert_eq!(on_accent("#1e3a8a"), "#ffffff");
+        let mut c = Config::default();
+        c.theme = Theme::System;
+        c.accent = "#1e3a8a".into();
+        let css = palette_css(&c);
+        assert!(css.contains("@media (prefers-color-scheme: light)"));
+        assert!(css.contains("--ox-on-accent: #ffffff;"));
+        assert_eq!(css.matches('{').count(), css.matches('}').count());
+    }
+
+    #[test]
+    fn policies_carry_the_configuration() {
+        let base = Json::parse(r#"{"policies":{"DisableTelemetry":true,"ExtensionSettings":{"oxidefox@oxidefox.dev":{"installation_mode":"allowed"}}}}"#).unwrap();
+        let mut c = Config::default();
+        c.search = "qwant".into();
+        c.doh = "https://doh.example/dns-query".into();
+        let doc = policies(&base, &c, 9600);
+        let p = &doc["policies"];
+        assert_eq!(p["DisableTelemetry"], Json::Bool(true));
+        assert_eq!(p["SearchEngines"]["Default"], Json::String("Qwant".into()));
+        assert_eq!(
+            p["DNSOverHTTPS"]["ProviderURL"],
+            Json::String("https://doh.example/dns-query".into())
+        );
+        assert!(p["ExtensionSettings"].get(UBLOCK_ID).is_some());
+        assert!(p["ExtensionSettings"].get(EXTENSION_ID).is_some());
+        let managed = &p["3rdparty"]["Extensions"][EXTENSION_ID];
+        assert_eq!(managed["daemonPort"], Json::Number(9600.0));
+        assert_eq!(
+            managed["searchUrl"],
+            Json::String("https://www.qwant.com/?q={q}".into())
+        );
+        assert_eq!(Json::parse(&pretty(&doc)).unwrap(), doc);
+        c.adblock = false;
+        assert!(
+            policies(&base, &c, 1).get("policies").unwrap()["ExtensionSettings"]
+                .get(UBLOCK_ID)
+                .is_none()
+        );
+    }
+}

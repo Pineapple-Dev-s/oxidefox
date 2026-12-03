@@ -1,0 +1,124 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS } from "../src/hud/settings-model.mjs";
+import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
+import { MSG } from "../src/hud/protocol.mjs";
+
+const SNAPSHOT = {
+  path: "/tmp/config.json",
+  restartNeeded: false,
+  config: { theme: "dark", accent: "#ff4f00", vertical_tabs: true, doh: "https://doh.example/dns-query", daemon_port: 9477, prefs: {}, future_key: "x" },
+  keys: [
+    { key: "theme", help: "chrome colour scheme", values: "dark | light | system", options: [{ value: "dark", label: "Obsidian (dark)" }, { value: "light", label: "Paper (light)" }] },
+    { key: "accent", help: "accent colour", values: "#rrggbb" },
+    { key: "vertical_tabs", help: "tabs in a sidebar", values: "true | false" },
+    { key: "doh", help: "DNS over HTTPS", values: "off | …", options: [{ value: "off", label: "Off" }, { value: "quad9", label: "quad9" }] },
+    { key: "daemon_port", help: "port", values: "1024–65535" },
+    { key: "prefs", help: "extra prefs", values: "{…}" },
+    { key: "future_key", help: "a key this HUD does not know yet", values: "text" },
+  ],
+};
+
+test("form: groups, controls, translated options, custom values kept, unknown keys appended", () => {
+  const form = buildForm(SNAPSHOT, "fr");
+  assert.deepEqual(form.map((g) => g.id), ["look", "privacy", "advanced"]);
+  const fields = Object.fromEntries(form.flatMap((g) => g.fields).map((f) => [f.key, f]));
+  assert.equal(fields.theme.kind, "select");
+  assert.equal(fields.theme.options[0].label, "Obsidian (sombre)");
+  assert.equal(fields.accent.kind, "color");
+  assert.equal(fields.vertical_tabs.kind, "toggle");
+  assert.equal(fields.daemon_port.kind, "number");
+  assert.equal(fields.prefs.kind, "json");
+  assert.ok(fields.doh.options.some((o) => o.value === "https://doh.example/dns-query"), "custom DoH URL stays selectable");
+  assert.equal(fields.doh.options[0].label, "Désactivé");
+  assert.equal(form.at(-1).fields.at(-1).key, "future_key");
+  assert.equal(fields.theme.label, LABELS.fr.keys.theme);
+  assert.equal(buildForm(SNAPSHOT, "en")[0].title, "Appearance");
+  assert.deepEqual(buildForm(null, "en"), []);
+});
+
+test("labels exist for every grouped key in both languages", () => {
+  for (const lang of ["fr", "en"]) {
+    for (const group of GROUPS) {
+      assert.ok(LABELS[lang].groups[group.id], `${lang} group ${group.id}`);
+      for (const key of group.keys) assert.ok(LABELS[lang].keys[key], `${lang} ${key}`);
+    }
+  }
+  assert.deepEqual(Object.keys(LABELS.fr).sort(), Object.keys(LABELS.en).sort());
+});
+
+test("field parsing and change sets", () => {
+  assert.equal(controlKind("x", "a", []), "text");
+  assert.deepEqual(parseField("toggle", true), { ok: true, value: true });
+  assert.deepEqual(parseField("number", "9500"), { ok: true, value: 9500 });
+  assert.equal(parseField("number", "95.5").ok, false);
+  assert.deepEqual(parseField("json", '{"a":1}'), { ok: true, value: { a: 1 } });
+  assert.equal(parseField("json", "[1]").ok, false);
+  assert.equal(parseField("json", "{").ok, false);
+  assert.deepEqual(parseField("text", "  https://x.org  "), { ok: true, value: "https://x.org" });
+  assert.deepEqual(
+    changes({ theme: "dark", prefs: { b: 1, a: 2 }, drm: false }, { theme: "dark", prefs: { a: 2, b: 1 }, drm: true }),
+    { drm: true },
+  );
+});
+
+test("settings page: no inline scripts, wired as the options page", () => {
+  const html = readFileSync(new URL("../pages/settings.html", import.meta.url), "utf8");
+  assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html));
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.options_ui.page, "pages/settings.html");
+  assert.ok(manifest.permissions.includes("sessions"));
+});
+
+function fakeBrowser({ windows = [], closed = [] } = {}) {
+  const store = {};
+  const removed = [];
+  const restored = [];
+  return {
+    store,
+    removed,
+    restored,
+    runtime: { onMessage: { addListener() {} } },
+    storage: {
+      local: {
+        get: async (k) => (k in store ? { [k]: store[k] } : {}),
+        set: async (o) => Object.assign(store, o),
+        remove: async (k) => delete store[k],
+      },
+      managed: { get: async () => ({}) },
+    },
+    windows: { getAll: async () => windows, remove: async (id) => removed.push(id) },
+    sessions: { getRecentlyClosed: async () => closed, restore: async (id) => restored.push(id) },
+  };
+}
+
+test("restart: refused without the launcher, closes every window with it", async () => {
+  const browser = fakeBrowser({ windows: [{ id: 1 }, { id: 2, focused: true }, { id: 3 }] });
+  const bg = createBackground(browser, { now: () => 1000 });
+  const offline = await bg.handleMessage({ type: MSG.RESTART_BROWSER }, {});
+  assert.equal(offline.ok, false);
+  assert.match(offline.error, /launcher/);
+  assert.deepEqual(browser.removed, []);
+
+  bg.daemon.call = async (method) => ({ result: method === "browser.restart" ? { restarting: true } : null, via: "daemon" });
+  const reply = await bg.handleMessage({ type: MSG.RESTART_BROWSER }, {});
+  assert.deepEqual(reply, { ok: true, restarting: true, windows: 3 });
+  assert.deepEqual(browser.removed, [1, 3, 2], "the focused window closes last");
+  assert.deepEqual(browser.store[KEYS.restore], { count: 2, at: 1000 });
+});
+
+test("restore after restart: reopens the extra windows once, only when fresh", async () => {
+  const closed = [{ window: { sessionId: "w3" } }, { tab: { sessionId: "t" } }, { window: { sessionId: "w1" } }, { window: { sessionId: "old" } }];
+  const browser = fakeBrowser({ closed });
+  browser.store[KEYS.restore] = { count: 2, at: 0 };
+  const bg = createBackground(browser, { now: () => 10 });
+  assert.equal(await bg.restoreAfterRestart(), 2);
+  assert.deepEqual(browser.restored, ["w1", "w3"]);
+  assert.equal(await bg.restoreAfterRestart(), 0, "the flag is consumed");
+
+  const stale = fakeBrowser({ closed });
+  stale.store[KEYS.restore] = { count: 2, at: 0 };
+  assert.equal(await createBackground(stale, { now: () => RESTORE_WINDOW_MS + 1 }).restoreAfterRestart(), 0);
+  assert.deepEqual(stale.restored, []);
+});

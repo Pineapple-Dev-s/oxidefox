@@ -23,7 +23,11 @@ export const KEYS = Object.freeze({
   settings: "oxidefox:settings",
   captures: "oxidefox:captures",
   panel: "oxidefox:panel",
+  restore: "oxidefox:restore-windows",
 });
+
+/** How long after a settings restart the extra windows are reopened. */
+export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
 
 /** Health refresh period while online, in milliseconds. */
 export const HEALTH_EVERY_MS = 15000;
@@ -303,6 +307,8 @@ export function createBackground(browser, deps = {}) {
         return captures().then((list) => ok({ captures: list }));
       case MSG.WORKSPACES:
         return workspaces().catch((err) => fail(err));
+      case MSG.RESTART_BROWSER:
+        return restartBrowser().catch((err) => fail(err));
       case MSG.SETTINGS:
         return settings(message.update)
           .then((s) => ok({ settings: s }))
@@ -310,6 +316,51 @@ export function createBackground(browser, deps = {}) {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * Restart the browser to apply new settings: ask the launcher (through the
+   * daemon's `browser.restart`) to start Gecko again once it exits, then
+   * close every window. Firefox saves the session as it quits; the windows
+   * closed before the last one are reopened by `restoreAfterRestart`.
+   */
+  async function restartBrowser() {
+    let accepted = false;
+    try {
+      const { result, via } = await daemon.call("browser.restart");
+      accepted = via === "daemon" && result?.restarting === true;
+    } catch {
+      accepted = false;
+    }
+    if (!accepted) return fail("the OxideFox launcher is not running: close and reopen OxideFox to apply the settings");
+    const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+    const last = windows.find((w) => w.focused) ?? windows[windows.length - 1];
+    const others = windows.filter((w) => w !== last);
+    await browser.storage.local.set({ [KEYS.restore]: { count: others.length, at: (deps.now ?? Date.now)() } });
+    for (const w of others) await browser.windows.remove(w.id).catch(() => {});
+    if (last) await browser.windows.remove(last.id).catch(() => {});
+    return ok({ restarting: true, windows: windows.length });
+  }
+
+  /** Reopen the windows `restartBrowser` closed before the last one. */
+  async function restoreAfterRestart() {
+    const pending = (await browser.storage.local.get(KEYS.restore))?.[KEYS.restore];
+    if (!pending) return 0;
+    await browser.storage.local.remove(KEYS.restore);
+    const fresh = (deps.now ?? Date.now)() - Number(pending.at) < RESTORE_WINDOW_MS;
+    if (!fresh || !browser.sessions || !(pending.count > 0)) return 0;
+    const closed = await browser.sessions.getRecentlyClosed({ maxResults: 25 });
+    const windows = closed.filter((entry) => entry.window).slice(0, pending.count);
+    let restored = 0;
+    for (const entry of windows.reverse()) {
+      try {
+        await browser.sessions.restore(entry.window.sessionId);
+        restored += 1;
+      } catch {
+        /* already reopened or expired */
+      }
+    }
+    return restored;
   }
 
   /**
@@ -343,11 +394,12 @@ export function createBackground(browser, deps = {}) {
     daemon.url = daemonUrl(s.daemonPort);
     daemon.status = { ...daemon.status, url: daemon.url };
     daemon.start();
+    restoreAfterRestart().catch(() => 0);
     const timers = deps.timers ?? globalThis;
     timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
   }
 
-  return { daemon, install, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces };
+  return { daemon, install, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

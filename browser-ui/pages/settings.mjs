@@ -1,0 +1,217 @@
+/**
+ * settings.mjs — the OxideFox settings page.
+ *
+ * Reads `config.json` through the daemon's `browser.config.get` (served by
+ * the launcher), renders one control per key, saves the changed keys with
+ * `browser.config.set`, and can restart the browser to apply them.
+ */
+
+import { MSG } from "../src/hud/protocol.mjs";
+import { buildForm, parseField, changes, LABELS } from "../src/hud/settings-model.mjs";
+import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
+
+const api = globalThis.browser;
+const $ = (id) => document.getElementById(id);
+let snapshot = null;
+let fields = [];
+let L = LABELS.en;
+
+async function rpc(method, params = null) {
+  const reply = await api.runtime.sendMessage({ type: MSG.RPC, method, params });
+  if (!reply?.ok) throw new Error(reply?.error ?? "no answer");
+  if (reply.via !== "daemon") throw new Error("offline");
+  return reply.result;
+}
+
+function banner(text, kind = "info", code = null) {
+  const el = $("banner");
+  el.replaceChildren(document.createTextNode(text));
+  if (code) {
+    el.append(document.createElement("br"));
+    const c = document.createElement("code");
+    c.textContent = code;
+    el.append(c);
+  }
+  el.dataset.kind = kind;
+  el.hidden = false;
+}
+
+function control(field) {
+  const id = `f-${field.key}`;
+  switch (field.kind) {
+    case "select": {
+      const select = document.createElement("select");
+      select.id = id;
+      for (const o of field.options) {
+        const option = document.createElement("option");
+        option.value = o.value;
+        option.textContent = o.label;
+        option.selected = o.value === field.value;
+        select.append(option);
+      }
+      return { el: select, read: () => select.value };
+    }
+    case "toggle": {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.className = "switch";
+      box.id = id;
+      box.checked = Boolean(field.value);
+      return { el: box, read: () => box.checked };
+    }
+    case "color": {
+      const wrap = document.createElement("div");
+      wrap.className = "colour";
+      const picker = document.createElement("input");
+      picker.type = "color";
+      picker.value = field.value;
+      picker.setAttribute("aria-label", field.label);
+      const text = document.createElement("input");
+      text.type = "text";
+      text.id = id;
+      text.value = field.value;
+      picker.addEventListener("input", () => {
+        text.value = picker.value;
+        preview(picker.value);
+      });
+      text.addEventListener("input", () => {
+        if (/^#[0-9a-f]{6}$/i.test(text.value)) {
+          picker.value = text.value;
+          preview(text.value);
+        }
+      });
+      wrap.append(picker, text);
+      return { el: wrap, read: () => text.value };
+    }
+    case "number": {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.id = id;
+      input.min = "1024";
+      input.max = "65535";
+      input.value = String(field.value);
+      return { el: input, read: () => input.value };
+    }
+    case "json": {
+      const area = document.createElement("textarea");
+      area.id = id;
+      area.value = JSON.stringify(field.value, null, 2);
+      return { el: area, read: () => area.value };
+    }
+    default: {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = id;
+      input.value = String(field.value ?? "");
+      return { el: input, read: () => input.value };
+    }
+  }
+}
+
+function preview(accent) {
+  document.documentElement.style.setProperty("--ox-accent", accent);
+  document.documentElement.style.setProperty("--ox-on-accent", onAccent(accent));
+}
+
+function render(lang) {
+  const form = $("form");
+  form.replaceChildren();
+  fields = [];
+  for (const group of buildForm(snapshot, lang)) {
+    const set = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = group.title;
+    set.append(legend);
+    for (const field of group.fields) {
+      const row = document.createElement("div");
+      row.className = field.kind === "json" ? "row wide" : "row";
+      const label = document.createElement("label");
+      label.htmlFor = `f-${field.key}`;
+      label.textContent = field.label;
+      const small = document.createElement("small");
+      // The key reference comes from the launcher in English: show it under
+      // English labels; under French labels show only the accepted values.
+      const plain = field.kind === "select" || field.kind === "toggle";
+      small.textContent = lang === "fr" ? (plain ? "" : field.hint) : plain ? field.help : `${field.help} — ${field.hint}`;
+      if (small.textContent) label.append(small);
+      const c = control(field);
+      row.append(label, c.el);
+      set.append(row);
+      fields.push({ ...field, row, read: c.read });
+    }
+    form.append(set);
+  }
+  $("path").textContent = `${L.file} : ${snapshot.path}`;
+  if (snapshot.restartNeeded) banner(L.pending);
+}
+
+function collect() {
+  const values = {};
+  let valid = true;
+  for (const f of fields) {
+    const parsed = parseField(f.kind, f.read());
+    f.row.classList.toggle("invalid", !parsed.ok);
+    if (parsed.ok) values[f.key] = parsed.value;
+    else valid = false;
+  }
+  return valid ? values : null;
+}
+
+async function save(restart) {
+  const values = collect();
+  if (!values) return banner(L.invalidJson, "error");
+  const diff = changes(snapshot.config, values);
+  try {
+    if (Object.keys(diff).length > 0) snapshot = await rpc("browser.config.set", { values: diff });
+  } catch (err) {
+    return banner(String(err.message ?? err), "error");
+  }
+  if (!restart) {
+    render(document.documentElement.lang);
+    return banner(L.saved, "ok");
+  }
+  banner(L.restarting, "ok");
+  const reply = await api.runtime.sendMessage({ type: MSG.RESTART_BROWSER }).catch(() => null);
+  if (reply && !reply.ok) banner(L.noRestart, "error");
+}
+
+async function main() {
+  let managed = {};
+  try {
+    managed = (await api.storage.managed.get(null)) ?? {};
+  } catch {
+    managed = {};
+  }
+  const look = normalizeSettings(managed);
+  const lang = pickLanguage(look.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
+  L = LABELS[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dataset.theme = look.theme;
+  preview(look.accent);
+  document.title = L.title;
+  $("title").textContent = L.title;
+  $("save").textContent = L.save;
+  $("save-restart").textContent = L.saveRestart;
+  $("reset").textContent = L.reset;
+  try {
+    snapshot = await rpc("browser.config.get");
+  } catch {
+    for (const id of ["save", "save-restart", "reset"]) $(id).disabled = true;
+    return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
+  }
+  render(lang);
+  $("save").addEventListener("click", () => save(false));
+  $("save-restart").addEventListener("click", () => save(true));
+  $("reset").addEventListener("click", async () => {
+    if (!confirm(L.confirmReset)) return;
+    try {
+      snapshot = await rpc("browser.config.reset");
+      render(lang);
+      banner(L.saved, "ok");
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
+  });
+}
+
+main();

@@ -1,0 +1,187 @@
+/**
+ * settings-model.mjs — pure logic for the OxideFox settings page
+ * (`pages/settings.html`): field descriptions from the daemon's
+ * `browser.config.get` snapshot, labels in French and English, and the
+ * change set to send to `browser.config.set`.
+ */
+
+/** Display order and grouping of the settings. */
+export const GROUPS = Object.freeze([
+  { id: "look", keys: ["theme", "accent", "vertical_tabs", "language"] },
+  { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "drm"] },
+  { id: "privacy", keys: ["privacy", "doh", "check_updates"] },
+  { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
+]);
+
+/** Labels per language. */
+export const LABELS = Object.freeze({
+  fr: {
+    title: "Réglages OxideFox",
+    groups: { look: "Apparence", browsing: "Navigation", privacy: "Vie privée et sécurité", advanced: "Avancé" },
+    keys: {
+      theme: "Thème",
+      accent: "Couleur d'accent",
+      vertical_tabs: "Onglets verticaux",
+      language: "Langue de l'interface",
+      homepage: "Page d'accueil (« start » = page OxideFox)",
+      search: "Moteur de recherche",
+      restore_session: "Rouvrir les onglets au démarrage",
+      passwords: "Proposer d'enregistrer les mots de passe",
+      adblock: "Bloqueur de publicités (uBlock Origin)",
+      drm: "Contenus protégés DRM (Netflix, Spotify…)",
+      privacy: "Niveau de protection",
+      doh: "DNS chiffré (DNS over HTTPS)",
+      check_updates: "Signaler les nouvelles versions",
+      daemon_port: "Port du daemon",
+      rdp_port: "Port du débogueur",
+      shortcuts: "Raccourci dans le menu Démarrer",
+      prefs: "Préférences Gecko supplémentaires (JSON)",
+    },
+    save: "Enregistrer",
+    saveRestart: "Enregistrer et redémarrer",
+    reset: "Valeurs par défaut",
+    saved: "Enregistré. Redémarrez OxideFox pour appliquer.",
+    restarting: "Redémarrage d'OxideFox… vos onglets seront restaurés.",
+    pending: "Des réglages enregistrés attendent un redémarrage.",
+    offline: "Les réglages passent par le lanceur OxideFox (OxideFox.exe), qui ne répond pas. Vous pouvez aussi modifier le fichier :",
+    noRestart: "Redémarrage automatique indisponible : fermez puis relancez OxideFox.",
+    file: "Fichier",
+    invalidJson: "JSON invalide",
+    confirmReset: "Remettre tous les réglages par défaut ?",
+    options: {
+      theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
+      privacy: { balanced: "Équilibré", strict: "Strict" },
+      doh: { off: "Désactivé" },
+      language: { auto: "Automatique (système)" },
+    },
+  },
+  en: {
+    title: "OxideFox settings",
+    groups: { look: "Appearance", browsing: "Browsing", privacy: "Privacy & security", advanced: "Advanced" },
+    keys: {
+      theme: "Theme",
+      accent: "Accent colour",
+      vertical_tabs: "Vertical tabs",
+      language: "Interface language",
+      homepage: "Home page (“start” = OxideFox page)",
+      search: "Search engine",
+      restore_session: "Reopen tabs at start",
+      passwords: "Offer to save passwords",
+      adblock: "Ad blocker (uBlock Origin)",
+      drm: "DRM content (Netflix, Spotify…)",
+      privacy: "Protection level",
+      doh: "Encrypted DNS (DNS over HTTPS)",
+      check_updates: "Tell me about new releases",
+      daemon_port: "Daemon port",
+      rdp_port: "Debugger port",
+      shortcuts: "Start-menu shortcut",
+      prefs: "Extra Gecko prefs (JSON)",
+    },
+    save: "Save",
+    saveRestart: "Save and restart",
+    reset: "Defaults",
+    saved: "Saved. Restart OxideFox to apply.",
+    restarting: "Restarting OxideFox… your tabs will be restored.",
+    pending: "Saved settings are waiting for a restart.",
+    offline: "Settings go through the OxideFox launcher (OxideFox.exe), which is not answering. You can also edit the file:",
+    noRestart: "Automatic restart unavailable: close and reopen OxideFox.",
+    file: "File",
+    invalidJson: "invalid JSON",
+    confirmReset: "Reset every setting to its default?",
+    options: {},
+  },
+});
+
+/**
+ * The kind of control for a key, from its value and options.
+ * @param {string} key
+ * @param {unknown} value
+ * @param {Array<{value: string, label: string}> | undefined} options
+ * @returns {"select" | "toggle" | "color" | "number" | "json" | "text"}
+ */
+export function controlKind(key, value, options) {
+  if (Array.isArray(options) && options.length > 0) return "select";
+  if (typeof value === "boolean") return "toggle";
+  if (key === "accent") return "color";
+  if (typeof value === "number") return "number";
+  if (value !== null && typeof value === "object") return "json";
+  return "text";
+}
+
+/**
+ * Field descriptions for the page, grouped, from a `browser.config.get`
+ * snapshot. Keys the snapshot does not know are skipped; keys the groups do
+ * not list are appended to "advanced".
+ * @param {{ config: Record<string, unknown>, keys: Array<{ key: string, help: string, values: string, options?: Array<{value: string, label: string}> }> }} snapshot
+ * @param {"fr" | "en"} lang
+ */
+export function buildForm(snapshot, lang) {
+  const labels = LABELS[lang] ?? LABELS.en;
+  const docs = new Map((snapshot?.keys ?? []).map((d) => [d.key, d]));
+  const listed = new Set(GROUPS.flatMap((g) => g.keys));
+  const extra = [...docs.keys()].filter((k) => !listed.has(k));
+  return GROUPS.map((group) => ({
+    id: group.id,
+    title: labels.groups[group.id],
+    fields: [...group.keys, ...(group.id === "advanced" ? extra : [])]
+      .filter((key) => docs.has(key) && snapshot.config && key in snapshot.config)
+      .map((key) => {
+        const doc = docs.get(key);
+        const value = snapshot.config[key];
+        let options = doc.options?.map((o) => ({ ...o, label: labels.options?.[key]?.[o.value] ?? o.label }));
+        // Keep a custom value (e.g. a DoH URL) selectable.
+        if (Array.isArray(options) && typeof value === "string" && !options.some((o) => o.value === value)) {
+          options = [...options, { value, label: value }];
+        }
+        return { key, label: labels.keys[key] ?? key, help: doc.help, hint: doc.values, kind: controlKind(key, value, options), value, options };
+      }),
+  })).filter((g) => g.fields.length > 0);
+}
+
+/**
+ * Read a raw form value back into the type the daemon expects.
+ * @param {"select" | "toggle" | "color" | "number" | "json" | "text"} kind
+ * @param {string | boolean} raw
+ * @returns {{ ok: true, value: unknown } | { ok: false, error: string }}
+ */
+export function parseField(kind, raw) {
+  switch (kind) {
+    case "toggle":
+      return { ok: true, value: Boolean(raw) };
+    case "number": {
+      const n = Number(raw);
+      return Number.isInteger(n) ? { ok: true, value: n } : { ok: false, error: `${raw} is not a whole number` };
+    }
+    case "json":
+      try {
+        const value = JSON.parse(String(raw || "{}"));
+        return value && typeof value === "object" && !Array.isArray(value) ? { ok: true, value } : { ok: false, error: "expected an object" };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    default:
+      return { ok: true, value: String(raw).trim() };
+  }
+}
+
+/**
+ * The keys whose value changed, ready for `browser.config.set`.
+ * @param {Record<string, unknown>} before
+ * @param {Record<string, unknown>} after
+ * @returns {Record<string, unknown>}
+ */
+export function changes(before, after) {
+  const out = {};
+  for (const [key, value] of Object.entries(after ?? {})) {
+    if (JSON.stringify(canonical(value)) !== JSON.stringify(canonical(before?.[key]))) out[key] = value;
+  }
+  return out;
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k])]));
+  }
+  return value;
+}

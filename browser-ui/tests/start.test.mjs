@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  START_DEFAULTS,
+  normalizeSettings,
+  resolveInput,
+  pickLanguage,
+  greeting,
+  compareVersions,
+  newerRelease,
+  onAccent,
+  tiles,
+  STRINGS,
+} from "../src/hud/start-model.mjs";
+
+test("settings: defaults, valid overrides, invalid values dropped", () => {
+  assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
+  const s = normalizeSettings({
+    theme: "light",
+    accent: "#00AAFF",
+    homepage: "https://example.org/",
+    searchName: "Qwant",
+    searchUrl: "https://www.qwant.com/?q={q}",
+    checkUpdates: false,
+    version: "v0.4.0-preview.1",
+  });
+  assert.equal(s.theme, "light");
+  assert.equal(s.accent, "#00aaff");
+  assert.equal(s.homepage, "https://example.org/");
+  assert.equal(s.searchUrl, "https://www.qwant.com/?q={q}");
+  assert.equal(s.checkUpdates, false);
+  assert.equal(s.version, "v0.4.0-preview.1");
+  const bad = normalizeSettings({ theme: "neon", accent: "red", homepage: "javascript:alert(1)", searchUrl: "https://x.example/search", checkUpdates: "yes" });
+  assert.equal(bad.theme, "dark");
+  assert.equal(bad.accent, START_DEFAULTS.accent);
+  assert.equal(bad.homepage, "start");
+  assert.equal(bad.searchUrl, START_DEFAULTS.searchUrl, "a template without {q} is refused");
+  assert.equal(bad.checkUpdates, true);
+});
+
+test("omnibox: URLs and domains open, everything else is searched", () => {
+  const ddg = START_DEFAULTS.searchUrl;
+  assert.equal(resolveInput("   ", ddg), null);
+  assert.equal(resolveInput("https://mozilla.org/a?b=1"), "https://mozilla.org/a?b=1");
+  assert.equal(resolveInput("github.com/Pineapple-Dev-s"), "https://github.com/Pineapple-Dev-s");
+  assert.equal(resolveInput("localhost:3000/app"), "http://localhost:3000/app");
+  assert.equal(resolveInput("192.168.1.10:8080"), "http://192.168.1.10:8080");
+  assert.equal(resolveInput("about:config"), "about:config");
+  assert.equal(resolveInput("météo à Pointe-à-Pitre"), "https://duckduckgo.com/?q=m%C3%A9t%C3%A9o%20%C3%A0%20Pointe-%C3%A0-Pitre");
+  assert.equal(resolveInput("3.14"), "https://duckduckgo.com/?q=3.14", "numbers are searched");
+  assert.equal(resolveInput("rust lang", "https://www.qwant.com/?q={q}"), "https://www.qwant.com/?q=rust%20lang");
+});
+
+test("language and greeting", () => {
+  assert.equal(pickLanguage("auto", "fr-FR"), "fr");
+  assert.equal(pickLanguage("auto", "en-US"), "en");
+  assert.equal(pickLanguage("fr", "en-US"), "fr");
+  assert.equal(pickLanguage("de", "fr"), "en");
+  assert.equal(greeting(new Date(2026, 11, 2, 8), "fr"), "Bonjour");
+  assert.equal(greeting(new Date(2026, 11, 2, 20), "fr"), "Bonsoir");
+  assert.equal(greeting(new Date(2026, 11, 2, 2), "en"), "Good night");
+  assert.deepEqual(Object.keys(STRINGS.fr).sort(), Object.keys(STRINGS.en).sort(), "both languages have every string");
+});
+
+test("versions: semver with pre-releases", () => {
+  assert.ok(compareVersions("v0.4.0", "0.3.9") > 0);
+  assert.ok(compareVersions("v0.4.0-preview.1", "v0.4.0") < 0);
+  assert.ok(compareVersions("v0.4.0-preview.10", "v0.4.0-preview.2") > 0);
+  assert.equal(compareVersions("v1.0.0", "1.0"), 0);
+  assert.ok(compareVersions("garbage", "0.0.1") < 0);
+});
+
+test("update notice: newer releases only, pre-releases for preview builds", () => {
+  const feed = [
+    { tag_name: "v0.5.0-preview.1", prerelease: true, html_url: "https://g/5p1" },
+    { tag_name: "v0.4.0", prerelease: false, html_url: "https://g/4" },
+    { tag_name: "v0.9.0", draft: true },
+    { tag_name: "nightly" },
+  ];
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1"), { tag: "v0.5.0-preview.1", url: "https://g/5p1" });
+  assert.equal(newerRelease(feed, "0.4.0"), null, "stable builds ignore pre-releases");
+  assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4" });
+  assert.equal(newerRelease({ message: "rate limited" }, "0.1.0"), null);
+});
+
+test("accent contrast matches the Rust side", () => {
+  assert.equal(onAccent("#ff4f00"), "#09090b");
+  assert.equal(onAccent("#1e3a8a"), "#ffffff");
+  assert.equal(onAccent("nope"), "#09090b");
+});
+
+test("top-site tiles: http(s), one per host, safe favicons", () => {
+  const list = tiles([
+    { url: "https://www.youtube.com/", title: "YouTube", favicon: "data:image/png;base64,AA" },
+    { url: "https://www.youtube.com/feed", title: "dup" },
+    { url: "javascript:alert(1)", title: "x" },
+    { url: "file:///etc/passwd" },
+    { url: "http://localhost:3000/", favicon: "javascript:x" },
+    { url: "not a url" },
+  ]);
+  assert.deepEqual(list.map((t) => t.host), ["youtube.com", "localhost:3000"]);
+  assert.equal(list[0].favicon, "data:image/png;base64,AA");
+  assert.equal(list[1].favicon, null);
+  assert.equal(list[1].title, "localhost:3000");
+  assert.equal(tiles(Array.from({ length: 20 }, (_, i) => ({ url: `https://s${i}.example/` })), 8).length, 8);
+});
+
+test("manifest wires the start page as new tab and home page", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.chrome_url_overrides.newtab, "pages/start.html");
+  assert.equal(manifest.chrome_settings_overrides.homepage, "pages/start.html?home=1");
+  assert.ok(manifest.permissions.includes("topSites"));
+  const html = readFileSync(new URL("../pages/start.html", import.meta.url), "utf8");
+  assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), "no inline scripts (extension CSP)");
+  for (const id of ["search", "sites", "daemon", "update", "open-hud", "open-wall", "open-private", "open-settings"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+});

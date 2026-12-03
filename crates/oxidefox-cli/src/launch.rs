@@ -29,10 +29,13 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use oxidefox_daemon::server::{bind_loopback, Server, ServerConfig};
+use oxidefox_daemon::server::{bind_loopback, HostMethods, Server, ServerConfig};
+use oxidefox_protocol::json::Json;
+
+use crate::browser_host::BrowserHost;
 use oxidefox_daemon::CapabilityRegistry;
 
-use crate::profile::{self, ProfileOptions, DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
+use crate::profile::{self, ProfileOptions};
 use crate::rdp;
 
 /// Marker the release packager writes into a bundled engine's directory.
@@ -59,10 +62,13 @@ pub struct LaunchOptions {
     pub profile: Option<PathBuf>,
     /// Unpacked HUD; defaults to [`profile::default_extension_dir`].
     pub extension: Option<PathBuf>,
-    /// Daemon port.
-    pub daemon_port: u16,
-    /// Remote Debugging Protocol port (only opened when needed).
-    pub rdp_port: u16,
+    /// Daemon port; `None` = `config.json` (default 9477).
+    pub daemon_port: Option<u16>,
+    /// Remote Debugging Protocol port (only opened when needed); `None` =
+    /// `config.json` (default 9478).
+    pub rdp_port: Option<u16>,
+    /// Settings file; `None` = `config.json` in the data directory.
+    pub config: Option<PathBuf>,
     /// How the HUD is installed.
     pub addon: AddonMode,
     /// Serve (or reuse) the daemon.
@@ -79,8 +85,9 @@ impl Default for LaunchOptions {
             gecko: None,
             profile: None,
             extension: None,
-            daemon_port: DEFAULT_DAEMON_PORT,
-            rdp_port: DEFAULT_RDP_PORT,
+            daemon_port: None,
+            rdp_port: None,
+            config: None,
             addon: AddonMode::Auto,
             daemon: true,
             gecko_args: Vec::new(),
@@ -199,6 +206,9 @@ pub fn find_engine(explicit: Option<&Path>) -> Result<Engine, String> {
     let exe_dir = env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf));
+    if let Some(dir) = &exe_dir {
+        check_bundle(dir)?;
+    }
     engine_candidates(exe_dir.as_deref(), &|name| env::var(name).ok())
         .into_iter()
         .find(|p| p.is_file())
@@ -208,6 +218,37 @@ pub fn find_engine(explicit: Option<&Path>) -> Result<Engine, String> {
              or install Firefox (Developer Edition recommended), or pass --gecko <path>"
                 .to_string()
         })
+}
+
+/// Refuse a half-extracted release: a `gecko/` folder without its engine (or
+/// an engine without `omni.ja`) means the archive was not fully extracted,
+/// typically when it is run from inside the zip in Windows Explorer.
+pub fn check_bundle(exe_dir: &Path) -> Result<(), String> {
+    let gecko = exe_dir.join("gecko");
+    if !gecko.is_dir() {
+        return Ok(());
+    }
+    let missing: Vec<&str> = [gecko_exe_name(), "omni.ja", "application.ini"]
+        .into_iter()
+        .filter(|name| !gecko.join(name).is_file())
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the OxideFox engine in {} is incomplete (missing {}). Extract the WHOLE archive into a folder \
+             (right-click > Extract All…) and run OxideFox from there",
+            gecko.display(),
+            missing.join(", ")
+        ))
+    }
+}
+
+/// The per-user data directory holding `profile/`, `config.json`,
+/// `user-overrides.js` and the launch logs.
+pub fn data_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    let profile = default_profile_dir(env_var);
+    profile.parent().map(Path::to_path_buf).unwrap_or(profile)
 }
 
 /// Per-user profile location: `%LOCALAPPDATA%\OxideFox\profile`,
@@ -282,16 +323,20 @@ pub fn daemon_answers(port: u16) -> bool {
     BufReader::new(stream).read_line(&mut line).is_ok() && line.contains("pong")
 }
 
-/// Serve the daemon from a background thread of this process.
-pub fn serve_in_background(port: u16) -> io::Result<()> {
+/// Serve the daemon from a background thread of this process, with the
+/// launcher's `browser.*` methods when `host` is given.
+pub fn serve_in_background(port: u16, host: Option<Arc<dyn HostMethods>>) -> io::Result<()> {
     let listener = bind_loopback(port)?;
-    let server = Server::with_config(
+    let mut server = Server::with_config(
         Arc::new(CapabilityRegistry::with_builtin_slots()),
         ServerConfig {
             port,
             allowed_origins: Vec::new(),
         },
     );
+    if let Some(host) = host {
+        server = server.with_host_methods(host);
+    }
     thread::Builder::new()
         .name("oxidefox-daemon".into())
         .spawn(move || {
@@ -300,9 +345,86 @@ pub fn serve_in_background(port: u16) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether a running Gecko holds the profile.
+///
+/// Windows keeps `parent.lock` open while running (so it cannot be deleted);
+/// Linux leaves a `lock` symlink to `<ip>:+<pid>`. A stale lock after a crash
+/// reads as "not running".
+pub fn profile_locked(profile_dir: &Path) -> bool {
+    if cfg!(windows) {
+        let lock = profile_dir.join("parent.lock");
+        lock.exists() && fs::remove_file(&lock).is_err()
+    } else {
+        match fs::read_link(profile_dir.join("lock")) {
+            Ok(target) => {
+                let target = target.to_string_lossy().to_string();
+                match target
+                    .rsplit_once("+")
+                    .and_then(|(_, pid)| pid.parse::<u32>().ok())
+                {
+                    Some(pid) if Path::new("/proc").is_dir() => {
+                        Path::new(&format!("/proc/{pid}")).exists()
+                    }
+                    Some(_) => true,
+                    None => false,
+                }
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+/// The first port in `preferred..preferred+20` that is free or already
+/// serves an OxideFox daemon. Returns `(port, already_running)`.
+pub fn pick_daemon_port(preferred: u16) -> Option<(u16, bool)> {
+    (0..20u16)
+        .filter_map(|i| preferred.checked_add(i))
+        .find_map(|port| {
+            if daemon_answers(port) {
+                Some((port, true))
+            } else if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+                Some((port, false))
+            } else {
+                None
+            }
+        })
+}
+
+/// Read `config.json` (writing a documented default file on first run) and
+/// `user-overrides.js`.
+pub fn load_settings(
+    config_file: &Path,
+    log: &mut dyn FnMut(&str),
+) -> (crate::config::Config, Option<String>) {
+    if !config_file.exists() {
+        match crate::config::save(config_file, &crate::config::Config::default()) {
+            Ok(()) => log(&format!(
+                "config: wrote the defaults to {}",
+                config_file.display()
+            )),
+            Err(err) => log(&format!(
+                "warning: could not write {}: {err}",
+                config_file.display()
+            )),
+        }
+    }
+    let loaded = crate::config::load(config_file);
+    log(&format!("config: {}", config_file.display()));
+    for warning in &loaded.warnings {
+        log(&format!("warning: config.json: {warning}"));
+    }
+    let overrides_file = config_file.with_file_name("user-overrides.js");
+    let overrides = fs::read_to_string(&overrides_file).ok();
+    if overrides.is_some() {
+        log(&format!("overrides: {}", overrides_file.display()));
+    }
+    (loaded.config, overrides)
+}
+
 /// Run the browser. `log` receives one human-readable line per step.
 /// Returns Gecko's exit code.
 pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, String> {
+    let env_var = |name: &str| env::var(name).ok();
     let engine = find_engine(options.gecko.as_deref())?;
     let extension = match &options.extension {
         Some(dir) => dir.clone(),
@@ -313,13 +435,11 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     let profile_dir = options
         .profile
         .clone()
-        .unwrap_or_else(|| default_profile_dir(&|name| env::var(name).ok()));
-    let rdp = needs_rdp(options.addon, &engine);
-    let args = gecko_args(
-        &profile_dir,
-        rdp.then_some(options.rdp_port),
-        &options.gecko_args,
-    );
+        .unwrap_or_else(|| default_profile_dir(&env_var));
+    let config_file = options
+        .config
+        .clone()
+        .unwrap_or_else(|| crate::config::config_path(&data_dir(&env_var)));
 
     log(&format!(
         "engine: {} ({})",
@@ -330,14 +450,48 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             "installed Firefox"
         }
     ));
+
+    // A second launch while OxideFox runs: Gecko forwards the arguments to
+    // the running instance (new window / URL). Leave its profile alone.
+    if !options.dry_run && profile_locked(&profile_dir) {
+        log("browser: already running, opening a new window");
+        let mut args = vec!["--profile".to_string(), profile_dir.display().to_string()];
+        args.extend(options.gecko_args.iter().cloned());
+        let status = Command::new(&engine.path)
+            .args(&args)
+            .status()
+            .map_err(|err| format!("could not start {}: {err}", engine.path.display()))?;
+        return Ok(status.code().unwrap_or(0));
+    }
+
+    let (config, overrides) = if options.dry_run {
+        let loaded = crate::config::load(&config_file);
+        for warning in &loaded.warnings {
+            log(&format!("warning: config.json: {warning}"));
+        }
+        (loaded.config, None)
+    } else {
+        load_settings(&config_file, log)
+    };
+    let preferred_port = options.daemon_port.unwrap_or(config.daemon_port);
+    let rdp_port = options.rdp_port.unwrap_or(config.rdp_port);
+    let rdp = needs_rdp(options.addon, &engine);
+
     if options.dry_run {
+        let args = gecko_args(&profile_dir, rdp.then_some(rdp_port), &options.gecko_args);
+        log(&format!("config: {}", config_file.display()));
         log(&format!("profile: {}", profile_dir.display()));
         log(&format!("hud: {}", extension.display()));
+        log(&format!(
+            "look: theme {}, accent {}, language {}, search {}, privacy {}",
+            crate::config::theme_name(config.theme),
+            config.accent,
+            config.language,
+            crate::config::search_engine(&config).name,
+            crate::config::privacy_name(config.privacy)
+        ));
         if options.daemon {
-            log(&format!(
-                "daemon: 127.0.0.1:{} (in-process)",
-                options.daemon_port
-            ));
+            log(&format!("daemon: 127.0.0.1:{preferred_port} (in-process)"));
         }
         log(&format!(
             "run: {} {}",
@@ -346,18 +500,125 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         ));
         if rdp {
             log(&format!(
-                "then: install the HUD over RDP on 127.0.0.1:{}",
-                options.rdp_port
+                "then: install the HUD over RDP on 127.0.0.1:{rdp_port}"
             ));
         }
         return Ok(0);
     }
 
-    // Profile.
-    let mut profile_options = ProfileOptions::new(&profile_dir);
-    profile_options.daemon_port = options.daemon_port;
-    profile_options.rdp_port = options.rdp_port;
-    profile_options.extension = Some(extension.clone());
+    // Daemon port: the preferred one, or the next free one (the bundled
+    // engine learns it from the policies written below).
+    let (daemon_port, reused) = if options.daemon {
+        match pick_daemon_port(preferred_port) {
+            Some(found) => found,
+            None => {
+                return Err(format!(
+                    "ports {preferred_port}–{} are all taken",
+                    preferred_port.saturating_add(19)
+                ))
+            }
+        }
+    } else {
+        (preferred_port, false)
+    };
+    if daemon_port != preferred_port {
+        log(&format!(
+            "warning: port {preferred_port} is taken by another program; using {daemon_port}"
+        ));
+        if !engine.bundled {
+            log("warning: an installed Firefox does not read OxideFox policies, so the HUD will look for the daemon on its default port");
+        }
+    }
+
+    let host = Arc::new(BrowserHost::new(
+        config_file.clone(),
+        config.clone(),
+        Json::obj(vec![
+            (
+                "version",
+                Json::String(crate::personalize::release_version().into()),
+            ),
+            ("engine", Json::String(engine.path.display().to_string())),
+            ("bundled", Json::Bool(engine.bundled)),
+            ("profile", Json::String(profile_dir.display().to_string())),
+            ("config", Json::String(config_file.display().to_string())),
+            ("daemonPort", Json::Number(daemon_port as f64)),
+        ]),
+    ));
+
+    // Daemon.
+    if options.daemon {
+        if reused {
+            log(&format!("daemon: reusing 127.0.0.1:{daemon_port}"));
+        } else {
+            let methods: Arc<dyn HostMethods> = host.clone();
+            serve_in_background(daemon_port, Some(methods)).map_err(|err| {
+                format!("could not serve the daemon on port {daemon_port}: {err}")
+            })?;
+            log(&format!(
+                "daemon: 127.0.0.1:{daemon_port} (with browser.* settings methods)"
+            ));
+        }
+    }
+
+    if config.shortcuts && engine.bundled {
+        spawn_shortcut_refresh(&engine, log);
+    }
+
+    let mut config = config;
+    let mut overrides = overrides;
+    loop {
+        let code = run_engine_once(
+            &engine,
+            &profile_dir,
+            &extension,
+            &config,
+            overrides.clone(),
+            daemon_port,
+            rdp_port,
+            rdp && !reused,
+            &options.gecko_args,
+            log,
+        )?;
+        if !host.take_restart() {
+            return Ok(code);
+        }
+        log("browser: restarting to apply the new settings");
+        let (next, next_overrides) = load_settings(&config_file, log);
+        config = next;
+        overrides = next_overrides;
+        host.set_applied(config.clone());
+        // The browser is gone; wait until Gecko released the profile lock.
+        for _ in 0..50 {
+            if !profile_locked(&profile_dir) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// Write the profile (and, for the bundled engine, its policies), start Gecko,
+/// install the HUD when needed, and wait for Gecko to exit.
+#[allow(clippy::too_many_arguments)]
+fn run_engine_once(
+    engine: &Engine,
+    profile_dir: &Path,
+    extension: &Path,
+    config: &crate::config::Config,
+    overrides: Option<String>,
+    daemon_port: u16,
+    rdp_port: u16,
+    install_over_rdp: bool,
+    gecko_extra: &[String],
+    log: &mut dyn FnMut(&str),
+) -> Result<i32, String> {
+    let mut profile_options = ProfileOptions::new(profile_dir);
+    profile_options.daemon_port = daemon_port;
+    profile_options.rdp_port = rdp_port;
+    profile_options.extension = Some(extension.to_path_buf());
+    profile_options.config = config.clone();
+    profile_options.overrides = overrides;
     profile::build(&profile_options)?;
     log(&format!("profile: {}", profile_dir.display()));
     if engine.bundled {
@@ -368,44 +629,25 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             match written {
                 Ok(()) => log(&format!("policies: {}", target.display())),
                 Err(err) => log(&format!(
-                    "warning: could not write {}: {err}",
+                    "warning: could not write {} ({err}); move OxideFox to a folder you can write to, such as Documents",
                     target.display()
                 )),
             }
         }
     }
 
-    // Daemon.
-    let mut reused = false;
-    if options.daemon {
-        if daemon_answers(options.daemon_port) {
-            reused = true;
-            log(&format!(
-                "daemon: reusing 127.0.0.1:{}",
-                options.daemon_port
-            ));
-        } else {
-            serve_in_background(options.daemon_port).map_err(|err| {
-                format!(
-                    "port {} is taken by another program ({err}); pass --daemon-port <n>",
-                    options.daemon_port
-                )
-            })?;
-            log(&format!("daemon: 127.0.0.1:{}", options.daemon_port));
-        }
-    }
-
-    // Gecko.
+    let rdp = install_over_rdp.then_some(rdp_port);
+    let args = gecko_args(profile_dir, rdp, gecko_extra);
     let mut child: Child = Command::new(&engine.path)
         .args(&args)
         .spawn()
         .map_err(|err| format!("could not start {}: {err}", engine.path.display()))?;
     log(&format!("browser: started (pid {})", child.id()));
 
-    if rdp && !reused {
-        let addr = format!("127.0.0.1:{}", options.rdp_port);
+    if install_over_rdp {
+        let addr = format!("127.0.0.1:{rdp_port}");
         match rdp::connect_with_retry(&addr, Duration::from_secs(45))
-            .and_then(|mut client| client.install_temporary_addon(&extension))
+            .and_then(|mut client| client.install_temporary_addon(extension))
         {
             Ok(id) => log(&format!("hud: installed {id} over the debugger protocol")),
             Err(err) => log(&format!(
@@ -420,8 +662,40 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     let status = child
         .wait()
         .map_err(|err| format!("waiting for the browser: {err}"))?;
-    log("browser: exited");
+    match status.code() {
+        Some(0) | None => log("browser: exited"),
+        Some(code) => log(&format!(
+            "warning: the browser exited with code {code}; your tabs are restored at the next start"
+        )),
+    }
     Ok(status.code().unwrap_or(0))
+}
+
+/// Create or refresh the menu shortcut in the background (PowerShell can take
+/// a second on Windows; the browser must not wait for it).
+fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
+    let Some(root) = engine.dir().and_then(Path::parent).map(Path::to_path_buf) else {
+        return;
+    };
+    let exe = root.join(if cfg!(windows) {
+        "OxideFox.exe"
+    } else {
+        "OxideFox"
+    });
+    if !exe.is_file() {
+        return;
+    }
+    let icon = engine
+        .dir()
+        .map(|d| d.join("browser/chrome/icons/default/default128.png"))
+        .filter(|p| !cfg!(windows) && p.is_file());
+    let marker = data_dir(&|name| env::var(name).ok()).join("shortcut-target.txt");
+    log("shortcuts: checking the menu shortcut");
+    let _ = thread::Builder::new()
+        .name("oxidefox-shortcuts".into())
+        .spawn(move || {
+            let _ = crate::shortcuts::ensure_menu_shortcut(&exe, icon.as_deref(), &marker);
+        });
 }
 
 #[cfg(test)]
@@ -518,7 +792,7 @@ mod tests {
             .unwrap()
             .port();
         assert!(!daemon_answers(port));
-        serve_in_background(port).unwrap();
+        serve_in_background(port, None).unwrap();
         assert!(daemon_answers(port));
     }
 }

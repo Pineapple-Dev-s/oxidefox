@@ -1,0 +1,249 @@
+/**
+ * start-model.mjs — the pure logic behind the OxideFox start page
+ * (`pages/start.html`): settings normalisation, omnibox resolution, greetings,
+ * the two UI languages, and release comparison for the update notice.
+ *
+ * No DOM, no WebExtension APIs: everything here is deterministic and covered
+ * by `browser-ui/tests/start.test.mjs`.
+ */
+
+/** Settings used when the profile carries no `storage.managed` block. */
+export const START_DEFAULTS = Object.freeze({
+  theme: "dark",
+  accent: "#ff4f00",
+  homepage: "start",
+  searchName: "DuckDuckGo",
+  searchUrl: "https://duckduckgo.com/?q={q}",
+  language: "auto",
+  checkUpdates: true,
+  releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5",
+  version: "0.0.0",
+});
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const THEMES = new Set(["dark", "light", "system"]);
+
+/**
+ * Merge a managed-storage object over the defaults, dropping invalid values.
+ * @param {Record<string, unknown> | null | undefined} managed
+ * @param {string} [manifestVersion] the HUD's own version (fallback)
+ * @returns {typeof START_DEFAULTS}
+ */
+export function normalizeSettings(managed, manifestVersion) {
+  const m = managed && typeof managed === "object" ? managed : {};
+  const str = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  const web = (v) => {
+    const s = str(v);
+    return s && /^https?:\/\/\S+$/i.test(s) ? s : null;
+  };
+  const accent = str(m.accent);
+  const theme = str(m.theme);
+  const searchUrl = web(m.searchUrl);
+  const homepage = str(m.homepage);
+  return {
+    theme: theme && THEMES.has(theme) ? theme : START_DEFAULTS.theme,
+    accent: accent && HEX.test(accent) ? accent.toLowerCase() : START_DEFAULTS.accent,
+    homepage: homepage === "start" || web(homepage) ? homepage : START_DEFAULTS.homepage,
+    searchName: str(m.searchName) ?? (searchUrl ? new URL(searchUrl.replace("{q}", "")).hostname : START_DEFAULTS.searchName),
+    searchUrl: searchUrl && searchUrl.includes("{q}") ? searchUrl : START_DEFAULTS.searchUrl,
+    language: str(m.language) ?? START_DEFAULTS.language,
+    checkUpdates: typeof m.checkUpdates === "boolean" ? m.checkUpdates : START_DEFAULTS.checkUpdates,
+    releasesApi: web(m.releasesApi) ?? START_DEFAULTS.releasesApi,
+    version: str(m.version) ?? str(manifestVersion) ?? START_DEFAULTS.version,
+  };
+}
+
+const TLDISH = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i;
+
+/**
+ * Turn what the user typed into a URL to open: a URL or a bare domain opens
+ * directly, `localhost[:port]` too, anything else is searched.
+ * @param {string} input
+ * @param {string} searchUrl template containing `{q}`
+ * @returns {string | null} null for blank input
+ */
+export function resolveInput(input, searchUrl = START_DEFAULTS.searchUrl) {
+  const text = String(input ?? "").trim();
+  if (text === "") return null;
+  if (/^(https?|file|about|moz-extension):/i.test(text)) return text;
+  if (/^localhost(:\d+)?(\/\S*)?$/i.test(text) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/\S*)?$/.test(text)) {
+    return `http://${text}`;
+  }
+  if (!/\s/.test(text) && TLDISH.test(text) && !/^\d+(\.\d+)+$/.test(text)) return `https://${text}`;
+  return searchUrl.replace("{q}", encodeURIComponent(text));
+}
+
+/** UI strings, French and English. */
+export const STRINGS = Object.freeze({
+  fr: {
+    morning: "Bonjour",
+    afternoon: "Bon après-midi",
+    evening: "Bonsoir",
+    night: "Bonne nuit",
+    search: (engine) => `Rechercher avec ${engine} ou saisir une adresse`,
+    shortcuts: "Raccourcis",
+    tools: "Outils OxideFox",
+    hud: "Panneau HUD",
+    syncWall: "Mur responsive",
+    devtools: "DevTools → OxideFox",
+    privateWindow: "Fenêtre privée",
+    settings: "Réglages",
+    daemonUp: "Daemon connecté",
+    daemonDown: "Daemon hors ligne : les outils tournent en local",
+    update: (v) => `OxideFox ${v} est disponible`,
+    download: "Télécharger",
+    settingsHelp: "Modifiez config.json (oxidefox config) puis relancez OxideFox.",
+    noSites: "Vos sites les plus visités apparaîtront ici.",
+    keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
+  },
+  en: {
+    morning: "Good morning",
+    afternoon: "Good afternoon",
+    evening: "Good evening",
+    night: "Good night",
+    search: (engine) => `Search with ${engine} or enter an address`,
+    shortcuts: "Shortcuts",
+    tools: "OxideFox tools",
+    hud: "HUD panel",
+    syncWall: "Responsive wall",
+    devtools: "DevTools → OxideFox",
+    privateWindow: "Private window",
+    settings: "Settings",
+    daemonUp: "Daemon connected",
+    daemonDown: "Daemon offline: tools run locally",
+    update: (v) => `OxideFox ${v} is available`,
+    download: "Download",
+    settingsHelp: "Edit config.json (oxidefox config) and restart OxideFox.",
+    noSites: "Your most visited sites will show up here.",
+    keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
+  },
+});
+
+/**
+ * Pick the UI language from the configured one and the browser's.
+ * @param {string} configured "auto" or a tag
+ * @param {string} [uiLanguage] e.g. browser.i18n.getUILanguage()
+ * @returns {"fr" | "en"}
+ */
+export function pickLanguage(configured, uiLanguage) {
+  const tag = configured && configured !== "auto" ? configured : uiLanguage ?? "en";
+  return String(tag).toLowerCase().startsWith("fr") ? "fr" : "en";
+}
+
+/**
+ * Greeting for the hour of `date`.
+ * @param {Date} date
+ * @param {"fr" | "en"} lang
+ */
+export function greeting(date, lang) {
+  const s = STRINGS[lang] ?? STRINGS.en;
+  const h = date.getHours();
+  if (h >= 5 && h < 12) return s.morning;
+  if (h >= 12 && h < 18) return s.afternoon;
+  if (h >= 18 && h < 23) return s.evening;
+  return s.night;
+}
+
+/**
+ * Parse `v1.2.3-preview.4` / `1.2.3` into comparable parts.
+ * @param {string} version
+ * @returns {{ core: number[], pre: (number | string)[] } | null}
+ */
+export function parseVersion(version) {
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?$/.exec(String(version ?? "").trim());
+  if (!m) return null;
+  return {
+    core: [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)],
+    pre: m[4] ? m[4].split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [],
+  };
+}
+
+/**
+ * SemVer ordering: negative when a < b, 0 when equal, positive when a > b.
+ * Unparseable versions sort first.
+ * @param {string} a
+ * @param {string} b
+ */
+export function compareVersions(a, b) {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x || !y) return (x ? 1 : 0) - (y ? 1 : 0);
+  for (let i = 0; i < 3; i += 1) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  if (x.pre.length === 0 || y.pre.length === 0) return (x.pre.length === 0 ? 1 : 0) - (y.pre.length === 0 ? 1 : 0);
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i += 1) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined || q === undefined) return p === undefined ? -1 : 1;
+    if (p === q) continue;
+    if (typeof p === "number" && typeof q === "number") return p - q;
+    if (typeof p === "number") return -1;
+    if (typeof q === "number") return 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * The newest published release strictly newer than `current`, from a GitHub
+ * `/releases` response. Drafts are ignored; pre-releases count only when the
+ * running build is itself a pre-release.
+ * @param {unknown} releases
+ * @param {string} current
+ * @returns {{ tag: string, url: string } | null}
+ */
+export function newerRelease(releases, current) {
+  if (!Array.isArray(releases)) return null;
+  const allowPre = (parseVersion(current)?.pre.length ?? 0) > 0;
+  let best = null;
+  for (const r of releases) {
+    if (!r || typeof r !== "object" || r.draft || typeof r.tag_name !== "string") continue;
+    if (r.prerelease && !allowPre) continue;
+    if (!parseVersion(r.tag_name)) continue;
+    if (compareVersions(r.tag_name, current) <= 0) continue;
+    if (!best || compareVersions(r.tag_name, best.tag) > 0) {
+      best = { tag: r.tag_name, url: typeof r.html_url === "string" ? r.html_url : "" };
+    }
+  }
+  return best;
+}
+
+/**
+ * Readable text colour (`#09090b` or `#ffffff`) on top of a `#rrggbb` accent,
+ * matching the Rust side (`personalize::on_accent`).
+ * @param {string} hex
+ */
+export function onAccent(hex) {
+  const c = HEX.test(hex) ? hex : START_DEFAULTS.accent;
+  const lin = (i) => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+  return lum > 0.22 ? "#09090b" : "#ffffff";
+}
+
+/**
+ * Top-sites tiles: http(s) only, de-duplicated by host, at most `limit`.
+ * @param {Array<{ url?: string, title?: string, favicon?: string }>} sites
+ * @param {number} [limit]
+ * @returns {Array<{ url: string, title: string, host: string, favicon: string | null }>}
+ */
+export function tiles(sites, limit = 8) {
+  const seen = new Set();
+  const out = [];
+  for (const site of Array.isArray(sites) ? sites : []) {
+    let url;
+    try {
+      url = new URL(String(site?.url ?? ""));
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(url.protocol) || seen.has(url.host)) continue;
+    seen.add(url.host);
+    const host = url.host.replace(/^www\./, "");
+    const favicon = typeof site.favicon === "string" && /^(data:image\/|https:)/.test(site.favicon) ? site.favicon : null;
+    out.push({ url: url.href, title: String(site.title || host).slice(0, 60), host, favicon });
+    if (out.length >= limit) break;
+  }
+  return out;
+}

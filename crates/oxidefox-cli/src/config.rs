@@ -1,0 +1,767 @@
+//! User configuration: `config.json` in the OxideFox data directory.
+//!
+//! The file is the single source of truth for everything a user can tune
+//! without touching `about:config`: theme, accent colour, language, search
+//! engine, privacy level, session restore, passwords, DRM, DNS over HTTPS,
+//! the content blocker, and arbitrary extra prefs. `oxidefox launch` reads it
+//! at every start and turns it into the generated parts of the profile
+//! (`user.js`, `userChrome.css`, the enterprise policies and the HUD's
+//! managed storage).
+//!
+//! Robustness rules:
+//! - a missing file means "all defaults";
+//! - an unknown key or an invalid value never prevents the browser from
+//!   starting: the key falls back to its default and a warning is reported;
+//! - `oxidefox config set` validates before writing and writes atomically.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use oxidefox_protocol::json::Json;
+
+use crate::profile::{DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
+
+/// Chrome colour scheme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    /// Obsidian: the dark industrial skin.
+    Dark,
+    /// Paper: the light variant of the same skin.
+    Light,
+    /// Follow the operating system (dark or light chrome palette via
+    /// `prefers-color-scheme`).
+    System,
+}
+
+/// Privacy level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Privacy {
+    /// Hardened, but tuned for everyday browsing (disk cache on, standard
+    /// tracking protection with total cookie protection).
+    Balanced,
+    /// Everything in `engine/prefs/oxidefox-hardened.js`, plus fingerprinting
+    /// resistance and a memory-only cache.
+    Strict,
+}
+
+/// Every setting, with its effective value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    /// `"start"` (the OxideFox start page) or an `http(s)` URL.
+    pub homepage: String,
+    /// Search engine id, see [`SEARCH_ENGINES`].
+    pub search: String,
+    /// Chrome colour scheme.
+    pub theme: Theme,
+    /// Accent colour, `#rrggbb`.
+    pub accent: String,
+    /// `"auto"` (follow the OS) or a BCP-47 locale such as `"fr"`.
+    pub language: String,
+    /// Privacy level.
+    pub privacy: Privacy,
+    /// Reopen the previous session's tabs at start.
+    pub restore_session: bool,
+    /// Offer to save passwords.
+    pub passwords: bool,
+    /// Play DRM-protected media (Netflix, Spotify…).
+    pub drm: bool,
+    /// DNS over HTTPS: `"off"`, `"cloudflare"`, `"quad9"`, `"mullvad"`,
+    /// `"nextdns"`, or an `https://` resolver URL.
+    pub doh: String,
+    /// Install the uBlock Origin content blocker.
+    pub adblock: bool,
+    /// Native vertical tabs.
+    pub vertical_tabs: bool,
+    /// Daemon port.
+    pub daemon_port: u16,
+    /// Remote Debugging Protocol port.
+    pub rdp_port: u16,
+    /// Create Start-menu / application-menu shortcuts on first launch.
+    pub shortcuts: bool,
+    /// Let the start page check GitHub for a newer release.
+    pub check_updates: bool,
+    /// Extra Gecko prefs written last into `user.js`.
+    pub prefs: BTreeMap<String, Json>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            homepage: "start".into(),
+            search: "duckduckgo".into(),
+            theme: Theme::Dark,
+            accent: "#ff4f00".into(),
+            language: "auto".into(),
+            privacy: Privacy::Balanced,
+            restore_session: true,
+            passwords: true,
+            drm: false,
+            doh: "off".into(),
+            adblock: true,
+            vertical_tabs: true,
+            daemon_port: DEFAULT_DAEMON_PORT,
+            rdp_port: DEFAULT_RDP_PORT,
+            shortcuts: true,
+            check_updates: true,
+            prefs: BTreeMap::new(),
+        }
+    }
+}
+
+/// A search engine: id, display name, and query URL (`{q}` = the terms).
+pub struct SearchEngine {
+    /// Config value.
+    pub id: &'static str,
+    /// Name Gecko knows the engine by.
+    pub name: &'static str,
+    /// Query URL template.
+    pub url: &'static str,
+}
+
+/// The supported search engines.
+pub const SEARCH_ENGINES: &[SearchEngine] = &[
+    SearchEngine {
+        id: "duckduckgo",
+        name: "DuckDuckGo",
+        url: "https://duckduckgo.com/?q={q}",
+    },
+    SearchEngine {
+        id: "google",
+        name: "Google",
+        url: "https://www.google.com/search?q={q}",
+    },
+    SearchEngine {
+        id: "bing",
+        name: "Bing",
+        url: "https://www.bing.com/search?q={q}",
+    },
+    SearchEngine {
+        id: "qwant",
+        name: "Qwant",
+        url: "https://www.qwant.com/?q={q}",
+    },
+    SearchEngine {
+        id: "startpage",
+        name: "Startpage",
+        url: "https://www.startpage.com/do/search?q={q}",
+    },
+    SearchEngine {
+        id: "brave",
+        name: "Brave Search",
+        url: "https://search.brave.com/search?q={q}",
+    },
+    SearchEngine {
+        id: "ecosia",
+        name: "Ecosia",
+        url: "https://www.ecosia.org/search?q={q}",
+    },
+    SearchEngine {
+        id: "wikipedia",
+        name: "Wikipedia",
+        url: "https://wikipedia.org/w/index.php?search={q}",
+    },
+];
+
+/// Named DNS-over-HTTPS resolvers.
+pub const DOH_RESOLVERS: &[(&str, &str)] = &[
+    ("cloudflare", "https://mozilla.cloudflare-dns.com/dns-query"),
+    ("quad9", "https://dns.quad9.net/dns-query"),
+    ("mullvad", "https://dns.mullvad.net/dns-query"),
+    ("nextdns", "https://firefox.dns.nextdns.io/"),
+];
+
+/// One documented key: name, accepted values, description.
+pub struct KeyDoc {
+    /// Key name in `config.json`.
+    pub key: &'static str,
+    /// Accepted values.
+    pub values: &'static str,
+    /// What it does.
+    pub help: &'static str,
+}
+
+/// Documentation of every key, in display order.
+pub const KEYS: &[KeyDoc] = &[
+    KeyDoc {
+        key: "homepage",
+        values: "start | https://…",
+        help: "page opened at start and by the Home button",
+    },
+    KeyDoc {
+        key: "search",
+        values: "duckduckgo | google | bing | qwant | startpage | brave | ecosia | wikipedia",
+        help: "default search engine",
+    },
+    KeyDoc {
+        key: "theme",
+        values: "dark | light | system",
+        help: "chrome colour scheme (Obsidian / Paper)",
+    },
+    KeyDoc {
+        key: "accent",
+        values: "#rrggbb",
+        help: "accent colour (selected tab, focus rings, HUD)",
+    },
+    KeyDoc {
+        key: "language",
+        values: "auto | fr | en-US | de | es | it | …",
+        help: "interface language (auto = the system's)",
+    },
+    KeyDoc {
+        key: "privacy",
+        values: "balanced | strict",
+        help: "strict adds fingerprinting resistance and a memory-only cache",
+    },
+    KeyDoc {
+        key: "restore_session",
+        values: "true | false",
+        help: "reopen the previous tabs at start",
+    },
+    KeyDoc {
+        key: "passwords",
+        values: "true | false",
+        help: "offer to save passwords",
+    },
+    KeyDoc {
+        key: "drm",
+        values: "true | false",
+        help: "play DRM media (Netflix, Spotify, Disney+…)",
+    },
+    KeyDoc {
+        key: "doh",
+        values: "off | cloudflare | quad9 | mullvad | nextdns | https://…",
+        help: "DNS over HTTPS",
+    },
+    KeyDoc {
+        key: "adblock",
+        values: "true | false",
+        help: "install the uBlock Origin content blocker",
+    },
+    KeyDoc {
+        key: "vertical_tabs",
+        values: "true | false",
+        help: "tabs in a vertical sidebar",
+    },
+    KeyDoc {
+        key: "daemon_port",
+        values: "1024–65535",
+        help: "OxideFox daemon port",
+    },
+    KeyDoc {
+        key: "rdp_port",
+        values: "1024–65535",
+        help: "debugger port (branded Firefox only)",
+    },
+    KeyDoc {
+        key: "shortcuts",
+        values: "true | false",
+        help: "create Start-menu / app-menu shortcuts on first launch",
+    },
+    KeyDoc {
+        key: "check_updates",
+        values: "true | false",
+        help: "show a notice on the start page when a release is out",
+    },
+    KeyDoc {
+        key: "prefs",
+        values: "{\"pref.name\": value, …}",
+        help: "extra Gecko prefs (advanced)",
+    },
+];
+
+/// The result of loading a config: the effective values plus warnings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loaded {
+    /// Effective configuration.
+    pub config: Config,
+    /// Human-readable problems; each one fell back to the default.
+    pub warnings: Vec<String>,
+}
+
+/// `config.json` in the data directory.
+pub fn config_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("config.json")
+}
+
+/// Load `path`. Never fails: problems become warnings.
+pub fn load(path: &Path) -> Loaded {
+    match fs::read_to_string(path) {
+        Ok(text) => parse(&text),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Loaded {
+            config: Config::default(),
+            warnings: Vec::new(),
+        },
+        Err(err) => Loaded {
+            config: Config::default(),
+            warnings: vec![format!("{}: {err}; using the defaults", path.display())],
+        },
+    }
+}
+
+/// Parse a config document. Never fails: problems become warnings.
+pub fn parse(text: &str) -> Loaded {
+    let mut config = Config::default();
+    let mut warnings = Vec::new();
+    // Tolerate a UTF-8 byte-order mark (Notepad on older Windows adds one).
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Loaded { config, warnings };
+    }
+    let root = match Json::parse(text.trim()) {
+        Ok(Json::Object(map)) => map,
+        Ok(_) => {
+            warnings.push("config.json must contain a JSON object; using the defaults".into());
+            return Loaded { config, warnings };
+        }
+        Err(err) => {
+            warnings.push(format!(
+                "config.json is not valid JSON ({err}); using the defaults"
+            ));
+            return Loaded { config, warnings };
+        }
+    };
+    for (key, value) in &root {
+        if key.starts_with('_') {
+            continue; // comments: "_comment", "_help", …
+        }
+        if let Err(err) = apply(&mut config, key, value) {
+            warnings.push(format!("{key}: {err}; using the default"));
+        }
+    }
+    if config.daemon_port == config.rdp_port {
+        warnings.push("daemon_port and rdp_port are equal; using the default ports".into());
+        config.daemon_port = DEFAULT_DAEMON_PORT;
+        config.rdp_port = DEFAULT_RDP_PORT;
+    }
+    Loaded { config, warnings }
+}
+
+fn want_bool(value: &Json) -> Result<bool, String> {
+    match value {
+        Json::Bool(b) => Ok(*b),
+        Json::String(s) => parse_bool(s),
+        _ => Err("expected true or false".into()),
+    }
+}
+
+fn parse_bool(s: &str) -> Result<bool, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" | "1" | "oui" => Ok(true),
+        "false" | "no" | "off" | "0" | "non" => Ok(false),
+        _ => Err(format!("expected true or false, got '{s}'")),
+    }
+}
+
+fn want_str(value: &Json) -> Result<String, String> {
+    match value {
+        Json::String(s) => Ok(s.trim().to_string()),
+        _ => Err("expected a string".into()),
+    }
+}
+
+fn want_port(value: &Json) -> Result<u16, String> {
+    let n = match value {
+        Json::Number(n) => *n,
+        Json::String(s) => s
+            .trim()
+            .parse::<f64>()
+            .map_err(|_| format!("'{s}' is not a port"))?,
+        _ => return Err("expected a port number".into()),
+    };
+    if n.fract() == 0.0 && (1024.0..=65535.0).contains(&n) {
+        Ok(n as u16)
+    } else {
+        Err(format!("{n} is not a port between 1024 and 65535"))
+    }
+}
+
+/// Whether `s` is `#rrggbb`.
+pub fn is_hex_colour(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Whether `s` is a plausible BCP-47 tag (`fr`, `en-US`, `pt-BR`, `zh-Hant`).
+pub fn is_locale(s: &str) -> bool {
+    let mut parts = s.split('-');
+    let first = parts.next().unwrap_or("");
+    (2..=3).contains(&first.len())
+        && first.chars().all(|c| c.is_ascii_alphabetic())
+        && parts.all(|p| (2..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+fn is_web_url(s: &str) -> bool {
+    (s.starts_with("https://") || s.starts_with("http://"))
+        && s.len() > 8
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\\')
+}
+
+/// Set one key from a JSON value, validating it.
+pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String> {
+    match key {
+        "homepage" => {
+            let s = want_str(value)?;
+            if s == "start" || is_web_url(&s) {
+                config.homepage = s;
+            } else {
+                return Err(format!("'{s}' is neither \"start\" nor an http(s) URL"));
+            }
+        }
+        "search" => {
+            let s = want_str(value)?.to_ascii_lowercase();
+            if SEARCH_ENGINES.iter().any(|e| e.id == s) {
+                config.search = s;
+            } else {
+                return Err(format!("unknown search engine '{s}'"));
+            }
+        }
+        "theme" => {
+            config.theme = match want_str(value)?.to_ascii_lowercase().as_str() {
+                "dark" | "obsidian" | "sombre" => Theme::Dark,
+                "light" | "paper" | "clair" => Theme::Light,
+                "system" | "auto" | "systeme" | "système" => Theme::System,
+                other => return Err(format!("unknown theme '{other}'")),
+            }
+        }
+        "accent" => {
+            let s = want_str(value)?.to_ascii_lowercase();
+            if is_hex_colour(&s) {
+                config.accent = s;
+            } else {
+                return Err(format!("'{s}' is not a #rrggbb colour"));
+            }
+        }
+        "language" => {
+            let s = want_str(value)?;
+            if s == "auto" || is_locale(&s) {
+                config.language = s;
+            } else {
+                return Err(format!("'{s}' is not a language tag such as fr or en-US"));
+            }
+        }
+        "privacy" => {
+            config.privacy = match want_str(value)?.to_ascii_lowercase().as_str() {
+                "balanced" | "equilibre" | "équilibré" => Privacy::Balanced,
+                "strict" => Privacy::Strict,
+                other => return Err(format!("unknown privacy level '{other}'")),
+            }
+        }
+        "restore_session" => config.restore_session = want_bool(value)?,
+        "passwords" => config.passwords = want_bool(value)?,
+        "drm" => config.drm = want_bool(value)?,
+        "doh" => {
+            let s = want_str(value)?;
+            let lower = s.to_ascii_lowercase();
+            if lower == "off" || DOH_RESOLVERS.iter().any(|(id, _)| *id == lower) {
+                config.doh = lower;
+            } else if s.starts_with("https://") && is_web_url(&s) {
+                config.doh = s;
+            } else {
+                return Err(format!(
+                    "'{s}' is not off, a known resolver, or an https:// URL"
+                ));
+            }
+        }
+        "adblock" => config.adblock = want_bool(value)?,
+        "vertical_tabs" => config.vertical_tabs = want_bool(value)?,
+        "daemon_port" => config.daemon_port = want_port(value)?,
+        "rdp_port" => config.rdp_port = want_port(value)?,
+        "shortcuts" => config.shortcuts = want_bool(value)?,
+        "check_updates" => config.check_updates = want_bool(value)?,
+        "prefs" => match value {
+            Json::Object(map) => {
+                let mut prefs = BTreeMap::new();
+                for (name, v) in map {
+                    if !is_pref_name(name) {
+                        return Err(format!("'{name}' is not a pref name"));
+                    }
+                    match v {
+                        Json::Bool(_) | Json::String(_) => {}
+                        Json::Number(n) if n.fract() == 0.0 && n.abs() < 2_147_483_648.0 => {}
+                        _ => {
+                            return Err(format!(
+                                "{name}: prefs take true/false, an integer, or a string"
+                            ))
+                        }
+                    }
+                    prefs.insert(name.clone(), v.clone());
+                }
+                config.prefs = prefs;
+            }
+            _ => return Err("expected an object of pref names to values".into()),
+        },
+        _ => return Err("unknown key".into()),
+    }
+    Ok(())
+}
+
+fn is_pref_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-@{}".contains(c))
+}
+
+/// Parse a command-line value for `key` (`oxidefox config set key value`):
+/// booleans and ports from plain words, `prefs` from JSON, the rest as text.
+pub fn value_from_cli(key: &str, raw: &str) -> Json {
+    match key {
+        "daemon_port" | "rdp_port" => raw
+            .trim()
+            .parse::<f64>()
+            .map(Json::Number)
+            .unwrap_or_else(|_| Json::String(raw.into())),
+        "prefs" => Json::parse(raw).unwrap_or_else(|_| Json::String(raw.into())),
+        _ => match parse_bool(raw) {
+            Ok(b)
+                if !matches!(
+                    key,
+                    "homepage" | "search" | "theme" | "accent" | "language" | "privacy" | "doh"
+                ) =>
+            {
+                Json::Bool(b)
+            }
+            _ => Json::String(raw.into()),
+        },
+    }
+}
+
+/// The effective value of `key` as JSON.
+pub fn get(config: &Config, key: &str) -> Option<Json> {
+    Some(match key {
+        "homepage" => Json::String(config.homepage.clone()),
+        "search" => Json::String(config.search.clone()),
+        "theme" => Json::String(theme_name(config.theme).into()),
+        "accent" => Json::String(config.accent.clone()),
+        "language" => Json::String(config.language.clone()),
+        "privacy" => Json::String(privacy_name(config.privacy).into()),
+        "restore_session" => Json::Bool(config.restore_session),
+        "passwords" => Json::Bool(config.passwords),
+        "drm" => Json::Bool(config.drm),
+        "doh" => Json::String(config.doh.clone()),
+        "adblock" => Json::Bool(config.adblock),
+        "vertical_tabs" => Json::Bool(config.vertical_tabs),
+        "daemon_port" => Json::Number(config.daemon_port as f64),
+        "rdp_port" => Json::Number(config.rdp_port as f64),
+        "shortcuts" => Json::Bool(config.shortcuts),
+        "check_updates" => Json::Bool(config.check_updates),
+        "prefs" => Json::Object(config.prefs.clone()),
+        _ => return None,
+    })
+}
+
+/// Theme as its config word.
+pub fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Dark => "dark",
+        Theme::Light => "light",
+        Theme::System => "system",
+    }
+}
+
+/// Privacy level as its config word.
+pub fn privacy_name(privacy: Privacy) -> &'static str {
+    match privacy {
+        Privacy::Balanced => "balanced",
+        Privacy::Strict => "strict",
+    }
+}
+
+/// The configured search engine (falls back to DuckDuckGo).
+pub fn search_engine(config: &Config) -> &'static SearchEngine {
+    SEARCH_ENGINES
+        .iter()
+        .find(|e| e.id == config.search)
+        .unwrap_or(&SEARCH_ENGINES[0])
+}
+
+/// The DoH resolver URL, or `None` when DoH is off.
+pub fn doh_url(config: &Config) -> Option<String> {
+    match config.doh.as_str() {
+        "off" => None,
+        id => Some(
+            DOH_RESOLVERS
+                .iter()
+                .find(|(name, _)| *name == id)
+                .map(|(_, url)| url.to_string())
+                .unwrap_or_else(|| id.to_string()),
+        ),
+    }
+}
+
+/// Pretty-print a config as an editable `config.json`, with a help block.
+pub fn to_document(config: &Config) -> String {
+    let mut out = String::from("{\n");
+    out.push_str("  \"_help\": \"OxideFox settings. Edit, save, restart OxideFox. Reference: oxidefox config keys\",\n");
+    let mut lines = Vec::new();
+    for doc in KEYS {
+        if let Some(value) = get(config, doc.key) {
+            lines.push(format!("  \"{}\": {}", doc.key, pretty(&value, 2)));
+        }
+    }
+    out.push_str(&lines.join(",\n"));
+    out.push_str("\n}\n");
+    out
+}
+
+fn pretty(value: &Json, indent: usize) -> String {
+    match value {
+        Json::Object(map) if map.is_empty() => "{}".into(),
+        Json::Object(map) => {
+            let pad = " ".repeat(indent + 2);
+            let items: Vec<String> = map
+                .iter()
+                .map(|(k, v)| {
+                    format!(
+                        "{pad}{}: {}",
+                        Json::String(k.clone()).to_string(),
+                        pretty(v, indent + 2)
+                    )
+                })
+                .collect();
+            format!("{{\n{}\n{}}}", items.join(",\n"), " ".repeat(indent))
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Validate and store `key = value` in the file at `path` (atomically).
+/// Returns the new effective config.
+pub fn set(path: &Path, key: &str, value: &Json) -> Result<Config, String> {
+    let loaded = load(path);
+    let mut config = loaded.config;
+    apply(&mut config, key, value)?;
+    if config.daemon_port == config.rdp_port {
+        return Err("daemon_port and rdp_port must differ".into());
+    }
+    save(path, &config)?;
+    Ok(config)
+}
+
+/// Write `config` to `path` atomically (temp file + rename).
+pub fn save(path: &Path, config: &Config) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, to_document(config)).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_and_missing_mean_defaults() {
+        assert_eq!(parse("").config, Config::default());
+        assert_eq!(parse("\u{feff}{}").config, Config::default());
+        let missing = load(Path::new("/definitely/not/here/config.json"));
+        assert_eq!(missing.config, Config::default());
+        assert!(missing.warnings.is_empty());
+    }
+
+    #[test]
+    fn valid_values_apply_and_invalid_ones_fall_back_with_warnings() {
+        let loaded = parse(
+            r##"{
+              "_comment": "ignored",
+              "theme": "light", "accent": "#00AAFF", "search": "Qwant",
+              "language": "fr", "privacy": "strict", "drm": "yes",
+              "doh": "quad9", "daemon_port": 9600, "homepage": "https://example.org/",
+              "prefs": {"browser.tabs.loadInBackground": false, "layout.css.devPixelsPerPx": "1.25"},
+              "vertical_tabs": 3, "rdp_port": 80, "colour": "red", "homepage2": 1
+            }"##,
+        );
+        let c = &loaded.config;
+        assert_eq!(c.theme, Theme::Light);
+        assert_eq!(c.accent, "#00aaff");
+        assert_eq!(c.search, "qwant");
+        assert_eq!(c.language, "fr");
+        assert_eq!(c.privacy, Privacy::Strict);
+        assert!(c.drm);
+        assert_eq!(
+            doh_url(c).as_deref(),
+            Some("https://dns.quad9.net/dns-query")
+        );
+        assert_eq!(c.daemon_port, 9600);
+        assert_eq!(c.homepage, "https://example.org/");
+        assert_eq!(c.prefs.len(), 2);
+        assert!(c.vertical_tabs, "invalid bool falls back to the default");
+        assert_eq!(c.rdp_port, DEFAULT_RDP_PORT, "privileged port refused");
+        let joined = loaded.warnings.join(" | ");
+        assert_eq!(loaded.warnings.len(), 4, "{joined}");
+        assert!(joined.contains("colour: unknown key"));
+        assert!(joined.contains("rdp_port"));
+    }
+
+    #[test]
+    fn broken_json_is_a_warning_not_a_failure() {
+        let loaded = parse("{ \"theme\": ");
+        assert_eq!(loaded.config, Config::default());
+        assert!(loaded.warnings[0].contains("not valid JSON"));
+    }
+
+    #[test]
+    fn rejects_bad_values() {
+        let mut c = Config::default();
+        for (key, value) in [
+            ("accent", "red"),
+            ("homepage", "javascript:alert(1)"),
+            ("language", "français"),
+            ("doh", "http://insecure"),
+            ("search", "altavista"),
+        ] {
+            assert!(
+                apply(&mut c, key, &Json::String(value.into())).is_err(),
+                "{key}={value}"
+            );
+        }
+        let bad_pref = Json::parse(r#"{"a b": 1}"#).unwrap();
+        assert!(apply(&mut c, "prefs", &bad_pref).is_err());
+        assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn document_round_trips() {
+        let mut c = Config::default();
+        c.theme = Theme::System;
+        c.accent = "#10b981".into();
+        c.prefs
+            .insert("general.smoothScroll".into(), Json::Bool(false));
+        let loaded = parse(&to_document(&c));
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert_eq!(loaded.config, c);
+        for doc in KEYS {
+            assert!(get(&c, doc.key).is_some(), "{} has no getter", doc.key);
+        }
+    }
+
+    #[test]
+    fn set_validates_and_persists() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = config_path(&dir);
+        set(&path, "theme", &value_from_cli("theme", "light")).unwrap();
+        set(&path, "drm", &value_from_cli("drm", "on")).unwrap();
+        set(&path, "daemon_port", &value_from_cli("daemon_port", "9700")).unwrap();
+        assert!(set(&path, "accent", &value_from_cli("accent", "nope")).is_err());
+        assert!(set(&path, "rdp_port", &value_from_cli("rdp_port", "9700")).is_err());
+        let c = load(&path).config;
+        assert_eq!((c.theme, c.drm, c.daemon_port), (Theme::Light, true, 9700));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn locale_tags() {
+        for ok in ["fr", "en-US", "pt-BR", "zh-Hant", "ast"] {
+            assert!(is_locale(ok), "{ok}");
+        }
+        for bad in ["", "f", "french!", "en_US", "e1"] {
+            assert!(!is_locale(bad), "{bad}");
+        }
+    }
+}

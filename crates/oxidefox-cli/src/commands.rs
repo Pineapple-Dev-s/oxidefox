@@ -1,0 +1,406 @@
+//! The browser-level subcommands of `oxidefox`: `launch`, `config`,
+//! `doctor`, `shortcuts` and `profile-reset`.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use oxidefox_cli::config::{self, KEYS};
+use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
+use oxidefox_cli::shortcuts::{self, Place};
+use oxidefox_cli::{personalize, profile};
+
+use crate::{flag, parse_flags, port_flag, usage_error};
+
+fn env_var(name: &str) -> Option<String> {
+    env::var(name).ok()
+}
+
+fn config_file(flags: &[(String, String)]) -> PathBuf {
+    flag(flags, "--config")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| config::config_path(&launch::data_dir(&env_var)))
+}
+
+/// `oxidefox launch` — run the whole browser: engine, profile, in-process
+/// daemon, and HUD. Everything after `--` is passed to the engine.
+pub fn cmd_launch(rest: &[String]) -> ExitCode {
+    let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
+    let (own, engine_args) = (&rest[..split], rest.get(split + 1..).unwrap_or(&[]));
+    let (flags, positional) = match parse_flags(own, &["--no-daemon", "--dry-run"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if let Some(extra) = positional.first() {
+        return usage_error(&format!(
+            "unexpected argument '{extra}' (engine arguments go after --)"
+        ));
+    }
+    let addon = match flag(&flags, "--addon").unwrap_or("auto") {
+        "auto" => AddonMode::Auto,
+        "rdp" => AddonMode::Rdp,
+        "profile" => AddonMode::Profile,
+        other => {
+            return usage_error(&format!(
+                "invalid --addon value '{other}' (auto, rdp, profile)"
+            ))
+        }
+    };
+    let optional_port = |name: &str| -> Result<Option<u16>, String> {
+        match flag(&flags, name) {
+            None => Ok(None),
+            Some(_) => match port_flag(&flags, name, 0)? {
+                0 => Err(format!("{name} must be non-zero")),
+                port => Ok(Some(port)),
+            },
+        }
+    };
+    let (daemon_port, rdp_port) =
+        match (optional_port("--daemon-port"), optional_port("--rdp-port")) {
+            (Ok(Some(d)), Ok(Some(r))) if d == r => {
+                return usage_error("the daemon and RDP ports must be distinct")
+            }
+            (Ok(d), Ok(r)) => (d, r),
+            (Err(err), _) | (_, Err(err)) => return usage_error(&err),
+        };
+    let options = LaunchOptions {
+        gecko: flag(&flags, "--gecko").map(PathBuf::from),
+        profile: flag(&flags, "--profile").map(PathBuf::from),
+        extension: flag(&flags, "--extension").map(PathBuf::from),
+        config: flag(&flags, "--config").map(PathBuf::from),
+        daemon_port,
+        rdp_port,
+        addon,
+        daemon: flag(&flags, "--no-daemon").is_none(),
+        gecko_args: engine_args.to_vec(),
+        dry_run: flag(&flags, "--dry-run").is_some(),
+    };
+    match launch::run(&options, &mut |line| eprintln!("==> {line}")) {
+        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Err(err) => {
+            eprintln!("oxidefox launch: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `oxidefox config [show|path|keys|get <key>|set <key> <value>|reset] [--config <file>]`
+pub fn cmd_config(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let file = config_file(&flags);
+    let action = positional.first().map(String::as_str).unwrap_or("show");
+    match action {
+        "show" => {
+            let loaded = config::load(&file);
+            print!("{}", config::to_document(&loaded.config));
+            for warning in &loaded.warnings {
+                eprintln!("warning: {warning}");
+            }
+            if !file.exists() {
+                eprintln!("(defaults: {} does not exist yet)", file.display());
+            }
+            ExitCode::SUCCESS
+        }
+        "path" => {
+            println!("{}", file.display());
+            ExitCode::SUCCESS
+        }
+        "keys" => {
+            for doc in KEYS {
+                println!("{:<16} {}\n{:<16} {}\n", doc.key, doc.help, "", doc.values);
+            }
+            ExitCode::SUCCESS
+        }
+        "get" => {
+            let Some(key) = positional.get(1) else {
+                return usage_error("usage: oxidefox config get <key>");
+            };
+            match config::get(&config::load(&file).config, key) {
+                Some(value) => {
+                    println!("{value}");
+                    ExitCode::SUCCESS
+                }
+                None => usage_error(&format!("unknown key '{key}' (see: oxidefox config keys)")),
+            }
+        }
+        "set" => {
+            let (Some(key), Some(raw)) = (positional.get(1), positional.get(2)) else {
+                return usage_error("usage: oxidefox config set <key> <value>");
+            };
+            match config::set(&file, key, &config::value_from_cli(key, raw)) {
+                Ok(c) => {
+                    println!(
+                        "{key} = {}  (saved to {}; restart OxideFox to apply)",
+                        config::get(&c, key)
+                            .map(|v| v.to_string())
+                            .unwrap_or_default(),
+                        file.display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox config: {key}: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "reset" => match config::save(&file, &config::Config::default()) {
+            Ok(()) => {
+                println!("defaults written to {}", file.display());
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("oxidefox config: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        other => usage_error(&format!(
+            "unknown config action '{other}' (show, path, keys, get, set, reset)"
+        )),
+    }
+}
+
+/// `oxidefox doctor` — check everything a launch depends on and explain
+/// what to do about each problem.
+pub fn cmd_doctor(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let mut problems = 0;
+    let mut report = |ok: bool, label: &str, detail: String| {
+        if !ok {
+            problems += 1;
+        }
+        println!("{} {label:<10} {detail}", if ok { "✓" } else { "✗" });
+    };
+    println!("OxideFox {} — doctor\n", personalize::release_version());
+
+    let engine = launch::find_engine(flag(&flags, "--gecko").map(Path::new));
+    match &engine {
+        Ok(e) => {
+            let version = e
+                .dir()
+                .and_then(|d| fs::read_to_string(d.join("application.ini")).ok())
+                .and_then(|ini| {
+                    ini.lines()
+                        .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
+                })
+                .unwrap_or_else(|| "unknown version".into());
+            report(
+                true,
+                "engine",
+                format!(
+                    "{} (Gecko {version}, {})",
+                    e.path.display(),
+                    if e.bundled {
+                        "bundled"
+                    } else {
+                        "installed Firefox"
+                    }
+                ),
+            );
+        }
+        Err(err) => report(false, "engine", err.clone()),
+    }
+    match profile::default_extension_dir() {
+        Some(dir) => report(true, "hud", dir.display().to_string()),
+        None => report(
+            false,
+            "hud",
+            "browser-ui/ not found next to the executable".into(),
+        ),
+    }
+    let file = config_file(&flags);
+    let loaded = config::load(&file);
+    report(
+        loaded.warnings.is_empty(),
+        "config",
+        if loaded.warnings.is_empty() {
+            format!(
+                "{} ({})",
+                file.display(),
+                if file.exists() { "ok" } else { "defaults" }
+            )
+        } else {
+            format!("{}: {}", file.display(), loaded.warnings.join("; "))
+        },
+    );
+    let profile_dir = launch::default_profile_dir(&env_var);
+    let running = launch::profile_locked(&profile_dir);
+    report(
+        true,
+        "profile",
+        format!(
+            "{}{}",
+            profile_dir.display(),
+            if running {
+                " (in use: OxideFox is running)"
+            } else {
+                ""
+            }
+        ),
+    );
+    let port = loaded.config.daemon_port;
+    if launch::daemon_answers(port) {
+        report(true, "daemon", format!("answering on 127.0.0.1:{port}"));
+    } else {
+        match std::net::TcpListener::bind(("127.0.0.1", port)) {
+            Ok(_) => report(true, "daemon", format!("port {port} is free (started with the browser)")),
+            Err(err) => report(
+                false,
+                "daemon",
+                format!("port {port} is used by another program ({err}); run: oxidefox config set daemon_port {}", port + 10),
+            ),
+        }
+    }
+    if let Ok(e) = &engine {
+        if e.bundled {
+            let dist = e.dir().map(|d| d.join("distribution")).unwrap_or_default();
+            let probe = dist.join(".oxidefox-write-test");
+            let writable = fs::create_dir_all(&dist)
+                .and_then(|_| fs::write(&probe, b"ok"))
+                .is_ok();
+            let _ = fs::remove_file(&probe);
+            report(
+                writable,
+                "policies",
+                if writable {
+                    format!("{} is writable", dist.display())
+                } else {
+                    format!("{} is read-only: move the OxideFox folder somewhere you own (e.g. Documents)", dist.display())
+                },
+            );
+        }
+    }
+    if let Some(path) = shortcuts::shortcut_path(Place::Menu, &env_var) {
+        report(
+            true,
+            "shortcut",
+            format!(
+                "{} ({})",
+                path.display(),
+                if path.exists() {
+                    "present"
+                } else {
+                    "created at next launch"
+                }
+            ),
+        );
+    }
+    println!();
+    if problems == 0 {
+        println!("All good.");
+        ExitCode::SUCCESS
+    } else {
+        println!("{problems} problem(s) found.");
+        ExitCode::FAILURE
+    }
+}
+
+/// `oxidefox shortcuts [--desktop] [--remove]`
+pub fn cmd_shortcuts(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--desktop", "--remove"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let place = if flag(&flags, "--desktop").is_some() {
+        Place::Desktop
+    } else {
+        Place::Menu
+    };
+    if flag(&flags, "--remove").is_some() {
+        return match shortcuts::remove(place) {
+            Ok(true) => {
+                println!("shortcut removed");
+                ExitCode::SUCCESS
+            }
+            Ok(false) => {
+                println!("no shortcut to remove");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("oxidefox shortcuts: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let Some(dir) = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    else {
+        return usage_error("cannot locate the executable");
+    };
+    let exe = dir.join(if cfg!(windows) {
+        "OxideFox.exe"
+    } else {
+        "OxideFox"
+    });
+    if !exe.is_file() {
+        eprintln!(
+            "oxidefox shortcuts: {} not found (run this from the extracted OxideFox folder)",
+            exe.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let icon = dir.join("gecko/browser/chrome/icons/default/default128.png");
+    let icon = (!cfg!(windows) && icon.is_file()).then_some(icon);
+    match shortcuts::create(place, &exe, icon.as_deref()) {
+        Ok(path) => {
+            println!("shortcut: {}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("oxidefox shortcuts: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `oxidefox profile-reset` — move the profile aside (kept as a backup) so
+/// the next launch starts fresh. Refuses while the browser runs.
+pub fn cmd_profile_reset(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let dir = flag(&flags, "--profile")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| launch::default_profile_dir(&env_var));
+    if !dir.exists() {
+        println!("nothing to reset: {} does not exist", dir.display());
+        return ExitCode::SUCCESS;
+    }
+    if launch::profile_locked(&dir) {
+        eprintln!("oxidefox profile-reset: OxideFox is running; close it first");
+        return ExitCode::FAILURE;
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let backup = dir.with_file_name(format!(
+        "{}-backup-{stamp}",
+        dir.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("profile")
+    ));
+    match fs::rename(&dir, &backup) {
+        Ok(()) => {
+            println!(
+                "profile moved to {}\nthe next launch starts with a fresh profile",
+                backup.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("oxidefox profile-reset: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}

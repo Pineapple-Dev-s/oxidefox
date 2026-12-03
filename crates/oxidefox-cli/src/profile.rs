@@ -24,6 +24,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::config::Config;
+use crate::personalize;
+
 /// The HUD extension's Gecko ID (must match `browser-ui/manifest.json`).
 pub const EXTENSION_ID: &str = "oxidefox@oxidefox.dev";
 
@@ -50,6 +53,10 @@ pub struct ProfileOptions {
     pub rdp_port: u16,
     /// The unpacked HUD extension to link via a proxy file, if any.
     pub extension: Option<PathBuf>,
+    /// The user's settings (`config.json`).
+    pub config: Config,
+    /// Verbatim `user-overrides.js` content, appended last to `user.js`.
+    pub overrides: Option<String>,
 }
 
 impl ProfileOptions {
@@ -61,6 +68,8 @@ impl ProfileOptions {
             daemon_port: DEFAULT_DAEMON_PORT,
             rdp_port: DEFAULT_RDP_PORT,
             extension: default_extension_dir(),
+            config: Config::default(),
+            overrides: None,
         }
     }
 }
@@ -100,8 +109,26 @@ pub fn strip_verbatim(path: &str) -> String {
     }
 }
 
-/// The complete `user.js`: the hardened prefs plus a generated block.
+/// The complete `user.js`: the hardened prefs, the generated ports block,
+/// the personalisation block from `config.json`, then `user-overrides.js`.
 pub fn user_js(options: &ProfileOptions) -> String {
+    let mut js = base_user_js(options);
+    js.push_str(&personalize::user_js_section(&options.config));
+    if let Some(overrides) = &options.overrides {
+        js.push_str(
+            "\n/* =============================================================================\n \
+             * 11. user-overrides.js — your own prefs, applied last\n \
+             * =========================================================================== */\n",
+        );
+        js.push_str(overrides);
+        if !overrides.ends_with('\n') {
+            js.push('\n');
+        }
+    }
+    js
+}
+
+fn base_user_js(options: &ProfileOptions) -> String {
     format!(
         "{HARDENED_PREFS}\n\
          /* =============================================================================\n \
@@ -115,11 +142,13 @@ pub fn user_js(options: &ProfileOptions) -> String {
     )
 }
 
-/// The complete `userChrome.css`: the Obsidian skin followed by the m15 slot
-/// stylesheet (inlined, so there is no `@import` ordering to get wrong).
-pub fn user_chrome_css() -> String {
+/// The complete `userChrome.css`: the Obsidian skin, the m15 slot
+/// stylesheet (inlined, so there is no `@import` ordering to get wrong), and
+/// the palette generated from `config.json` (last, so it wins).
+pub fn user_chrome_css(config: &Config) -> String {
     format!(
-        "{USER_CHROME}\n\n/* ==== engine/chrome/slots/m15-vertical-zen-chrome.css (inlined by profile-build) ==== */\n\n{M15_CHROME}"
+        "{USER_CHROME}\n\n/* ==== engine/chrome/slots/m15-vertical-zen-chrome.css (inlined by profile-build) ==== */\n\n{M15_CHROME}{}",
+        personalize::palette_css(config)
     )
 }
 
@@ -128,22 +157,19 @@ pub fn user_content_css() -> &'static str {
     USER_CONTENT
 }
 
-/// The enterprise policies payload, with a generated `3rdparty` block that
-/// hands the daemon port to the HUD through `browser.storage.managed` (a
+/// The enterprise policies payload: `engine/policies/policies.json` adapted
+/// to `config.json` (DRM, DNS over HTTPS, search engine, language, content
+/// blocker), plus a generated `3rdparty` block that hands the daemon port and
+/// the personalisation to the HUD through `browser.storage.managed` (a
 /// WebExtension cannot read `user.js` prefs).
 pub fn policies_json(options: &ProfileOptions) -> String {
-    let base = POLICIES.trim_end();
-    // `engine/policies/policies.json` ends with the `policies` object's
-    // closing brace followed by the document's; splice the block in between.
-    let body = base
-        .strip_suffix('}')
-        .and_then(|s| s.trim_end().strip_suffix('}'))
-        .expect("engine/policies/policies.json must end with `}\n}`");
-    format!(
-        "{},\n    \"3rdparty\": {{\n      \"Extensions\": {{\n        \"{EXTENSION_ID}\": {{\n          \"daemonPort\": {}\n        }}\n      }}\n    }}\n  }}\n}}\n",
-        body.trim_end(),
-        options.daemon_port
-    )
+    let base = oxidefox_protocol::Json::parse(POLICIES)
+        .expect("engine/policies/policies.json is valid JSON");
+    personalize::pretty(&personalize::policies(
+        &base,
+        &options.config,
+        options.daemon_port,
+    ))
 }
 
 /// Escape a string for a JSON string literal.
@@ -182,7 +208,10 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
     let root = &options.target;
     let mut files: Vec<(PathBuf, String)> = vec![
         (root.join("user.js"), user_js(options)),
-        (root.join("chrome/userChrome.css"), user_chrome_css()),
+        (
+            root.join("chrome/userChrome.css"),
+            user_chrome_css(&options.config),
+        ),
         (
             root.join("chrome/userContent.css"),
             user_content_css().to_string(),
@@ -277,7 +306,7 @@ mod tests {
 
     #[test]
     fn user_chrome_inlines_the_m15_slot() {
-        let css = user_chrome_css();
+        let css = user_chrome_css(&Config::default());
         assert!(css.contains("--ox-obsidian"));
         assert!(css.contains("--ox-zen-rail-width"));
         assert!(!css.contains("@import"));
@@ -321,6 +350,8 @@ mod tests {
             daemon_port: 9477,
             rdp_port: 9478,
             extension: Some(ext.clone()),
+            config: Config::default(),
+            overrides: Some("user_pref(\"mine\", 1);".into()),
         };
         let written = build(&options).unwrap();
         assert_eq!(written.len(), 6);
@@ -330,6 +361,8 @@ mod tests {
             absolute_path(&ext).unwrap().display().to_string()
         );
         assert!(dir.join("distribution/policies.json").is_file());
+        let js = fs::read_to_string(dir.join("user.js")).unwrap();
+        assert!(js.trim_end().ends_with("user_pref(\"mine\", 1);"));
         assert!(!dir.join("policies.json").exists());
         let manifest = oxidefox_protocol::Json::parse(
             &fs::read_to_string(dir.join("oxidefox-profile.json")).unwrap(),
@@ -359,6 +392,8 @@ mod tests {
             daemon_port: 9477,
             rdp_port: 9478,
             extension: Some(std::env::temp_dir()),
+            config: Config::default(),
+            overrides: None,
         };
         assert!(build(&options).is_err());
         let _ = fs::remove_dir_all(&dir);

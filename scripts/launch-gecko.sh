@@ -9,7 +9,8 @@
 #   3. starts the Rust daemon on 127.0.0.1:<daemon-port> (line protocol,
 #      WebSocket and HTTP) unless one is already answering there;
 #   4. launches Gecko with `--no-remote --profile` (never your default
-#      profile) and a loopback-only Remote Debugging Protocol server;
+#      profile) and a Remote Debugging Protocol server on <rdp-port>
+#      (loopback-only via the devtools.debugger.force-local pref);
 #   5. installs the HUD as a temporary add-on over RDP, which works on every
 #      Firefox channel (release builds refuse unsigned side-loaded add-ons);
 #   6. waits for the browser, then stops the daemon it started.
@@ -35,8 +36,18 @@
 
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# A release archive ships this script next to a prebuilt `oxidefox` and
+# browser-ui/; a checkout keeps it in scripts/ and builds the CLI.
+if [[ -x "$SCRIPT_DIR/oxidefox" && -f "$SCRIPT_DIR/browser-ui/manifest.json" ]]; then
+  RELEASE=1
+  ROOT_DIR="$SCRIPT_DIR"
+else
+  RELEASE=0
+  ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+fi
 PROFILE_DIR="${OXIDEFOX_PROFILE_DIR:-$ROOT_DIR/.oxidefox-profile}"
+[[ "$RELEASE" -eq 0 ]] || PROFILE_DIR="${OXIDEFOX_PROFILE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/oxidefox/profile}"
 BINARY="${OXIDEFOX_GECKO_BINARY:-}"
 DAEMON_PORT="${OXIDEFOX_DAEMON_PORT:-9477}"
 RDP_PORT="${OXIDEFOX_RDP_PORT:-9478}"
@@ -86,7 +97,7 @@ if [[ -z "$BINARY" ]]; then
 fi
 
 # --- Rust toolchain (system cargo, else the zero-network shim) -------------------
-if ! command -v cargo >/dev/null 2>&1; then
+if [[ "$RELEASE" -eq 0 ]] && ! command -v cargo >/dev/null 2>&1; then
   if [[ -x /tmp/oxidefox-rust/bin/cargo ]]; then
     export PATH="/tmp/oxidefox-rust/bin:$PATH"
     export RUSTFLAGS="-C link-self-contained=no -C linker-features=-lld"
@@ -96,11 +107,11 @@ if ! command -v cargo >/dev/null 2>&1; then
   fi
 fi
 
-OXIDEFOX="$ROOT_DIR/target/debug/oxidefox"
-FIREFOX_CMD=("$BINARY" --no-remote --profile "$PROFILE_DIR" --start-debugger-server "127.0.0.1:$RDP_PORT" ${EXTRA[@]+"${EXTRA[@]}"})
+if [[ "$RELEASE" -eq 1 ]]; then OXIDEFOX="$ROOT_DIR/oxidefox"; else OXIDEFOX="$ROOT_DIR/target/debug/oxidefox"; fi
+FIREFOX_CMD=("$BINARY" --no-remote --profile "$PROFILE_DIR" --start-debugger-server "$RDP_PORT" ${EXTRA[@]+"${EXTRA[@]}"})
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "cargo build -q -p oxidefox-cli --offline"
+  [[ "$RELEASE" -eq 1 ]] || echo "cargo build -q -p oxidefox-cli --offline"
   echo "$OXIDEFOX profile-build $PROFILE_DIR --extension $ROOT_DIR/browser-ui --daemon-port $DAEMON_PORT --rdp-port $RDP_PORT"
   [[ "$START_DAEMON" -eq 0 ]] || echo "$OXIDEFOX serve --port $DAEMON_PORT &"
   echo "${FIREFOX_CMD[*]} &"
@@ -108,8 +119,10 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
-echo "==> Building the oxidefox CLI (offline)"
-(cd "$ROOT_DIR" && cargo build -q -p oxidefox-cli --offline)
+if [[ "$RELEASE" -eq 0 ]]; then
+  echo "==> Building the oxidefox CLI (offline)"
+  (cd "$ROOT_DIR" && cargo build -q -p oxidefox-cli --offline)
+fi
 
 echo "==> Generating the hardened profile at $PROFILE_DIR"
 "$OXIDEFOX" profile-build "$PROFILE_DIR" --extension "$ROOT_DIR/browser-ui" \

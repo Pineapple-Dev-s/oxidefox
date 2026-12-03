@@ -31,3 +31,41 @@ jobs:
         run: bash scripts/verify.sh
         env:
           OXIDEFOX_REQUIRE_FMT: "1"
+
+  windows:
+    name: Windows (Rust tests · release build · launcher dry run)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Rust tests
+        run: cargo test --workspace --offline
+
+      - name: JS / UI tests
+        shell: bash
+        run: node --test browser-ui/tests/*.test.mjs
+
+      - name: Release build and smoke test
+        shell: bash
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          ./target/release/oxidefox.exe capabilities
+          ./target/release/oxidefox.exe profile-build "$RUNNER_TEMP/profile"
+          test -f "$RUNNER_TEMP/profile/distribution/policies.json"
+          node scripts/hud-e2e.mjs target/release/oxidefox.exe
+
+      - name: Stage and dry-run the Windows launcher
+        shell: powershell
+        run: |
+          node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/release/oxidefox.exe --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'

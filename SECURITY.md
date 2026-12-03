@@ -42,7 +42,8 @@ Out of scope:
   daemon. Messages are capped in size; malformed frames close the
   connection.
 - The Remote Debugging Protocol only listens when the launcher passes
-  `--start-debugger-server 127.0.0.1:<port>`, and only on loopback. It is
+  `--start-debugger-server <port>`, and only on loopback
+  (`devtools.debugger.force-local`). It is
   used once per launch to install the HUD.
 - The HUD's privileged actions are bounded: "Nuke origin" refuses
   non-loopback origins; m10 tab automation only runs after an explicit,

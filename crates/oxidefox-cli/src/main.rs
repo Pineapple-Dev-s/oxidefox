@@ -413,7 +413,7 @@ fn cmd_install_addon(rest: &[String]) -> ExitCode {
             None => return usage_error("usage: oxidefox install-addon <extension-dir>"),
         },
     };
-    let dir = match std::fs::canonicalize(&dir) {
+    let dir = match profile::absolute_path(&dir) {
         Ok(d) if d.join("manifest.json").is_file() => d,
         _ => {
             return usage_error(&format!(
@@ -434,7 +434,7 @@ fn cmd_install_addon(rest: &[String]) -> ExitCode {
         Ok(c) => c,
         Err(err) => {
             eprintln!("could not reach the Firefox debugger on {addr}: {err}");
-            eprintln!("start Firefox with --start-debugger-server {addr}");
+            eprintln!("start Firefox with --start-debugger-server {port}");
             return ExitCode::FAILURE;
         }
     };

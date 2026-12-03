@@ -78,6 +78,10 @@ Every slot is pre-wired on both the Rust and UI side, and owns a strict set of f
 | `m14` | Dev Test Armory — offline form filler, JWT, UUIDv7, OKLCH lab | ✅ wired | `Alt+T` | `browser-ui/src/capabilities/m14-dev-test-armory/`, `crates/.../m14_dev_test_armory.rs` | [`m14.md`](docs/specs/m14.md) |
 | `m15` | Vertical Zen Chrome — 120 fp collapsible tabs & Zen mode | ✅ wired | `Cmd+Shift+Z` | `browser-ui/src/capabilities/m15-vertical-zen-chrome/`, `engine/chrome/slots/m15-vertical-zen-chrome.css` | [`m15.md`](docs/specs/m15.md) |
 
+## Download
+
+Prebuilt archives for **Windows (x64)**, Linux (x64) and macOS (Apple Silicon) are on the [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases). On Windows, extract the whole `.zip` and double-click `OxideFox.cmd`. Firefox must be installed (Developer Edition recommended); if it is missing, the launcher offers to download the official installer. Pushing a `v*` tag builds and publishes a release (`.github/workflows/release.yml`).
+
 ## Run the browser
 
 ```bash
@@ -117,7 +121,7 @@ cargo run -q -p oxidefox-cli --offline -- serve --port 9477
 # 5. Talk to it.
 cargo run -q -p oxidefox-cli --offline -- call capability.execute '{"id":"m12"}'
 
-# 6. Install the HUD into a Firefox started with --start-debugger-server 127.0.0.1:9478.
+# 6. Install the HUD into a Firefox started with --start-debugger-server 9478.
 cargo run -q -p oxidefox-cli --offline -- install-addon browser-ui --rdp-port 9478
 ```
 

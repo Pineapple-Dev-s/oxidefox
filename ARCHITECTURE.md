@@ -48,8 +48,8 @@ isolated capability slots** that both humans and AI agents can drive.
   `extensions/oxidefox@oxidefox.dev` proxy file pointing at `browser-ui/`.
 - `scripts/launch-gecko.sh` runs the whole browser: build the CLI, build the
   profile, start the daemon (unless one already answers), launch an isolated
-  `--no-remote --profile` Gecko with `--start-debugger-server
-  127.0.0.1:9478`, install the HUD as a temporary add-on over RDP
+  `--no-remote --profile` Gecko with `--start-debugger-server 9478`
+  (loopback-only through `devtools.debugger.force-local`), install the HUD as a temporary add-on over RDP
   (`oxidefox install-addon`, `crates/oxidefox-cli/src/rdp.rs`), and stop the
   daemon when the browser exits. `--install-policies` copies the policies
   next to the binary, the only place Firefox reads them from.

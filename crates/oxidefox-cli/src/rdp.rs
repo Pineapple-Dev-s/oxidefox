@@ -4,7 +4,7 @@
 //! unpacked extension as a *temporary add-on* when asked over the debugger
 //! protocol — the same mechanism `web-ext run` and `about:debugging` use.
 //! `scripts/launch-gecko.sh` starts Firefox with
-//! `--start-debugger-server 127.0.0.1:9478` and calls
+//! `--start-debugger-server 9478` and calls
 //! `oxidefox install-addon`, which drives this module.
 //!
 //! Wire format: every packet is `<byte length>:<JSON>`. The server greets

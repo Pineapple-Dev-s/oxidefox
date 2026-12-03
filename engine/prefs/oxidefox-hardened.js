@@ -95,10 +95,12 @@ user_pref("webgl.disabled", false);
  * 5. DEVTOOLS — remote debugging on loopback only
  * =========================================================================== */
 // The Remote Debugging Protocol server only listens when Firefox is started
-// with `--start-debugger-server`; `scripts/launch-gecko.sh` does that on
-// 127.0.0.1:9478 to install the HUD as a temporary add-on, which is why the
-// connection prompt is disabled. 9477 belongs to the OxideFox daemon.
+// with `--start-debugger-server <port>`; the launchers pass 9478 to install
+// the HUD as a temporary add-on, which is why the connection prompt is
+// disabled. `force-local` keeps that server on 127.0.0.1 (the flag takes a
+// port or a Unix socket path, not a host). 9477 belongs to the OxideFox daemon.
 user_pref("devtools.debugger.remote-enabled", true);
+user_pref("devtools.debugger.force-local", true);
 user_pref("devtools.chrome.enabled", true);
 user_pref("devtools.debugger.prompt-connection", false);
 user_pref("devtools.debugger.remote-port", 9478);

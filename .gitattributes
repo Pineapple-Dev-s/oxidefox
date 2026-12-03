@@ -1,0 +1,14 @@
+# Keep LF everywhere (the Rust crates `include_str!` engine files and the
+# parity checks compare bytes), including on Windows checkouts.
+* text=auto eol=lf
+
+# Windows launchers need CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.xpi binary

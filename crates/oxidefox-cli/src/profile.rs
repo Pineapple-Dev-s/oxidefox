@@ -65,13 +65,39 @@ impl ProfileOptions {
     }
 }
 
-/// The repository's `browser-ui/` directory, if this binary was built from a
-/// checkout that still exists.
+/// The HUD's `browser-ui/` directory: next to the executable (the layout of
+/// a release archive), else in the checkout this binary was built from.
 pub fn default_extension_dir() -> Option<PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../browser-ui");
-    dir.join("manifest.json")
-        .is_file()
-        .then(|| fs::canonicalize(&dir).unwrap_or(dir))
+    let beside_exe = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("browser-ui")));
+    let in_checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../browser-ui");
+    beside_exe
+        .into_iter()
+        .chain(std::iter::once(in_checkout))
+        .find(|dir| dir.join("manifest.json").is_file())
+        .map(|dir| absolute_path(&dir).unwrap_or(dir))
+}
+
+/// `fs::canonicalize` without Windows' verbatim prefix: `\\?\C:\x` becomes
+/// `C:\x` and `\\?\UNC\host\share` becomes `\\host\share`, the forms
+/// Firefox accepts in proxy files and over the debugger protocol.
+pub fn absolute_path(path: &Path) -> std::io::Result<PathBuf> {
+    let canonical = fs::canonicalize(path)?;
+    Ok(PathBuf::from(strip_verbatim(
+        &canonical.display().to_string(),
+    )))
+}
+
+/// Strip a Windows verbatim (`\\?\`) prefix from a path string.
+pub fn strip_verbatim(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        path.to_string()
+    }
 }
 
 /// The complete `user.js`: the hardened prefs plus a generated block.
@@ -176,7 +202,7 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
                     dir.display()
                 ));
             }
-            let absolute = fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let absolute = absolute_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             // A proxy file holds the absolute path of the unpacked add-on.
             files.push((proxy, format!("{}\n", absolute.display())));
         }
@@ -258,6 +284,16 @@ mod tests {
     }
 
     #[test]
+    fn verbatim_prefixes_are_stripped() {
+        assert_eq!(
+            strip_verbatim(r"\\?\C:\OxideFox\browser-ui"),
+            r"C:\OxideFox\browser-ui"
+        );
+        assert_eq!(strip_verbatim(r"\\?\UNC\nas\share\ui"), r"\\nas\share\ui");
+        assert_eq!(strip_verbatim("/home/a/browser-ui"), "/home/a/browser-ui");
+    }
+
+    #[test]
     fn policies_are_valid_json_in_firefox_schema() {
         let mut options = ProfileOptions::new(PathBuf::from("/tmp/x"));
         options.daemon_port = 9555;
@@ -291,7 +327,7 @@ mod tests {
         let proxy = fs::read_to_string(dir.join("extensions").join(EXTENSION_ID)).unwrap();
         assert_eq!(
             proxy.trim(),
-            fs::canonicalize(&ext).unwrap().display().to_string()
+            absolute_path(&ext).unwrap().display().to_string()
         );
         assert!(dir.join("distribution/policies.json").is_file());
         assert!(!dir.join("policies.json").exists());

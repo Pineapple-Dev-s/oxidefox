@@ -157,7 +157,27 @@ async function main() {
     if (message?.type === MSG.STATUS_CHANGED) paintStatus(message.status, s);
   });
   await paintSites(s);
+  await paintNotice(s);
   await checkUpdate(settings, s);
+}
+
+/**
+ * Launcher notices (safe mode, settings waiting for a restart), from the
+ * daemon's `browser.info` when OxideFox runs through its launcher.
+ * @param {Record<string, any>} s  UI strings
+ */
+async function paintNotice(s) {
+  try {
+    const reply = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.info" });
+    if (!reply?.ok || reply.via !== "daemon") return;
+    const text = reply.result?.safeMode ? s.safeMode : reply.result?.restartNeeded ? s.restartPending : "";
+    if (text) {
+      $("notice").textContent = text;
+      $("notice").hidden = false;
+    }
+  } catch {
+    /* no launcher: nothing to report */
+  }
 }
 
 main();

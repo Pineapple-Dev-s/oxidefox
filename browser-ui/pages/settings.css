@@ -192,3 +192,20 @@ textarea:focus {
   font-family: var(--ox-font-mono);
   user-select: all;
 }
+
+button.inline {
+  justify-self: end;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-accent);
+  background: transparent;
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+button.inline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

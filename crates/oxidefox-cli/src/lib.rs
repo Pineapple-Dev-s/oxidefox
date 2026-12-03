@@ -10,11 +10,15 @@
 //! - [`launch`] — finds the engine and runs the whole browser.
 //! - [`browser_host`] — the `browser.*` settings methods of the daemon.
 //! - [`shortcuts`] — Start-menu / application-menu integration.
+//! - [`default_browser`] — registers OxideFox as the default browser.
+//! - [`resilience`] — crash guard (safe mode) and launch-log rotation.
 
 pub mod browser_host;
 pub mod config;
+pub mod default_browser;
 pub mod launch;
 pub mod personalize;
 pub mod profile;
 pub mod rdp;
+pub mod resilience;
 pub mod shortcuts;

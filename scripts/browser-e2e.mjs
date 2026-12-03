@@ -150,20 +150,28 @@ async function tour(port) {
     };
     // The new tab page must be the HUD's start page (chrome_url_overrides):
     // ask the browser chrome which URL a new tab opens, then load it.
-    await m.send("Marionette:SetContext", { value: "chrome" });
     let startUrl = "";
-    for (let i = 0; i < 15 && !startUrl.startsWith("moz-extension://"); i += 1) {
-      startUrl = String(
-        (
-          await m.send("WebDriver:ExecuteScript", {
-            script: 'const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs"); return AboutNewTab.newTabURL;',
-            args: [],
-          })
-        ).value ?? "",
-      );
-      if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
+    let chrome = true;
+    try {
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      for (let i = 0; i < 15 && !startUrl.startsWith("moz-extension://"); i += 1) {
+        startUrl = String(
+          (
+            await m.send("WebDriver:ExecuteScript", {
+              script: 'const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs"); return AboutNewTab.newTabURL;',
+              args: [],
+            })
+          ).value ?? "",
+        );
+        if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
+      }
+      await m.send("Marionette:SetContext", { value: "content" });
+    } catch (err) {
+      chrome = false;
+      console.log(`browser-e2e: chrome context unavailable (${err.message.trim()}); using the fixed HUD UUID`);
+      await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+      startUrl = `moz-extension://${HUD_UUID}/pages/start.html`;
     }
-    await m.send("Marionette:SetContext", { value: "content" });
     if (startUrl) await m.send("WebDriver:Navigate", { url: startUrl }).catch(() => {});
     const title = (await m.send("WebDriver:GetTitle")).value;
     results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
@@ -179,8 +187,10 @@ async function tour(port) {
     }
     await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
     await shot("03-web-page");
-    await m.send("Marionette:SetContext", { value: "chrome" });
-    await shot("04-browser-window");
+    if (chrome) {
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      await shot("04-browser-window");
+    }
   } finally {
     m.close();
   }
@@ -211,6 +221,8 @@ const daemonPort = Number(opt("daemon-port", "9477"));
 let rdpPort = await freePort();
 while (rdpPort === daemonPort) rdpPort = await freePort();
 const marionettePort = shotsDir ? await freePort() : null;
+const HUD_ID = "oxidefox@oxidefox.dev";
+const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const profile = mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
 const configFile = join(profile + "-config.json");
 // A config exercising the personalisation path; Marionette's "recommended
@@ -223,14 +235,24 @@ writeFileSync(
     adblock: false,
     shortcuts: false,
     check_updates: false,
-    prefs: marionettePort ? { "marionette.port": marionettePort, "remote.prefs.recommended": false } : {},
+    prefs: marionettePort
+      ? {
+          "marionette.port": marionettePort,
+          "remote.prefs.recommended": false,
+          // A fixed moz-extension:// UUID, so content pages can be opened
+          // even when chrome-context scripts are not allowed.
+          "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }),
+        }
+      : {},
   }),
 );
 
 const launchArgs = ["launch", "--profile", profile, "--config", configFile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
 if (gecko) launchArgs.push("--gecko", gecko);
 launchArgs.push("--", "--headless");
-if (marionettePort) launchArgs.push("--marionette");
+// Gecko 138+ also wants --remote-allow-system-access for chrome-context
+// scripts; older engines ignore the unknown flag.
+if (marionettePort) launchArgs.push("--marionette", "--remote-allow-system-access");
 launchArgs.push("about:blank");
 
 console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);

@@ -1,0 +1,209 @@
+//! Keeping OxideFox usable when something goes wrong.
+//!
+//! - [`CrashGuard`]: counts engine crashes at start-up. After
+//!   [`SAFE_MODE_AFTER`] quick crashes in a row, the launcher starts the
+//!   engine in *safe mode* (no extra prefs from `config.json`, no
+//!   `user-overrides.js`), the usual culprits when a hand-edited setting
+//!   breaks Gecko. One healthy normal session resets the count; a healthy
+//!   safe-mode session proves nothing about the left-out prefs, so the next
+//!   start-up crash goes straight back to safe mode.
+//! - [`rotate_logs`] and [`timestamp`]: the GUI launcher keeps the last few
+//!   `launch.log` files, with a time on every line, for bug reports.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Quick crashes in a row before the next start uses safe mode.
+pub const SAFE_MODE_AFTER: u32 = 2;
+/// A non-zero exit sooner than this after start counts as a start-up crash.
+pub const QUICK_CRASH: Duration = Duration::from_secs(30);
+
+/// Whether an engine exit looks like a start-up crash.
+pub fn is_quick_crash(code: i32, ran_for: Duration) -> bool {
+    code != 0 && ran_for < QUICK_CRASH
+}
+
+/// Persistent start-up crash counter (`crash-guard.txt` in the data folder).
+#[derive(Clone, Debug)]
+pub struct CrashGuard {
+    path: PathBuf,
+}
+
+impl CrashGuard {
+    /// The guard stored in `data_dir`.
+    pub fn new(data_dir: &Path) -> CrashGuard {
+        CrashGuard {
+            path: data_dir.join("crash-guard.txt"),
+        }
+    }
+
+    /// Quick crashes recorded in a row.
+    pub fn failures(&self) -> u32 {
+        fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|text| text.split_whitespace().next()?.parse().ok())
+            .unwrap_or(0)
+    }
+
+    /// Whether the next start should use safe mode.
+    pub fn safe_mode(&self) -> bool {
+        self.failures() >= SAFE_MODE_AFTER
+    }
+
+    /// Record how a session ended (`safe_mode`: whether it ran in safe
+    /// mode); returns the new count.
+    pub fn record(&self, code: i32, ran_for: Duration, safe_mode: bool) -> u32 {
+        let failures = if is_quick_crash(code, ran_for) {
+            self.failures().saturating_add(1)
+        } else if safe_mode {
+            SAFE_MODE_AFTER - 1
+        } else {
+            0
+        };
+        if failures == 0 {
+            let _ = fs::remove_file(&self.path);
+        } else {
+            if let Some(dir) = self.path.parent() {
+                let _ = fs::create_dir_all(dir);
+            }
+            let _ = fs::write(&self.path, format!("{failures} {}\n", unix_now().as_secs()));
+        }
+        failures
+    }
+}
+
+fn unix_now() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+/// Shift `launch.log` → `launch.1.log` → … keeping `keep` old files.
+pub fn rotate_logs(path: &Path, keep: usize) {
+    let numbered = |n: usize| -> PathBuf {
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = match path.extension() {
+            Some(ext) => format!("{stem}.{n}.{}", ext.to_string_lossy()),
+            None => format!("{stem}.{n}"),
+        };
+        path.with_file_name(name)
+    };
+    if keep == 0 || !path.exists() {
+        return;
+    }
+    let _ = fs::remove_file(numbered(keep));
+    for n in (1..keep).rev() {
+        let _ = fs::rename(numbered(n), numbered(n + 1));
+    }
+    let _ = fs::rename(path, numbered(1));
+}
+
+/// `YYYY-MM-DD HH:MM:SS` (UTC) for `since_epoch`.
+pub fn timestamp(since_epoch: Duration) -> String {
+    let secs = since_epoch.as_secs();
+    let (days, rem) = (secs / 86_400, secs % 86_400);
+    let (y, m, d) = civil_from_days(days as i64);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
+/// The current UTC time, formatted by [`timestamp`].
+pub fn now_stamp() -> String {
+    timestamp(unix_now())
+}
+
+/// Days since 1970-01-01 → (year, month, day), proleptic Gregorian
+/// (Howard Hinnant's algorithm).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("oxidefox-resilience-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn two_quick_crashes_switch_to_safe_mode_and_a_good_session_resets() {
+        let dir = temp_dir("guard");
+        let guard = CrashGuard::new(&dir);
+        assert!(!guard.safe_mode());
+        assert_eq!(guard.record(1, Duration::from_secs(2), false), 1);
+        assert!(!guard.safe_mode());
+        // A crash after a long session is not a start-up crash.
+        assert_eq!(guard.record(3, Duration::from_secs(600), false), 0);
+        guard.record(1, Duration::from_secs(1), false);
+        guard.record(-1073741819, Duration::from_secs(5), false);
+        assert!(guard.safe_mode());
+        // A clean safe-mode session: one more crash means safe mode again.
+        assert_eq!(
+            guard.record(0, Duration::from_secs(1), true),
+            SAFE_MODE_AFTER - 1
+        );
+        guard.record(11, Duration::from_secs(1), false);
+        assert!(guard.safe_mode());
+        guard.record(0, Duration::from_secs(1), true);
+        assert_eq!(guard.record(0, Duration::from_secs(1), false), 0);
+        assert!(!guard.safe_mode());
+        assert!(!dir.join("crash-guard.txt").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn logs_rotate_and_keep_a_bounded_history() {
+        let dir = temp_dir("logs");
+        let log = dir.join("launch.log");
+        for run in 0..5 {
+            rotate_logs(&log, 2);
+            fs::write(&log, format!("run {run}")).unwrap();
+        }
+        assert_eq!(fs::read_to_string(&log).unwrap(), "run 4");
+        assert_eq!(
+            fs::read_to_string(dir.join("launch.1.log")).unwrap(),
+            "run 3"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("launch.2.log")).unwrap(),
+            "run 2"
+        );
+        assert!(!dir.join("launch.3.log").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn timestamps_are_utc_calendar_dates() {
+        assert_eq!(timestamp(Duration::from_secs(0)), "1970-01-01 00:00:00");
+        assert_eq!(
+            timestamp(Duration::from_secs(951_782_400)),
+            "2000-02-29 00:00:00"
+        );
+        assert_eq!(
+            timestamp(Duration::from_secs(1_796_266_100)),
+            "2026-12-03 02:48:20"
+        );
+    }
+}

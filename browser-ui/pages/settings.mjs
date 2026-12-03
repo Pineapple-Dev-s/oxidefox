@@ -175,6 +175,48 @@ async function save(restart) {
   if (reply && !reply.ok) banner(L.noRestart, "error");
 }
 
+/** "System" section: default-browser status and button. */
+async function systemSection() {
+  let state;
+  try {
+    state = await rpc("browser.default.get");
+  } catch {
+    return;
+  }
+  if (!state?.supported) return;
+  const set = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = L.system;
+  const row = document.createElement("div");
+  row.className = "row";
+  const label = document.createElement("label");
+  label.textContent = L.defaultBrowser;
+  const small = document.createElement("small");
+  small.textContent = state.isDefault ? L.isDefault : L.notDefault;
+  label.append(small);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "make-default";
+  button.className = "inline";
+  button.textContent = L.makeDefault;
+  button.disabled = state.isDefault === true;
+  button.addEventListener("click", async () => {
+    try {
+      const done = await rpc("browser.default.set");
+      banner(done.isDefault ? L.nowDefault : L.confirmInSettings, "ok");
+      if (done.isDefault) {
+        small.textContent = L.isDefault;
+        button.disabled = true;
+      }
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
+  });
+  row.append(label, button);
+  set.append(legend, row);
+  $("form").after(set);
+}
+
 async function main() {
   let managed = {};
   try {
@@ -200,6 +242,10 @@ async function main() {
     return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
   }
   render(lang);
+  await systemSection();
+  rpc("browser.info")
+    .then((info) => info?.safeMode && banner(L.safeMode, "error"))
+    .catch(() => {});
   $("save").addEventListener("click", () => save(false));
   $("save-restart").addEventListener("click", () => save(true));
   $("reset").addEventListener("click", async () => {

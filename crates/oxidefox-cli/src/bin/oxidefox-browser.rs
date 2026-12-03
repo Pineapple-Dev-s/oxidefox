@@ -5,7 +5,8 @@
 //! passed to the engine.
 //!
 //! On Windows it is a GUI-subsystem program (no console window); progress
-//! goes to `%LOCALAPPDATA%\OxideFox\launch.log` and errors to a message box.
+//! goes to `%LOCALAPPDATA%\OxideFox\launch.log` (the three previous runs are
+//! kept as `launch.1.log` …) and errors to a message box.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -15,6 +16,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use oxidefox_cli::launch::{self, LaunchOptions};
+use oxidefox_cli::resilience;
 
 fn log_path() -> PathBuf {
     launch::default_profile_dir(&|name| std::env::var(name).ok())
@@ -32,6 +34,8 @@ fn main() -> ExitCode {
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
     }
+    // Keep the three previous logs (launch.1.log … launch.3.log).
+    resilience::rotate_logs(&path, 3);
     let mut file = OpenOptions::new()
         .create(true)
         .write(true)
@@ -40,7 +44,7 @@ fn main() -> ExitCode {
         .ok();
     let mut log = |line: &str| {
         if let Some(f) = file.as_mut() {
-            let _ = writeln!(f, "{line}");
+            let _ = writeln!(f, "{} {line}", resilience::now_stamp());
         }
         if !cfg!(windows) {
             eprintln!("oxidefox: {line}");

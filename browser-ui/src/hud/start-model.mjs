@@ -95,6 +95,8 @@ export const STRINGS = Object.freeze({
     settingsHelp: "Modifiez config.json (oxidefox config) puis relancez OxideFox.",
     noSites: "Vos sites les plus visités apparaîtront ici.",
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
+    safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
+    restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
   },
   en: {
     morning: "Good morning",
@@ -116,6 +118,8 @@ export const STRINGS = Object.freeze({
     settingsHelp: "Edit config.json (oxidefox config) and restart OxideFox.",
     noSites: "Your most visited sites will show up here.",
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
+    safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
+    restartPending: "Saved settings will apply at the next restart.",
   },
 });
 

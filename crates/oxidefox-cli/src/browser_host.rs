@@ -9,13 +9,15 @@
 //! | `browser.config.set`   | `{ "values": { key: value, … } }`   | snapshot after the change      |
 //! | `browser.config.reset` | —                                   | snapshot with the defaults     |
 //! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
+//! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
+//! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
 //! one is invalid. `browser.restart` only raises a flag: the HUD then closes
 //! the browser windows, Gecko exits with the session saved, and the launcher
 //! applies the new settings and starts Gecko again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -23,6 +25,7 @@ use oxidefox_daemon::server::{HostMethods, ERR_INVALID_PARAMS};
 use oxidefox_protocol::json::Json;
 
 use crate::config::{self, Config, DOH_RESOLVERS, KEYS, SEARCH_ENGINES};
+use crate::default_browser::{self, Registered};
 
 /// Error code for an I/O failure while saving the settings.
 pub const ERR_SAVE_FAILED: i64 = -32010;
@@ -47,6 +50,8 @@ pub struct BrowserHost {
     info: Json,
     applied: Mutex<Config>,
     restart: Arc<AtomicBool>,
+    safe_mode: AtomicBool,
+    browser_exe: Option<PathBuf>,
 }
 
 impl BrowserHost {
@@ -58,6 +63,54 @@ impl BrowserHost {
             info,
             applied: Mutex::new(applied),
             restart: Arc::new(AtomicBool::new(false)),
+            safe_mode: AtomicBool::new(false),
+            browser_exe: None,
+        }
+    }
+
+    /// The desktop entry point (`OxideFox.exe`) offered as the default
+    /// browser; without one, `browser.default.*` report "unsupported".
+    pub fn with_browser_exe(mut self, exe: Option<PathBuf>) -> Self {
+        self.browser_exe = exe;
+        self
+    }
+
+    /// Record whether the running browser was started in safe mode.
+    pub fn set_safe_mode(&self, on: bool) {
+        self.safe_mode.store(on, Ordering::SeqCst);
+    }
+
+    fn default_get(&self) -> Json {
+        let supported = self.browser_exe.is_some() && !cfg!(target_os = "macos");
+        let is_default = if supported {
+            default_browser::is_default()
+        } else {
+            None
+        };
+        Json::obj(vec![
+            ("supported", Json::Bool(supported)),
+            ("isDefault", is_default.map_or(Json::Null, Json::Bool)),
+        ])
+    }
+
+    fn default_set(&self) -> Result<Json, (i64, String)> {
+        let exe = self.browser_exe.as_deref().ok_or((
+            ERR_INVALID_PARAMS,
+            "only the OxideFox release (OxideFox.exe) can become the default browser".to_string(),
+        ))?;
+        let icon = exe
+            .parent()
+            .map(|d| d.join("gecko/browser/chrome/icons/default/default128.png"))
+            .filter(|p| p.is_file());
+        match default_browser::register(exe, icon.as_deref().map(Path::new)) {
+            Ok(done) => Ok(Json::obj(vec![
+                ("isDefault", Json::Bool(done == Registered::Default)),
+                (
+                    "confirmInSettings",
+                    Json::Bool(done == Registered::ConfirmInSettings),
+                ),
+            ])),
+            Err(err) => Err((ERR_SAVE_FAILED, err.to_string())),
         }
     }
 
@@ -188,6 +241,7 @@ impl HostMethods for BrowserHost {
             "browser.info" => {
                 let mut info = self.info.clone();
                 info["restartNeeded"] = self.snapshot()["restartNeeded"].clone();
+                info["safeMode"] = Json::Bool(self.safe_mode.load(Ordering::SeqCst));
                 Ok(info)
             }
             "browser.config.get" => Ok(self.snapshot()),
@@ -199,6 +253,8 @@ impl HostMethods for BrowserHost {
                 self.restart.store(true, Ordering::SeqCst);
                 Ok(Json::obj(vec![("restarting", Json::Bool(true))]))
             }
+            "browser.default.get" => Ok(self.default_get()),
+            "browser.default.set" => self.default_set(),
             _ => return None,
         })
     }

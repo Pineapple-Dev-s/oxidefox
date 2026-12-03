@@ -221,3 +221,14 @@ h2 {
   font-size: 12px;
   margin: var(--ox-space-2) 0 0;
 }
+
+.notice {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  font-size: 13px;
+  max-width: 640px;
+  text-align: center;
+}

@@ -123,8 +123,14 @@ jobs:
           stage=dist/OxideFox-ci-${{ matrix.target }}
           "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt
+          set +e
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}" \
-            --screenshots screenshots-${{ matrix.target }} --expect-start-page
+            --screenshots screenshots-${{ matrix.target }} --expect-start-page 2>&1 | tee e2e.log
+          status=${PIPESTATUS[0]}
+          # Surface the summary as an annotation (readable without the logs).
+          summary=$(grep -E "browser-e2e|warning|error" e2e.log | tail -30 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
+          exit $status
 
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()

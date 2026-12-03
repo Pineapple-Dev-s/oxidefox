@@ -1,5 +1,5 @@
 //! The browser-level subcommands of `oxidefox`: `launch`, `config`,
-//! `doctor`, `shortcuts` and `profile-reset`.
+//! `doctor`, `shortcuts`, `default-browser` and `profile-reset`.
 
 use std::env;
 use std::fs;
@@ -8,7 +8,9 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxidefox_cli::config::{self, KEYS};
+use oxidefox_cli::default_browser::{self, Registered};
 use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
+use oxidefox_cli::resilience::{CrashGuard, SAFE_MODE_AFTER};
 use oxidefox_cli::shortcuts::{self, Place};
 use oxidefox_cli::{personalize, profile};
 
@@ -259,6 +261,28 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             ),
         }
     }
+    let guard = CrashGuard::new(&launch::data_dir(&env_var));
+    let failures = guard.failures();
+    report(
+        failures < SAFE_MODE_AFTER,
+        "crashes",
+        match failures {
+            0 => "no recent start-up crash".to_string(),
+            n if n < SAFE_MODE_AFTER => format!("{n} recent start-up crash"),
+            n => format!("{n} start-up crashes in a row: the next start uses safe mode (no extra prefs, no user-overrides.js)"),
+        },
+    );
+    if let Some(is_default) = default_browser::is_default() {
+        report(
+            true,
+            "default",
+            if is_default {
+                "OxideFox is the default browser".to_string()
+            } else {
+                "another browser is the default (oxidefox default-browser to change)".to_string()
+            },
+        );
+    }
     if let Ok(e) = &engine {
         if e.bundled {
             let dist = e.dir().map(|d| d.join("distribution")).unwrap_or_default();
@@ -400,6 +424,70 @@ pub fn cmd_profile_reset(rest: &[String]) -> ExitCode {
         }
         Err(err) => {
             eprintln!("oxidefox profile-reset: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `oxidefox default-browser [--status] [--remove]` — register OxideFox as a
+/// browser for the current user and make it the default (on Windows the
+/// user confirms in the Settings page that opens).
+pub fn cmd_default_browser(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--status", "--remove"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if flag(&flags, "--status").is_some() {
+        match default_browser::is_default() {
+            Some(true) => println!("OxideFox is the default browser"),
+            Some(false) => println!("another browser is the default"),
+            None => println!("unknown on this system"),
+        }
+        return ExitCode::SUCCESS;
+    }
+    if flag(&flags, "--remove").is_some() {
+        return match default_browser::unregister() {
+            Ok(()) => {
+                println!("OxideFox is no longer registered as a browser");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("oxidefox default-browser: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let Some(dir) = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    else {
+        return usage_error("cannot locate the executable");
+    };
+    let exe = dir.join(if cfg!(windows) {
+        "OxideFox.exe"
+    } else {
+        "OxideFox"
+    });
+    if !exe.is_file() {
+        eprintln!(
+            "oxidefox default-browser: {} not found (run this from the extracted OxideFox folder)",
+            exe.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let icon = dir.join("gecko/browser/chrome/icons/default/default128.png");
+    let icon = (!cfg!(windows) && icon.is_file()).then_some(icon);
+    match default_browser::register(&exe, icon.as_deref()) {
+        Ok(Registered::Default) => {
+            println!("OxideFox is now the default browser");
+            ExitCode::SUCCESS
+        }
+        Ok(Registered::ConfirmInSettings) => {
+            println!("OxideFox is registered. In the Settings page that just opened, choose OxideFox for HTTP, HTTPS and .html.");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("oxidefox default-browser: {err}");
             ExitCode::FAILURE
         }
     }

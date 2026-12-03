@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use oxidefox_daemon::server::{bind_loopback, HostMethods, Server, ServerConfig};
 use oxidefox_protocol::json::Json;
@@ -37,6 +37,7 @@ use oxidefox_daemon::CapabilityRegistry;
 
 use crate::profile::{self, ProfileOptions};
 use crate::rdp;
+use crate::resilience::CrashGuard;
 
 /// Marker the release packager writes into a bundled engine's directory.
 pub const ENGINE_MARKER: &str = "oxidefox-engine.json";
@@ -530,21 +531,24 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         }
     }
 
-    let host = Arc::new(BrowserHost::new(
-        config_file.clone(),
-        config.clone(),
-        Json::obj(vec![
-            (
-                "version",
-                Json::String(crate::personalize::release_version().into()),
-            ),
-            ("engine", Json::String(engine.path.display().to_string())),
-            ("bundled", Json::Bool(engine.bundled)),
-            ("profile", Json::String(profile_dir.display().to_string())),
-            ("config", Json::String(config_file.display().to_string())),
-            ("daemonPort", Json::Number(daemon_port as f64)),
-        ]),
-    ));
+    let host = Arc::new(
+        BrowserHost::new(
+            config_file.clone(),
+            config.clone(),
+            Json::obj(vec![
+                (
+                    "version",
+                    Json::String(crate::personalize::release_version().into()),
+                ),
+                ("engine", Json::String(engine.path.display().to_string())),
+                ("bundled", Json::Bool(engine.bundled)),
+                ("profile", Json::String(profile_dir.display().to_string())),
+                ("config", Json::String(config_file.display().to_string())),
+                ("daemonPort", Json::Number(daemon_port as f64)),
+            ]),
+        )
+        .with_browser_exe(desktop_exe(&engine)),
+    );
 
     // Daemon.
     if options.daemon {
@@ -567,19 +571,36 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
 
     let mut config = config;
     let mut overrides = overrides;
+    let guard = CrashGuard::new(&data_dir(&env_var));
     loop {
+        // Safe mode after repeated start-up crashes: leave out the user's
+        // extra prefs, the usual culprits, for one session.
+        let safe_mode = guard.safe_mode();
+        host.set_safe_mode(safe_mode);
+        let mut session_config = config.clone();
+        let mut session_overrides = overrides.clone();
+        if safe_mode {
+            log("warning: OxideFox crashed at start-up twice in a row; starting in safe mode (without the extra prefs of config.json and user-overrides.js)");
+            session_config.prefs.clear();
+            session_overrides = None;
+        }
+        let started = Instant::now();
         let code = run_engine_once(
             &engine,
             &profile_dir,
             &extension,
-            &config,
-            overrides.clone(),
+            &session_config,
+            session_overrides,
             daemon_port,
             rdp_port,
             rdp && !reused,
             &options.gecko_args,
             log,
         )?;
+        let failures = guard.record(code, started.elapsed(), safe_mode);
+        if failures > 0 {
+            log(&format!("warning: start-up crash {failures} in a row"));
+        }
         if !host.take_restart() {
             return Ok(code);
         }
@@ -671,20 +692,26 @@ fn run_engine_once(
     Ok(status.code().unwrap_or(0))
 }
 
-/// Create or refresh the menu shortcut in the background (PowerShell can take
-/// a second on Windows; the browser must not wait for it).
-fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
-    let Some(root) = engine.dir().and_then(Path::parent).map(Path::to_path_buf) else {
-        return;
-    };
-    let exe = root.join(if cfg!(windows) {
+/// The release's desktop entry point (`OxideFox.exe` next to `gecko/`), when
+/// running the bundled engine.
+pub fn desktop_exe(engine: &Engine) -> Option<PathBuf> {
+    if !engine.bundled {
+        return None;
+    }
+    let exe = engine.dir()?.parent()?.join(if cfg!(windows) {
         "OxideFox.exe"
     } else {
         "OxideFox"
     });
-    if !exe.is_file() {
+    exe.is_file().then_some(exe)
+}
+
+/// Create or refresh the menu shortcut in the background (PowerShell can take
+/// a second on Windows; the browser must not wait for it).
+fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
+    let Some(exe) = desktop_exe(engine) else {
         return;
-    }
+    };
     let icon = engine
         .dir()
         .map(|d| d.join("browser/chrome/icons/default/default128.png"))

@@ -1,21 +1,30 @@
 //! # oxidefox-cli
 //!
-//! The OxideFox command-line interface. It exposes four commands:
+//! The OxideFox command-line interface:
 //!
 //! - `oxidefox status` — a system report plus the 15-slot capability table.
 //! - `oxidefox capabilities` — a detailed listing of slots `m01`–`m15`.
 //! - `oxidefox profile-build <dir>` — generate a hardened Firefox profile.
-//! - `oxidefox serve --port <port>` — start the local IPC daemon.
+//! - `oxidefox serve` — start the local IPC daemon (line TCP, WebSocket, HTTP).
+//! - `oxidefox call <method> [json]` — send one JSON-RPC request to a daemon.
+//! - `oxidefox install-addon [dir]` — load the HUD into a running Firefox.
 //! - `oxidefox exec <slot> [json]` — run one slot in-process and print JSON.
 
-use std::fs;
-use std::path::Path;
+mod profile;
+mod rdp;
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::{IpAddr, TcpStream};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use oxidefox_daemon::server::Server;
+use oxidefox_daemon::server::{Server, ServerConfig};
 use oxidefox_daemon::CapabilityRegistry;
 use oxidefox_protocol::Json;
+
+use profile::{ProfileOptions, DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
@@ -28,6 +37,8 @@ fn main() -> ExitCode {
         "capabilities" => cmd_capabilities(),
         "profile-build" => cmd_profile_build(&args[2..]),
         "serve" => cmd_serve(&args[2..]),
+        "call" => cmd_call(&args[2..]),
+        "install-addon" => cmd_install_addon(&args[2..]),
         "exec" => cmd_exec(&args[2..]),
         "--help" | "-h" => {
             print_usage();
@@ -51,9 +62,77 @@ fn print_usage() {
     println!("Usage:");
     println!("  oxidefox status");
     println!("  oxidefox capabilities");
-    println!("  oxidefox profile-build <target-dir>");
-    println!("  oxidefox serve [--port <port>]");
+    println!("  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension]");
+    println!("                         [--daemon-port <n>] [--rdp-port <n>]");
+    println!("  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]...");
+    println!("  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]");
+    println!("  oxidefox install-addon [extension-dir] [--rdp-port <n>] [--wait <secs>]");
     println!("  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON");
+}
+
+/// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.
+/// Flags listed in `switches` take no value.
+fn parse_flags(
+    rest: &[String],
+    switches: &[&str],
+) -> Result<(Vec<(String, String)>, Vec<String>), String> {
+    let mut flags = Vec::new();
+    let mut positional = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        let arg = &rest[i];
+        if arg.starts_with("--") {
+            if switches.contains(&arg.as_str()) {
+                flags.push((arg.clone(), String::new()));
+                i += 1;
+                continue;
+            }
+            match rest.get(i + 1) {
+                Some(value) => flags.push((arg.clone(), value.clone())),
+                None => return Err(format!("{arg} needs a value")),
+            }
+            i += 2;
+        } else {
+            positional.push(arg.clone());
+            i += 1;
+        }
+    }
+    Ok((flags, positional))
+}
+
+fn flag<'a>(flags: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    flags
+        .iter()
+        .rev()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+}
+
+fn port_flag(flags: &[(String, String)], name: &str, default: u16) -> Result<u16, String> {
+    match flag(flags, name) {
+        None => Ok(default),
+        Some(v) => v
+            .parse::<u16>()
+            .map_err(|_| format!("invalid {name} value '{v}'")),
+    }
+}
+
+fn secs_flag(flags: &[(String, String)], name: &str, default: f64) -> Result<Duration, String> {
+    match flag(flags, name) {
+        None => Ok(Duration::from_secs_f64(default)),
+        Some(v) => v
+            .parse::<f64>()
+            .ok()
+            .filter(|s| s.is_finite() && *s >= 0.0 && *s <= 3600.0)
+            .map(Duration::from_secs_f64)
+            .ok_or_else(|| format!("invalid {name} value '{v}'")),
+    }
+}
+
+fn usage_error(message: &str) -> ExitCode {
+    eprintln!("error: {message}");
+    eprintln!("run `oxidefox --help` for usage");
+    ExitCode::from(2)
 }
 
 /// `oxidefox exec <slot> [json]` — run one slot in-process and print its
@@ -101,7 +180,7 @@ fn cmd_status() -> ExitCode {
     println!("----------------------");
     println!("  runtime        : oxidefox {}", env!("CARGO_PKG_VERSION"));
     println!("  daemon_up      : yes (in-process)");
-    println!("  ipc_port       : 9477");
+    println!("  ipc_port       : {DEFAULT_DAEMON_PORT} (gecko debugger: {DEFAULT_RDP_PORT})");
     println!("  capabilities   : {} slots", registry.len());
     println!();
     println!("Capability table (m01–m15):");
@@ -146,75 +225,101 @@ fn cmd_capabilities() -> ExitCode {
 }
 
 fn cmd_profile_build(rest: &[String]) -> ExitCode {
-    let target = match rest.first() {
-        Some(dir) if !dir.is_empty() => dir,
-        _ => {
-            eprintln!("usage: oxidefox profile-build <target-dir>");
-            return ExitCode::from(2);
-        }
+    let (flags, positional) = match parse_flags(rest, &["--no-extension"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
     };
-    let root = Path::new(target);
-    let chrome_dir = root.join("chrome");
-    if let Err(err) = fs::create_dir_all(&chrome_dir) {
-        eprintln!("failed to create profile directory {target}: {err}");
-        return ExitCode::FAILURE;
+    let Some(target) = positional.first().filter(|d| !d.is_empty()) else {
+        return usage_error("usage: oxidefox profile-build <target-dir>");
+    };
+    let mut options = ProfileOptions::new(target);
+    match (
+        port_flag(&flags, "--daemon-port", DEFAULT_DAEMON_PORT),
+        port_flag(&flags, "--rdp-port", DEFAULT_RDP_PORT),
+    ) {
+        (Ok(daemon), Ok(rdp)) => {
+            options.daemon_port = daemon;
+            options.rdp_port = rdp;
+        }
+        (Err(err), _) | (_, Err(err)) => return usage_error(&err),
     }
-
-    let files: [(&str, &str); 4] = [
-        ("user.js", USER_JS),
-        ("chrome/userChrome.css", USER_CHROME_CSS),
-        ("chrome/userContent.css", USER_CONTENT_CSS),
-        ("policies.json", POLICIES_JSON),
-    ];
-    for (rel, body) in files {
-        let path = root.join(rel);
-        if let Some(parent) = path.parent() {
-            if let Err(err) = fs::create_dir_all(parent) {
-                eprintln!("failed to create {}: {err}", parent.display());
-                return ExitCode::FAILURE;
+    if options.daemon_port == options.rdp_port {
+        return usage_error("--daemon-port and --rdp-port must differ");
+    }
+    if flag(&flags, "--no-extension").is_some() {
+        options.extension = None;
+    } else if let Some(dir) = flag(&flags, "--extension") {
+        options.extension = Some(PathBuf::from(dir));
+    }
+    match profile::build(&options) {
+        Ok(written) => {
+            for path in written {
+                println!("  wrote {}", path.display());
             }
+            match &options.extension {
+                Some(dir) => println!("  HUD extension linked: {}", dir.display()),
+                None => println!(
+                    "  HUD extension not linked (install it with `oxidefox install-addon`)"
+                ),
+            }
+            println!("profile-build complete: {}", options.target.display());
+            ExitCode::SUCCESS
         }
-        if let Err(err) = fs::write(&path, body) {
-            eprintln!("failed to write {}: {err}", path.display());
-            return ExitCode::FAILURE;
+        Err(err) => {
+            eprintln!("profile-build failed: {err}");
+            ExitCode::FAILURE
         }
-        println!("  wrote {}", path.display());
     }
-    println!("profile-build complete: {}", root.display());
-    ExitCode::SUCCESS
 }
 
 fn cmd_serve(rest: &[String]) -> ExitCode {
-    let mut port: u16 = 9477;
-    let mut i = 0;
-    while i < rest.len() {
-        if rest[i] == "--port" {
-            if let Some(value) = rest.get(i + 1) {
-                if let Ok(parsed) = value.parse::<u16>() {
-                    port = parsed;
-                    i += 2;
-                    continue;
-                }
-            }
-            eprintln!("invalid --port value");
-            return ExitCode::from(2);
-        }
-        i += 1;
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if let Some(extra) = positional.first() {
+        return usage_error(&format!("unexpected argument '{extra}'"));
     }
+    let port = match port_flag(&flags, "--port", DEFAULT_DAEMON_PORT) {
+        Ok(p) => p,
+        Err(err) => return usage_error(&err),
+    };
+    let bind: IpAddr = match flag(&flags, "--bind").unwrap_or("127.0.0.1").parse() {
+        Ok(ip) => ip,
+        Err(_) => return usage_error("invalid --bind address"),
+    };
+    // The daemon executes capabilities for anyone who can connect; it is a
+    // local control plane and never listens beyond loopback.
+    if !bind.is_loopback() {
+        return usage_error("--bind must be a loopback address (127.0.0.1 or ::1)");
+    }
+    let allowed_origins: Vec<String> = flags
+        .iter()
+        .filter(|(k, _)| k == "--allow-origin")
+        .map(|(_, v)| v.clone())
+        .collect();
 
     let registry = Arc::new(CapabilityRegistry::with_builtin_slots());
-    let listener = match std::net::TcpListener::bind(("0.0.0.0", port)) {
+    let listener = match std::net::TcpListener::bind((bind, port)) {
         Ok(l) => l,
         Err(err) => {
-            eprintln!("failed to bind {port}: {err}");
+            eprintln!("failed to bind {bind}:{port}: {err}");
             return ExitCode::FAILURE;
         }
     };
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     println!(
-        "oxidefox daemon listening on 0.0.0.0:{port} ({} slots)",
+        "oxidefox daemon listening on {bind}:{port} ({} slots; line TCP, ws://, http://)",
         registry.len()
     );
-    let server = Server::new(registry);
+    let _ = std::io::stdout().flush();
+    let server = Server::with_config(
+        registry,
+        ServerConfig {
+            port,
+            allowed_origins,
+        },
+    );
     match server.serve(listener) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -224,88 +329,173 @@ fn cmd_serve(rest: &[String]) -> ExitCode {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Embedded profile payloads written by `profile-build`.
-// ---------------------------------------------------------------------------
-
-const USER_JS: &str = r#"// OxideFox hardened profile — generated by `oxidefox profile-build`.
-// Telemetry, studies, Pocket, and ads are disabled. WebRender is pinned to 120Hz.
-user_pref("app.update.enabled", false);
-user_pref("browser.shell.checkDefaultBrowser", false);
-user_pref("browser.startup.homepage_override.mstone", "ignore");
-user_pref("datareporting.policy.dataSubmissionEnabled", false);
-user_pref("datareporting.healthreport.uploadEnabled", false);
-user_pref("toolkit.telemetry.enabled", false);
-user_pref("toolkit.telemetry.unlimited", false);
-user_pref("toolkit.studies.enabled", false);
-user_pref("browser.newtabpage.enabled", false);
-user_pref("browser.shell.integration.pocket.enabled", false);
-user_pref("gecko.webrender.all_compositor_stages_visible", true);
-user_pref("gecko.webrender.force_120hz", true);
-user_pref("gecko.webgpu.enabled", true);
-user_pref("devtools.debugger.remote-enabled", true);
-user_pref("devtools.debugger.remote-host", "127.0.0.1");
-user_pref("devtools.debugger.remote-port", 9477);
-user_pref("nglayout.debug.paint_flashing", false);
-"#;
-
-const USER_CHROME_CSS: &str = r#"/* OxideFox chrome theme — Obsidian + Rust Oxide industrial skin. */
-:root {
-  --ox-obsidian: #09090b;
-  --ox-carbon: #121216;
-  --ox-hairline: #27272a;
-  --ox-titanium: #f4f4f6;
-  --ox-rust: #ff4f00;
-  --ox-amber: #ffb000;
+/// Send one line-protocol request to `127.0.0.1:port`, retrying the connect
+/// until `wait` has elapsed.
+fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<Json, String> {
+    let start = Instant::now();
+    let stream = loop {
+        match TcpStream::connect(("127.0.0.1", port)) {
+            Ok(s) => break s,
+            Err(err) if start.elapsed() >= wait => {
+                return Err(format!("no daemon on 127.0.0.1:{port}: {err}"))
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let request = Json::obj(vec![
+        ("jsonrpc", Json::String("2.0".into())),
+        ("id", Json::Number(1.0)),
+        ("method", Json::String(method.into())),
+        ("params", params),
+    ]);
+    let mut writer = stream.try_clone().map_err(|e| e.to_string())?;
+    writer
+        .write_all(format!("{}\n", request).as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    BufReader::new(stream)
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    Json::parse(line.trim()).map_err(|e| format!("bad reply: {e}"))
 }
 
-#browser, #navigator-toolbox, #tabbrowser-tabs {
-  background-color: var(--ox-obsidian) !important;
-  color: var(--ox-titanium) !important;
+/// `oxidefox call <method> [json]` — one JSON-RPC round trip; prints the
+/// `result` (exit 0) or the `error` (exit 1).
+fn cmd_call(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let Some(method) = positional.first() else {
+        return usage_error("usage: oxidefox call <method> [json-params]");
+    };
+    let params = match positional.get(1).map(|p| Json::parse(p)) {
+        None => Json::Null,
+        Some(Ok(p)) => p,
+        Some(Err(err)) => return usage_error(&format!("invalid JSON params: {err}")),
+    };
+    let (port, wait) = match (
+        port_flag(&flags, "--port", DEFAULT_DAEMON_PORT),
+        secs_flag(&flags, "--wait", 0.0),
+    ) {
+        (Ok(p), Ok(w)) => (p, w),
+        (Err(err), _) | (_, Err(err)) => return usage_error(&err),
+    };
+    match call_daemon(port, method, params, wait) {
+        Ok(reply) => {
+            if let Some(error) = reply.get("error") {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            } else {
+                println!("{}", reply.get("result").cloned().unwrap_or(Json::Null));
+                ExitCode::SUCCESS
+            }
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
-#TabsToolbar, #tabbrowser-tabs {
-  border: none !important;
+/// `oxidefox install-addon [dir]` — install the HUD into a running Firefox
+/// (started with `--start-debugger-server`) as a temporary add-on.
+fn cmd_install_addon(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let dir = match positional.first() {
+        Some(d) => PathBuf::from(d),
+        None => match profile::default_extension_dir() {
+            Some(d) => d,
+            None => return usage_error("usage: oxidefox install-addon <extension-dir>"),
+        },
+    };
+    let dir = match std::fs::canonicalize(&dir) {
+        Ok(d) if d.join("manifest.json").is_file() => d,
+        _ => {
+            return usage_error(&format!(
+                "{} is not an unpacked extension (no manifest.json)",
+                dir.display()
+            ))
+        }
+    };
+    let (port, wait) = match (
+        port_flag(&flags, "--rdp-port", DEFAULT_RDP_PORT),
+        secs_flag(&flags, "--wait", 30.0),
+    ) {
+        (Ok(p), Ok(w)) => (p, w),
+        (Err(err), _) | (_, Err(err)) => return usage_error(&err),
+    };
+    let addr = format!("127.0.0.1:{port}");
+    let mut client = match rdp::connect_with_retry(&addr, wait) {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("could not reach the Firefox debugger on {addr}: {err}");
+            eprintln!("start Firefox with --start-debugger-server {addr}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match client.install_temporary_addon(&dir) {
+        Ok(id) => {
+            println!("installed temporary add-on {id} from {}", dir.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("installTemporaryAddon failed: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
-.tabbrowser-tab {
-  background: var(--ox-carbon) !important;
-  border-color: var(--ox-hairline) !important;
-  color: var(--ox-titanium) !important;
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-.tabbrowser-tab[selected="true"] {
-  background: var(--ox-rust) !important;
-  color: var(--ox-obsidian) !important;
-}
-"#;
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
 
-const USER_CONTENT_CSS: &str = r#"/* OxideFox content defaults — neutral canvas, no site slop. */
-:root {
-  --ox-titanium: #f4f4f6;
-  --ox-muted: #a1a1aa;
-}
+    #[test]
+    fn flags_and_positionals_are_separated() {
+        let (flags, positional) = parse_flags(
+            &args(&[
+                "dir",
+                "--rdp-port",
+                "6000",
+                "--no-extension",
+                "--rdp-port",
+                "6001",
+            ]),
+            &["--no-extension"],
+        )
+        .unwrap();
+        assert_eq!(positional, vec!["dir".to_string()]);
+        assert_eq!(flag(&flags, "--rdp-port"), Some("6001"));
+        assert!(flag(&flags, "--no-extension").is_some());
+        assert!(parse_flags(&args(&["--port"]), &[]).is_err());
+    }
 
-html, body {
-  scroll-behavior: smooth;
-}
+    #[test]
+    fn port_and_seconds_validation() {
+        let flags = vec![("--port".to_string(), "99999".to_string())];
+        assert!(port_flag(&flags, "--port", 1).is_err());
+        assert_eq!(port_flag(&[], "--port", 9477), Ok(9477));
+        let flags = vec![("--wait".to_string(), "-1".to_string())];
+        assert!(secs_flag(&flags, "--wait", 0.0).is_err());
+    }
 
-a {
-  color: inherit;
+    #[test]
+    fn call_reaches_a_live_daemon() {
+        let listener = oxidefox_daemon::server::bind_loopback(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()));
+        std::thread::spawn(move || {
+            let _ = server.serve(listener);
+        });
+        let reply = call_daemon(port, "ping", Json::Null, Duration::from_secs(2)).unwrap();
+        assert_eq!(reply["result"], Json::String("pong".into()));
+    }
 }
-"#;
-
-const POLICIES_JSON: &str = r#"{
-  "policies": {
-    "DisableAppUpdate": true,
-    "DisableDefaultBrowserAgent": true,
-    "DisableTelemetry": true,
-    "DisableDataReporting": true,
-    "DisableStudies": true,
-    "DisablePocket": true,
-    "DisableAds": true,
-    "DisableFeedbackCommands": true,
-    "WebsiteFilter": { "Exceptions": ["127.0.0.1", "localhost"] }
-  }
-}
-"#;

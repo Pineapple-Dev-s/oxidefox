@@ -78,7 +78,28 @@ Every slot is pre-wired on both the Rust and UI side, and owns a strict set of f
 | `m14` | Dev Test Armory — offline form filler, JWT, UUIDv7, OKLCH lab | ✅ wired | `Alt+T` | `browser-ui/src/capabilities/m14-dev-test-armory/`, `crates/.../m14_dev_test_armory.rs` | [`m14.md`](docs/specs/m14.md) |
 | `m15` | Vertical Zen Chrome — 120 fp collapsible tabs & Zen mode | ✅ wired | `Cmd+Shift+Z` | `browser-ui/src/capabilities/m15-vertical-zen-chrome/`, `engine/chrome/slots/m15-vertical-zen-chrome.css` | [`m15.md`](docs/specs/m15.md) |
 
-## Quickstart
+## Run the browser
+
+```bash
+scripts/launch-gecko.sh                 # Firefox Developer Edition / Nightly / ESR / release
+scripts/launch-gecko.sh --dry-run       # print the plan without running it
+```
+
+One command builds the CLI, writes a hardened isolated profile (prefs, policies, Obsidian chrome with the m15 rail, the HUD extension linked from `browser-ui/`), starts the Rust daemon on `127.0.0.1:9477`, launches Gecko with `--no-remote --profile` and a loopback debugger server on `9478`, installs the HUD over the Remote Debugging Protocol, and stops the daemon when the browser exits.
+
+In the browser:
+
+| Keys | What happens |
+|---|---|
+| <kbd>Alt</kbd>+<kbd>K</kbd> (or <kbd>Ctrl/Cmd</kbd>+<kbd>K</kbd> on `localhost`) | m11 command bar over the page: all 24 commands |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | HUD sidebar: daemon status, m15 tab rail and telemetry, the 15 slots, m04 onion skin, m13 workspaces, m01 captures |
+| <kbd>Alt</kbd>+Click | m01: steal the element under the pointer into an AI prompt |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> · <kbd>Alt</kbd>+<kbd>X</kbd> · <kbd>Alt</kbd>+<kbd>T</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | steal (pick mode) · extract SKILL.md · anti-slop X-ray · fill the form · Zen |
+| DevTools → **OxideFox** | m08 code generation from real traffic, the m03 console pipe, a raw daemon console |
+
+The HUD talks to the daemon over WebSocket; if the daemon is down, every slot keeps running in-process and the HUD reconnects with back-off. On release Firefox the HUD is a temporary add-on (re-installed by each launch); Developer Edition, Nightly and ESR also load it from the profile directly.
+
+## Quickstart (pieces)
 
 ```bash
 # 1. Build & test the entire workspace offline (no crates.io, < 1s).
@@ -87,11 +108,17 @@ cargo test --workspace --offline
 # 2. Inspect the 15 slots.
 cargo run -q -p oxidefox-cli --offline -- capabilities
 
-# 3. Generate a hardened Firefox profile.
+# 3. Generate a hardened Firefox profile (HUD linked from browser-ui/).
 cargo run -q -p oxidefox-cli --offline -- profile-build ./oxidefox-profile
 
-# 4. Launch the IPC daemon.
+# 4. Launch the daemon: line TCP, ws://127.0.0.1:9477/, GET /health, POST /rpc.
 cargo run -q -p oxidefox-cli --offline -- serve --port 9477
+
+# 5. Talk to it.
+cargo run -q -p oxidefox-cli --offline -- call capability.execute '{"id":"m12"}'
+
+# 6. Install the HUD into a Firefox started with --start-debugger-server 127.0.0.1:9478.
+cargo run -q -p oxidefox-cli --offline -- install-addon browser-ui --rdp-port 9478
 ```
 
 If a system Rust toolchain is unavailable, the repo ships a 15-second bootstrap — see [`AGENTS.md`](AGENTS.md).
@@ -145,15 +172,18 @@ No npm install, no lockfile drama, no network. Just `cargo --offline` and `node 
 ```
 oxidefox/
 ├── assets/brand/            # hero banner, architecture diagram, logo (SVG)
-├── browser-ui/              # Gecko WebExtension + interactive workbench
+├── browser-ui/              # Gecko WebExtension (the HUD) + interactive workbench
+│   ├── manifest.json        # MV2: background page, content script, sidebar, devtools, commands
+│   ├── background/ sidebar/ devtools/ pages/   # extension pages
+│   ├── src/hud/             # HUD runtime: daemon client, background hub, in-page overlay
 │   ├── src/core/            # daemon bridge, event bus, DOM distiller, slot registry
 │   ├── src/capabilities/    # m01 … m15 UI modules
 │   ├── workbench/           # live site: all 15 slots, real modules
 │   └── tests/               # node --test suite
 ├── crates/
 │   ├── oxidefox-protocol/   # zero-dep JSON / JSON-RPC + typed structs
-│   ├── oxidefox-daemon/     # multi-threaded TCP daemon + 15 slots
-│   └── oxidefox-cli/        # status / capabilities / profile-build / serve
+│   ├── oxidefox-daemon/     # multi-threaded daemon (line TCP, WebSocket, HTTP) + 15 slots
+│   └── oxidefox-cli/        # status / capabilities / profile-build / serve / call / install-addon / exec
 ├── engine/                  # hardened Gecko prefs, policies, chrome CSS
 ├── docs/specs/              # m01 … m15 technical specifications
 ├── scripts/                 # verify.sh, slot-boundary checker, launcher
@@ -166,7 +196,7 @@ oxidefox/
 bash scripts/verify.sh
 ```
 
-Runs the slot-boundary check, the JS/UI tests, the Rust workspace tests, and a CLI `profile-build` smoke test. CI runs the exact same command on every push.
+Runs the slot-boundary check, the JS/UI tests (including the HUD: manifest, routing, daemon client, background hub), the Rust workspace tests, a `profile-build` smoke test, Rust ↔ UI parity, an end-to-end check of the HUD daemon client against a real `oxidefox serve` over WebSocket (origin and host guards included), a launcher dry run, the workbench build, and `cargo fmt --check`. CI runs the exact same command on every push.
 
 ## Governance
 

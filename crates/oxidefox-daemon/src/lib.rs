@@ -15,6 +15,7 @@ pub mod color;
 pub mod params;
 pub mod ring;
 pub mod server;
+pub mod ws;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

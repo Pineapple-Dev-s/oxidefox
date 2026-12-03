@@ -1,0 +1,356 @@
+/**
+ * background.mjs
+ *
+ * The HUD's privileged hub (loaded by `background/background.html`). It owns
+ * the daemon connection, routes runtime messages, runs keyboard commands and
+ * context-menu entries, and performs the actions that need WebExtension APIs
+ * (browsing data, tabs, windows, screenshots, color scheme).
+ *
+ * Everything is built by {@link createBackground} around an injected
+ * `browser` object, so the router is unit-tested in Node with a fake.
+ */
+
+import { HudDaemon } from "./daemon-client.mjs";
+import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
+import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
+
+/** Most m01 captures kept in `storage.local`. */
+export const MAX_CAPTURES = 50;
+
+/** Storage keys. */
+export const KEYS = Object.freeze({
+  settings: "oxidefox:settings",
+  captures: "oxidefox:captures",
+  panel: "oxidefox:panel",
+});
+
+/** Health refresh period while online, in milliseconds. */
+export const HEALTH_EVERY_MS = 15000;
+
+const ok = (fields = {}) => ({ ok: true, ...fields });
+const fail = (error, fields = {}) => ({ ok: false, error: String(error?.message ?? error), ...fields });
+
+/**
+ * Build the background hub.
+ * @param {any} browser  The WebExtension `browser` namespace (or a fake).
+ * @param {{ WebSocketImpl?: typeof WebSocket, fetch?: typeof fetch, timers?: object, now?: () => number }} [deps]
+ */
+export function createBackground(browser, deps = {}) {
+  const fetchImpl = deps.fetch ?? ((...a) => globalThis.fetch(...a));
+  let previousWindowState = "normal";
+
+  const broadcast = (message) => {
+    try {
+      const sent = browser.runtime.sendMessage(message);
+      sent?.catch?.(() => {});
+    } catch {
+      // No listener is open (sidebar closed): nothing to do.
+    }
+  };
+
+  const paintBadge = (status) => {
+    const action = browser.browserAction;
+    if (!action) return;
+    const text = status.state === "online" ? "" : status.state === "connecting" ? "…" : "off";
+    action.setBadgeText?.({ text })?.catch?.(() => {});
+    action.setBadgeBackgroundColor?.({ color: status.state === "online" ? "#10b981" : "#ff4f00" })?.catch?.(() => {});
+    const detail = status.state === "online" ? `daemon online · ${status.latencyMs ?? "?"} ms` : `daemon ${status.state} — slots run in-process`;
+    action.setTitle?.({ title: `OxideFox HUD — ${detail}` })?.catch?.(() => {});
+  };
+
+  const daemon = new HudDaemon({
+    url: daemonUrl(DEFAULT_DAEMON_PORT),
+    WebSocketImpl: deps.WebSocketImpl,
+    timers: deps.timers,
+    now: deps.now,
+    onStatus: (status) => {
+      paintBadge(status);
+      broadcast({ type: MSG.STATUS_CHANGED, status });
+    },
+  });
+
+  /**
+   * The profile's daemon port, handed over by `oxidefox profile-build` through
+   * the `3rdparty.Extensions` enterprise policy (`storage.managed`). Absent
+   * when no policy is installed, which is the common case.
+   */
+  async function managedPort() {
+    try {
+      const { daemonPort } = (await browser.storage.managed?.get("daemonPort")) ?? {};
+      if (daemonPort === undefined || daemonPort === null) return DEFAULT_DAEMON_PORT;
+      daemonUrl(daemonPort); // validates
+      return Number(daemonPort);
+    } catch {
+      return DEFAULT_DAEMON_PORT;
+    }
+  }
+
+  async function settings(update) {
+    const stored = (await browser.storage.local.get(KEYS.settings))?.[KEYS.settings] ?? {};
+    const current = { daemonPort: await managedPort(), ...stored };
+    if (!update) return current;
+    const next = { ...current };
+    if (update.daemonPort !== undefined) {
+      daemonUrl(update.daemonPort); // validates
+      next.daemonPort = Number(update.daemonPort);
+    }
+    await browser.storage.local.set({ [KEYS.settings]: next });
+    if (next.daemonPort !== current.daemonPort) daemon.retarget(daemonUrl(next.daemonPort));
+    return next;
+  }
+
+  async function activeTab() {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    return tab ?? null;
+  }
+
+  async function resolveTab(tabId) {
+    if (typeof tabId === "number") return browser.tabs.get(tabId);
+    return activeTab();
+  }
+
+  async function captures() {
+    return (await browser.storage.local.get(KEYS.captures))?.[KEYS.captures] ?? [];
+  }
+
+  async function saveCapture(capture, tab) {
+    if (!capture || typeof capture !== "object") return fail("capture must be an object");
+    const entry = {
+      at: Date.now(),
+      url: tab?.url ?? null,
+      title: tab?.title ?? null,
+      selector: capture.deepSelector ?? capture.selectorGroup ?? capture.selector ?? null,
+      tag: capture.tag ?? null,
+      prompt: typeof capture.prompt === "string" ? capture.prompt : "",
+      palette: Array.isArray(capture.palette) ? capture.palette.slice(0, 8) : [],
+    };
+    const list = [entry, ...(await captures())].slice(0, MAX_CAPTURES);
+    await browser.storage.local.set({ [KEYS.captures]: list });
+    broadcast({ type: MSG.CAPTURES_CHANGED, captures: list });
+    return ok({ count: list.length });
+  }
+
+  async function workspaces() {
+    const tabs = (await browser.tabs.query({})).filter((t) => typeof t.url === "string");
+    const probes = await probePorts({ fetch: fetchImpl, ports: [...RADAR_PORTS], timeoutMs: 400 });
+    const result = group({ tabs: tabs.map((t) => ({ url: t.url })), probes });
+    return ok({ result, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
+  }
+
+  async function sendToPage(tab, action, params) {
+    if (!tab || !isScriptableUrl(tab.url)) {
+      return fail("OxideFox can't run on this page (browser pages and the add-on store are off-limits). Open a web page or localhost app.");
+    }
+    const message = { type: MSG.ACTION, action, params: params ?? {} };
+    try {
+      return await browser.tabs.sendMessage(tab.id, message);
+    } catch {
+      // The tab predates the HUD (or was restored): inject the loader once.
+      await browser.tabs.executeScript(tab.id, { file: "/src/hud/content-loader.js", runAt: "document_idle" });
+      for (let i = 0; i < 20; i += 1) {
+        try {
+          return await browser.tabs.sendMessage(tab.id, message);
+        } catch {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
+      return fail("the page did not answer (is it still loading?)");
+    }
+  }
+
+  /** Decode a `data:` URL into a blob URL (the CSP keeps `fetch(data:)` off). */
+  function blobUrlOf(dataUrl) {
+    const [head, payload = ""] = String(dataUrl).split(",", 2);
+    const type = /^data:([^;,]+)/.exec(head)?.[1] ?? "application/octet-stream";
+    const binary = head.includes(";base64") ? atob(payload) : decodeURIComponent(payload);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type }));
+  }
+
+  /** Commands that need privileged APIs. */
+  async function runBackground(id, tab, params) {
+    const command = COMMANDS.find((c) => c.id === id);
+    switch (id) {
+      case "nuke-origin": {
+        const fromTab = (() => {
+          try {
+            return new URL(tab?.url ?? "").origin;
+          } catch {
+            return "";
+          }
+        })();
+        const parsed = parseLoopbackOrigin(params?.origin ?? fromTab);
+        if (!parsed.ok) return fail(`${parsed.error} — Nuke only clears localhost origins.`);
+        const hostname = new URL(parsed.origin).hostname.replace(/^\[|\]$/g, "");
+        await browser.browsingData.remove(
+          { hostnames: [hostname], since: 0 },
+          { cookies: true, localStorage: true, indexedDB: true, serviceWorkers: true },
+        );
+        await browser.browsingData.removeCache?.({});
+        const model = executeCommand(command, { origin: parsed.origin });
+        return ok({ ...model, hostname, note: `Firefox clears site data per host: every port on ${hostname} was reset.` });
+      }
+      case "scan-ports": {
+        const plan = planPortScan(params?.ports);
+        const probes = await probePorts({ fetch: fetchImpl, ports: plan.ports, timeoutMs: 400 });
+        const open = probes.filter((p) => p.open).map((p) => ({ port: p.port, service: serviceLabel(p.port), status: p.status }));
+        return ok({ command: id, host: "127.0.0.1", scanned: plan.ports, open, closed: plan.ports.length - open.length, rejected: plan.rejected, truncated: plan.truncated });
+      }
+      case "toggle-theme": {
+        const setting = browser.browserSettings?.overrideContentColorScheme;
+        if (!setting) return fail("this Firefox does not expose browserSettings.overrideContentColorScheme (needs 106+)");
+        const current = (await setting.get({}))?.value;
+        const next = nextTheme(current === "light" ? "light" : "dark");
+        if (!next.ok) return fail(next.error);
+        await setting.set({ value: next.to });
+        return ok({ command: id, from: next.from, to: next.to });
+      }
+      case "toggle-dpr":
+        return fail("Device-pixel-ratio emulation lives in Responsive Design Mode (Ctrl+Shift+M); WebExtensions cannot change it.");
+      case "toggle-devtools":
+        return fail("WebExtensions cannot open DevTools; press F12. The OxideFox panel is inside.");
+      case "zen-mode": {
+        const win = await browser.windows.getCurrent();
+        const entering = win.state !== "fullscreen";
+        if (entering) previousWindowState = win.state === "minimized" ? "normal" : win.state;
+        await browser.windows.update(win.id, { state: entering ? "fullscreen" : previousWindowState });
+        return ok({ command: id, zen: entering });
+      }
+      case "hard-reload":
+        if (!tab) return fail("no active tab");
+        await browser.tabs.reload(tab.id, { bypassCache: true });
+        return ok({ command: id, tabId: tab.id });
+      case "screenshot": {
+        const dataUrl = await browser.tabs.captureVisibleTab(tab?.windowId, { format: "png" });
+        const url = blobUrlOf(dataUrl);
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const downloadId = await browser.downloads.download({ url, filename: `oxidefox-${stamp}.png`, saveAs: false });
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return ok({ command: id, downloadId });
+      }
+      case "open-settings":
+        await browser.runtime.openOptionsPage();
+        return ok({ command: id });
+      default:
+        return fail(`no background handler for '${id}'`);
+    }
+  }
+
+  /**
+   * Run an m11 command (or `command-bar`) wherever it belongs.
+   * @param {string} commandId
+   * @param {{ tabId?: number, params?: object }} [ctx]
+   */
+  async function runCommand(commandId, ctx = {}) {
+    const plan = planCommand(commandId);
+    if (!plan) return fail(`unknown command '${commandId}'`);
+    const tab = await resolveTab(ctx.tabId).catch(() => null);
+    try {
+      switch (plan.where) {
+        case WHERE.PAGE:
+          return await sendToPage(tab, plan.id, ctx.params);
+        case WHERE.BACKGROUND:
+          return await runBackground(plan.id, tab, ctx.params ?? {});
+        case WHERE.PANEL: {
+          if (plan.page) {
+            const target = tab && isScriptableUrl(tab.url) ? `?url=${encodeURIComponent(tab.url)}` : "";
+            const created = await browser.tabs.create({ url: browser.runtime.getURL(plan.page) + target });
+            return ok({ command: plan.id, openedTab: created?.id ?? null });
+          }
+          await browser.storage.local.set({ [KEYS.panel]: plan.panel });
+          let opened = false;
+          try {
+            await browser.sidebarAction.open();
+            opened = true;
+          } catch {
+            // Only allowed from a user gesture; the sidebar shows the panel next time.
+          }
+          return ok({ command: plan.id, panel: plan.panel, sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+        }
+        case WHERE.DEVTOOLS:
+          return ok({ command: plan.id, hint: "Open DevTools (F12) → OxideFox panel → Network to Code." });
+        default:
+          return fail(`unroutable command '${commandId}'`);
+      }
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  /**
+   * The `runtime.onMessage` handler. Returns a promise (Firefox sends its
+   * resolution back to the caller) or `undefined` for foreign messages.
+   * @param {any} message
+   * @param {{ tab?: { id: number, url?: string, title?: string } }} [sender]
+   */
+  function handleMessage(message, sender = {}) {
+    if (!isHudMessage(message)) return undefined;
+    switch (message.type) {
+      case MSG.RPC:
+        if (typeof message.method !== "string") return Promise.resolve(fail("method must be a string"));
+        return daemon
+          .call(message.method, message.params ?? null)
+          .then(({ result, via }) => ok({ result, via }))
+          .catch((err) => fail(err, { code: err?.code ?? null }));
+      case MSG.STATUS:
+        return Promise.resolve(daemon.status);
+      case MSG.RUN:
+        return runCommand(String(message.command), { tabId: message.tabId ?? sender.tab?.id, params: message.params });
+      case MSG.CAPTURE:
+        return saveCapture(message.capture, sender.tab);
+      case MSG.CAPTURES:
+        return captures().then((list) => ok({ captures: list }));
+      case MSG.WORKSPACES:
+        return workspaces().catch((err) => fail(err));
+      case MSG.SETTINGS:
+        return settings(message.update)
+          .then((s) => ok({ settings: s }))
+          .catch((err) => fail(err));
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * `commands.onCommand` handler.
+   * @param {string} name
+   */
+  function handleCommand(name) {
+    const commandId = KEYBOARD[name];
+    return commandId ? runCommand(commandId) : Promise.resolve(fail(`unknown keyboard command '${name}'`));
+  }
+
+  /**
+   * `menus.onClicked` handler.
+   * @param {{ menuItemId: string, targetElementId?: number }} info
+   * @param {{ id: number }} [tab]
+   */
+  function handleMenu(info, tab) {
+    return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
+  }
+
+  /** Wire every listener and start the daemon connection. */
+  async function install() {
+    browser.runtime.onMessage.addListener(handleMessage);
+    browser.commands?.onCommand.addListener(handleCommand);
+    if (browser.menus) {
+      for (const menu of MENUS) browser.menus.create({ ...menu });
+      browser.menus.onClicked.addListener(handleMenu);
+    }
+    browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
+    const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
+    daemon.url = daemonUrl(s.daemonPort);
+    daemon.status = { ...daemon.status, url: daemon.url };
+    daemon.start();
+    const timers = deps.timers ?? globalThis;
+    timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
+  }
+
+  return { daemon, install, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces };
+}
+
+// Auto-start inside the extension's background page only.
+if (globalThis.browser?.runtime?.id && globalThis.location?.protocol === "moz-extension:") {
+  createBackground(globalThis.browser).install();
+}

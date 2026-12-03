@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="OxideFox logo">
+  <defs>
+    <linearGradient id="ox-logo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#09090B"/>
+      <stop offset="1" stop-color="#121216"/>
+    </linearGradient>
+    <linearGradient id="ox-logo-rust" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF4F00"/>
+      <stop offset="1" stop-color="#FFB000"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="48" fill="url(#ox-logo-bg)"/>
+  <g transform="translate(128 128)">
+    <polygon points="-78,-96 34,-118 40,-40 -8,-52" fill="url(#ox-logo-rust)"/>
+    <polygon points="78,-96 -34,-118 -40,-40 8,-52" fill="url(#ox-logo-rust)"/>
+    <polygon points="-96,-28 -58,-40 -58,52 0,78 58,52 58,-40 96,-28 60,12 0,34 -60,12" fill="#121216" stroke="#27272A" stroke-width="2"/>
+    <polygon points="-58,-40 -58,52 0,78 58,52 58,-40" fill="url(#ox-logo-rust)" opacity="0.9"/>
+    <polygon points="-30,28 30,28 12,48 -12,48" fill="#09090B" stroke="#FFB000" stroke-width="2"/>
+    <circle cx="-26" cy="-2" r="6" fill="#09090B"/>
+    <circle cx="26" cy="-2" r="6" fill="#09090B"/>
+    <circle cx="-26" cy="-2" r="2.5" fill="#10B981"/>
+    <circle cx="26" cy="-2" r="2.5" fill="#10B981"/>
+  </g>
+</svg>

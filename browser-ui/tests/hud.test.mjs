@@ -1,0 +1,378 @@
+/**
+ * Tests for the OxideFox HUD WebExtension: the manifest, the routing
+ * contract, the resilient daemon client, the background hub (with a fake
+ * `browser`), and the DevTools helpers. No browser required.
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+import { MSG, PLAN, KEYBOARD, MENUS, WHERE, planCommand, isHudMessage, isScriptableUrl, daemonUrl } from "../src/hud/protocol.mjs";
+import { HudDaemon, localDispatch, BACKOFF_MS } from "../src/hud/daemon-client.mjs";
+import { createBackground, MAX_CAPTURES, KEYS } from "../src/hud/background.mjs";
+import { storageShim, skillEntry, VAULT_KEY } from "../src/hud/vault-store.mjs";
+import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
+import { isLocalOrigin } from "../src/hud/content.mjs";
+import { COMMANDS } from "../src/capabilities/m11-raycast-command-bar/index.mjs";
+import { getCapability, slotIds } from "../src/core/slot-registry.mjs";
+import { generate } from "../src/capabilities/m08-network-to-code/index.mjs";
+
+const UI = join(dirname(fileURLToPath(import.meta.url)), "..");
+const exists = (rel) =>
+  access(join(UI, rel)).then(
+    () => true,
+    () => false,
+  );
+
+// --- manifest ----------------------------------------------------------------------
+
+const manifest = JSON.parse(await readFile(join(UI, "manifest.json"), "utf8"));
+
+test("manifest references only files that exist", async () => {
+  const refs = [
+    manifest.background.page,
+    ...manifest.content_scripts.flatMap((c) => c.js),
+    manifest.devtools_page,
+    manifest.sidebar_action.default_panel,
+    manifest.sidebar_action.default_icon,
+    manifest.browser_action.default_icon,
+    manifest.options_ui.page,
+    ...Object.values(manifest.icons),
+  ];
+  for (const ref of refs) assert.ok(await exists(ref), `missing ${ref}`);
+});
+
+test("every HTML page's local scripts and styles exist", async () => {
+  const pages = ["background/background.html", "sidebar/sidebar.html", "devtools/devtools.html", "devtools/panel.html", "pages/sync-wall.html"];
+  for (const page of pages) {
+    const html = await readFile(join(UI, page), "utf8");
+    for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      if (/^[a-z]+:/i.test(ref) || ref.startsWith("#")) continue;
+      assert.ok(await exists(join(dirname(page), ref)), `${page} → missing ${ref}`);
+    }
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, `${page} has an inline script (blocked by the extension CSP)`);
+  }
+});
+
+test("manifest is a clean Firefox MV2 manifest", () => {
+  assert.equal(manifest.manifest_version, 2);
+  assert.equal(manifest.applications, undefined, "use browser_specific_settings only");
+  assert.equal(manifest.browser_specific_settings.gecko.id, "oxidefox@oxidefox.dev");
+  assert.ok(manifest.content_scripts.every((c) => c.js.every((f) => f.endsWith(".js"))), "content scripts must be classic scripts");
+  assert.ok(manifest.web_accessible_resources.includes("src/*"), "content.mjs must be importable from the loader");
+  assert.match(manifest.content_security_policy, /connect-src[^;]*ws:\/\/127\.0\.0\.1:\*/);
+  assert.match(manifest.content_security_policy, /script-src 'self'/);
+});
+
+test("keyboard shortcuts follow Firefox's commands grammar and map to plans", () => {
+  const MODS = new Set(["Alt", "Ctrl", "Command", "MacCtrl", "Shift"]);
+  const KEY = /^([A-Z0-9]|F([1-9]|1[0-2])|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right)$/;
+  const seen = new Set();
+  for (const [name, cmd] of Object.entries(manifest.commands)) {
+    const key = cmd.suggested_key.default;
+    const parts = key.split("+");
+    const main = parts.pop();
+    assert.match(main, KEY, `${name}: bad key "${key}"`);
+    assert.ok(parts.length >= 1 && parts.every((p) => MODS.has(p)), `${name}: bad modifiers "${key}"`);
+    assert.ok(parts.some((p) => p !== "Shift"), `${name}: needs Alt/Ctrl/Command`);
+    assert.ok(!seen.has(key), `duplicate shortcut ${key}`);
+    seen.add(key);
+    if (name !== "_execute_sidebar_action") assert.ok(KEYBOARD[name], `${name} is not routed`);
+  }
+  for (const name of Object.keys(KEYBOARD)) assert.ok(manifest.commands[name], `${name} routed but not declared`);
+});
+
+// --- protocol ------------------------------------------------------------------------
+
+test("every m11 command has a run plan targeting a real slot", () => {
+  for (const command of COMMANDS) {
+    const plan = planCommand(command.id);
+    assert.ok(plan, `no plan for ${command.id}`);
+    assert.ok(Object.values(WHERE).includes(plan.where));
+    assert.ok(getCapability(plan.slot), `${command.id} → unknown slot ${plan.slot}`);
+    if (command.action.type === "slot") assert.equal(plan.slot, command.action.target, command.id);
+  }
+  assert.equal(planCommand("nope"), null);
+  for (const menu of MENUS) assert.ok(PLAN[menu.id], `menu ${menu.id} has no plan`);
+});
+
+test("message validation and scriptable URLs", () => {
+  assert.ok(isHudMessage({ type: MSG.RPC }));
+  assert.ok(!isHudMessage({ type: "other" }));
+  assert.ok(!isHudMessage(null));
+  assert.ok(isScriptableUrl("http://localhost:3000/"));
+  assert.ok(isScriptableUrl("file:///tmp/a.html"));
+  assert.ok(!isScriptableUrl("about:config"));
+  assert.ok(!isScriptableUrl("https://addons.mozilla.org/en-US/firefox/"));
+  assert.equal(daemonUrl(9477), "ws://127.0.0.1:9477/");
+  assert.throws(() => daemonUrl(70000));
+});
+
+test("local origins are detected for the in-page Ctrl/Cmd+K chord", () => {
+  assert.ok(isLocalOrigin({ hostname: "localhost", protocol: "http:" }));
+  assert.ok(isLocalOrigin({ hostname: "127.0.0.1", protocol: "http:" }));
+  assert.ok(isLocalOrigin({ hostname: "app.localhost", protocol: "http:" }));
+  assert.ok(!isLocalOrigin({ hostname: "github.com", protocol: "https:" }));
+});
+
+// --- daemon client ---------------------------------------------------------------------
+
+/** A scripted WebSocket double that answers like the Rust daemon. */
+function fakeSocketClass({ refuse = false, log = [] } = {}) {
+  return class FakeSocket {
+    static OPEN = 1;
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      log.push(this);
+      queueMicrotask(() => {
+        if (refuse) {
+          this.onclose?.({});
+          return;
+        }
+        this.readyState = 1;
+        this.onopen?.({});
+      });
+    }
+    send(frame) {
+      const req = JSON.parse(frame);
+      queueMicrotask(async () => {
+        let reply;
+        try {
+          reply = { jsonrpc: "2.0", id: req.id, result: await localDispatch(req.method, req.params) };
+          if (req.method === "health.status") reply.result = { ...reply.result, daemon_up: true, port: 9477 };
+        } catch (err) {
+          reply = { jsonrpc: "2.0", id: req.id, error: { code: err.code, message: err.message } };
+        }
+        this.onmessage?.({ data: JSON.stringify(reply) });
+      });
+    }
+    close() {
+      this.readyState = 3;
+      queueMicrotask(() => this.onclose?.({}));
+    }
+  };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 5));
+
+test("HudDaemon goes online, measures latency, and calls the daemon", async () => {
+  const statuses = [];
+  const d = new HudDaemon({ url: "ws://127.0.0.1:9477/", WebSocketImpl: fakeSocketClass(), onStatus: (s) => statuses.push(s.state) });
+  d.start();
+  await settle();
+  assert.equal(d.status.state, "online");
+  assert.equal(d.status.health.daemon_up, true);
+  assert.equal(typeof d.status.latencyMs, "number");
+  const { result, via } = await d.call("capability.execute", { id: "m11" });
+  assert.equal(via, "daemon");
+  assert.deepEqual(result, await getCapability("m11").executeSample({ id: "m11" }));
+  await assert.rejects(d.call("capability.describe", { id: "m99" }), (err) => err.code === -32601);
+  d.stop();
+  assert.deepEqual(statuses.slice(0, 2), ["connecting", "online"]);
+});
+
+test("HudDaemon falls back in-process and retries with back-off", async () => {
+  const scheduled = [];
+  const timers = { setTimeout: (f, ms) => (scheduled.push({ f, ms }), scheduled.length), clearTimeout: () => {} };
+  const d = new HudDaemon({ url: "ws://127.0.0.1:1/", WebSocketImpl: fakeSocketClass({ refuse: true }), timers });
+  d.start();
+  await settle();
+  assert.equal(d.status.state, "offline");
+  assert.equal(scheduled[0].ms, BACKOFF_MS[0]);
+  const { result, via } = await d.call("capability.list");
+  assert.equal(via, "in-process");
+  assert.equal(result.length, 15);
+  scheduled[0].f();
+  await settle();
+  assert.equal(scheduled[1].ms, BACKOFF_MS[1]);
+  assert.equal(d.status.reconnects, 1);
+  d.stop();
+});
+
+test("localDispatch mirrors the daemon's method table", async () => {
+  assert.equal(await localDispatch("ping"), "pong");
+  assert.equal((await localDispatch("health.status")).capability_count, slotIds.length);
+  assert.equal((await localDispatch("capability.describe", { id: "m07" })).id, "m07");
+  await assert.rejects(localDispatch("nope"), (e) => e.code === -32601);
+});
+
+// --- background hub ----------------------------------------------------------------------
+
+function fakeBrowser() {
+  const store = {};
+  const sentToTabs = [];
+  const created = [];
+  const listeners = { message: [], command: [], menu: [] };
+  const browser = {
+    runtime: {
+      id: "oxidefox@oxidefox.dev",
+      sendMessage: async () => {},
+      getURL: (p) => `moz-extension://uuid/${p}`,
+      openOptionsPage: async () => {},
+      onMessage: { addListener: (f) => listeners.message.push(f) },
+    },
+    storage: {
+      local: {
+        get: async (k) => (k in store ? { [k]: store[k] } : {}),
+        set: async (o) => Object.assign(store, o),
+        remove: async (k) => delete store[k],
+      },
+    },
+    tabs: {
+      query: async (q) =>
+        q.active
+          ? [{ id: 7, url: "http://localhost:3000/", title: "App", windowId: 1, active: true }]
+          : [
+              { id: 7, url: "http://localhost:3000/", title: "App", windowId: 1, active: true },
+              { id: 8, url: "https://developer.mozilla.org/", title: "MDN", windowId: 1 },
+            ],
+      get: async (id) => ({ id, url: id === 9 ? "about:config" : "http://localhost:3000/", windowId: 1 }),
+      sendMessage: async (tabId, message) => {
+        sentToTabs.push({ tabId, message });
+        return { ok: true, echoed: message.action };
+      },
+      create: async (o) => (created.push(o), { id: 99 }),
+      reload: async () => {},
+      executeScript: async () => {},
+    },
+    windows: {
+      state: "normal",
+      getCurrent: async () => ({ id: 1, state: browser.windows.state }),
+      update: async (_, o) => (browser.windows.state = o.state),
+    },
+    browsingData: { calls: [], remove: async (...a) => browser.browsingData.calls.push(a), removeCache: async () => {} },
+    commands: { onCommand: { addListener: (f) => listeners.command.push(f) } },
+    menus: { create: () => {}, onClicked: { addListener: (f) => listeners.menu.push(f) } },
+    sidebarAction: { open: async () => {} },
+  };
+  return { browser, store, sentToTabs, created, listeners };
+}
+
+const offlineDeps = () => ({ WebSocketImpl: fakeSocketClass({ refuse: true }), timers: { setTimeout: () => 0, clearTimeout: () => {} }, fetch: async () => Promise.reject(new Error("closed")) });
+
+test("background routes RPC through the daemon client (in-process when offline)", async () => {
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const reply = await bg.handleMessage({ type: MSG.RPC, method: "capability.execute", params: { id: "m12" } });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.via, "in-process");
+  assert.deepEqual(reply.result, await getCapability("m12").executeSample({ id: "m12" }));
+  assert.equal(bg.handleMessage({ type: "foreign" }), undefined);
+  const bad = await bg.handleMessage({ type: MSG.RPC, method: "capability.describe", params: { id: "m99" } });
+  assert.equal(bad.ok, false);
+});
+
+test("background sends page commands to the tab and refuses privileged pages", async () => {
+  const { browser, sentToTabs } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const r = await bg.handleCommand("slop-xray");
+  assert.deepEqual(r, { ok: true, echoed: "slop-xray" });
+  assert.deepEqual(sentToTabs[0], { tabId: 7, message: { type: MSG.ACTION, action: "slop-xray", params: {} } });
+  const refused = await bg.runCommand("extract-skill", { tabId: 9 });
+  assert.equal(refused.ok, false);
+  const menu = await bg.handleMenu({ menuItemId: "steal-element", targetElementId: 42 }, { id: 7 });
+  assert.equal(menu.ok, true);
+  assert.equal(sentToTabs.at(-1).message.params.targetElementId, 42);
+});
+
+test("background runs privileged commands", async () => {
+  const { browser, created } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const nuke = await bg.runCommand("nuke-origin");
+  assert.equal(nuke.ok, true);
+  assert.equal(nuke.origin, "http://localhost:3000");
+  assert.deepEqual(browser.browsingData.calls[0][0].hostnames, ["localhost"]);
+  const refused = await bg.runCommand("nuke-origin", { params: { origin: "https://example.com" } });
+  assert.equal(refused.ok, false);
+  assert.equal((await bg.runCommand("zen-mode")).zen, true);
+  assert.equal(browser.windows.state, "fullscreen");
+  assert.equal((await bg.runCommand("zen-mode")).zen, false);
+  const ports = await bg.runCommand("scan-ports", { params: { ports: [3000, 5173] } });
+  assert.deepEqual(ports.open, []);
+  assert.equal(ports.closed, 2);
+  const wall = await bg.runCommand("sync-wall");
+  assert.equal(wall.ok, true);
+  assert.equal(created[0].url, "moz-extension://uuid/pages/sync-wall.html?url=http%3A%2F%2Flocalhost%3A3000%2F");
+  assert.equal((await bg.runCommand("toggle-dpr")).ok, false);
+});
+
+test("background stores m01 captures (newest first, capped) and settings", async () => {
+  const { browser, store } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  for (let i = 0; i < MAX_CAPTURES + 3; i += 1) await bg.handleMessage({ type: MSG.CAPTURE, capture: { tag: "button", selector: `#b${i}`, prompt: "p" } }, { tab: { url: "http://localhost/" } });
+  assert.equal(store[KEYS.captures].length, MAX_CAPTURES);
+  assert.equal(store[KEYS.captures][0].selector, `#b${MAX_CAPTURES + 2}`);
+  const s = await bg.handleMessage({ type: MSG.SETTINGS, update: { daemonPort: 9555 } });
+  assert.equal(s.settings.daemonPort, 9555);
+  assert.equal(bg.daemon.url, "ws://127.0.0.1:9555/");
+  assert.equal((await bg.handleMessage({ type: MSG.SETTINGS, update: { daemonPort: 0 } })).ok, false);
+});
+
+test("background takes the daemon port from the profile's managed policy", async () => {
+  const { browser } = fakeBrowser();
+  browser.storage.managed = { get: async () => ({ daemonPort: 9601 }) };
+  const bg = createBackground(browser, offlineDeps());
+  assert.equal((await bg.settings()).daemonPort, 9601);
+  browser.storage.managed = { get: async () => Promise.reject(new Error("Managed storage manifest not found")) };
+  assert.equal((await bg.settings()).daemonPort, 9477);
+  browser.storage.managed = { get: async () => ({}) };
+  assert.equal((await bg.settings()).daemonPort, 9477);
+  await bg.settings({ daemonPort: 9602 });
+  browser.storage.managed = { get: async () => ({ daemonPort: 9601 }) };
+  assert.equal((await bg.settings()).daemonPort, 9602, "an explicit user setting wins");
+});
+
+test("background groups real tabs into m13 workspaces", async () => {
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const r = await bg.handleMessage({ type: MSG.WORKSPACES });
+  assert.equal(r.ok, true);
+  assert.equal(r.tabs.length, 2);
+  assert.equal(r.result.tabs.length, 2);
+});
+
+test("install wires every listener", async () => {
+  const { browser, listeners } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  await bg.install();
+  assert.equal(listeners.message.length, 1);
+  assert.equal(listeners.command.length, 1);
+  assert.equal(listeners.menu.length, 1);
+  bg.daemon.stop();
+});
+
+// --- vault + devtools helpers ---------------------------------------------------------------
+
+test("vault storage shim writes through to extension storage", async () => {
+  const writes = [];
+  const shim = storageShim({ set: async (o) => writes.push(o) }, { [VAULT_KEY]: "{}" });
+  assert.equal(shim.getItem(VAULT_KEY), "{}");
+  shim.setItem(VAULT_KEY, "[1]");
+  assert.equal(shim.getItem(VAULT_KEY), "[1]");
+  assert.deepEqual(writes, [{ [VAULT_KEY]: "[1]" }]);
+  const entry = skillEntry({ markup: "# Skill" }, "http://localhost:3000/x");
+  assert.equal(entry.kind, "skill");
+  assert.equal(entry.name, "Design skill — localhost:3000");
+});
+
+test("HAR entries become redacted m08 records that generate code", () => {
+  const har = {
+    time: 12.6,
+    request: { method: "get", url: "http://localhost:3000/api/users", headers: [{ name: "Authorization", value: "Bearer sk_live_x" }] },
+    response: { status: 200, headers: [{ name: "Content-Type", value: "application/json" }], content: { mimeType: "application/json" } },
+  };
+  const record = harToRecord(har, 1, JSON.stringify([{ id: 1, name: "Ada" }]));
+  assert.equal(record.method, "GET");
+  assert.equal(record.latency_ms, 13);
+  assert.notEqual(record.request_headers.authorization, "Bearer sk_live_x");
+  assert.ok(isJsonRecord(record));
+  const out = generate({ records: [record] });
+  assert.equal(out.endpoint, "/api/users");
+  assert.match(out.interface, /name/);
+  assert.match(CONSOLE_HOOK_SOURCE, /__oxidefoxTraps/);
+  assert.match(DRAIN_SOURCE, /JSON\.stringify/);
+});

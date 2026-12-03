@@ -154,28 +154,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          ls -la screenshots-${{ matrix.target }} || exit 0
-          python -m pip install --quiet pillow
-          for f in screenshots-${{ matrix.target }}/*.png; do
+          set +e
+          report() { echo "$*"; notes="$notes$*%0A"; }
+          notes=""
+          dir=screenshots-${{ matrix.target }}
+          report "files: $(ls "$dir" 2>&1 | tr '\n' ' ')"
+          python -m pip install --quiet --disable-pip-version-check pillow > /tmp/pip.log 2>&1 \
+            || report "pip: $(tail -c 300 /tmp/pip.log | tr '\n' ' ')"
+          for f in "$dir"/*.png; do
             [ -f "$f" ] || continue
             name=$(basename "$f" .png)
-            python - "$f" "/tmp/$name.jpg" <<'PY'
-          import sys
-          from PIL import Image
-          im = Image.open(sys.argv[1]).convert("RGB")
-          im.thumbnail((720, 2000))
-          im.save(sys.argv[2], "JPEG", quality=45, optimize=True)
-          PY
+            out=$(python scripts/ci-preview.py "$f" "/tmp/$name.jpg" 2>&1) || { report "$name: $out"; continue; }
             base64 -w0 "/tmp/$name.jpg" | fold -w 60000 > "/tmp/$name.b64"
             total=$(wc -l < "/tmp/$name.b64"); part=0
             while IFS= read -r chunk; do
               part=$((part + 1))
-              gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name · $part/$total" -f head_sha="$HEAD_SHA" \
+              if res=$(gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name · $part/$total" -f head_sha="$HEAD_SHA" \
                 -f status=completed -f conclusion=neutral -f "output[title]=$name $part/$total" \
-                -f "output[summary]=JPEG preview of the real browser (base64 in the text field)" -f "output[text]=$chunk" > /dev/null \
-                && echo "published $name $part/$total" || echo "could not publish $name"
+                -f "output[summary]=JPEG preview of the real browser (base64 in the text field)" -f "output[text]=$chunk" 2>&1); then
+                report "published $name $part/$total ($(stat -c %s "/tmp/$name.jpg") bytes)"
+              else
+                report "$name: $(echo "$res" | tail -c 300 | tr '\n' ' ')"
+              fi
             done < "/tmp/$name.b64"
           done
+          echo "::notice title=screenshot-preview::$notes"
 
       - uses: actions/upload-artifact@v4
         with:

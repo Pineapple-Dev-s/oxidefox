@@ -264,6 +264,104 @@ pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
     Ok(bytes)
 }
 
+/// File (in the backups folder) holding an action requested while the
+/// browser runs, carried out by the launcher before the next engine start.
+const PENDING: &str = "pending.txt";
+
+/// A backup action waiting for the engine to stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pending {
+    /// Take a `manual` backup.
+    Backup,
+    /// Restore the named backup (after a `before-restore` safety copy).
+    Restore(String),
+}
+
+/// Queue `action` for the next engine start (replacing any earlier one).
+pub fn request(dir: &Path, action: &Pending) -> io::Result<()> {
+    if let Pending::Restore(name) = action {
+        let valid = !name.is_empty()
+            && !name.contains(['/', '\\', '\n'])
+            && !name.starts_with('.')
+            && dir.join(name).join(MANIFEST).is_file();
+        if !valid {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no backup named {name:?}"),
+            ));
+        }
+    }
+    fs::create_dir_all(dir)?;
+    let text = match action {
+        Pending::Backup => "backup\n".to_string(),
+        Pending::Restore(name) => format!("restore {name}\n"),
+    };
+    fs::write(dir.join(PENDING), text)
+}
+
+/// The queued action, if any.
+pub fn pending(dir: &Path) -> Option<Pending> {
+    let text = fs::read_to_string(dir.join(PENDING)).ok()?;
+    let line = text.lines().next()?.trim();
+    match line.split_once(' ') {
+        Some(("restore", name)) if !name.trim().is_empty() => {
+            Some(Pending::Restore(name.trim().to_string()))
+        }
+        _ if line == "backup" => Some(Pending::Backup),
+        _ => None,
+    }
+}
+
+/// Cancel the queued action.
+pub fn cancel(dir: &Path) {
+    let _ = fs::remove_file(dir.join(PENDING));
+}
+
+/// Carry out the queued action (the engine must be stopped); returns a
+/// one-line report for the launch log.
+pub fn run_pending(profile: &Path, dir: &Path) -> Option<Result<String, String>> {
+    let action = pending(dir);
+    cancel(dir);
+    let outcome = match action? {
+        Pending::Backup => create(profile, dir, "manual")
+            .map(|b| format!("backup: {} ({})", b.path.display(), human_size(b.bytes)))
+            .map_err(|e| format!("backup failed ({e})")),
+        Pending::Restore(name) => {
+            let source = dir.join(&name);
+            let safety = if has_user_data(profile) {
+                create(profile, dir, "before-restore").map(|b| b.name)
+            } else {
+                Ok(String::new())
+            };
+            match safety {
+                Err(err) => Err(format!(
+                    "restore of {name} cancelled: the safety copy failed ({err})"
+                )),
+                Ok(saved) => restore(&source, profile)
+                    .map(|bytes| {
+                        let undo = if saved.is_empty() {
+                            String::new()
+                        } else {
+                            format!("; previous state saved as {saved}")
+                        };
+                        format!("backup: restored {name} ({}){undo}", human_size(bytes))
+                    })
+                    .map_err(|e| format!("restore of {name} failed ({e})")),
+            }
+        }
+    };
+    prune(dir, KEEP);
+    Some(outcome)
+}
+
+/// The label of a backup folder name (`2026-12-03_041500-manual` → `manual`).
+pub fn label_of(name: &str) -> &str {
+    name.splitn(3, '-')
+        .nth(2)
+        .and_then(|rest| rest.split_once('-').map(|(_, label)| label))
+        .unwrap_or("")
+}
+
 /// The Gecko version that last ran `profile` (`compatibility.ini`).
 pub fn profile_gecko_version(profile: &Path) -> Option<String> {
     let ini = fs::read_to_string(profile.join("compatibility.ini")).ok()?;
@@ -356,6 +454,49 @@ mod tests {
         assert_eq!(engine_version(&root).as_deref(), Some("141.0"));
         assert_eq!(human_size(512), "512 B");
         assert_eq!(human_size(3 * 1024 * 1024), "3.0 MB");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn queued_actions_run_once_with_a_safety_copy() {
+        let root = temp_dir("pending");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("places.sqlite"), "v1").unwrap();
+        assert_eq!(run_pending(&profile, &dir), None, "nothing queued");
+
+        request(&dir, &Pending::Backup).unwrap();
+        assert_eq!(pending(&dir), Some(Pending::Backup));
+        let report = run_pending(&profile, &dir).unwrap().unwrap();
+        assert!(report.starts_with("backup: "), "{report}");
+        assert_eq!(pending(&dir), None, "an action runs once");
+        let first = list(&dir).remove(0);
+        assert_eq!(label_of(&first.name), "manual");
+
+        fs::write(profile.join("places.sqlite"), "v2").unwrap();
+        assert!(request(&dir, &Pending::Restore("nope".into())).is_err());
+        assert!(request(&dir, &Pending::Restore("../profile".into())).is_err());
+        request(&dir, &Pending::Restore(first.name.clone())).unwrap();
+        let report = run_pending(&profile, &dir).unwrap().unwrap();
+        assert!(report.contains("previous state saved as"), "{report}");
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "v1"
+        );
+        let labels: Vec<String> = list(&dir)
+            .iter()
+            .map(|b| label_of(&b.name).to_string())
+            .collect();
+        assert!(labels.contains(&"before-restore".to_string()), "{labels:?}");
+
+        request(&dir, &Pending::Backup).unwrap();
+        cancel(&dir);
+        assert_eq!(pending(&dir), None);
+        assert_eq!(
+            label_of("2026-12-03_041500-before-gecko-141.0"),
+            "before-gecko-141.0"
+        );
         let _ = fs::remove_dir_all(root);
     }
 }

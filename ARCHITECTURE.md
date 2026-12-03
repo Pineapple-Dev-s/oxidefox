@@ -177,6 +177,8 @@ they extend the wire contract but never change it. The OxideFox launcher
 | `browser.restart` | — | `{ "restarting": true }`: the HUD then closes the windows and the launcher starts Gecko again with the new settings |
 | `browser.default.get` | — | `{ supported, isDefault }` |
 | `browser.default.set` | — | `{ isDefault, confirmInSettings }` |
+| `browser.backup.list` | — | `{ backups: [{ name, label, taken, bytes }], pending }` (newest first) |
+| `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; the action runs before the next engine start, while the SQLite files are closed |
 | `browser.update.get` | — | `{ state, message, pending, current, supported }`; `state` is `idle`, `checking`, `downloading`, `ready`, `uptodate` or `error` |
 | `browser.update.start` | — | starts check → download → SHA-256 check → staging in the background; poll `browser.update.get` |
 

@@ -12,6 +12,8 @@
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
 //! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported }` |
+//! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending }` |
+//! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
@@ -79,6 +81,61 @@ impl BrowserHost {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default()
+    }
+
+    fn backups(&self) -> Json {
+        use crate::backup;
+        let dir = backup::backups_dir(&self.data_dir());
+        let list = backup::list(&dir)
+            .into_iter()
+            .map(|b| {
+                Json::obj(vec![
+                    ("label", Json::String(backup::label_of(&b.name).to_string())),
+                    ("name", Json::String(b.name)),
+                    ("taken", Json::Number(b.taken as f64)),
+                    ("bytes", Json::Number(b.bytes as f64)),
+                ])
+            })
+            .collect();
+        let pending = match backup::pending(&dir) {
+            None => Json::Null,
+            Some(backup::Pending::Backup) => {
+                Json::obj(vec![("action", Json::String("backup".into()))])
+            }
+            Some(backup::Pending::Restore(name)) => Json::obj(vec![
+                ("action", Json::String("restore".into())),
+                ("name", Json::String(name)),
+            ]),
+        };
+        Json::obj(vec![("backups", Json::Array(list)), ("pending", pending)])
+    }
+
+    fn backup_request(&self, params: &Json) -> Result<Json, (i64, String)> {
+        use crate::backup;
+        let dir = backup::backups_dir(&self.data_dir());
+        let text = |key: &str| match params.get(key) {
+            Some(Json::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let action = match text("action").as_deref() {
+            Some("backup") => backup::Pending::Backup,
+            Some("restore") => backup::Pending::Restore(text("name").unwrap_or_default()),
+            Some("cancel") => {
+                backup::cancel(&dir);
+                return Ok(self.backups());
+            }
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "action must be \"backup\", \"restore\" or \"cancel\"".into(),
+                ))
+            }
+        };
+        backup::request(&dir, &action).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => (ERR_INVALID_PARAMS, err.to_string()),
+            _ => (ERR_SAVE_FAILED, err.to_string()),
+        })?;
+        Ok(self.backups())
     }
 
     fn update_get(&self) -> Json {
@@ -365,6 +422,8 @@ impl HostMethods for BrowserHost {
             "browser.default.get" => Ok(self.default_get()),
             "browser.default.set" => self.default_set(),
             "browser.update.get" => Ok(self.update_get()),
+            "browser.backup.list" => Ok(self.backups()),
+            "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             _ => return None,
         })
@@ -426,6 +485,46 @@ mod tests {
             .unwrap();
         assert_eq!(reset["config"]["theme"], Json::String("dark".into()));
         assert_eq!(reset["restartNeeded"], Json::Bool(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backups_are_listed_and_requests_validated() {
+        let (host, dir) = host("backups");
+        let profile = dir.join("profile");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        let backups = crate::backup::backups_dir(&dir);
+        let taken = crate::backup::create(&profile, &backups, "manual").unwrap();
+
+        let list = host
+            .call("browser.backup.list", &Json::Null)
+            .unwrap()
+            .unwrap();
+        let Json::Array(items) = &list["backups"] else {
+            panic!("backups is an array")
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["name"], Json::String(taken.name.clone()));
+        assert_eq!(items[0]["label"], Json::String("manual".into()));
+        assert_eq!(list["pending"], Json::Null);
+
+        let ask = |action: &str, name: &str| {
+            host.call(
+                "browser.backup.request",
+                &Json::obj(vec![
+                    ("action", Json::String(action.into())),
+                    ("name", Json::String(name.into())),
+                ]),
+            )
+            .unwrap()
+        };
+        assert_eq!(ask("restore", "../etc").unwrap_err().0, ERR_INVALID_PARAMS);
+        assert_eq!(ask("explode", "").unwrap_err().0, ERR_INVALID_PARAMS);
+        let queued = ask("restore", &taken.name).unwrap();
+        assert_eq!(queued["pending"]["action"], Json::String("restore".into()));
+        assert_eq!(queued["pending"]["name"], Json::String(taken.name.clone()));
+        assert_eq!(ask("cancel", "").unwrap()["pending"], Json::Null);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

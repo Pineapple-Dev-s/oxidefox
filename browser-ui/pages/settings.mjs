@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -271,6 +271,67 @@ function updateRow(state, version) {
   return row;
 }
 
+/** The "Profile backups" fieldset; actions run at the next restart. */
+function backupsSection(initial, lang) {
+  const set = document.createElement("fieldset");
+  set.id = "backups";
+  const legend = document.createElement("legend");
+  legend.textContent = L.backups;
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = L.backupsHint;
+  const list = document.createElement("ul");
+  list.className = "backups";
+  const { row: nowRow, small: nowStatus, button: nowButton } = actionRow("", "", L.backupNow, "backup-now");
+  nowRow.querySelector("label").remove();
+  nowRow.prepend(nowStatus);
+  const ask = async (params, done) => {
+    try {
+      paint(await rpc("browser.backup.request", params));
+      if (done) banner(done, "ok");
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
+  };
+  const paint = (state) => {
+    list.replaceChildren();
+    const rows = backupRows(state, lang);
+    if (rows.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "empty";
+      empty.textContent = L.noBackups;
+      list.append(empty);
+    }
+    for (const r of rows) {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      const strong = document.createElement("strong");
+      strong.textContent = r.title;
+      const small = document.createElement("small");
+      small.textContent = r.pending ? L.restoreQueued(r.title) : r.detail;
+      text.append(strong, small);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "inline";
+      button.textContent = r.pending ? L.cancel : L.restore;
+      button.addEventListener("click", () => {
+        if (r.pending) return ask({ action: "cancel" });
+        if (confirm(L.confirmRestore(r.title))) ask({ action: "restore", name: r.name }, L.restoreQueued(r.title));
+      });
+      li.append(text, button);
+      li.classList.toggle("pending", r.pending);
+      list.append(li);
+    }
+    const backupQueued = state?.pending?.action === "backup";
+    nowStatus.textContent = backupQueued ? L.backupQueued : "";
+    nowButton.textContent = backupQueued ? L.cancel : L.backupNow;
+    nowButton.onclick = () => ask(backupQueued ? { action: "cancel" } : { action: "backup" }, backupQueued ? null : L.backupQueued);
+  };
+  paint(initial);
+  set.append(legend, hint, list, nowRow);
+  return set;
+}
+
 async function systemSection() {
   const [defaults, update] = await Promise.all(
     ["browser.default.get", "browser.update.get"].map((m) => rpc(m).catch(() => null)),
@@ -284,6 +345,17 @@ async function systemSection() {
   legend.textContent = L.system;
   set.append(legend, ...rows);
   $("form").after(set);
+}
+
+async function showBackups(lang) {
+  let state;
+  try {
+    state = await rpc("browser.backup.list");
+  } catch {
+    return;
+  }
+  const anchor = document.querySelector("main.settings > fieldset:last-of-type") ?? $("form");
+  anchor.after(backupsSection(state, lang));
 }
 
 async function main() {
@@ -312,6 +384,7 @@ async function main() {
   }
   render(lang);
   await systemSection();
+  await showBackups(lang);
   rpc("browser.info")
     .then((info) => info?.safeMode && banner(L.safeMode, "error"))
     .catch(() => {});

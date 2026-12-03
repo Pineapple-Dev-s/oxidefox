@@ -328,6 +328,9 @@ ou en ligne de commande :
   oxidefox doctor                 diagnostic complet
   oxidefox shortcuts --desktop    raccourci sur le bureau
   oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
+  oxidefox default-browser        devenir le navigateur par défaut
+  oxidefox backup [list|now|restore <nom>]   sauvegardes du profil
+  oxidefox update                 installer la dernière version
 Les préférences Gecko personnelles vont dans user-overrides.js, à côté de
 config.json (%LOCALAPPDATA%\\OxideFox sous Windows).
 Raccourcis : Alt+K barre de commandes · Alt+Shift+H panneau HUD ·
@@ -335,6 +338,17 @@ Alt+Clic voler un élément · Alt+X audit anti-slop · Alt+T remplir le
 formulaire · Alt+Shift+Z mode Zen · DevTools > onglet « OxideFox ».
 En cas de problème : le journal est dans %LOCALAPPDATA%\\OxideFox\\launch.log
 (Windows) ou affiché dans le terminal (Linux).
+
+Toujours inclus :
+- Mises à jour en un clic (page de démarrage ou Réglages > Système) : la
+  nouvelle version est téléchargée, vérifiée (SHA-256) puis installée au
+  redémarrage ; en cas d'échec, l'ancienne version est conservée.
+- Sauvegarde automatique du profil chaque semaine et avant chaque changement
+  de moteur (favoris, historique, mots de passe, cookies, session) ; les 5
+  dernières sont gardées.
+- Mode sans échec : après deux plantages au démarrage, les préférences
+  avancées sont mises de côté et un bandeau l'indique.
+- Page de démarrage : épinglez vos sites (★), masquez-en (×), ajoutez-en (+).
 
 ENGLISH
 -------
@@ -346,8 +360,11 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 
 Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
-`oxidefox profile-reset`. Personal Gecko prefs: user-overrides.js next to
-config.json.
+`oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,
+`oxidefox update`. Personal Gecko prefs: user-overrides.js next to
+config.json. Built in: one-click verified updates (installed at restart,
+rolled back on failure), weekly profile backups (five kept), a safe mode
+after two start-up crashes, and pinned sites on the start page.
 
 Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
 Mozilla Public License 2.0, like OxideFox.

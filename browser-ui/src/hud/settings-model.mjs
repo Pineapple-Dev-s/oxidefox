@@ -65,6 +65,16 @@ export const LABELS = Object.freeze({
     makeDefault: "Définir par défaut",
     confirmInSettings: "Dans la page Paramètres de Windows qui vient de s'ouvrir, choisissez OxideFox.",
     nowDefault: "OxideFox est maintenant votre navigateur par défaut.",
+    backups: "Sauvegardes du profil",
+    backupsHint: "Favoris, historique, mots de passe, cookies et session. Une copie automatique chaque semaine ; les 5 dernières sont gardées.",
+    backupNow: "Sauvegarder au redémarrage",
+    restore: "Restaurer",
+    cancel: "Annuler",
+    noBackups: "Aucune sauvegarde pour l'instant.",
+    backupQueued: "Une sauvegarde sera faite au prochain redémarrage d'OxideFox.",
+    restoreQueued: (n) => `${n} sera restaurée au prochain redémarrage (l'état actuel est sauvegardé d'abord).`,
+    confirmRestore: (n) => `Restaurer ${n} au prochain redémarrage ? L'état actuel sera sauvegardé avant.`,
+    backupLabels: { auto: "automatique", manual: "manuelle", "before-restore": "avant restauration", "before-gecko": "avant mise à jour du moteur" },
     updates: "Mises à jour",
     version: (v) => `Version ${v}`,
     checkUpdates: "Rechercher et installer",
@@ -131,6 +141,16 @@ export const LABELS = Object.freeze({
     makeDefault: "Make default",
     confirmInSettings: "In the Windows Settings page that just opened, choose OxideFox.",
     nowDefault: "OxideFox is now your default browser.",
+    backups: "Profile backups",
+    backupsHint: "Bookmarks, history, passwords, cookies and session. An automatic copy every week; the last 5 are kept.",
+    backupNow: "Back up at restart",
+    restore: "Restore",
+    cancel: "Cancel",
+    noBackups: "No backups yet.",
+    backupQueued: "A backup will be taken the next time OxideFox restarts.",
+    restoreQueued: (n) => `${n} will be restored at the next restart (the current state is saved first).`,
+    confirmRestore: (n) => `Restore ${n} at the next restart? The current state is saved first.`,
+    backupLabels: { auto: "automatic", manual: "manual", "before-restore": "before restore", "before-gecko": "before engine update" },
     updates: "Updates",
     version: (v) => `Version ${v}`,
     checkUpdates: "Check and install",
@@ -237,4 +257,50 @@ function canonical(value) {
     return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k])]));
   }
   return value;
+}
+
+/**
+ * Human-readable size: `512 o`, `3.4 Mo` (FR) or `3.4 MB` (EN).
+ * @param {number} bytes
+ * @param {"fr" | "en"} lang
+ */
+export function humanSize(bytes, lang) {
+  const units = lang === "fr" ? ["o", "Ko", "Mo", "Go"] : ["B", "KB", "MB", "GB"];
+  let value = Math.max(0, Number(bytes) || 0);
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const text = unit === 0 ? String(Math.round(value)) : value.toFixed(1);
+  return `${lang === "fr" ? text.replace(".", ",") : text} ${units[unit]}`;
+}
+
+/**
+ * Rows for the backups list, newest first as the launcher returns them.
+ * @param {unknown} list `browser.backup.list` result
+ * @param {"fr" | "en"} lang
+ * @returns {{ name: string, title: string, detail: string, pending: boolean }[]}
+ */
+export function backupRows(list, lang) {
+  const L = LABELS[lang] ?? LABELS.en;
+  const items = Array.isArray(list?.backups) ? list.backups : [];
+  const pendingName = list?.pending?.action === "restore" ? list.pending.name : null;
+  const locale = lang === "fr" ? "fr-FR" : "en-GB";
+  return items
+    .filter((b) => b && typeof b.name === "string")
+    .map((b) => {
+      const label = String(b.label ?? "");
+      const kind = label.startsWith("before-gecko") ? "before-gecko" : label.replace(/-\d+$/, "");
+      const date = Number.isFinite(b.taken) && b.taken > 0
+        ? new Date(b.taken * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
+        : b.name;
+      const engine = kind === "before-gecko" ? ` ${label.slice("before-gecko-".length)}` : "";
+      return {
+        name: b.name,
+        title: date,
+        detail: `${L.backupLabels[kind] ?? label}${engine} · ${humanSize(b.bytes, lang)}`,
+        pending: b.name === pendingName,
+      };
+    });
 }

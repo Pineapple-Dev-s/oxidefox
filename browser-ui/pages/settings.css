@@ -214,3 +214,47 @@ button.inline:disabled {
   display: grid;
   gap: 6px;
 }
+
+#backups .hint {
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+
+.backups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.backups li strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.backups li small {
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.backups li.pending small {
+  color: var(--ox-accent);
+}
+
+.backups li.empty {
+  color: var(--ox-muted);
+  font-size: 13px;
+}
+
+#backups .row small {
+  margin: 0;
+}

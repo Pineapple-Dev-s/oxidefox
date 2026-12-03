@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -122,4 +122,28 @@ test("restore after restart: reopens the extra windows once, only when fresh", a
   stale.store[KEYS.restore] = { count: 2, at: 0 };
   assert.equal(await createBackground(stale, { now: () => RESTORE_WINDOW_MS + 1 }).restoreAfterRestart(), 0);
   assert.deepEqual(stale.restored, []);
+});
+
+test("backup rows: labels, sizes and the queued restore", () => {
+  const state = {
+    backups: [
+      { name: "2026-12-03_041500-before-restore", label: "before-restore", taken: 1796270100, bytes: 3 * 1024 * 1024 + 400 * 1024 },
+      { name: "2026-12-01_090000-before-gecko-141.0", label: "before-gecko-141.0", taken: 1796115600, bytes: 900 },
+      { name: "2026-11-24_090000-manual-2", label: "manual-2", taken: 0, bytes: 2048 },
+      { label: "broken" },
+    ],
+    pending: { action: "restore", name: "2026-12-01_090000-before-gecko-141.0" },
+  };
+  const fr = backupRows(state, "fr");
+  assert.equal(fr.length, 3, "entries without a name are skipped");
+  assert.match(fr[0].detail, /^avant restauration · 3,4 Mo$/);
+  assert.equal(fr[1].detail, "avant mise à jour du moteur 141.0 · 900 o");
+  assert.equal(fr[1].pending, true);
+  assert.equal(fr[2].title, "2026-11-24_090000-manual-2", "no timestamp: the folder name");
+  assert.equal(fr[2].detail, "manuelle · 2,0 Ko");
+  const en = backupRows(state, "en");
+  assert.equal(en[0].detail, "before restore · 3.4 MB");
+  assert.deepEqual(backupRows(null, "en"), []);
+  assert.equal(humanSize(-5, "en"), "0 B");
+  assert.equal(humanSize(5 * 1024 ** 3, "en"), "5.0 GB");
 });

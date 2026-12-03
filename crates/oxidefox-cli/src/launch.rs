@@ -591,6 +591,16 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     let guard = CrashGuard::new(&data_dir(&env_var));
     auto_backup(&engine, &profile_dir, &data_dir(&env_var), log);
     loop {
+        // Backups and restores requested from the settings page run here,
+        // while the engine is stopped and the SQLite files are consistent.
+        if !options.dry_run {
+            let dir = crate::backup::backups_dir(&data_dir(&env_var));
+            match crate::backup::run_pending(&profile_dir, &dir) {
+                Some(Ok(report)) => log(&report),
+                Some(Err(err)) => log(&format!("warning: {err}")),
+                None => {}
+            }
+        }
         // Safe mode after repeated start-up crashes: leave out the user's
         // extra prefs, the usual culprits, for one session.
         let safe_mode = guard.safe_mode();

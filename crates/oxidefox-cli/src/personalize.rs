@@ -322,8 +322,11 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
     let engine = config::search_engine(config);
     let mut search = vec![("Default", Json::String(engine.name.clone()))];
     if !engine.built_in {
-        // Not shipped by Firefox in every region: add it (a duplicate of a
-        // regional built-in engine is ignored by Gecko).
+        // Not shipped by Firefox in every region: add it. Where a regional
+        // built-in engine has the same name (Qwant and Ecosia in France),
+        // Gecko's un-awaited `#addPolicyEngine` rejects with
+        // `duplicate-title` without affecting search start-up, and `Default`
+        // then selects the built-in engine.
         let origin: String = engine
             .url
             .splitn(4, '/')

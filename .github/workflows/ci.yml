@@ -71,6 +71,9 @@ jobs:
           & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
 
   browser:
+    permissions:
+      contents: read
+      checks: write
     name: Real browser · ${{ matrix.target }} (system Firefox + standalone OxideFox)
     strategy:
       fail-fast: false
@@ -132,14 +135,22 @@ jobs:
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
           exit $status
 
-      - name: Screenshot previews (small JPEGs as annotations, readable without artifacts)
+      - name: Screenshot previews (small JPEGs in neutral check runs, readable through the API)
         if: always() && matrix.target == 'linux-x64'
+        continue-on-error: true
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           for f in screenshots-${{ matrix.target }}/*.png; do
             [ -f "$f" ] || continue
-            convert "$f" -resize 960x -quality 50 /tmp/preview.jpg || continue
-            echo "::notice title=screenshot $(basename "$f")::$(base64 -w0 /tmp/preview.jpg)"
+            name=$(basename "$f" .png)
+            convert "$f" -resize 800x -quality 45 "/tmp/$name.jpg" || continue
+            gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name" -f head_sha="$HEAD_SHA" \
+              -f status=completed -f conclusion=neutral -f "output[title]=$name (real browser, headless)" \
+              -f "output[summary]=JPEG preview, base64 in the text field" -f "output[text]=$(base64 -w0 "/tmp/$name.jpg")" > /dev/null \
+              || echo "could not publish $name"
           done
 
       - name: Screenshots of the real browser (start page, settings, web page, window)

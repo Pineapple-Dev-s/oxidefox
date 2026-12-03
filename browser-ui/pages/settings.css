@@ -209,3 +209,8 @@ button.inline:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+.stack {
+  display: grid;
+  gap: 6px;
+}

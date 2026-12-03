@@ -5,6 +5,9 @@
  * change set to send to `browser.config.set`.
  */
 
+/** Select value that reveals a free-text field (custom search URL). */
+export const CUSTOM = "__custom";
+
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
@@ -54,6 +57,7 @@ export const LABELS = Object.freeze({
     file: "Fichier",
     invalidJson: "JSON invalide",
     confirmReset: "Remettre tous les réglages par défaut ?",
+    customSearch: "Autre (adresse avec {q})…",
     system: "Système",
     defaultBrowser: "Navigateur par défaut",
     isDefault: "OxideFox est votre navigateur par défaut.",
@@ -111,6 +115,7 @@ export const LABELS = Object.freeze({
     file: "File",
     invalidJson: "invalid JSON",
     confirmReset: "Reset every setting to its default?",
+    customSearch: "Other (address with {q})…",
     system: "System",
     defaultBrowser: "Default browser",
     isDefault: "OxideFox is your default browser.",
@@ -164,6 +169,7 @@ export function buildForm(snapshot, lang) {
         if (Array.isArray(options) && typeof value === "string" && !options.some((o) => o.value === value)) {
           options = [...options, { value, label: value }];
         }
+        if (key === "search" && Array.isArray(options)) options = [...options, { value: CUSTOM, label: labels.customSearch }];
         return { key, label: labels.keys[key] ?? key, help: doc.help, hint: doc.values, kind: controlKind(key, value, options), value, options };
       }),
   })).filter((g) => g.fields.length > 0);

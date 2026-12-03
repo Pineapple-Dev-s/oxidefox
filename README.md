@@ -124,6 +124,8 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `https_only` · `doh` | HTTPS-Only mode · `off`, `cloudflare`, `quad9`, `mullvad`, `nextdns`, a URL | `true` · `off` |
 | `clear_on_exit` | `none`, `cookies`, `history`, `all` | `none` |
 | `adblock` · `drm` · `passwords` · `restore_session` · `vertical_tabs` | `true` / `false` | uBlock Origin on, DRM off, the rest on |
+| `density` · `bookmarks_bar` | `normal`, `compact`, `touch` · `always`, `newtab`, `never` | `normal` · `newtab` |
+| `font_size` · `smooth_scrolling` | page text size 10–32 px · `true` / `false` | `16` · `true` |
 | `shortcuts` · `check_updates` | Start-menu shortcut · start-page notice when a release is out | `true` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
 
@@ -133,6 +135,8 @@ oxidefox config set theme light          # validated; "restart OxideFox to apply
 oxidefox config set search "https://kagi.com/search?q={q}"
 oxidefox config reset
 ```
+
+The start page shows your pinned sites (★ to pin, + to add an address, × to remove or hide) before the most visited ones.
 
 Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js` next to it; it is appended last to `user.js`. The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
 

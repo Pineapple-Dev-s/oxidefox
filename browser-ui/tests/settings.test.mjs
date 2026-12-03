@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -32,6 +32,7 @@ test("form: groups, controls, translated options, custom values kept, unknown ke
   assert.equal(fields.prefs.kind, "json");
   assert.ok(fields.doh.options.some((o) => o.value === "https://doh.example/dns-query"), "custom DoH URL stays selectable");
   assert.equal(fields.doh.options[0].label, "Désactivé");
+  assert.ok(!fields.theme.options.some((o) => o.value === CUSTOM), "only search offers a custom value");
   assert.equal(form.at(-1).fields.at(-1).key, "future_key");
   assert.equal(fields.theme.label, LABELS.fr.keys.theme);
   assert.equal(buildForm(SNAPSHOT, "en")[0].title, "Appearance");

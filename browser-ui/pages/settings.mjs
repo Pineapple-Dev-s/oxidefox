@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -49,7 +49,20 @@ function control(field) {
         option.selected = o.value === field.value;
         select.append(option);
       }
-      return { el: select, read: () => select.value };
+      if (!field.options.some((o) => o.value === CUSTOM)) return { el: select, read: () => select.value };
+      // "Other…": a text field for a custom value (e.g. a search URL).
+      const wrap = document.createElement("div");
+      wrap.className = "stack";
+      const text = document.createElement("input");
+      text.type = "text";
+      text.placeholder = "https://example.org/search?q={q}";
+      text.hidden = true;
+      select.addEventListener("change", () => {
+        text.hidden = select.value !== CUSTOM;
+        if (!text.hidden) text.focus();
+      });
+      wrap.append(select, text);
+      return { el: wrap, read: () => (select.value === CUSTOM ? text.value : select.value) };
     }
     case "toggle": {
       const box = document.createElement("input");

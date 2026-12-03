@@ -135,24 +135,6 @@ jobs:
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
           exit $status
 
-      - name: Screenshot previews (small JPEGs in neutral check runs, readable through the API)
-        if: always() && matrix.target == 'linux-x64'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          for f in screenshots-${{ matrix.target }}/*.png; do
-            [ -f "$f" ] || continue
-            name=$(basename "$f" .png)
-            convert "$f" -resize 800x -quality 45 "/tmp/$name.jpg" || continue
-            gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name" -f head_sha="$HEAD_SHA" \
-              -f status=completed -f conclusion=neutral -f "output[title]=$name (real browser, headless)" \
-              -f "output[summary]=JPEG preview, base64 in the text field" -f "output[text]=$(base64 -w0 "/tmp/$name.jpg")" > /dev/null \
-              || echo "could not publish $name"
-          done
-
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()
         uses: actions/upload-artifact@v4
@@ -161,6 +143,39 @@ jobs:
           path: screenshots-${{ matrix.target }}/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Screenshot previews (small JPEGs in neutral check runs, readable through the API)
+        # ubuntu-24.04 images ship no ImageMagick: Pillow (CI-only) shrinks the
+        # PNGs; each JPEG is published base64-encoded in <= 60 000-char chunks.
+        if: always() && matrix.target == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ls -la screenshots-${{ matrix.target }} || exit 0
+          python -m pip install --quiet pillow
+          for f in screenshots-${{ matrix.target }}/*.png; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .png)
+            python - "$f" "/tmp/$name.jpg" <<'PY'
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]).convert("RGB")
+          im.thumbnail((720, 2000))
+          im.save(sys.argv[2], "JPEG", quality=45, optimize=True)
+          PY
+            base64 -w0 "/tmp/$name.jpg" | fold -w 60000 > "/tmp/$name.b64"
+            total=$(wc -l < "/tmp/$name.b64"); part=0
+            while IFS= read -r chunk; do
+              part=$((part + 1))
+              gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name · $part/$total" -f head_sha="$HEAD_SHA" \
+                -f status=completed -f conclusion=neutral -f "output[title]=$name $part/$total" \
+                -f "output[summary]=JPEG preview of the real browser (base64 in the text field)" -f "output[text]=$chunk" > /dev/null \
+                && echo "published $name $part/$total" || echo "could not publish $name"
+            done < "/tmp/$name.b64"
+          done
 
       - uses: actions/upload-artifact@v4
         with:

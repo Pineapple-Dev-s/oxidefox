@@ -1,5 +1,6 @@
 //! The browser-level subcommands of `oxidefox`: `launch`, `config`,
-//! `doctor`, `shortcuts`, `default-browser`, `backup` and `profile-reset`.
+//! `doctor`, `shortcuts`, `default-browser`, `backup`, `update` and
+//! `profile-reset`.
 
 use std::env;
 use std::fs;
@@ -13,6 +14,7 @@ use oxidefox_cli::default_browser::{self, Registered};
 use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
 use oxidefox_cli::resilience::{CrashGuard, SAFE_MODE_AFTER};
 use oxidefox_cli::shortcuts::{self, Place};
+use oxidefox_cli::update;
 use oxidefox_cli::{personalize, profile};
 
 use crate::{flag, parse_flags, port_flag, usage_error};
@@ -287,6 +289,13 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             None => "none yet (taken automatically every week)".to_string(),
         },
     );
+    if let Some(tag) = update::pending(&launch::data_dir(&env_var)) {
+        report(
+            true,
+            "update",
+            format!("{tag} downloaded; installed at the next start"),
+        );
+    }
     if let Some(is_default) = default_browser::is_default() {
         report(
             true,
@@ -594,5 +603,68 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
         other => usage_error(&format!(
             "unknown backup action '{other}' (list, now, restore <name>)"
         )),
+    }
+}
+
+/// `oxidefox update [--check]` — look for a newer release; download, verify
+/// and stage it; install it now when OxideFox is closed (otherwise at the
+/// next start).
+pub fn cmd_update(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--check"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let current = personalize::release_version();
+    let data = launch::data_dir(&env_var);
+    if let Some(tag) = update::pending(&data) {
+        println!("{tag} is already downloaded; it is installed at the next start");
+    }
+    let release = match update::check(current) {
+        Ok(Some(release)) => release,
+        Ok(None) => {
+            println!("OxideFox {current} is up to date");
+            return ExitCode::SUCCESS;
+        }
+        Err(err) => {
+            eprintln!("oxidefox update: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!(
+        "OxideFox {} is available (you have {current}): {}",
+        release.tag, release.page
+    );
+    if flag(&flags, "--check").is_some() {
+        return ExitCode::SUCCESS;
+    }
+    let engine = match launch::find_engine(None) {
+        Ok(engine) if engine.bundled => engine,
+        _ => {
+            eprintln!("oxidefox update: run this from the extracted OxideFox release folder");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(install_dir) = engine.dir().and_then(Path::parent).map(Path::to_path_buf) else {
+        return usage_error("cannot locate the release folder");
+    };
+    let mut log = |line: &str| println!("{line}");
+    if let Err(err) = update::stage(&release, &data, &mut log) {
+        eprintln!("oxidefox update: {err}");
+        return ExitCode::FAILURE;
+    }
+    if launch::profile_locked(&launch::default_profile_dir(&env_var)) {
+        println!("OxideFox is running: the update is installed when you restart it");
+        return ExitCode::SUCCESS;
+    }
+    match update::apply(&data, &install_dir) {
+        Ok(Some(tag)) => {
+            println!("OxideFox {tag} installed in {}", install_dir.display());
+            ExitCode::SUCCESS
+        }
+        Ok(None) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("oxidefox update: {err}");
+            ExitCode::FAILURE
+        }
     }
 }

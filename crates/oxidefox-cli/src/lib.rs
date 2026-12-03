@@ -12,6 +12,7 @@
 //! - [`shortcuts`] — Start-menu / application-menu integration.
 //! - [`default_browser`] — registers OxideFox as the default browser.
 //! - [`backup`] — automatic and manual profile backups.
+//! - [`update`] — self-update of the portable release.
 //! - [`resilience`] — crash guard (safe mode) and launch-log rotation.
 
 pub mod backup;
@@ -24,3 +25,4 @@ pub mod profile;
 pub mod rdp;
 pub mod resilience;
 pub mod shortcuts;
+pub mod update;

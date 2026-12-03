@@ -190,29 +190,31 @@ async function save(restart) {
 }
 
 /** "System" section: default-browser status and button. */
-async function systemSection() {
-  let state;
-  try {
-    state = await rpc("browser.default.get");
-  } catch {
-    return;
-  }
-  if (!state?.supported) return;
-  const set = document.createElement("fieldset");
-  const legend = document.createElement("legend");
-  legend.textContent = L.system;
+/** A settings row: a label with a status line, and an action button. */
+function actionRow(title, status, buttonText, id) {
   const row = document.createElement("div");
   row.className = "row";
   const label = document.createElement("label");
-  label.textContent = L.defaultBrowser;
+  label.textContent = title;
   const small = document.createElement("small");
-  small.textContent = state.isDefault ? L.isDefault : L.notDefault;
+  small.textContent = status;
   label.append(small);
   const button = document.createElement("button");
   button.type = "button";
-  button.id = "make-default";
+  button.id = id;
   button.className = "inline";
-  button.textContent = L.makeDefault;
+  button.textContent = buttonText;
+  row.append(label, button);
+  return { row, small, button };
+}
+
+function defaultBrowserRow(state) {
+  const { row, small, button } = actionRow(
+    L.defaultBrowser,
+    state.isDefault ? L.isDefault : L.notDefault,
+    L.makeDefault,
+    "make-default",
+  );
   button.disabled = state.isDefault === true;
   button.addEventListener("click", async () => {
     try {
@@ -226,8 +228,61 @@ async function systemSection() {
       banner(String(err.message ?? err), "error");
     }
   });
-  row.append(label, button);
-  set.append(legend, row);
+  return row;
+}
+
+function updateRow(state, version) {
+  const ready = (tag) => {
+    small.textContent = L.updateReady(tag);
+    button.textContent = L.restartNow;
+    button.disabled = false;
+    button.dataset.ready = "1";
+  };
+  const { row, small, button } = actionRow(L.updates, L.version(version), L.checkUpdates, "update-now");
+  if (state.state === "ready" && state.pending) ready(state.pending);
+  button.addEventListener("click", async () => {
+    if (button.dataset.ready) {
+      rpc("browser.restart").catch((err) => banner(String(err.message ?? err), "error"));
+      return;
+    }
+    button.disabled = true;
+    small.textContent = L.checking;
+    try {
+      await rpc("browser.update.start");
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const now = await rpc("browser.update.get");
+        if (now.state === "downloading") small.textContent = L.downloadingUpdate(now.message);
+        else if (now.state === "ready") return ready(now.pending ?? now.message);
+        else if (now.state === "uptodate") {
+          small.textContent = `${L.version(version)} · ${L.upToDate}`;
+          button.disabled = false;
+          return;
+        } else if (now.state === "error" || now.state === "idle") {
+          throw new Error(now.message || L.offline);
+        }
+      }
+    } catch (err) {
+      small.textContent = L.version(version);
+      button.disabled = false;
+      banner(String(err.message ?? err), "error");
+    }
+  });
+  return row;
+}
+
+async function systemSection() {
+  const [defaults, update] = await Promise.all(
+    ["browser.default.get", "browser.update.get"].map((m) => rpc(m).catch(() => null)),
+  );
+  const rows = [];
+  if (defaults?.supported) rows.push(defaultBrowserRow(defaults));
+  if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
+  if (rows.length === 0) return;
+  const set = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = L.system;
+  set.append(legend, ...rows);
   $("form").after(set);
 }
 

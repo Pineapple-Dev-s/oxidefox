@@ -465,6 +465,12 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         return Ok(status.code().unwrap_or(0));
     }
 
+    // Install a staged update while the engine is stopped, then hand over to
+    // the new launcher.
+    if !options.dry_run && install_pending_update(&engine, log) {
+        return Ok(0);
+    }
+
     let (config, overrides) = if options.dry_run {
         let loaded = crate::config::load(&config_file);
         for warning in &loaded.warnings {
@@ -505,6 +511,17 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             ));
         }
         return Ok(0);
+    }
+
+    // Started by a launcher that just updated itself: wait until the old
+    // process (and its daemon) is gone instead of reusing its daemon.
+    if env::var_os(AFTER_UPDATE_ENV).is_some() {
+        for _ in 0..50 {
+            if !daemon_answers(preferred_port) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
     }
 
     // Daemon port: the preferred one, or the next free one (the bundled
@@ -605,6 +622,9 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         if !host.take_restart() {
             return Ok(code);
         }
+        if install_pending_update(&engine, log) {
+            return Ok(0);
+        }
         log("browser: restarting to apply the new settings");
         let (next, next_overrides) = load_settings(&config_file, log);
         config = next;
@@ -691,6 +711,62 @@ fn run_engine_once(
         )),
     }
     Ok(status.code().unwrap_or(0))
+}
+
+/// Set in the environment of a launcher started by [`install_pending_update`].
+const AFTER_UPDATE_ENV: &str = "OXIDEFOX_AFTER_UPDATE";
+
+/// Install a staged update (bundled engine only, engine stopped) and start
+/// the new launcher with the same arguments. Returns `true` when the new
+/// launcher took over and this one must exit.
+fn install_pending_update(engine: &Engine, log: &mut dyn FnMut(&str)) -> bool {
+    if !engine.bundled {
+        return false;
+    }
+    let Some(install_dir) = engine.dir().and_then(Path::parent) else {
+        return false;
+    };
+    crate::update::cleanup(install_dir);
+    let data = data_dir(&|name| env::var(name).ok());
+    let Some(tag) = crate::update::pending(&data) else {
+        return false;
+    };
+    let exe_name = env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_owned()));
+    match crate::update::apply(&data, install_dir) {
+        Ok(Some(_)) => {
+            log(&format!("update: OxideFox {tag} installed"));
+            let Some(new_exe) = exe_name
+                .map(|n| install_dir.join(n))
+                .filter(|p| p.is_file())
+            else {
+                return false;
+            };
+            let args: Vec<String> = env::args().skip(1).collect();
+            match Command::new(&new_exe)
+                .args(&args)
+                .env(AFTER_UPDATE_ENV, &tag)
+                .spawn()
+            {
+                Ok(_) => {
+                    log("update: restarting with the new version");
+                    true
+                }
+                Err(err) => {
+                    log(&format!("warning: could not start the new version ({err})"));
+                    false
+                }
+            }
+        }
+        Ok(None) => false,
+        Err(err) => {
+            log(&format!(
+                "warning: the update to {tag} could not be installed ({err}); keeping the current version"
+            ));
+            false
+        }
+    }
 }
 
 /// Back the profile up before the engine starts, when a backup is due

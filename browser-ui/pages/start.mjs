@@ -164,12 +164,60 @@ async function checkUpdate(settings, s) {
     }
   }
   const newer = newerRelease(releases, settings.version);
-  if (newer) {
-    const link = $("update");
+  const link = $("update");
+  const page = newer?.url || "https://github.com/Pineapple-Dev-s/oxidefox/releases";
+  // With the launcher, the update downloads in the background and installs
+  // at the next restart; without it, the pill links to the release page.
+  const status = await launcherUpdate("browser.update.get");
+  if (status?.state === "ready" && status.pending) return showRestart(link, s, status.pending);
+  if (!newer) return;
+  link.href = page;
+  link.hidden = false;
+  if (!status?.supported) {
     link.textContent = `${s.update(newer.tag)} · ${s.download}`;
-    link.href = newer.url || "https://github.com/Pineapple-Dev-s/oxidefox/releases";
-    link.hidden = false;
+    return;
   }
+  link.textContent = `${s.update(newer.tag)} · ${s.install}`;
+  link.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (link.dataset.busy) return;
+    link.dataset.busy = "1";
+    link.textContent = s.downloading(newer.tag);
+    await launcherUpdate("browser.update.start");
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const now = await launcherUpdate("browser.update.get");
+      if (now?.state === "ready") return showRestart(link, s, now.pending ?? newer.tag);
+      if (!now || now.state === "error" || now.state === "uptodate") {
+        link.textContent = s.updateFailed;
+        link.title = now?.message ?? "";
+        delete link.dataset.busy;
+        link.replaceWith(Object.assign(link.cloneNode(true), { href: page }));
+        return;
+      }
+    }
+  });
+}
+
+async function launcherUpdate(method) {
+  try {
+    const reply = await api.runtime.sendMessage({ type: MSG.RPC, method });
+    return reply?.ok && reply.via === "daemon" ? reply.result : null;
+  } catch {
+    return null;
+  }
+}
+
+function showRestart(link, s, tag) {
+  const fresh = link.cloneNode(false);
+  fresh.textContent = s.restartToUpdate(tag);
+  fresh.href = "#";
+  fresh.hidden = false;
+  fresh.addEventListener("click", (event) => {
+    event.preventDefault();
+    api.runtime.sendMessage({ type: MSG.RESTART_BROWSER }).catch(() => {});
+  });
+  link.replaceWith(fresh);
 }
 
 async function main() {

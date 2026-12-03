@@ -15,6 +15,7 @@
 //! - `oxidefox shortcuts` — Start-menu / desktop shortcuts.
 //! - `oxidefox default-browser` — make OxideFox the default browser.
 //! - `oxidefox backup` — list, take and restore profile backups.
+//! - `oxidefox update` — self-update of the portable release.
 //! - `oxidefox profile-reset` — start over with a fresh profile.
 
 mod commands;
@@ -55,6 +56,7 @@ fn main() -> ExitCode {
         "default-browser" => commands::cmd_default_browser(&args[2..]),
         "profile-reset" => commands::cmd_profile_reset(&args[2..]),
         "backup" => commands::cmd_backup(&args[2..]),
+        "update" => commands::cmd_update(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -93,6 +95,7 @@ fn print_usage() {
     println!("  oxidefox shortcuts [--desktop] [--remove]");
     println!("  oxidefox default-browser [--status] [--remove]");
     println!("  oxidefox backup [list | now | restore <name>]   profile backups");
+    println!("  oxidefox update [--check]            download and install the newest release");
     println!("  oxidefox profile-reset               move the profile aside, start fresh");
 }
 

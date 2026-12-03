@@ -11,6 +11,8 @@
 //! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
+//! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported }` |
+//! | `browser.update.start` | —                                   | starts check + download + stage |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
 //! one is invalid. `browser.restart` only raises a flag: the HUD then closes
@@ -52,6 +54,9 @@ pub struct BrowserHost {
     restart: Arc<AtomicBool>,
     safe_mode: AtomicBool,
     browser_exe: Option<PathBuf>,
+    /// Self-update progress: (state, message); state is `idle`,
+    /// `checking`, `downloading`, `ready`, `uptodate` or `error`.
+    update: Arc<Mutex<(String, String)>>,
 }
 
 impl BrowserHost {
@@ -65,7 +70,95 @@ impl BrowserHost {
             restart: Arc::new(AtomicBool::new(false)),
             safe_mode: AtomicBool::new(false),
             browser_exe: None,
+            update: Arc::new(Mutex::new(("idle".into(), String::new()))),
         }
+    }
+
+    fn data_dir(&self) -> PathBuf {
+        self.config_file
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    }
+
+    fn update_get(&self) -> Json {
+        let (state, message) = self
+            .update
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| ("error".into(), String::new()));
+        let pending = crate::update::pending(&self.data_dir());
+        Json::obj(vec![
+            (
+                "state",
+                Json::String(if pending.is_some() && state == "idle" {
+                    "ready".into()
+                } else {
+                    state
+                }),
+            ),
+            ("message", Json::String(message)),
+            ("pending", pending.map_or(Json::Null, Json::String)),
+            (
+                "current",
+                Json::String(crate::personalize::release_version().into()),
+            ),
+            (
+                "supported",
+                Json::Bool(self.browser_exe.is_some() && crate::update::asset_suffix().is_some()),
+            ),
+        ])
+    }
+
+    fn update_start(&self) -> Result<Json, (i64, String)> {
+        if self.browser_exe.is_none() || crate::update::asset_suffix().is_none() {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "self-update needs the OxideFox release for Windows or Linux".into(),
+            ));
+        }
+        {
+            let mut state = self
+                .update
+                .lock()
+                .map_err(|_| (ERR_SAVE_FAILED, "busy".to_string()))?;
+            if state.0 == "checking" || state.0 == "downloading" {
+                return Ok(self.update_get_locked(&state));
+            }
+            *state = ("checking".into(), String::new());
+        }
+        let shared = Arc::clone(&self.update);
+        let data = self.data_dir();
+        let set = move |state: &str, message: String| {
+            if let Ok(mut g) = shared.lock() {
+                *g = (state.to_string(), message);
+            }
+        };
+        std::thread::Builder::new()
+            .name("oxidefox-update".into())
+            .spawn(
+                move || match crate::update::check(crate::personalize::release_version()) {
+                    Ok(Some(release)) => {
+                        set("downloading", release.tag.clone());
+                        let mut ignore = |_: &str| {};
+                        match crate::update::stage(&release, &data, &mut ignore) {
+                            Ok(_) => set("ready", release.tag),
+                            Err(err) => set("error", err),
+                        }
+                    }
+                    Ok(None) => set("uptodate", String::new()),
+                    Err(err) => set("error", err),
+                },
+            )
+            .map_err(|e| (ERR_SAVE_FAILED, e.to_string()))?;
+        Ok(Json::obj(vec![("state", Json::String("checking".into()))]))
+    }
+
+    fn update_get_locked(&self, state: &(String, String)) -> Json {
+        Json::obj(vec![
+            ("state", Json::String(state.0.clone())),
+            ("message", Json::String(state.1.clone())),
+        ])
     }
 
     /// The desktop entry point (`OxideFox.exe`) offered as the default
@@ -271,6 +364,8 @@ impl HostMethods for BrowserHost {
             }
             "browser.default.get" => Ok(self.default_get()),
             "browser.default.set" => self.default_set(),
+            "browser.update.get" => Ok(self.update_get()),
+            "browser.update.start" => self.update_start(),
             _ => return None,
         })
     }
@@ -331,6 +426,24 @@ mod tests {
             .unwrap();
         assert_eq!(reset["config"]["theme"], Json::String("dark".into()));
         assert_eq!(reset["restartNeeded"], Json::Bool(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_status_without_a_bundled_engine() {
+        let (host, dir) = host("update");
+        let state = host
+            .call("browser.update.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state["state"], Json::String("idle".into()));
+        assert_eq!(state["supported"], Json::Bool(false));
+        assert_eq!(state["pending"], Json::Null);
+        let err = host
+            .call("browser.update.start", &Json::Null)
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

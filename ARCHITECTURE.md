@@ -177,6 +177,8 @@ they extend the wire contract but never change it. The OxideFox launcher
 | `browser.restart` | — | `{ "restarting": true }`: the HUD then closes the windows and the launcher starts Gecko again with the new settings |
 | `browser.default.get` | — | `{ supported, isDefault }` |
 | `browser.default.set` | — | `{ isDefault, confirmInSettings }` |
+| `browser.update.get` | — | `{ state, message, pending, current, supported }`; `state` is `idle`, `checking`, `downloading`, `ready`, `uptodate` or `error` |
+| `browser.update.start` | — | starts check → download → SHA-256 check → staging in the background; poll `browser.update.get` |
 
 `-32010` means the settings file could not be written. A daemon started with
 `oxidefox serve` has no host methods and answers `-32601`.

@@ -216,6 +216,16 @@ fn options(key: &str) -> Option<Json> {
                     .map(|(id, _)| (id.to_string(), id.to_string())),
             )
             .collect(),
+        "density" => vec![
+            ("normal".into(), "Normal".into()),
+            ("compact".into(), "Compact".into()),
+            ("touch".into(), "Touch".into()),
+        ],
+        "bookmarks_bar" => vec![
+            ("always".into(), "Always".into()),
+            ("newtab".into(), "On new tabs".into()),
+            ("never".into(), "Never".into()),
+        ],
         "clear_on_exit" => vec![
             ("none".into(), "Nothing".into()),
             ("cookies".into(), "Cookies and site data".into()),

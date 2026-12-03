@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, tiles } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -42,17 +42,43 @@ function paintClock(lang) {
   $("clock").textContent = now.toLocaleTimeString(lang === "fr" ? "fr-FR" : undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
-async function paintSites(s) {
-  let list = [];
+async function readStore(key, fallback) {
   try {
-    list = tiles(await api.topSites.get({ includeFavicon: true, limit: 12, onePerDomain: true }));
+    return (await api.storage.local.get(key))?.[key] ?? fallback;
   } catch {
-    list = [];
+    return fallback;
   }
+}
+
+async function paintSites(s) {
+  let top = [];
+  try {
+    top = await api.topSites.get({ includeFavicon: true, limit: 24, onePerDomain: true });
+  } catch {
+    top = [];
+  }
+  const pins = await readStore(START_KEYS.pins, []);
+  const hidden = await readStore(START_KEYS.hidden, []);
+  const list = mergeTiles(pins, top, hidden);
   const ol = $("sites");
+  const button = (cls, label, text, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.textContent = text;
+    b.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onClick().then(() => paintSites(s));
+    });
+    return b;
+  };
   ol.replaceChildren(
     ...list.map((t) => {
       const li = document.createElement("li");
+      if (t.pinned) li.className = "pinned";
       const a = document.createElement("a");
       a.href = t.url;
       a.title = t.url;
@@ -72,9 +98,47 @@ async function paintSites(s) {
       title.textContent = t.title;
       a.append(title);
       li.append(a);
+      if (!t.pinned) {
+        li.append(
+          button("tile-action pin", s.pin, "★", async () => {
+            await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, { url: t.url, title: t.title }) });
+          }),
+        );
+      }
+      li.append(
+        button("tile-action remove", s.unpin, "×", async () => {
+          if (t.pinned) {
+            await api.storage.local.set({ [START_KEYS.pins]: pins.filter((p) => p.url !== t.url) });
+          } else {
+            await api.storage.local.set({ [START_KEYS.hidden]: [...new Set([...hidden, t.host])].slice(-200) });
+          }
+        }),
+      );
       return li;
     }),
   );
+  const add = document.createElement("li");
+  add.className = "add";
+  const plus = document.createElement("button");
+  plus.type = "button";
+  plus.id = "add-site";
+  const sign = document.createElement("span");
+  sign.className = "letter";
+  sign.textContent = "+";
+  const label = document.createElement("span");
+  label.className = "title";
+  label.textContent = s.addSite;
+  plus.append(sign, label);
+  plus.addEventListener("click", async () => {
+    const url = prompt(s.askUrl, "https://");
+    if (url === null) return;
+    const pin = makePin(url, prompt(s.askTitle, "") ?? "");
+    if (!pin) return alert(s.badUrl);
+    await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, pin) });
+    paintSites(s);
+  });
+  add.append(plus);
+  ol.append(add);
   $("no-sites").hidden = list.length > 0;
   $("no-sites").textContent = s.noSites;
 }

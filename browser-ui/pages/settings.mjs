@@ -87,8 +87,9 @@ function control(field) {
       const input = document.createElement("input");
       input.type = "number";
       input.id = id;
-      input.min = "1024";
-      input.max = "65535";
+      const small = field.key === "font_size";
+      input.min = small ? "10" : "1024";
+      input.max = small ? "32" : "65535";
       input.value = String(field.value);
       return { el: input, read: () => input.value };
     }

@@ -117,3 +117,33 @@ test("manifest wires the start page as new tab and home page", () => {
     assert.ok(html.includes(`id="${id}"`), id);
   }
 });
+
+test("pins: typed addresses, merge with top sites, hidden hosts, replacement", async () => {
+  const { makePin, mergeTiles, addPin, MAX_PINS } = await import("../src/hud/start-model.mjs");
+  assert.deepEqual(makePin("example.org"), { url: "https://example.org/", title: "example.org" });
+  assert.deepEqual(makePin("http://www.site.fr/a", " Mon site "), { url: "http://www.site.fr/a", title: "Mon site" });
+  assert.equal(makePin("not a url"), null);
+  assert.equal(makePin("javascript:alert(1)"), null);
+  assert.equal(makePin("intranet"), null);
+  assert.ok(makePin("localhost:3000"));
+
+  const top = [
+    { url: "https://www.youtube.com/", title: "YouTube" },
+    { url: "https://example.org/", title: "Example" },
+    { url: "https://news.site/", title: "News" },
+  ];
+  const merged = mergeTiles([{ url: "https://example.org/x", title: "Pinned example" }], top, ["news.site"]);
+  assert.deepEqual(
+    merged.map((t) => [t.title, t.pinned]),
+    [
+      ["Pinned example", true],
+      ["YouTube", false],
+    ],
+  );
+  let pins = [];
+  for (let i = 0; i < MAX_PINS + 3; i += 1) pins = addPin(pins, { url: `https://s${i}.org/`, title: `s${i}` });
+  assert.equal(pins.length, MAX_PINS);
+  pins = addPin(pins, { url: "https://s5.org/new", title: "again" });
+  assert.equal(pins.filter((p) => p.url.includes("s5.org")).length, 1);
+  assert.equal(pins.at(-1).title, "again");
+});

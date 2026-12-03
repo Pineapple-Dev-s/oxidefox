@@ -162,7 +162,13 @@ h2 {
   gap: var(--ox-space-2);
 }
 
+.tiles li {
+  position: relative;
+  min-width: 0;
+}
+
 .tiles a,
+.tiles .add button,
 .tools button {
   display: flex;
   align-items: center;
@@ -179,7 +185,54 @@ h2 {
   min-width: 0;
 }
 
+.tiles .add button {
+  width: 100%;
+  border-style: dashed;
+  color: var(--ox-muted);
+}
+
+.tiles .add .letter {
+  background: transparent;
+  color: var(--ox-muted);
+  border: 1px dashed var(--ox-hairline);
+}
+
+.tiles li.pinned a {
+  border-color: color-mix(in srgb, var(--ox-accent) 45%, var(--ox-hairline));
+}
+
+.tile-action {
+  position: absolute;
+  top: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+  padding: 0;
+}
+
+.tile-action.remove {
+  right: -7px;
+}
+
+.tile-action.pin {
+  right: 17px;
+}
+
+.tiles li:hover .tile-action,
+.tile-action:focus-visible {
+  opacity: 1;
+}
+
 .tiles a:hover,
+.tiles .add button:hover,
 .tools button:hover,
 .tiles a:focus-visible,
 .tools button:focus-visible {

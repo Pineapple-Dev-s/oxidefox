@@ -74,6 +74,14 @@ pub struct Config {
     pub adblock: bool,
     /// Native vertical tabs.
     pub vertical_tabs: bool,
+    /// Toolbar density: `"normal"`, `"compact"` or `"touch"`.
+    pub density: String,
+    /// Bookmarks toolbar: `"always"`, `"newtab"` or `"never"`.
+    pub bookmarks_bar: String,
+    /// Default font size for web pages, in pixels (10–32).
+    pub font_size: u16,
+    /// Smooth scrolling.
+    pub smooth_scrolling: bool,
     /// HTTPS-Only mode (plain-HTTP sites ask before loading).
     pub https_only: bool,
     /// What to erase when OxideFox closes: `"none"`, `"cookies"`,
@@ -106,6 +114,10 @@ impl Default for Config {
             doh: "off".into(),
             adblock: true,
             vertical_tabs: true,
+            density: "normal".into(),
+            bookmarks_bar: "newtab".into(),
+            font_size: 16,
+            smooth_scrolling: true,
             https_only: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
@@ -174,6 +186,12 @@ pub const SEARCH_ENGINES: &[SearchEngine] = &[
 /// Search engines Firefox always ships under these exact names; the others
 /// are added through the `SearchEngines` policy.
 pub const BUILT_IN_ENGINES: &[&str] = &["duckduckgo", "google", "bing"];
+
+/// Accepted `density` values.
+pub const DENSITIES: &[&str] = &["normal", "compact", "touch"];
+
+/// Accepted `bookmarks_bar` values.
+pub const BOOKMARKS_BAR: &[&str] = &["always", "newtab", "never"];
 
 /// Accepted `clear_on_exit` values.
 pub const CLEAR_ON_EXIT: &[&str] = &["none", "cookies", "history", "all"];
@@ -257,6 +275,26 @@ pub const KEYS: &[KeyDoc] = &[
         key: "vertical_tabs",
         values: "true | false",
         help: "tabs in a vertical sidebar",
+    },
+    KeyDoc {
+        key: "density",
+        values: "normal | compact | touch",
+        help: "toolbar density",
+    },
+    KeyDoc {
+        key: "bookmarks_bar",
+        values: "always | newtab | never",
+        help: "when the bookmarks toolbar is shown",
+    },
+    KeyDoc {
+        key: "font_size",
+        values: "10–32",
+        help: "default font size of web pages, in pixels",
+    },
+    KeyDoc {
+        key: "smooth_scrolling",
+        values: "true | false",
+        help: "animate scrolling",
     },
     KeyDoc {
         key: "https_only",
@@ -385,6 +423,15 @@ fn want_str(value: &Json) -> Result<String, String> {
     }
 }
 
+fn want_choice(value: &Json, choices: &[&str]) -> Result<String, String> {
+    let s = want_str(value)?.to_ascii_lowercase();
+    if choices.contains(&s.as_str()) {
+        Ok(s)
+    } else {
+        Err(format!("'{s}' is not one of {}", choices.join(", ")))
+    }
+}
+
 fn want_port(value: &Json) -> Result<u16, String> {
     let n = match value {
         Json::Number(n) => *n,
@@ -448,6 +495,25 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             }
         }
         "https_only" => config.https_only = want_bool(value)?,
+        "density" => config.density = want_choice(value, DENSITIES)?,
+        "bookmarks_bar" => config.bookmarks_bar = want_choice(value, BOOKMARKS_BAR)?,
+        "font_size" => {
+            let n = match value {
+                Json::Number(n) => *n,
+                Json::String(s) => s
+                    .trim()
+                    .trim_end_matches("px")
+                    .parse::<f64>()
+                    .map_err(|_| format!("'{s}' is not a size"))?,
+                _ => return Err("expected a size in pixels".into()),
+            };
+            if n.fract() == 0.0 && (10.0..=32.0).contains(&n) {
+                config.font_size = n as u16;
+            } else {
+                return Err(format!("{n} is not a size between 10 and 32"));
+            }
+        }
+        "smooth_scrolling" => config.smooth_scrolling = want_bool(value)?,
         "clear_on_exit" => {
             let s = want_str(value)?.to_ascii_lowercase();
             if CLEAR_ON_EXIT.contains(&s.as_str()) {
@@ -548,7 +614,7 @@ fn is_pref_name(name: &str) -> bool {
 /// booleans and ports from plain words, `prefs` from JSON, the rest as text.
 pub fn value_from_cli(key: &str, raw: &str) -> Json {
     match key {
-        "daemon_port" | "rdp_port" => raw
+        "daemon_port" | "rdp_port" | "font_size" => raw
             .trim()
             .parse::<f64>()
             .map(Json::Number)
@@ -566,6 +632,8 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "privacy"
                         | "doh"
                         | "clear_on_exit"
+                        | "density"
+                        | "bookmarks_bar"
                 ) =>
             {
                 Json::Bool(b)
@@ -591,6 +659,10 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "adblock" => Json::Bool(config.adblock),
         "vertical_tabs" => Json::Bool(config.vertical_tabs),
         "https_only" => Json::Bool(config.https_only),
+        "density" => Json::String(config.density.clone()),
+        "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),
+        "font_size" => Json::Number(f64::from(config.font_size)),
+        "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
         "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
         "daemon_port" => Json::Number(config.daemon_port as f64),
         "rdp_port" => Json::Number(config.rdp_port as f64),
@@ -878,6 +950,13 @@ mod tests {
         assert_eq!(c.clear_on_exit, "all");
         assert!(apply(&mut c, "clear_on_exit", &Json::String("everything".into())).is_err());
         apply(&mut c, "https_only", &value_from_cli("https_only", "non")).unwrap();
+        apply(&mut c, "density", &Json::String("Compact".into())).unwrap();
+        assert!(apply(&mut c, "density", &Json::String("tiny".into())).is_err());
+        apply(&mut c, "bookmarks_bar", &Json::String("always".into())).unwrap();
+        apply(&mut c, "font_size", &value_from_cli("font_size", "18")).unwrap();
+        assert_eq!(c.font_size, 18);
+        assert!(apply(&mut c, "font_size", &Json::Number(64.0)).is_err());
+        apply(&mut c, "smooth_scrolling", &Json::Bool(false)).unwrap();
         assert!(!c.https_only);
         assert_eq!(
             value_from_cli("clear_on_exit", "none"),

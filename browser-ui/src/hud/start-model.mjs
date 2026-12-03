@@ -97,6 +97,12 @@ export const STRINGS = Object.freeze({
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
     safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
+    addSite: "Ajouter un site",
+    pin: "Épingler",
+    unpin: "Retirer",
+    askUrl: "Adresse du site à épingler :",
+    askTitle: "Nom affiché (facultatif) :",
+    badUrl: "Adresse invalide.",
   },
   en: {
     morning: "Good morning",
@@ -120,6 +126,12 @@ export const STRINGS = Object.freeze({
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
     safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
+    addSite: "Add a site",
+    pin: "Pin",
+    unpin: "Remove",
+    askUrl: "Address of the site to pin:",
+    askTitle: "Display name (optional):",
+    badUrl: "Invalid address.",
   },
 });
 
@@ -250,4 +262,67 @@ export function tiles(sites, limit = 8) {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/** `storage.local` keys of the start page. */
+export const START_KEYS = Object.freeze({ pins: "oxidefox:start:pins", hidden: "oxidefox:start:hidden" });
+
+/** Most pinned sites kept. */
+export const MAX_PINS = 12;
+
+/**
+ * A pin from what the user typed: `example.org` → `https://example.org/`.
+ * @param {string} input
+ * @param {string} [title]
+ * @returns {{ url: string, title: string } | null}
+ */
+export function makePin(input, title = "") {
+  let text = String(input ?? "").trim();
+  if (!text || /\s/.test(text)) return null;
+  if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || !url.hostname.includes(".") && url.hostname !== "localhost") return null;
+  const name = String(title ?? "").trim() || url.hostname.replace(/^www\./, "");
+  return { url: url.href, title: name.slice(0, 60) };
+}
+
+/**
+ * The tiles to show: pinned sites first, then the most visited ones that
+ * are neither pinned nor hidden.
+ * @param {Array<{url: string, title?: string}>} pins
+ * @param {Array<{url: string, title?: string, favicon?: string}>} top
+ * @param {string[]} hidden  hosts the user removed
+ * @param {number} [limit]
+ * @returns {Array<{url: string, title: string, host: string, favicon: string | null, pinned: boolean}>}
+ */
+export function mergeTiles(pins, top, hidden = [], limit = 8) {
+  const pinned = tiles(pins, MAX_PINS).map((t) => ({ ...t, pinned: true }));
+  const taken = new Set(pinned.map((t) => t.host));
+  const hide = new Set((Array.isArray(hidden) ? hidden : []).map(String));
+  const rest = tiles(top, 24)
+    .filter((t) => !taken.has(t.host) && !hide.has(t.host))
+    .map((t) => ({ ...t, pinned: false }));
+  return [...pinned, ...rest].slice(0, Math.max(limit, pinned.length));
+}
+
+/**
+ * Add `pin` (replacing a pin for the same host), newest last, bounded.
+ * @param {Array<{url: string, title: string}>} pins
+ * @param {{url: string, title: string}} pin
+ */
+export function addPin(pins, pin) {
+  const host = (u) => {
+    try {
+      return new URL(u).host.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+  const list = (Array.isArray(pins) ? pins : []).filter((p) => host(p.url) !== host(pin.url));
+  return [...list, pin].slice(-MAX_PINS);
 }

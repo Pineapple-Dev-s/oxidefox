@@ -96,9 +96,25 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     ));
     out.push(("devtools.theme", s(devtools)));
 
-    // Tabs.
+    // Tabs, toolbars, reading comfort.
     out.push(("sidebar.revamp", Pref::Bool(true)));
     out.push(("sidebar.verticalTabs", Pref::Bool(config.vertical_tabs)));
+    let density = match config.density.as_str() {
+        "compact" => 1,
+        "touch" => 2,
+        _ => 0,
+    };
+    out.push(("browser.compactmode.show", Pref::Bool(true)));
+    out.push(("browser.uidensity", Pref::Int(density)));
+    out.push((
+        "browser.toolbars.bookmarks.visibility",
+        s(&config.bookmarks_bar),
+    ));
+    out.push((
+        "font.size.variable.x-western",
+        Pref::Int(i64::from(config.font_size)),
+    ));
+    out.push(("general.smoothScroll", Pref::Bool(config.smooth_scrolling)));
 
     // Language: "" = follow the operating system.
     let requested = if config.language == "auto" {

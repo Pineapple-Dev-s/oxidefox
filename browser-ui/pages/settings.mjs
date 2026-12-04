@@ -207,6 +207,18 @@ function collect() {
   return valid ? values : null;
 }
 
+/** Whether the form differs from the saved settings (or holds an invalid value). */
+function unsaved() {
+  if (!snapshot) return false;
+  const values = {};
+  for (const f of fields) {
+    const parsed = parseField(f.kind, f.read());
+    if (!parsed.ok) return true;
+    values[f.key] = parsed.value;
+  }
+  return Object.keys(changes(snapshot.config, values)).length > 0;
+}
+
 async function save(restart) {
   const values = collect();
   if (!values) return banner(L.invalidJson, "error");
@@ -454,8 +466,28 @@ async function main() {
   $("filter").placeholder = L.filter;
   $("filter").setAttribute("aria-label", L.filter);
   $("filter").addEventListener("input", applyFilter);
-  // Ctrl+F stays the page's find bar; "/" jumps to the settings search.
+  $("filter").addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("filter").value) {
+      event.preventDefault();
+      $("filter").value = "";
+      applyFilter();
+    }
+  });
+  // Leaving with unsaved changes asks first.
+  addEventListener("beforeunload", (event) => {
+    if (unsaved()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+  // Ctrl+F stays the page's find bar; "/" jumps to the settings search and
+  // Ctrl+S (⌘S) saves.
   document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      if (!$("save").disabled) save(false);
+      return;
+    }
     if (event.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) {
       event.preventDefault();
       $("filter").focus();

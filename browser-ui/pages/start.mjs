@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -270,6 +270,8 @@ async function main() {
   });
   await setupLook(s);
   await paintSites(s);
+  await paintRecent(s);
+  api?.sessions?.onChanged?.addListener(() => paintRecent(s));
   await paintNotice(s);
   await checkUpdate(settings, s);
 }
@@ -286,6 +288,47 @@ function paintLook(look) {
   $("hello").hidden = !look.showClock;
   $("sites-section").hidden = !look.showSites;
   $("tools-section").hidden = !look.showTools;
+  document.documentElement.classList.toggle("no-recent", !look.showRecent);
+}
+
+/** "Recently closed": one click reopens a tab or a whole window. */
+async function paintRecent(s) {
+  let sessions = [];
+  try {
+    sessions = await api.sessions.getRecentlyClosed({ maxResults: 10 });
+  } catch {
+    return;
+  }
+  const items = recentClosed(sessions, 5);
+  $("recent-title").textContent = s.recent;
+  const list = $("recent");
+  list.replaceChildren();
+  for (const item of items) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    icon.textContent = item.kind === "window" ? "▣" : "↺";
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = item.title;
+    const meta = document.createElement("small");
+    meta.textContent = item.kind === "window" ? s.closedWindow(item.count) : item.host;
+    button.append(icon, title, meta);
+    button.title = item.title;
+    button.addEventListener("click", async () => {
+      try {
+        await api.sessions.restore(item.sessionId);
+      } catch {
+        /* already reopened elsewhere */
+      }
+      paintRecent(s);
+    });
+    li.append(button);
+    list.append(li);
+  }
+  $("recent-section").hidden = items.length === 0;
 }
 
 /**
@@ -336,6 +379,7 @@ async function setupLook(s) {
   $("look-clock-text").textContent = s.showClock;
   $("look-sites-text").textContent = s.showSites;
   $("look-tools-text").textContent = s.showTools;
+  $("look-recent-text").textContent = s.showRecent;
   $("look-reset").textContent = s.resetLook;
   $("look-done").textContent = s.done;
 
@@ -372,6 +416,7 @@ async function setupLook(s) {
     $("look-clock").checked = look.showClock;
     $("look-sites").checked = look.showSites;
     $("look-tools").checked = look.showTools;
+    $("look-recent").checked = look.showRecent;
   }
   paintPanel();
 
@@ -396,6 +441,7 @@ async function setupLook(s) {
     ["look-clock", "showClock"],
     ["look-sites", "showSites"],
     ["look-tools", "showTools"],
+    ["look-recent", "showRecent"],
   ]) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }

@@ -11,7 +11,7 @@ import {
   newerRelease,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -167,4 +167,23 @@ test("start-page look: validation, photo fallback and CSS", () => {
   assert.deepEqual(fitWithin(4000, 3000), { width: 1920, height: 1440 });
   assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 }, "never scaled up");
   assert.deepEqual(fitWithin(1000, 4000, 1000), { width: 250, height: 1000 });
+});
+
+test("recently closed: web pages only, windows counted, limited", () => {
+  const sessions = [
+    { lastModified: 9, tab: { sessionId: "t1", url: "https://www.lemonde.fr/article", title: "Le Monde" } },
+    { lastModified: 8, tab: { sessionId: "t2", url: "moz-extension://abc/pages/start.html", title: "OxideFox" } },
+    { lastModified: 7, window: { sessionId: "w1", tabs: [{ url: "about:blank" }, { url: "https://github.com/", title: "GitHub" }, { url: "http://localhost:3000/" }] } },
+    { lastModified: 6, window: { sessionId: "w2", tabs: [{ url: "about:config" }] } },
+    { lastModified: 5, tab: { sessionId: "t3", url: "https://example.org/", title: "" } },
+    { lastModified: 4, tab: { url: "https://no-id.example/" } },
+  ];
+  assert.deepEqual(recentClosed(sessions), [
+    { sessionId: "t1", kind: "tab", title: "Le Monde", host: "lemonde.fr", count: 1 },
+    { sessionId: "w1", kind: "window", title: "GitHub", host: "github.com", count: 2 },
+    { sessionId: "t3", kind: "tab", title: "example.org", host: "example.org", count: 1 },
+  ]);
+  assert.equal(recentClosed(sessions, 1).length, 1);
+  assert.deepEqual(recentClosed(undefined), []);
+  assert.equal(normalizeLook({ showRecent: false }).showRecent, false);
 });

@@ -511,3 +511,55 @@ html:root.on-photo {
   color: var(--ox-on-accent);
   cursor: pointer;
 }
+
+/* ---- Recently closed ---- */
+
+:root.no-recent #recent-section {
+  display: none;
+}
+
+.recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.recent button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.recent button:hover,
+.recent button:focus-visible {
+  border-color: var(--ox-accent);
+}
+
+.recent .icon {
+  color: var(--ox-accent);
+  text-align: center;
+}
+
+.recent .title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recent small {
+  color: var(--ox-muted);
+  font-size: 12px;
+}

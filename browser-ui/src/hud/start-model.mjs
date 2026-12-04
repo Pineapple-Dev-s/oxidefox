@@ -108,6 +108,9 @@ export const STRINGS = Object.freeze({
     showClock: "Salutation et horloge",
     showSites: "Sites",
     showTools: "Outils",
+    showRecent: "Récemment fermés",
+    recent: "Récemment fermés",
+    closedWindow: (n) => `Fenêtre · ${n} onglet${n > 1 ? "s" : ""}`,
     blur: "Flouter la photo",
     dim: "Assombrir la photo",
     uploadImage: "Votre photo…",
@@ -155,6 +158,9 @@ export const STRINGS = Object.freeze({
     showClock: "Greeting and clock",
     showSites: "Sites",
     showTools: "Tools",
+    showRecent: "Recently closed",
+    recent: "Recently closed",
+    closedWindow: (n) => `Window · ${n} tab${n > 1 ? "s" : ""}`,
     blur: "Blur the photo",
     dim: "Darken the photo",
     uploadImage: "Your photo…",
@@ -391,6 +397,7 @@ export const LOOK_DEFAULTS = Object.freeze({
   showClock: true,
   showSites: true,
   showTools: true,
+  showRecent: true,
 });
 
 /** Largest stored photo (data URL length, about 3 MB of JPEG). */
@@ -419,6 +426,7 @@ export function normalizeLook(raw) {
     showClock: bool("showClock"),
     showSites: bool("showSites"),
     showTools: bool("showTools"),
+    showRecent: bool("showRecent"),
   };
 }
 
@@ -444,4 +452,40 @@ export function backgroundCss(look) {
 export function fitWithin(width, height, max = 1920) {
   const scale = Math.min(1, max / Math.max(width, height, 1));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/**
+ * Recently closed tabs and windows worth offering, from
+ * `browser.sessions.getRecentlyClosed()`: web pages only (http/https), most
+ * recent first, at most `limit`.
+ * @param {unknown} sessions
+ * @param {number} [limit]
+ * @returns {{ sessionId: string, kind: "tab" | "window", title: string, host: string, count: number }[]}
+ */
+export function recentClosed(sessions, limit = 5) {
+  if (!Array.isArray(sessions)) return [];
+  const web = (url) => {
+    try {
+      const u = new URL(String(url ?? ""));
+      return u.protocol === "https:" || u.protocol === "http:" ? u : null;
+    } catch {
+      return null;
+    }
+  };
+  const out = [];
+  for (const entry of sessions) {
+    if (out.length >= limit) break;
+    if (entry?.tab?.sessionId) {
+      const url = web(entry.tab.url);
+      if (!url) continue;
+      const host = url.hostname.replace(/^www\./, "");
+      out.push({ sessionId: String(entry.tab.sessionId), kind: "tab", title: String(entry.tab.title || host), host, count: 1 });
+    } else if (entry?.window?.sessionId) {
+      const tabs = (Array.isArray(entry.window.tabs) ? entry.window.tabs : []).filter((t) => web(t?.url));
+      if (tabs.length === 0) continue;
+      const host = web(tabs[0].url).hostname.replace(/^www\./, "");
+      out.push({ sessionId: String(entry.window.sessionId), kind: "window", title: String(tabs[0].title || host), host, count: tabs.length });
+    }
+  }
+  return out;
 }

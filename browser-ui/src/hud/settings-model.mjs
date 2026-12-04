@@ -10,7 +10,7 @@ export const CUSTOM = "__custom";
 
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
-  { id: "look", keys: ["theme", "accent", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
+  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
   { id: "browsing", keys: ["homepage", "search", "restore_session", "warn_on_close", "ctrl_tab_recent", "passwords", "adblock", "drm"] },
   { id: "privacy", keys: ["privacy", "https_only", "search_suggestions", "doh", "clear_on_exit", "check_updates"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
@@ -25,6 +25,7 @@ export const LABELS = Object.freeze({
       theme: "Thème",
       accent: "Couleur d'accent",
       vertical_tabs: "Onglets verticaux",
+      site_theme: "Thème des sites",
       density: "Densité de la barre d'outils",
       bookmarks_bar: "Barre personnelle (marque-pages)",
       font_size: "Taille du texte des pages (px)",
@@ -50,6 +51,7 @@ export const LABELS = Object.freeze({
       prefs: "Préférences Gecko supplémentaires (JSON)",
     },
     descriptions: {
+      site_theme: "Les sites qui le proposent s'affichent en sombre ou en clair.",
       density: "Espacement des boutons et des onglets : Compacte pour gagner de la place, Tactile pour les écrans tactiles.",
       bookmarks_bar: "Quand afficher la barre de favoris sous la barre d'adresse.",
       font_size: "Taille par défaut du texte des sites, en pixels (10 à 32). Le zoom (Ctrl +) reste disponible.",
@@ -121,6 +123,7 @@ export const LABELS = Object.freeze({
       doh: { off: "Désactivé" },
       language: { auto: "Automatique (système)" },
       density: { normal: "Normale", compact: "Compacte", touch: "Tactile" },
+      site_theme: { browser: "Comme OxideFox", system: "Comme le système", dark: "Sombre", light: "Clair" },
       bookmarks_bar: { always: "Toujours", newtab: "Sur les nouveaux onglets", never: "Jamais" },
       clear_on_exit: { none: "Rien", cookies: "Cookies et données de sites", history: "Historique et session", all: "Tout" },
     },
@@ -132,6 +135,7 @@ export const LABELS = Object.freeze({
       theme: "Theme",
       accent: "Accent colour",
       vertical_tabs: "Vertical tabs",
+      site_theme: "Website theme",
       density: "Toolbar density",
       bookmarks_bar: "Bookmarks toolbar",
       font_size: "Page text size (px)",
@@ -157,6 +161,7 @@ export const LABELS = Object.freeze({
       prefs: "Extra Gecko prefs (JSON)",
     },
     descriptions: {
+      site_theme: "Sites that support it are shown dark or light.",
       density: "Spacing of buttons and tabs: Compact saves room, Touch suits touch screens.",
       bookmarks_bar: "When the bookmarks toolbar shows below the address bar.",
       font_size: "Default text size of websites, in pixels (10 to 32). Zoom (Ctrl +) still works.",

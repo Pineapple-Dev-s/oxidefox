@@ -121,6 +121,17 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "touch" => 2,
         _ => 0,
     };
+    // 0 dark, 1 light, 2 system, 3 browser theme.
+    let site_theme = match config.site_theme.as_str() {
+        "dark" => 0,
+        "light" => 1,
+        "system" => 2,
+        _ => 3,
+    };
+    out.push((
+        "layout.css.prefers-color-scheme.content-override",
+        Pref::Int(site_theme),
+    ));
     out.push(("browser.compactmode.show", Pref::Bool(true)));
     out.push(("browser.uidensity", Pref::Int(density)));
     out.push((
@@ -458,7 +469,12 @@ mod tests {
         c.warn_on_close = false;
         c.ctrl_tab_recent = true;
         c.search_suggestions = false;
+        c.site_theme = "dark".into();
         let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "layout.css.prefers-color-scheme.content-override"),
+            Some(&Pref::Int(0))
+        );
         assert_eq!(
             pref(&p, "browser.warnOnQuitShortcut"),
             Some(&Pref::Bool(false))

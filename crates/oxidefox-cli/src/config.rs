@@ -74,6 +74,9 @@ pub struct Config {
     pub adblock: bool,
     /// Native vertical tabs.
     pub vertical_tabs: bool,
+    /// Colour scheme web pages are asked for: `"browser"` (follow the
+    /// OxideFox theme), `"system"`, `"dark"` or `"light"`.
+    pub site_theme: String,
     /// Toolbar density: `"normal"`, `"compact"` or `"touch"`.
     pub density: String,
     /// Bookmarks toolbar: `"always"`, `"newtab"` or `"never"`.
@@ -122,6 +125,7 @@ impl Default for Config {
             doh: "off".into(),
             adblock: true,
             vertical_tabs: true,
+            site_theme: "browser".into(),
             density: "normal".into(),
             bookmarks_bar: "newtab".into(),
             font_size: 16,
@@ -197,6 +201,9 @@ pub const SEARCH_ENGINES: &[SearchEngine] = &[
 /// Search engines Firefox always ships under these exact names; the others
 /// are added through the `SearchEngines` policy.
 pub const BUILT_IN_ENGINES: &[&str] = &["duckduckgo", "google", "bing"];
+
+/// Accepted `site_theme` values.
+pub const SITE_THEMES: &[&str] = &["browser", "system", "dark", "light"];
 
 /// Accepted `density` values.
 pub const DENSITIES: &[&str] = &["normal", "compact", "touch"];
@@ -286,6 +293,11 @@ pub const KEYS: &[KeyDoc] = &[
         key: "vertical_tabs",
         values: "true | false",
         help: "tabs in a vertical sidebar",
+    },
+    KeyDoc {
+        key: "site_theme",
+        values: "browser | system | dark | light",
+        help: "colour scheme web pages are asked for (dark mode of sites)",
     },
     KeyDoc {
         key: "density",
@@ -522,6 +534,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         }
         "https_only" => config.https_only = want_bool(value)?,
         "density" => config.density = want_choice(value, DENSITIES)?,
+        "site_theme" => config.site_theme = want_choice(value, SITE_THEMES)?,
         "bookmarks_bar" => config.bookmarks_bar = want_choice(value, BOOKMARKS_BAR)?,
         "font_size" => {
             let n = match value {
@@ -662,6 +675,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "doh"
                         | "clear_on_exit"
                         | "density"
+                        | "site_theme"
                         | "bookmarks_bar"
                 ) =>
             {
@@ -689,6 +703,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "vertical_tabs" => Json::Bool(config.vertical_tabs),
         "https_only" => Json::Bool(config.https_only),
         "density" => Json::String(config.density.clone()),
+        "site_theme" => Json::String(config.site_theme.clone()),
         "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),
         "font_size" => Json::Number(f64::from(config.font_size)),
         "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
@@ -1018,6 +1033,9 @@ mod tests {
         apply(&mut c, "https_only", &value_from_cli("https_only", "non")).unwrap();
         apply(&mut c, "density", &Json::String("Compact".into())).unwrap();
         assert!(apply(&mut c, "density", &Json::String("tiny".into())).is_err());
+        apply(&mut c, "site_theme", &value_from_cli("site_theme", "Dark")).unwrap();
+        assert_eq!(c.site_theme, "dark");
+        assert!(apply(&mut c, "site_theme", &Json::String("sepia".into())).is_err());
         apply(&mut c, "bookmarks_bar", &Json::String("always".into())).unwrap();
         apply(&mut c, "font_size", &value_from_cli("font_size", "18")).unwrap();
         assert_eq!(c.font_size, 18);

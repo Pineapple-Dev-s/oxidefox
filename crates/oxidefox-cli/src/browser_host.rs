@@ -406,6 +406,12 @@ fn options(key: &str) -> Option<Json> {
                     .map(|(id, _)| (id.to_string(), id.to_string())),
             )
             .collect(),
+        "site_theme" => vec![
+            ("browser".into(), "Like OxideFox".into()),
+            ("system".into(), "Like the system".into()),
+            ("dark".into(), "Dark".into()),
+            ("light".into(), "Light".into()),
+        ],
         "density" => vec![
             ("normal".into(), "Normal".into()),
             ("compact".into(), "Compact".into()),

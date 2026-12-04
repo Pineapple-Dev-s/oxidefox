@@ -56,8 +56,38 @@ export function normalizeSettings(managed, manifestVersion) {
 const TLDISH = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i;
 
 /**
+ * Search shortcuts ("bangs") of the start-page box: `!w guadeloupe` or
+ * `guadeloupe !w` searches Wikipedia instead of the default engine.
+ */
+export const BANGS = Object.freeze({
+  w: { name: "Wikipédia", url: "https://fr.wikipedia.org/w/index.php?search={q}" },
+  we: { name: "Wikipedia (en)", url: "https://en.wikipedia.org/w/index.php?search={q}" },
+  yt: { name: "YouTube", url: "https://www.youtube.com/results?search_query={q}" },
+  gh: { name: "GitHub", url: "https://github.com/search?q={q}" },
+  m: { name: "OpenStreetMap", url: "https://www.openstreetmap.org/search?query={q}" },
+  mdn: { name: "MDN", url: "https://developer.mozilla.org/search?q={q}" },
+  rs: { name: "docs.rs", url: "https://docs.rs/releases/search?query={q}" },
+  g: { name: "Google", url: "https://www.google.com/search?q={q}" },
+  ddg: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={q}" },
+});
+
+/**
+ * Find a bang at the start or the end of the input.
+ * @param {string} text trimmed input
+ * @returns {{url: string, query: string} | null}
+ */
+export function parseBang(text) {
+  const match = /^!(\w+)\s+(.+)$/.exec(text) ?? /^(.+?)\s+!(\w+)$/.exec(text);
+  if (!match) return null;
+  const [key, query] = text.startsWith("!") ? [match[1], match[2]] : [match[2], match[1]];
+  const bang = BANGS[key.toLowerCase()];
+  return bang ? { url: bang.url, query: query.trim() } : null;
+}
+
+/**
  * Turn what the user typed into a URL to open: a URL or a bare domain opens
- * directly, `localhost[:port]` too, anything else is searched.
+ * directly, `localhost[:port]` too, a {@link BANGS} shortcut searches that
+ * site, anything else is searched with the default engine.
  * @param {string} input
  * @param {string} searchUrl template containing `{q}`
  * @returns {string | null} null for blank input
@@ -65,6 +95,8 @@ const TLDISH = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i;
 export function resolveInput(input, searchUrl = START_DEFAULTS.searchUrl) {
   const text = String(input ?? "").trim();
   if (text === "") return null;
+  const bang = parseBang(text);
+  if (bang) return bang.url.replace("{q}", encodeURIComponent(bang.query));
   if (/^(https?|file|about|moz-extension):/i.test(text)) return text;
   if (/^localhost(:\d+)?(\/\S*)?$/i.test(text) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/\S*)?$/.test(text)) {
     return `http://${text}`;
@@ -338,6 +370,16 @@ export const KEY_SHEET = Object.freeze({
       ],
     },
     {
+      title: "Recherche rapide (page de démarrage)",
+      rows: [
+        ["!w", "Wikipédia — ex. « !w Guadeloupe »"],
+        ["!yt", "YouTube"],
+        ["!gh", "GitHub"],
+        ["!m", "Carte OpenStreetMap"],
+        ["!mdn", "Documentation web MDN"],
+      ],
+    },
+    {
       title: "OxideFox",
       rows: [
         ["Alt+K", "Barre de commandes"],
@@ -368,6 +410,16 @@ export const KEY_SHEET = Object.freeze({
         ["Ctrl+D", "Bookmark this page"],
         ["Ctrl+H", "History"],
         ["Ctrl++", "Zoom"],
+      ],
+    },
+    {
+      title: "Quick search (start page)",
+      rows: [
+        ["!we", "Wikipedia — e.g. “!we Guadeloupe”"],
+        ["!yt", "YouTube"],
+        ["!gh", "GitHub"],
+        ["!m", "OpenStreetMap map"],
+        ["!mdn", "MDN web docs"],
       ],
     },
     {

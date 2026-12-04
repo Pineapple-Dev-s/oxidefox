@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  parseBang,
   KEY_SHEET,
   shortcutKeys,
   opensKeySheet,
@@ -208,4 +209,16 @@ test("key sheet: '?' opens it, but not while typing", () => {
   assert.equal(opensKeySheet({ key: "?" }, { tagName: "DIV", isContentEditable: true }), false);
   assert.equal(opensKeySheet({ key: "?", ctrlKey: true }, body), false);
   assert.equal(opensKeySheet({ key: "/" }, body), false);
+});
+
+test("bangs search another site, before or after the words", () => {
+  assert.equal(resolveInput("!w Pointe-à-Pitre"), "https://fr.wikipedia.org/w/index.php?search=Pointe-%C3%A0-Pitre");
+  assert.equal(resolveInput("rust traits !GH"), "https://github.com/search?q=rust%20traits");
+  assert.equal(resolveInput("!yt  lofi  "), "https://www.youtube.com/results?search_query=lofi");
+  // Unknown bangs and lone bangs are plain searches.
+  assert.equal(parseBang("!nope cats"), null);
+  assert.equal(parseBang("!w"), null);
+  assert.equal(resolveInput("!nope cats", "https://s.example/?q={q}"), "https://s.example/?q=!nope%20cats");
+  // A URL is never mistaken for a bang.
+  assert.equal(resolveInput("https://example.org/!w x"), "https://example.org/!w x");
 });

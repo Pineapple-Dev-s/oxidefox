@@ -581,17 +581,18 @@ html:root.on-photo {
 }
 
 .keys-sheet {
-  width: min(560px, calc(100vw - 32px));
+  width: min(820px, calc(100vw - 32px));
 }
 
 .key-groups {
   display: grid;
-  gap: var(--ox-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--ox-space-2) var(--ox-space-4);
 }
 
 .key-groups dl {
   display: grid;
-  grid-template-columns: 9.5rem 1fr;
+  grid-template-columns: 8.5rem 1fr;
   gap: 6px 16px;
   margin: 0;
   font-size: 13px;

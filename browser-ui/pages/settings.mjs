@@ -383,6 +383,9 @@ async function main() {
     return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
   }
   render(lang);
+  if (Array.isArray(snapshot.warnings) && snapshot.warnings.length > 0) {
+    banner(L.configWarnings, "error", snapshot.warnings.join("\n"));
+  }
   await systemSection();
   await showBackups(lang);
   rpc("browser.info")

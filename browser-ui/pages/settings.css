@@ -191,6 +191,7 @@ textarea:focus {
 .banner code {
   font-family: var(--ox-font-mono);
   user-select: all;
+  white-space: pre-line;
 }
 
 button.inline {

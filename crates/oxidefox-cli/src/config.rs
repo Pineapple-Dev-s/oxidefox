@@ -801,14 +801,48 @@ pub fn save(path: &Path, config: &Config) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
+    // A hand-edited file that no longer parses is kept aside instead of
+    // being silently replaced, so the user's edits are never lost.
+    if let Ok(text) = fs::read_to_string(path) {
+        let text = text.trim_start_matches('\u{feff}').trim();
+        if !text.is_empty() && !matches!(Json::parse(text), Ok(Json::Object(_))) {
+            let _ = fs::copy(path, broken_copy(path));
+        }
+    }
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, to_document(config)).map_err(|e| format!("{}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Where [`save`] keeps an unreadable config file (`config.broken.json`).
+pub fn broken_copy(path: &Path) -> PathBuf {
+    path.with_extension("broken.json")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_over_a_broken_file_keeps_a_copy() {
+        let dir =
+            std::env::temp_dir().join(format!("oxidefox-config-broken-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.json");
+        fs::write(&file, "{ \"theme\": \"light\", oops").unwrap();
+        save(&file, &Config::default()).unwrap();
+        assert_eq!(
+            fs::read_to_string(broken_copy(&file)).unwrap(),
+            "{ \"theme\": \"light\", oops"
+        );
+        assert_eq!(load(&file).config, Config::default());
+        // A valid file is simply replaced.
+        fs::remove_file(broken_copy(&file)).unwrap();
+        save(&file, &Config::default()).unwrap();
+        assert!(!broken_copy(&file).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn empty_and_missing_mean_defaults() {

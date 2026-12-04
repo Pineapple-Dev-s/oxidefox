@@ -182,6 +182,11 @@ impl BrowserHost {
             if state.0 == "checking" || state.0 == "downloading" {
                 return Ok(self.update_get_locked(&state));
             }
+            // Already downloaded and verified: nothing more to fetch.
+            if let Some(tag) = crate::update::pending(&self.data_dir()) {
+                *state = ("ready".into(), tag);
+                return Ok(self.update_get_locked(&state));
+            }
             *state = ("checking".into(), String::new());
         }
         let shared = Arc::clone(&self.update);

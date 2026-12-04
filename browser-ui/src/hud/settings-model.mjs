@@ -79,6 +79,10 @@ export const LABELS = Object.freeze({
     confirmInSettings: "Dans la page Paramètres de Windows qui vient de s'ouvrir, choisissez OxideFox.",
     nowDefault: "OxideFox est maintenant votre navigateur par défaut.",
     configWarnings: "config.json contient des erreurs ; les valeurs concernées sont remplacées par les valeurs par défaut. Si vous enregistrez, une copie du fichier illisible est gardée dans config.broken.json.",
+    exportSettings: "Exporter",
+    importSettings: "Importer…",
+    imported: (n, ignored) => `${n} réglage(s) importé(s)${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}. Redémarrez pour appliquer.`,
+    importFailed: "Fichier de réglages illisible : un objet JSON est attendu (comme config.json).",
     backups: "Sauvegardes du profil",
     backupsHint: "Favoris, historique, mots de passe, cookies et session. Une copie automatique chaque semaine ; les 5 dernières sont gardées.",
     backupNow: "Sauvegarder au redémarrage",
@@ -169,6 +173,10 @@ export const LABELS = Object.freeze({
     confirmInSettings: "In the Windows Settings page that just opened, choose OxideFox.",
     nowDefault: "OxideFox is now your default browser.",
     configWarnings: "config.json has errors; the affected values fall back to their defaults. If you save, an unreadable file is kept as config.broken.json.",
+    exportSettings: "Export",
+    importSettings: "Import…",
+    imported: (n, ignored) => `${n} setting(s) imported${ignored.length ? `; ignored: ${ignored.join(", ")}` : ""}. Restart to apply.`,
+    importFailed: "Unreadable settings file: a JSON object is expected (like config.json).",
     backups: "Profile backups",
     backupsHint: "Bookmarks, history, passwords, cookies and session. An automatic copy every week; the last 5 are kept.",
     backupNow: "Back up at restart",
@@ -331,4 +339,40 @@ export function backupRows(list, lang) {
         pending: b.name === pendingName,
       };
     });
+}
+
+/** Settings that describe this machine rather than the user's taste. */
+export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts"]);
+
+/**
+ * The portable part of a config, for "Export": machine-specific keys left out.
+ * @param {Record<string, unknown>} config
+ */
+export function exportConfig(config) {
+  const out = { _comment: "OxideFox settings — import them from Settings > Import…" };
+  for (const [key, value] of Object.entries(config ?? {})) {
+    if (!MACHINE_KEYS.includes(key) && !key.startsWith("_")) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Values to import from an exported file (or a whole config.json): only known,
+ * portable keys are kept; the rest is reported as ignored.
+ * @param {string} text
+ * @param {string[]} knownKeys
+ * @returns {{ values: Record<string, unknown>, ignored: string[] }}
+ * @throws {Error} when the text is not a JSON object
+ */
+export function importValues(text, knownKeys) {
+  const doc = JSON.parse(String(text ?? "").replace(/^\uFEFF/, ""));
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("not an object");
+  const values = {};
+  const ignored = [];
+  for (const [key, value] of Object.entries(doc)) {
+    if (key.startsWith("_")) continue;
+    if (knownKeys.includes(key) && !MACHINE_KEYS.includes(key)) values[key] = value;
+    else ignored.push(key);
+  }
+  return { values, ignored };
 }

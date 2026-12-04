@@ -259,3 +259,27 @@ button.inline:disabled {
 #backups .row small {
   margin: 0;
 }
+
+.actions .file-button {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.actions .file-button:hover,
+.actions .file-button:focus-within {
+  border-color: var(--ox-accent);
+}
+
+.actions .file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}

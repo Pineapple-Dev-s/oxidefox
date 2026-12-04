@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -197,7 +197,6 @@ async function save(restart) {
   if (reply && !reply.ok) banner(L.noRestart, "error");
 }
 
-/** "System" section: default-browser status and button. */
 /** A settings row: a label with a status line, and an action button. */
 function actionRow(title, status, buttonText, id) {
   const row = document.createElement("div");
@@ -388,6 +387,8 @@ async function main() {
     snapshot = await rpc("browser.config.get");
   } catch {
     for (const id of ["save", "save-restart", "reset"]) $(id).disabled = true;
+    $("export").hidden = true;
+    $("import").closest("label").hidden = true;
     return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
   }
   render(lang);
@@ -401,6 +402,36 @@ async function main() {
     .catch(() => {});
   $("save").addEventListener("click", () => save(false));
   $("save-restart").addEventListener("click", () => save(true));
+  $("export").textContent = L.exportSettings;
+  $("import-text").textContent = L.importSettings;
+  $("export").addEventListener("click", () => {
+    const text = `${JSON.stringify(exportConfig(snapshot.config), null, 2)}\n`;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    link.download = `oxidefox-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  });
+  $("import").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = importValues(await file.text(), snapshot.keys.map((k) => k.key));
+    } catch {
+      return banner(L.importFailed, "error");
+    }
+    try {
+      snapshot = await rpc("browser.config.set", { values: parsed.values });
+      render(lang);
+      banner(L.imported(Object.keys(parsed.values).length, parsed.ignored), "ok");
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
+  });
   $("reset").addEventListener("click", async () => {
     if (!confirm(L.confirmReset)) return;
     try {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -151,4 +151,16 @@ test("backup rows: labels, sizes and the queued restore", () => {
 test("descriptions exist in both languages for the same keys", () => {
   assert.deepEqual(Object.keys(LABELS.fr.descriptions).sort(), Object.keys(LABELS.en.descriptions).sort());
   for (const key of Object.keys(LABELS.fr.descriptions)) assert.ok(LABELS.fr.keys[key], `${key} is a known setting`);
+});
+
+test("settings export leaves machine keys out and import filters unknown ones", () => {
+  const exported = exportConfig({ theme: "light", accent: "#2563eb", daemon_port: 9477, rdp_port: 9478, shortcuts: true, _help: "x" });
+  assert.deepEqual(Object.keys(exported), ["_comment", "theme", "accent"]);
+  const known = ["theme", "accent", "daemon_port", "font_size"];
+  const { values, ignored } = importValues(`\uFEFF${JSON.stringify({ ...exported, daemon_port: 1, wallpaper: "x", font_size: 18 })}`, known);
+  assert.deepEqual(values, { theme: "light", accent: "#2563eb", font_size: 18 });
+  assert.deepEqual(ignored, ["daemon_port", "wallpaper"]);
+  assert.throws(() => importValues("[1, 2]", known));
+  assert.throws(() => importValues("{oops", known));
+  assert.throws(() => importValues("null", known));
 });

@@ -306,6 +306,19 @@ def main() -> int:
     langs = ", ".join(["en-US", *languages])
     start = "Double-cliquez sur OxideFox.exe" if windows else "Lancez ./OxideFox"
     start_en = "Double-click OxideFox.exe" if windows else "Run ./OxideFox"
+    smartscreen = (
+        "Au premier lancement, Windows SmartScreen peut afficher « Windows a\n"
+        "protégé votre ordinateur » (OxideFox n'est pas encore signé) : cliquez\n"
+        "sur « Informations complémentaires » puis « Exécuter quand même ».\n\n"
+        if windows
+        else ""
+    )
+    smartscreen_en = (
+        "Windows SmartScreen may warn on the first start (OxideFox is not signed\n"
+        "yet): click \"More info\", then \"Run anyway\".\n"
+        if windows
+        else ""
+    )
     readme = f"""OxideFox {args.version} ({args.target}): Gecko {version}
 
 FRANÇAIS
@@ -317,7 +330,7 @@ installer.
 1. Extrayez TOUTE l'archive dans un dossier (par ex. Documents\\OxideFox).
 2. {start}.
 
-Votre profil OxideFox est séparé de tout autre navigateur.
+{smartscreen}Votre profil OxideFox est séparé de tout autre navigateur.
 Langues incluses : {langs} (la langue du système est choisie
 automatiquement).
 
@@ -363,7 +376,7 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 
 1. Extract the WHOLE archive into a folder.
 2. {start_en}.
-
+{smartscreen_en}
 Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
 `oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,

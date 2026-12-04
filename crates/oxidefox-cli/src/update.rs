@@ -333,10 +333,35 @@ pub fn update_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("update")
 }
 
+/// A system tool: on Windows the copy in `%SystemRoot%\System32` (Git for
+/// Windows ships a GNU `tar` that cannot read `.zip`), started without a
+/// console window since the launcher is a GUI program.
+fn system_tool(name: &str) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let exe = PathBuf::from(root)
+            .join("System32")
+            .join(format!("{name}.exe"));
+        let mut command = Command::new(if exe.is_file() {
+            exe
+        } else {
+            PathBuf::from(format!("{name}.exe"))
+        });
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(name)
+    }
+}
+
 /// Download `url` with the system `curl` into `dest` (or return the body
 /// when `dest` is `None`).
 pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
-    let mut command = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    let mut command = system_tool("curl");
     command.args([
         "-fsSL",
         "--retry",
@@ -350,11 +375,6 @@ pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
         command.arg("-o").arg(path);
     }
     command.arg(url).stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let output = command.output().map_err(|err| {
         io::Error::new(
             err.kind(),
@@ -416,7 +436,8 @@ pub fn stage(
     } else {
         log("warning: the release has no SHA256SUMS.txt; the archive is not verified");
     }
-    let status = Command::new("tar")
+    let status = system_tool("tar")
+        .stdin(Stdio::null())
         .arg("-xf")
         .arg(&archive)
         .arg("-C")
@@ -689,6 +710,49 @@ mod tests {
         cleanup(&install);
         assert!(!install.join("gecko.old-update").exists());
         assert!(!install.join("oxidefox.old-update").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Manual check against a local server (`OXIDEFOX_UPDATE_TEST_URL`).
+    #[test]
+    fn stage_and_apply_from_a_local_server() {
+        let Ok(base) = std::env::var("OXIDEFOX_UPDATE_TEST_URL") else {
+            return;
+        };
+        let root = std::env::temp_dir().join("oxidefox-update-live");
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let install = root.join("install");
+        fs::create_dir_all(install.join("gecko")).unwrap();
+        fs::write(install.join("oxidefox"), "old").unwrap();
+        let release = Release {
+            tag: "v9.9.9".into(),
+            page: String::new(),
+            asset: "OxideFox-v9.9.9-linux-x64.tar.gz".into(),
+            url: format!("{base}/OxideFox-v9.9.9-linux-x64.tar.gz"),
+            size: 0,
+            sums_url: Some(format!("{base}/SHA256SUMS.txt")),
+        };
+        let mut log = |line: &str| eprintln!("{line}");
+        stage(&release, &data, &mut log).unwrap();
+        assert_eq!(apply(&data, &install).unwrap().as_deref(), Some("v9.9.9"));
+        assert_eq!(
+            fs::read_to_string(install.join("oxidefox")).unwrap(),
+            "new\n"
+        );
+        // A tampered checksum is refused before anything is extracted.
+        let bad = Release {
+            sums_url: Some(format!("{base}/BAD-SUMS.txt")),
+            ..release
+        };
+        let err = stage(&bad, &data, &mut log).unwrap_err();
+        assert!(err.contains("checksum mismatch"), "{err}");
+        assert_eq!(pending(&data), None);
         let _ = fs::remove_dir_all(root);
     }
 }

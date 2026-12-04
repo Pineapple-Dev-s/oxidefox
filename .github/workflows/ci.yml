@@ -165,14 +165,15 @@ jobs:
             [ -f "$f" ] || continue
             name=$(basename "$f" .png)
             out=$(python scripts/ci-preview.py "$f" "/tmp/$name.jpg" 2>&1) || { report "$name: $out"; continue; }
-            base64 -w0 "/tmp/$name.jpg" | fold -w 60000 > "/tmp/$name.b64"
+            # fold leaves the last line unterminated: add the newline `read` needs.
+            { base64 -w0 "/tmp/$name.jpg" | fold -w 60000; echo; } | sed '/^$/d' > "/tmp/$name.b64"
             total=$(wc -l < "/tmp/$name.b64"); part=0
             while IFS= read -r chunk; do
               part=$((part + 1))
               if res=$(gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name · $part/$total" -f head_sha="$HEAD_SHA" \
                 -f status=completed -f conclusion=neutral -f "output[title]=$name $part/$total" \
                 -f "output[summary]=JPEG preview of the real browser (base64 in the text field)" -f "output[text]=$chunk" 2>&1); then
-                report "published $name $part/$total ($(stat -c %s "/tmp/$name.jpg") bytes)"
+                report "published $name $part/$total ($(stat -c %s "/tmp/$name.jpg") bytes, id $(echo "$res" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])'))"
               else
                 report "$name: $(echo "$res" | tail -c 300 | tr '\n' ' ')"
               fi

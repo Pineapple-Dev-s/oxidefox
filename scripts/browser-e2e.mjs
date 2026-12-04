@@ -136,7 +136,7 @@ class Marionette {
 }
 
 async function tour(port) {
-  const results = { startPage: false, settings: false, shots: [] };
+  const results = { startPage: false, settings: false, hiddenOk: true, panels: [], shots: [] };
   mkdirSync(shotsDir, { recursive: true });
   const m = await Marionette.open(port, Date.now() + 60000);
   try {
@@ -196,6 +196,32 @@ async function tour(port) {
     results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
     console.log(`browser-e2e: new tab → ${startUrl || "(default)"} ("${title}")`);
     await shot("01-start-page");
+    // Page script helper: returns null when the page refuses inspection.
+    const run = async (script) => {
+      try {
+        return (await m.send("WebDriver:ExecuteScript", { script, args: [] })).value;
+      } catch (err) {
+        console.log(`browser-e2e: script refused (${err.message.trim()})`);
+        return null;
+      }
+    };
+    // Regression guard: an element marked `hidden` must never be visible
+    // (a component `display` rule once showed an empty update pill).
+    const strayHidden = 'return [...document.querySelectorAll("[hidden]")].filter((e) => getComputedStyle(e).display !== "none").map((e) => e.id || e.className)';
+    const stray = await run(strayHidden);
+    if (Array.isArray(stray) && stray.length > 0) {
+      results.hiddenOk = false;
+      console.error(`browser-e2e: hidden elements are visible on the start page: ${stray.join(", ")}`);
+    }
+    // The Customize panel with a background preset, then back to the defaults.
+    const opened = await run(
+      'document.getElementById("customize").click(); document.querySelector(".swatch-aurora")?.click(); return document.getElementById("look").open && document.documentElement.classList.contains("custom-bg");',
+    );
+    if (opened) {
+      results.panels.push("customize");
+      await shot("05-customize");
+      await run('document.getElementById("look-reset").click(); document.getElementById("look").close(); return true;');
+    }
     if (startUrl.startsWith("moz-extension://")) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
       await new Promise((r) => setTimeout(r, 2000));
@@ -208,6 +234,19 @@ async function tour(port) {
       results.settings = rows >= 10;
       console.log(`browser-e2e: settings page shows ${rows} settings`);
       await shot("02-settings");
+      const extras = await run(
+        'window.scrollTo(0, document.body.scrollHeight); return { backups: !!document.getElementById("backups"), update: !!document.getElementById("update-now"), defaultBrowser: !!document.getElementById("make-default") };',
+      );
+      if (extras) {
+        for (const [name, present] of Object.entries(extras)) if (present) results.panels.push(name);
+        console.log(`browser-e2e: settings extras ${JSON.stringify(extras)}`);
+        await shot("06-settings-system");
+      }
+      const strayInSettings = await run(strayHidden);
+      if (Array.isArray(strayInSettings) && strayInSettings.length > 0) {
+        results.hiddenOk = false;
+        console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
+      }
     }
     await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
     await shot("03-web-page");
@@ -333,7 +372,10 @@ try {
         console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);
         if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
         if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");
-        if (expectStart && !(t.startPage && t.settings)) ok = false;
+        console.log(`browser-e2e: panels ${t.panels.join(", ") || "(none)"}`);
+        // Through the launcher, the settings page must offer the backups.
+        if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups"))) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

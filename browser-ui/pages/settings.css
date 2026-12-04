@@ -316,3 +316,7 @@ button.inline:disabled {
 .row .buttons button.inline {
   justify-self: auto;
 }
+
+.row small a {
+  color: var(--ox-accent);
+}

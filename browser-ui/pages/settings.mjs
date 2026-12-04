@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -292,7 +292,13 @@ function folderRow() {
 
 function updateRow(state, version) {
   const ready = (tag) => {
-    small.textContent = L.updateReady(tag);
+    small.textContent = `${L.updateReady(tag)} `;
+    const notes = document.createElement("a");
+    notes.href = releasePage(tag);
+    notes.target = "_blank";
+    notes.rel = "noopener";
+    notes.textContent = L.whatsNew;
+    small.append(notes);
     button.textContent = L.restartNow;
     button.disabled = false;
     button.dataset.ready = "1";

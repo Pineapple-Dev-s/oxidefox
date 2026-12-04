@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -171,4 +171,12 @@ test("settings filter ignores accents, case and word order", () => {
   assert.ok(matchesQuery("Taille du texte des pages (px)", "pages taille"));
   assert.ok(!matchesQuery("Taille du texte", "taille police"));
   assert.ok(matchesQuery("anything", "   "));
+});
+
+test("release notes link: tags only", () => {
+  assert.equal(releasePage("v0.5.0-preview.1"), `${RELEASES}/tag/v0.5.0-preview.1`);
+  assert.equal(releasePage("v1.2.3"), `${RELEASES}/tag/v1.2.3`);
+  assert.equal(releasePage("../../evil"), RELEASES);
+  assert.equal(releasePage("v1.2.3/../../x"), RELEASES);
+  assert.equal(releasePage(null), RELEASES);
 });

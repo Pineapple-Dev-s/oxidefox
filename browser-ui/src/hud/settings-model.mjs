@@ -8,6 +8,19 @@
 /** Select value that reveals a free-text field (custom search URL). */
 export const CUSTOM = "__custom";
 
+/** Where OxideFox releases are published. */
+export const RELEASES = "https://github.com/Pineapple-Dev-s/oxidefox/releases";
+
+/**
+ * The release-notes page of a tag, or the releases list for anything that
+ * does not look like a tag.
+ * @param {unknown} tag e.g. `"v0.5.0-preview.1"`
+ * @returns {string}
+ */
+export function releasePage(tag) {
+  return typeof tag === "string" && /^v\d+\.\d+\.\d+[\w.-]*$/.test(tag) ? `${RELEASES}/tag/${tag}` : RELEASES;
+}
+
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
@@ -107,6 +120,7 @@ export const LABELS = Object.freeze({
     dataFolderHint: "Profil, réglages, sauvegardes et journaux.",
     openFolder: "Ouvrir le dossier",
     openLog: "Voir le journal",
+    whatsNew: "Nouveautés",
     openedAt: (p) => `Ouvert : ${p}`,
     updates: "Mises à jour",
     version: (v) => `Version ${v}`,
@@ -217,6 +231,7 @@ export const LABELS = Object.freeze({
     dataFolderHint: "Profile, settings, backups and logs.",
     openFolder: "Open the folder",
     openLog: "View the log",
+    whatsNew: "What's new",
     openedAt: (p) => `Opened: ${p}`,
     updates: "Updates",
     version: (v) => `Version ${v}`,

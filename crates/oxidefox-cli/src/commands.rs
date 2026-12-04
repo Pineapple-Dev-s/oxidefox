@@ -16,6 +16,7 @@ use oxidefox_cli::resilience::{CrashGuard, SAFE_MODE_AFTER};
 use oxidefox_cli::shortcuts::{self, Place};
 use oxidefox_cli::update;
 use oxidefox_cli::{personalize, profile};
+use oxidefox_protocol::Json;
 
 use crate::{flag, parse_flags, port_flag, usage_error};
 
@@ -214,7 +215,23 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         Err(err) => report(false, "engine", err.clone()),
     }
     match profile::default_extension_dir() {
-        Some(dir) => report(true, "hud", dir.display().to_string()),
+        Some(dir) => {
+            // A HUD from another release may not speak this launcher's
+            // methods: flag a half-updated folder.
+            let version = hud_version(&dir);
+            let current = env!("CARGO_PKG_VERSION");
+            match version {
+                Some(v) if v != current => report(
+                    false,
+                    "hud",
+                    format!(
+                        "{} is version {v} but the launcher is {current}: extract the whole release archive again",
+                        dir.display()
+                    ),
+                ),
+                _ => report(true, "hud", dir.display().to_string()),
+            }
+        }
         None => report(
             false,
             "hud",
@@ -348,6 +365,15 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
     } else {
         println!("{problems} problem(s) found.");
         ExitCode::FAILURE
+    }
+}
+
+/// The `version` of the HUD's `manifest.json`, when readable.
+fn hud_version(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join("manifest.json")).ok()?;
+    match Json::parse(&text).ok()?.get("version") {
+        Some(Json::String(v)) => Some(v.clone()),
+        _ => None,
     }
 }
 

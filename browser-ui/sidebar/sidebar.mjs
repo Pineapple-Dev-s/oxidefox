@@ -32,6 +32,8 @@ function show(value, label) {
 }
 
 $("#out-copy").addEventListener("click", () => navigator.clipboard.writeText(JSON.stringify(lastOutput, null, 2)));
+// The browser's own settings (theme, search, privacy…) live on the options page.
+$("#open-options")?.addEventListener("click", () => globalThis.browser?.runtime?.openOptionsPage?.());
 
 // --- daemon status --------------------------------------------------------------
 

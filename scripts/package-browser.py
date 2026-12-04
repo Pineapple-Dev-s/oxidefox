@@ -349,6 +349,8 @@ Toujours inclus :
 - Mode sans échec : après deux plantages au démarrage, les préférences
   avancées sont mises de côté et un bandeau l'indique.
 - Page de démarrage : épinglez vos sites (★), masquez-en (×), ajoutez-en (+).
+- Bouton ⚙ de la page de démarrage : fonds (aurore, océan…) ou votre photo,
+  et choix des sections affichées.
 
 ENGLISH
 -------

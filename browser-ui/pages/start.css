@@ -285,3 +285,233 @@ h2 {
   max-width: 640px;
   text-align: center;
 }
+
+/* ---- Personal background (the Customize panel) ---- */
+
+:root.custom-bg body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--start-bg);
+  pointer-events: none;
+}
+
+:root.custom-bg body {
+  background: var(--ox-obsidian);
+}
+
+:root.blurred body::before {
+  inset: -90px;
+  filter: blur(18px) saturate(1.1);
+}
+
+/* Photos and the dark presets keep light text in every theme. */
+html:root.on-photo {
+  --ox-obsidian: #09090b;
+  --ox-carbon: rgb(24 24 27 / 0.62);
+  --ox-hairline: rgb(255 255 255 / 0.14);
+  --ox-titanium: #fafafa;
+  --ox-muted: #d4d4d8;
+  color-scheme: dark;
+}
+
+:root.on-photo .tiles a,
+:root.on-photo .pill,
+:root.on-photo #search-form,
+:root.on-photo .tools button {
+  backdrop-filter: blur(12px);
+}
+
+:root.on-photo h1 {
+  text-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.customize {
+  position: fixed;
+  right: var(--ox-space-4);
+  bottom: var(--ox-space-4);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font-size: 18px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition: transform 0.2s ease;
+}
+
+.customize:hover {
+  transform: rotate(45deg);
+  border-color: var(--ox-accent);
+}
+
+.look {
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--ox-hairline);
+  border-radius: 16px;
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  padding: var(--ox-space-4);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.5);
+}
+
+.look::backdrop {
+  background: rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.look h2 {
+  margin: 0 0 var(--ox-space-3);
+  font-size: 18px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ox-titanium);
+}
+
+.look h3 {
+  margin: var(--ox-space-3) 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ox-muted);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.swatch {
+  position: relative;
+  height: 56px;
+  border-radius: 10px;
+  border: 2px solid var(--ox-hairline);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: var(--ox-carbon);
+}
+
+.swatch span {
+  width: 100%;
+  font-size: 11px;
+  padding: 3px 6px;
+  text-align: left;
+  color: #fafafa;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
+}
+
+.swatch-accent {
+  background: radial-gradient(80px 40px at 50% 0, color-mix(in srgb, var(--ox-accent) 45%, transparent), transparent), var(--ox-obsidian);
+}
+
+.swatch-none span,
+.swatch-accent span,
+.swatch-image.empty span {
+  color: var(--ox-titanium);
+  background: none;
+}
+
+.swatch-image.empty::before {
+  content: "+";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: var(--ox-muted);
+}
+
+.swatch[aria-checked="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+}
+
+.look-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-3);
+  margin-top: 10px;
+}
+
+.look .file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.look .file span {
+  display: inline-block;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  cursor: pointer;
+}
+
+.look .file:focus-within span,
+.look .file span:hover {
+  border-color: var(--ox-accent);
+}
+
+.look .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.look .check input {
+  accent-color: var(--ox-accent);
+  width: 16px;
+  height: 16px;
+}
+
+.look .link {
+  border: 0;
+  background: none;
+  color: var(--ox-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.look .error {
+  color: #f87171;
+}
+
+.look footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--ox-space-4);
+}
+
+.look .primary {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-accent);
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}

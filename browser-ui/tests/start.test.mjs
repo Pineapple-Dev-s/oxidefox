@@ -11,8 +11,7 @@ import {
   newerRelease,
   onAccent,
   tiles,
-  STRINGS,
-} from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -146,4 +145,26 @@ test("pins: typed addresses, merge with top sites, hidden hosts, replacement", a
   pins = addPin(pins, { url: "https://s5.org/new", title: "again" });
   assert.equal(pins.filter((p) => p.url.includes("s5.org")).length, 1);
   assert.equal(pins.at(-1).title, "again");
+});
+
+test("start-page look: validation, photo fallback and CSS", () => {
+  assert.deepEqual(normalizeLook(null), LOOK_DEFAULTS);
+  assert.deepEqual(normalizeLook({ background: "plaid", blur: "yes", showSites: false }), { ...LOOK_DEFAULTS, showSites: false });
+  // A photo background needs a usable photo.
+  assert.equal(normalizeLook({ background: "image" }).background, "accent");
+  assert.equal(normalizeLook({ background: "image", image: "javascript:alert(1)" }).image, "");
+  assert.equal(normalizeLook({ background: "image", image: "data:image/svg+xml;base64,PHN2Zz4=" }).image, "", "no SVG");
+  assert.equal(normalizeLook({ background: "image", image: 'data:image/png;base64,AA") , url("https://x' }).image, "", "no CSS break-out");
+  const big = "data:image/jpeg;base64," + "A".repeat(MAX_IMAGE_CHARS);
+  assert.equal(normalizeLook({ background: "image", image: big }).background, "accent", "too large");
+  const photo = normalizeLook({ background: "image", image: "data:image/jpeg;base64,/9j/AA==", dim: false });
+  assert.equal(photo.background, "image");
+  assert.equal(backgroundCss(photo), 'url("data:image/jpeg;base64,/9j/AA==") center / cover no-repeat fixed');
+  assert.match(backgroundCss({ ...photo, dim: true }), /^linear-gradient\(/);
+  assert.equal(backgroundCss(normalizeLook({})), "", "accent keeps the stylesheet glow");
+  assert.equal(backgroundCss(normalizeLook({ background: "none" })), "none");
+  for (const id of ["aurora", "sunset", "ocean", "forest", "ember"]) assert.match(BACKGROUNDS[id], /gradient/);
+  assert.deepEqual(fitWithin(4000, 3000), { width: 1920, height: 1440 });
+  assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 }, "never scaled up");
+  assert.deepEqual(fitWithin(1000, 4000, 1000), { width: 250, height: 1000 });
 });

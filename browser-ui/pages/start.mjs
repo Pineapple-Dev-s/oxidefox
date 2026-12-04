@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -268,9 +268,143 @@ async function main() {
   api?.runtime?.onMessage?.addListener((message) => {
     if (message?.type === MSG.STATUS_CHANGED) paintStatus(message.status, s);
   });
+  await setupLook(s);
   await paintSites(s);
   await paintNotice(s);
   await checkUpdate(settings, s);
+}
+
+/** Show the start-page look: background layer and visible sections. */
+function paintLook(look) {
+  const css = backgroundCss(look);
+  const root = document.documentElement;
+  root.style.setProperty("--start-bg", css || "none");
+  root.classList.toggle("custom-bg", css !== "");
+  // Photos and dark presets need light text, whatever the theme.
+  root.classList.toggle("on-photo", css !== "" && look.background !== "none");
+  root.classList.toggle("blurred", look.background === "image" && look.blur);
+  $("hello").hidden = !look.showClock;
+  $("sites-section").hidden = !look.showSites;
+  $("tools-section").hidden = !look.showTools;
+}
+
+/**
+ * Read a picked photo, scale it to at most 1920 px and re-encode it as JPEG
+ * so it fits comfortably in storage.local.
+ * @param {File} file
+ * @returns {Promise<string>} a data URL
+ */
+async function photoDataUrl(file) {
+  if (!file || file.size > 20 * 1024 * 1024) throw new Error("too big");
+  const bitmap = await createImageBitmap(file);
+  for (const [max, quality] of [[1920, 0.85], [1600, 0.75], [1280, 0.7]]) {
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, max);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+    const url = canvas.toDataURL("image/jpeg", quality);
+    if (url.length <= MAX_IMAGE_CHARS) return url;
+  }
+  throw new Error("too big");
+}
+
+/** The "Customize" panel: background presets, a photo and sections. */
+async function setupLook(s) {
+  let look = normalizeLook(await readStore(START_KEYS.look, null));
+  paintLook(look);
+  const dialog = $("look");
+  const save = async (next) => {
+    look = normalizeLook(next);
+    paintLook(look);
+    paintPanel();
+    try {
+      await api.storage.local.set({ [START_KEYS.look]: look });
+    } catch {
+      /* not persisted (private window): still applied for this page */
+    }
+  };
+  $("customize").title = s.customize;
+  $("customize").setAttribute("aria-label", s.customize);
+  $("look-title").textContent = s.customize;
+  $("look-bg-title").textContent = s.background;
+  $("look-sections").textContent = s.sections;
+  $("look-upload").textContent = s.uploadImage;
+  $("look-remove").textContent = s.removeImage;
+  $("look-blur-text").textContent = s.blur;
+  $("look-dim-text").textContent = s.dim;
+  $("look-clock-text").textContent = s.showClock;
+  $("look-sites-text").textContent = s.showSites;
+  $("look-tools-text").textContent = s.showTools;
+  $("look-reset").textContent = s.resetLook;
+  $("look-done").textContent = s.done;
+
+  const swatches = $("look-bgs");
+  for (const id of Object.keys(BACKGROUNDS)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `swatch swatch-${id}`;
+    b.dataset.bg = id;
+    b.setAttribute("role", "radio");
+    b.title = s.backgrounds[id] ?? id;
+    const name = document.createElement("span");
+    name.textContent = s.backgrounds[id] ?? id;
+    b.append(name);
+    if (BACKGROUNDS[id] && id !== "none") b.style.background = BACKGROUNDS[id];
+    b.addEventListener("click", () => {
+      if (id === "image" && !look.image) return $("look-file").click();
+      save({ ...look, background: id });
+    });
+    swatches.append(b);
+  }
+  function paintPanel() {
+    for (const b of swatches.children) {
+      b.setAttribute("aria-checked", String(b.dataset.bg === look.background));
+      if (b.dataset.bg === "image") {
+        b.style.background = look.image ? `url("${look.image}") center / cover` : "";
+        b.classList.toggle("empty", !look.image);
+      }
+    }
+    $("look-remove").hidden = !look.image;
+    $("look-blur-row").hidden = $("look-dim-row").hidden = look.background !== "image";
+    $("look-blur").checked = look.blur;
+    $("look-dim").checked = look.dim;
+    $("look-clock").checked = look.showClock;
+    $("look-sites").checked = look.showSites;
+    $("look-tools").checked = look.showTools;
+  }
+  paintPanel();
+
+  $("look-file").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    $("look-error").hidden = true;
+    try {
+      await save({ ...look, background: "image", image: await photoDataUrl(file) });
+    } catch {
+      $("look-error").textContent = s.imageTooBig;
+      $("look-error").hidden = false;
+    }
+  });
+  $("look-remove").addEventListener("click", () =>
+    save({ ...look, image: "", background: look.background === "image" ? "accent" : look.background }),
+  );
+  for (const [id, key] of [
+    ["look-blur", "blur"],
+    ["look-dim", "dim"],
+    ["look-clock", "showClock"],
+    ["look-sites", "showSites"],
+    ["look-tools", "showTools"],
+  ]) {
+    $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
+  }
+  $("look-reset").addEventListener("click", () => save({}));
+  $("customize").addEventListener("click", () => dialog.showModal());
+  // A click on the backdrop closes the panel.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
 }
 
 /**

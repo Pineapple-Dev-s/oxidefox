@@ -102,6 +102,20 @@ export const STRINGS = Object.freeze({
     restartToUpdate: (v) => `OxideFox ${v} est prêt · Redémarrer pour l'installer`,
     updateFailed: "Mise à jour impossible · Télécharger",
     addSite: "Ajouter un site",
+    customize: "Personnaliser",
+    background: "Fond",
+    sections: "Afficher",
+    showClock: "Salutation et horloge",
+    showSites: "Sites",
+    showTools: "Outils",
+    blur: "Flouter la photo",
+    dim: "Assombrir la photo",
+    uploadImage: "Votre photo…",
+    removeImage: "Retirer la photo",
+    imageTooBig: "Image illisible ou trop grande (20 Mo maximum).",
+    done: "Terminé",
+    resetLook: "Par défaut",
+    backgrounds: { accent: "Accent", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", image: "Photo" },
     pin: "Épingler",
     unpin: "Retirer",
     askUrl: "Adresse du site à épingler :",
@@ -135,6 +149,20 @@ export const STRINGS = Object.freeze({
     restartToUpdate: (v) => `OxideFox ${v} is ready · Restart to install`,
     updateFailed: "Update failed · Download",
     addSite: "Add a site",
+    customize: "Customize",
+    background: "Background",
+    sections: "Show",
+    showClock: "Greeting and clock",
+    showSites: "Sites",
+    showTools: "Tools",
+    blur: "Blur the photo",
+    dim: "Darken the photo",
+    uploadImage: "Your photo…",
+    removeImage: "Remove the photo",
+    imageTooBig: "The image is unreadable or too large (20 MB max).",
+    done: "Done",
+    resetLook: "Defaults",
+    backgrounds: { accent: "Accent", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", image: "Photo" },
     pin: "Pin",
     unpin: "Remove",
     askUrl: "Address of the site to pin:",
@@ -273,7 +301,11 @@ export function tiles(sites, limit = 8) {
 }
 
 /** `storage.local` keys of the start page. */
-export const START_KEYS = Object.freeze({ pins: "oxidefox:start:pins", hidden: "oxidefox:start:hidden" });
+export const START_KEYS = Object.freeze({
+  pins: "oxidefox:start:pins",
+  hidden: "oxidefox:start:hidden",
+  look: "oxidefox:start:look",
+});
 
 /** Most pinned sites kept. */
 export const MAX_PINS = 12;
@@ -333,4 +365,83 @@ export function addPin(pins, pin) {
   };
   const list = (Array.isArray(pins) ? pins : []).filter((p) => host(p.url) !== host(pin.url));
   return [...list, pin].slice(-MAX_PINS);
+}
+
+/**
+ * Start-page backgrounds. `accent` is the default glow in the accent colour;
+ * `image` is the user's own photo (a data URL kept in storage.local).
+ */
+export const BACKGROUNDS = Object.freeze({
+  accent: "",
+  none: "none",
+  aurora: "radial-gradient(900px 520px at 15% 0%, #1fd1a255, transparent 70%), radial-gradient(800px 600px at 90% 20%, #7c3aed55, transparent 70%), linear-gradient(160deg, #04131a, #0b1026)",
+  sunset: "radial-gradient(1000px 600px at 80% 110%, #ff7a1866, transparent 70%), linear-gradient(170deg, #1d0b2e, #4a1442 55%, #b8433a)",
+  ocean: "radial-gradient(900px 500px at 50% -10%, #38bdf855, transparent 70%), linear-gradient(180deg, #031525, #0a3a5c)",
+  forest: "radial-gradient(900px 500px at 30% -10%, #84cc1640, transparent 70%), linear-gradient(170deg, #06140c, #12301f)",
+  ember: "radial-gradient(800px 520px at 50% 120%, #ff4f0070, transparent 70%), linear-gradient(180deg, #0c0a09, #1c1210)",
+  image: "",
+});
+
+/** Defaults of the start-page look. */
+export const LOOK_DEFAULTS = Object.freeze({
+  background: "accent",
+  image: "",
+  blur: false,
+  dim: true,
+  showClock: true,
+  showSites: true,
+  showTools: true,
+});
+
+/** Largest stored photo (data URL length, about 3 MB of JPEG). */
+export const MAX_IMAGE_CHARS = 4_000_000;
+
+/**
+ * Validate a stored start-page look; unknown or broken values fall back to
+ * the defaults. A photo background without a usable image becomes `accent`.
+ * @param {unknown} raw
+ * @returns {typeof LOOK_DEFAULTS}
+ */
+export function normalizeLook(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const bool = (key) => (typeof r[key] === "boolean" ? r[key] : LOOK_DEFAULTS[key]);
+  const image =
+    typeof r.image === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.image) && r.image.length <= MAX_IMAGE_CHARS
+      ? r.image
+      : "";
+  let background = Object.hasOwn(BACKGROUNDS, r.background) ? r.background : LOOK_DEFAULTS.background;
+  if (background === "image" && !image) background = LOOK_DEFAULTS.background;
+  return {
+    background,
+    image,
+    blur: bool("blur"),
+    dim: bool("dim"),
+    showClock: bool("showClock"),
+    showSites: bool("showSites"),
+    showTools: bool("showTools"),
+  };
+}
+
+/**
+ * The CSS `background` for a look: `""` keeps the stylesheet's accent glow.
+ * @param {typeof LOOK_DEFAULTS} look  a normalized look
+ */
+export function backgroundCss(look) {
+  if (look.background === "image") {
+    const shade = look.dim ? "linear-gradient(#0000004d, #00000080), " : "";
+    return `${shade}url("${look.image}") center / cover no-repeat fixed`;
+  }
+  return BACKGROUNDS[look.background] ?? "";
+}
+
+/**
+ * Size to scale a `width` × `height` photo down to, so that its longest side
+ * is at most `max` pixels (never scaled up).
+ * @param {number} width
+ * @param {number} height
+ * @param {number} [max]
+ */
+export function fitWithin(width, height, max = 1920) {
+  const scale = Math.min(1, max / Math.max(width, height, 1));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }

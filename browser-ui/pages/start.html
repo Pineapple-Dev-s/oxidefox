@@ -17,17 +17,17 @@
     </header>
     <main>
       <img class="logo" src="../icons/icon.svg" alt="" width="72" height="72" />
-      <h1><span id="greeting"></span><span class="clock" id="clock"></span></h1>
+      <h1 id="hello"><span id="greeting"></span><span class="clock" id="clock"></span></h1>
       <form id="search-form" role="search">
         <input id="search" type="search" autocomplete="off" spellcheck="false" autofocus />
         <button type="submit" aria-label="Go">↵</button>
       </form>
-      <section aria-labelledby="sites-title">
+      <section id="sites-section" aria-labelledby="sites-title">
         <h2 id="sites-title"></h2>
         <ol id="sites" class="tiles"></ol>
         <p id="no-sites" class="hint" hidden></p>
       </section>
-      <section aria-labelledby="tools-title">
+      <section id="tools-section" aria-labelledby="tools-title">
         <h2 id="tools-title"></h2>
         <div class="tools">
           <button type="button" id="open-hud"></button>
@@ -39,5 +39,28 @@
         <p id="settings-help" class="hint" hidden></p>
       </section>
     </main>
+    <button type="button" id="customize" class="customize" aria-haspopup="dialog">⚙</button>
+    <dialog id="look" class="look" aria-labelledby="look-title">
+      <form method="dialog">
+        <h2 id="look-title"></h2>
+        <h3 id="look-bg-title"></h3>
+        <div id="look-bgs" class="swatches" role="radiogroup" aria-labelledby="look-bg-title"></div>
+        <div class="look-photo">
+          <label class="file"><input id="look-file" type="file" accept="image/jpeg,image/png,image/webp" /><span id="look-upload"></span></label>
+          <button type="button" id="look-remove" class="link" hidden></button>
+        </div>
+        <label class="check" id="look-blur-row" hidden><input type="checkbox" id="look-blur" /> <span id="look-blur-text"></span></label>
+        <label class="check" id="look-dim-row" hidden><input type="checkbox" id="look-dim" /> <span id="look-dim-text"></span></label>
+        <p id="look-error" class="hint error" hidden></p>
+        <h3 id="look-sections"></h3>
+        <label class="check"><input type="checkbox" id="look-clock" /> <span id="look-clock-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-sites" /> <span id="look-sites-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-tools" /> <span id="look-tools-text"></span></label>
+        <footer>
+          <button type="button" id="look-reset" class="link"></button>
+          <button type="submit" id="look-done" class="primary"></button>
+        </footer>
+      </form>
+    </dialog>
   </body>
 </html>

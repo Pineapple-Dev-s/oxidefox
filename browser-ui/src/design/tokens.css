@@ -90,3 +90,8 @@ body {
 .ox-pill--ok { color: var(--ox-green); border-color: var(--ox-green); }
 .ox-pill--warn { color: var(--ox-amber); border-color: var(--ox-amber); }
 .ox-pill--err { color: var(--ox-rust); border-color: var(--ox-rust); }
+
+/* `hidden` always wins over component display rules (`.pill`, `.row`…). */
+[hidden] {
+  display: none !important;
+}

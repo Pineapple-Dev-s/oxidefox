@@ -146,7 +146,15 @@ function render(lang) {
       // The key reference comes from the launcher in English: show it under
       // English labels; under French labels show only the accepted values.
       const plain = field.kind === "select" || field.kind === "toggle";
-      small.textContent = lang === "fr" ? (plain ? "" : field.hint) : plain ? field.help : `${field.help} — ${field.hint}`;
+      small.textContent = field.description
+        ? field.description
+        : lang === "fr"
+          ? plain
+            ? ""
+            : field.hint
+          : plain
+            ? field.help
+            : `${field.help} — ${field.hint}`;
       if (small.textContent) label.append(small);
       const c = control(field);
       row.append(label, c.el);

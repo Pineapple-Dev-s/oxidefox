@@ -327,10 +327,6 @@ html:root.on-photo {
   text-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
 }
 
-[hidden] {
-  display: none !important;
-}
-
 .customize {
   position: fixed;
   right: var(--ox-space-4);

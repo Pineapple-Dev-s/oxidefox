@@ -147,3 +147,8 @@ test("backup rows: labels, sizes and the queued restore", () => {
   assert.equal(humanSize(-5, "en"), "0 B");
   assert.equal(humanSize(5 * 1024 ** 3, "en"), "5.0 GB");
 });
+
+test("descriptions exist in both languages for the same keys", () => {
+  assert.deepEqual(Object.keys(LABELS.fr.descriptions).sort(), Object.keys(LABELS.en.descriptions).sort());
+  for (const key of Object.keys(LABELS.fr.descriptions)) assert.ok(LABELS.fr.keys[key], `${key} is a known setting`);
+});

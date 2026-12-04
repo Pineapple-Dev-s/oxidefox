@@ -46,6 +46,19 @@ export const LABELS = Object.freeze({
       shortcuts: "Raccourci dans le menu Démarrer",
       prefs: "Préférences Gecko supplémentaires (JSON)",
     },
+    descriptions: {
+      density: "Espacement des boutons et des onglets : Compacte pour gagner de la place, Tactile pour les écrans tactiles.",
+      bookmarks_bar: "Quand afficher la barre de favoris sous la barre d'adresse.",
+      font_size: "Taille par défaut du texte des sites, en pixels (10 à 32). Le zoom (Ctrl +) reste disponible.",
+      smooth_scrolling: "Anime le défilement à la molette et au clavier.",
+      vertical_tabs: "Les onglets dans une barre latérale, à gauche.",
+      https_only: "Les sites non chiffrés (http) demandent une confirmation avant de s'ouvrir.",
+      clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
+      privacy: "Strict ajoute la résistance au pistage par empreinte et un cache en mémoire uniquement.",
+      restore_session: "Retrouver vos onglets au démarrage.",
+      adblock: "Installe uBlock Origin au démarrage.",
+      check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
+    },
     save: "Enregistrer",
     saveRestart: "Enregistrer et redémarrer",
     reset: "Valeurs par défaut",
@@ -122,6 +135,19 @@ export const LABELS = Object.freeze({
       rdp_port: "Debugger port",
       shortcuts: "Start-menu shortcut",
       prefs: "Extra Gecko prefs (JSON)",
+    },
+    descriptions: {
+      density: "Spacing of buttons and tabs: Compact saves room, Touch suits touch screens.",
+      bookmarks_bar: "When the bookmarks toolbar shows below the address bar.",
+      font_size: "Default text size of websites, in pixels (10 to 32). Zoom (Ctrl +) still works.",
+      smooth_scrolling: "Animates scrolling with the wheel and the keyboard.",
+      vertical_tabs: "Tabs in a sidebar on the left.",
+      https_only: "Unencrypted (http) sites ask before they load.",
+      clear_on_exit: "What is erased when OxideFox closes.",
+      privacy: "Strict adds fingerprinting resistance and a memory-only cache.",
+      restore_session: "Get your tabs back at start.",
+      adblock: "Installs uBlock Origin at start.",
+      check_updates: "Shows a button on the start page when a release is out.",
     },
     save: "Save",
     saveRestart: "Save and restart",
@@ -208,7 +234,7 @@ export function buildForm(snapshot, lang) {
           options = [...options, { value, label: value }];
         }
         if (key === "search" && Array.isArray(options)) options = [...options, { value: CUSTOM, label: labels.customSearch }];
-        return { key, label: labels.keys[key] ?? key, help: doc.help, hint: doc.values, kind: controlKind(key, value, options), value, options };
+        return { key, label: labels.keys[key] ?? key, help: doc.help, hint: doc.values, description: labels.descriptions?.[key] ?? "", kind: controlKind(key, value, options), value, options };
       }),
   })).filter((g) => g.fields.length > 0);
 }

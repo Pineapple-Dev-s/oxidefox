@@ -279,7 +279,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "density",
         values: "normal | compact | touch",
-        help: "toolbar density",
+        help: "spacing of the toolbar and tabs (compact saves room, touch suits touch screens)",
     },
     KeyDoc {
         key: "bookmarks_bar",
@@ -294,7 +294,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "smooth_scrolling",
         values: "true | false",
-        help: "animate scrolling",
+        help: "animate scrolling with the wheel and the keyboard",
     },
     KeyDoc {
         key: "https_only",

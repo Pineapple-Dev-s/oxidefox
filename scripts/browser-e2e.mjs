@@ -174,8 +174,9 @@ async function tour(port) {
         );
         if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
       }
-      // Informational: on a fresh profile the HUD opens its welcome page by
-      // itself (runtime.onInstalled, reason "install").
+      // On a fresh profile the HUD opens its welcome page by itself
+      // (runtime.onInstalled, reason "install"); required when the start
+      // page is expected.
       await new Promise((r) => setTimeout(r, 1500));
       const tabs = (
         await m.send("WebDriver:ExecuteScript", {
@@ -396,7 +397,8 @@ try {
         // Through the launcher, the settings page must offer the backups.
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups") && t.panels.includes("welcome"))) ok = false;
+        if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

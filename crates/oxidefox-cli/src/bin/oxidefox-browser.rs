@@ -6,7 +6,8 @@
 //!
 //! On Windows it is a GUI-subsystem program (no console window); progress
 //! goes to `%LOCALAPPDATA%\OxideFox\launch.log` (the three previous runs are
-//! kept as `launch.1.log` …) and errors to a message box.
+//! kept as `launch.1.log` …) and errors to a message box (in French on a
+//! French system) that offers to open the log.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -55,20 +56,87 @@ fn main() -> ExitCode {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             log(&format!("error: {err}"));
-            error_box(
-                "OxideFox",
-                &format!(
-                    "OxideFox could not start:\n\n{err}\n\nLog: {}",
-                    path.display()
-                ),
-            );
+            let text = failure_text(french(), &err, &path.display().to_string());
+            if error_box("OxideFox", &text) {
+                // "Yes": show the log in the default text viewer.
+                let _ = open_file(&path);
+            }
             ExitCode::FAILURE
         }
     }
 }
 
+/// The start-failure message, in French or English, with what to try.
+fn failure_text(french: bool, err: &str, log: &str) -> String {
+    if french {
+        format!(
+            "OxideFox n'a pas pu démarrer :\n\n{err}\n\nÀ essayer :\n\
+             • extraire à nouveau TOUT le fichier .zip, dans un dossier à vous (Documents) ;\n\
+             • redémarrer l'ordinateur si OxideFox était déjà ouvert ;\n\
+             • lancer « oxidefox doctor » dans ce dossier pour un diagnostic.\n\n\
+             Journal : {log}\n\nOuvrir le journal ?"
+        )
+    } else {
+        format!(
+            "OxideFox could not start:\n\n{err}\n\nThings to try:\n\
+             • extract the WHOLE archive again, into a folder you own (Documents);\n\
+             • restart the computer if OxideFox was already open;\n\
+             • run \"oxidefox doctor\" in that folder for a diagnosis.\n\n\
+             Log: {log}\n\nOpen the log?"
+        )
+    }
+}
+
+/// Whether the user's interface language is French.
 #[cfg(windows)]
-fn error_box(title: &str, text: &str) {
+fn french() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    // SAFETY: no arguments, no side effects. The low 10 bits are the
+    // primary language; 0x0C is French.
+    unsafe { (GetUserDefaultUILanguage() & 0x3ff) == 0x0c }
+}
+
+/// Whether the user's interface language is French.
+#[cfg(not(windows))]
+fn french() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|value| !value.is_empty())
+        .map_or(false, |value| value.starts_with("fr"))
+}
+
+fn open_file(path: &std::path::Path) -> std::io::Result<std::process::Child> {
+    let viewer = if cfg!(windows) {
+        "notepad.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(viewer).arg(path).spawn()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failure_text_names_the_error_and_the_log() {
+        let fr = failure_text(true, "moteur introuvable", "C:\\x\\launch.log");
+        assert!(fr.contains("moteur introuvable") && fr.contains("C:\\x\\launch.log"));
+        assert!(fr.contains("TOUT le fichier .zip"));
+        let en = failure_text(false, "no engine", "/tmp/launch.log");
+        assert!(en.contains("no engine") && en.ends_with("Open the log?"));
+    }
+}
+
+/// Show `text` with Yes / No buttons; true when the user picks Yes.
+#[cfg(windows)]
+fn error_box(title: &str, text: &str) -> bool {
     use std::ffi::c_void;
     #[link(name = "user32")]
     extern "system" {
@@ -77,13 +145,23 @@ fn error_box(title: &str, text: &str) {
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
     let (text, title) = (wide(text), wide(title));
     // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call;
-    // a null owner window is allowed. 0x10 = MB_ICONERROR.
+    // a null owner window is allowed. 0x10 = MB_ICONERROR, 0x4 = MB_YESNO;
+    // 6 = IDYES.
     unsafe {
-        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10);
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            0x10 | 0x4,
+        ) == 6
     }
 }
 
+/// No dialog outside Windows: the message goes to the terminal.
 #[cfg(not(windows))]
-fn error_box(_title: &str, text: &str) {
-    eprintln!("{text}");
+fn error_box(_title: &str, text: &str) -> bool {
+    // Drop the closing "open the log?" question: there is no button here.
+    let shown = text.rsplit_once("\n\n").map_or(text, |(body, _)| body);
+    eprintln!("{shown}");
+    false
 }

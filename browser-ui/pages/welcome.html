@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="welcome.css" />
+    <script type="module" src="welcome.mjs"></script>
+  </head>
+  <body>
+    <main class="welcome">
+      <img class="logo" src="../icons/icon.svg" alt="" width="80" height="80" />
+      <h1 id="title"></h1>
+      <p id="subtitle" class="subtitle"></p>
+      <p id="status" class="notice" role="status" hidden></p>
+
+      <section id="look-card" class="card" hidden>
+        <h2 id="look-title"></h2>
+        <div id="themes" class="choices themes" role="radiogroup"></div>
+        <h3 id="accent-title"></h3>
+        <div id="accents" class="accents" role="radiogroup"></div>
+      </section>
+
+      <section id="search-card" class="card" hidden>
+        <h2 id="search-title"></h2>
+        <div id="engines" class="choices engines" role="radiogroup"></div>
+      </section>
+
+      <section class="card">
+        <h2 id="start-title"></h2>
+        <div id="backgrounds" class="swatches wide" role="radiogroup"></div>
+      </section>
+
+      <section id="default-card" class="card" hidden>
+        <h2 id="default-title"></h2>
+        <button type="button" id="make-default" class="choice"></button>
+        <p id="default-status" class="hint" hidden></p>
+      </section>
+
+      <p id="no-launcher" class="hint" hidden></p>
+      <footer class="welcome-actions">
+        <button type="button" id="later" class="link"></button>
+        <button type="button" id="go" class="primary"></button>
+      </footer>
+    </main>
+  </body>
+</html>

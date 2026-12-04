@@ -351,6 +351,8 @@ Toujours inclus :
 - Page de démarrage : épinglez vos sites (★), masquez-en (×), ajoutez-en (+).
 - Bouton ⚙ de la page de démarrage : fonds (aurore, océan…) ou votre photo,
   et choix des sections affichées.
+- Au premier lancement, une page d'accueil propose thème, couleur, moteur
+  de recherche, fond et navigateur par défaut.
 - « Récemment fermés » sur la page de démarrage : rouvrez un onglet ou une
   fenêtre fermés en un clic.
 

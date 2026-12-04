@@ -242,6 +242,15 @@ async function tour(port) {
         console.log(`browser-e2e: settings extras ${JSON.stringify(extras)}`);
         await shot("06-settings-system");
       }
+      // The first-run welcome page, with the launcher's choices.
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/welcome.html") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 2000));
+      const welcome = await run('return { look: !document.getElementById("look-card").hidden, search: !document.getElementById("search-card").hidden, engines: document.querySelectorAll("#engines button").length };');
+      console.log(`browser-e2e: welcome page ${JSON.stringify(welcome)}`);
+      if (welcome?.look && welcome.engines > 0) results.panels.push("welcome");
+      await shot("07-welcome");
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
       const strayInSettings = await run(strayHidden);
       if (Array.isArray(strayInSettings) && strayInSettings.length > 0) {
         results.hiddenOk = false;
@@ -375,7 +384,8 @@ try {
         console.log(`browser-e2e: panels ${t.panels.join(", ") || "(none)"}`);
         // Through the launcher, the settings page must offer the backups.
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups"))) ok = false;
+        if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups") && t.panels.includes("welcome"))) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

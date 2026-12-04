@@ -376,3 +376,15 @@ test("HAR entries become redacted m08 records that generate code", () => {
   assert.match(CONSOLE_HOOK_SOURCE, /__oxidefoxTraps/);
   assert.match(DRAIN_SOURCE, /JSON\.stringify/);
 });
+
+test("background opens the welcome page once, on the first install only", async () => {
+  const { browser, created, store } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  assert.equal(await bg.maybeWelcome({ reason: "update" }), false);
+  assert.equal(await bg.maybeWelcome({ reason: "install" }), true);
+  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/welcome.html");
+  assert.ok(store["oxidefox:welcomed"] > 0);
+  const count = created.length;
+  assert.equal(await bg.maybeWelcome({ reason: "install" }), false, "a reinstall over a kept profile stays quiet");
+  assert.equal(created.length, count);
+});

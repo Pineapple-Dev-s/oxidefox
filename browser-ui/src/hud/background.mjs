@@ -24,6 +24,7 @@ export const KEYS = Object.freeze({
   captures: "oxidefox:captures",
   panel: "oxidefox:panel",
   restore: "oxidefox:restore-windows",
+  welcomed: "oxidefox:welcomed",
 });
 
 /** How long after a settings restart the extra windows are reopened. */
@@ -381,8 +382,24 @@ export function createBackground(browser, deps = {}) {
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
   }
 
+  /**
+   * First install: open the welcome page once (theme, colour, search engine,
+   * default browser). Updates and later starts never show it again.
+   * @param {{ reason?: string }} details  `runtime.onInstalled` details
+   * @returns {Promise<boolean>} whether the page was opened
+   */
+  async function maybeWelcome(details) {
+    if (details?.reason !== "install") return false;
+    const stored = await browser.storage.local.get(KEYS.welcomed).catch(() => ({}));
+    if (stored?.[KEYS.welcomed]) return false;
+    await browser.storage.local.set({ [KEYS.welcomed]: Date.now() });
+    await browser.tabs.create({ url: browser.runtime.getURL("pages/welcome.html") });
+    return true;
+  }
+
   /** Wire every listener and start the daemon connection. */
   async function install() {
+    browser.runtime.onInstalled?.addListener((details) => maybeWelcome(details).catch(() => false));
     browser.runtime.onMessage.addListener(handleMessage);
     browser.commands?.onCommand.addListener(handleCommand);
     if (browser.menus) {
@@ -399,7 +416,7 @@ export function createBackground(browser, deps = {}) {
     timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
   }
 
-  return { daemon, install, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, install, maybeWelcome, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

@@ -82,6 +82,11 @@ pub struct Config {
     pub font_size: u16,
     /// Smooth scrolling.
     pub smooth_scrolling: bool,
+    /// Ask before closing a window with several tabs.
+    pub warn_on_close: bool,
+    /// Ctrl+Tab goes to the most recently used tab (with previews) instead
+    /// of the next one.
+    pub ctrl_tab_recent: bool,
     /// HTTPS-Only mode (plain-HTTP sites ask before loading).
     pub https_only: bool,
     /// What to erase when OxideFox closes: `"none"`, `"cookies"`,
@@ -118,6 +123,8 @@ impl Default for Config {
             bookmarks_bar: "newtab".into(),
             font_size: 16,
             smooth_scrolling: true,
+            warn_on_close: true,
+            ctrl_tab_recent: false,
             https_only: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
@@ -295,6 +302,16 @@ pub const KEYS: &[KeyDoc] = &[
         key: "smooth_scrolling",
         values: "true | false",
         help: "animate scrolling with the wheel and the keyboard",
+    },
+    KeyDoc {
+        key: "warn_on_close",
+        values: "true | false",
+        help: "ask before closing a window with several tabs",
+    },
+    KeyDoc {
+        key: "ctrl_tab_recent",
+        values: "true | false",
+        help: "Ctrl+Tab cycles through tabs in recently used order",
     },
     KeyDoc {
         key: "https_only",
@@ -514,6 +531,8 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             }
         }
         "smooth_scrolling" => config.smooth_scrolling = want_bool(value)?,
+        "warn_on_close" => config.warn_on_close = want_bool(value)?,
+        "ctrl_tab_recent" => config.ctrl_tab_recent = want_bool(value)?,
         "clear_on_exit" => {
             let s = want_str(value)?.to_ascii_lowercase();
             if CLEAR_ON_EXIT.contains(&s.as_str()) {
@@ -663,6 +682,8 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),
         "font_size" => Json::Number(f64::from(config.font_size)),
         "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
+        "warn_on_close" => Json::Bool(config.warn_on_close),
+        "ctrl_tab_recent" => Json::Bool(config.ctrl_tab_recent),
         "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
         "daemon_port" => Json::Number(config.daemon_port as f64),
         "rdp_port" => Json::Number(config.rdp_port as f64),
@@ -991,6 +1012,15 @@ mod tests {
         assert_eq!(c.font_size, 18);
         assert!(apply(&mut c, "font_size", &Json::Number(64.0)).is_err());
         apply(&mut c, "smooth_scrolling", &Json::Bool(false)).unwrap();
+        apply(
+            &mut c,
+            "warn_on_close",
+            &value_from_cli("warn_on_close", "false"),
+        )
+        .unwrap();
+        apply(&mut c, "ctrl_tab_recent", &Json::Bool(true)).unwrap();
+        assert!(!c.warn_on_close && c.ctrl_tab_recent);
+        assert!(apply(&mut c, "ctrl_tab_recent", &Json::String("maybe".into())).is_err());
         assert!(!c.https_only);
         assert_eq!(
             value_from_cli("clear_on_exit", "none"),

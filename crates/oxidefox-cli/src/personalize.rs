@@ -70,6 +70,15 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "browser.sessionstore.resume_from_crash",
         Pref::Bool(config.restore_session),
     ));
+    out.push(("browser.tabs.warnOnClose", Pref::Bool(config.warn_on_close)));
+    out.push((
+        "browser.warnOnQuitShortcut",
+        Pref::Bool(config.warn_on_close),
+    ));
+    out.push((
+        "browser.ctrlTab.sortByRecentlyUsed",
+        Pref::Bool(config.ctrl_tab_recent),
+    ));
     if config.homepage != "start" {
         out.push(("browser.startup.homepage", s(&config.homepage)));
     }

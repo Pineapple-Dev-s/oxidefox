@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  bangTarget,
   cleanNote,
   MAX_NOTE_CHARS,
   parseBang,
@@ -231,4 +232,13 @@ test("notepad: off by default, notes are trimmed and bounded", () => {
   assert.equal(cleanNote("courses\n- pain\n  \n"), "courses\n- pain");
   assert.equal(cleanNote(42), "");
   assert.equal(cleanNote("x".repeat(MAX_NOTE_CHARS + 10)).length, MAX_NOTE_CHARS);
+});
+
+test("bang chip: shown as soon as a known bang is typed", () => {
+  assert.equal(bangTarget("!yt"), "YouTube");
+  assert.equal(bangTarget("rust traits !GH"), "GitHub");
+  assert.equal(bangTarget("!w Guadeloupe"), "Wikipédia");
+  assert.equal(bangTarget("!y"), null);
+  assert.equal(bangTarget("hello!w"), null);
+  assert.equal(bangTarget(""), null);
 });

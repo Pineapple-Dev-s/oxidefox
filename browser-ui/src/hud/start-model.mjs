@@ -72,6 +72,17 @@ export const BANGS = Object.freeze({
 });
 
 /**
+ * The site a bang in the input points to, as soon as it is typed (no
+ * query needed yet): `"!yt"` → YouTube.
+ * @param {string} input
+ * @returns {string | null} the site name
+ */
+export function bangTarget(input) {
+  const match = /(?:^|\s)!(\w+)(?:\s|$)/.exec(String(input ?? ""));
+  return match ? BANGS[match[1].toLowerCase()]?.name ?? null : null;
+}
+
+/**
  * Find a bang at the start or the end of the input.
  * @param {string} text trimmed input
  * @returns {{url: string, query: string} | null}
@@ -128,6 +139,7 @@ export const STRINGS = Object.freeze({
     noSites: "Vos sites les plus visités apparaîtront ici.",
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
     allKeys: "Tous les raccourcis (?)",
+    bangOn: (site) => `Recherche sur ${site}`,
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
@@ -183,6 +195,7 @@ export const STRINGS = Object.freeze({
     noSites: "Your most visited sites will show up here.",
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
     allKeys: "All shortcuts (?)",
+    bangOn: (site) => `Searching ${site}`,
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",

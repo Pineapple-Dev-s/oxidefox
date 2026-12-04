@@ -646,3 +646,16 @@ html:root.on-photo {
 .notes::placeholder {
   color: var(--ox-muted);
 }
+
+/* ---- Quick-search chip ("!w" → Wikipédia) ---- */
+
+.bang-hint {
+  align-self: center;
+  margin-right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ox-accent) 20%, transparent);
+  color: var(--ox-titanium);
+  font-size: 12px;
+  white-space: nowrap;
+}

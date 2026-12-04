@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -237,6 +237,11 @@ async function main() {
     event.preventDefault();
     const target = resolveInput($("search").value, settings.searchUrl);
     if (target) location.href = target;
+  });
+  $("search").addEventListener("input", () => {
+    const site = bangTarget($("search").value);
+    $("bang-hint").hidden = !site;
+    $("bang-hint").textContent = site ? s.bangOn(site) : "";
   });
   $("sites-title").textContent = s.shortcuts;
   $("tools-title").textContent = s.tools;

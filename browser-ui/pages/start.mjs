@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -241,6 +241,7 @@ async function main() {
   $("sites-title").textContent = s.shortcuts;
   $("tools-title").textContent = s.tools;
   $("keys").textContent = s.keys;
+  setupKeySheet(lang, s);
   $("open-hud").textContent = s.hud;
   $("open-wall").textContent = s.syncWall;
   $("open-private").textContent = s.privateWindow;
@@ -470,6 +471,47 @@ async function paintNotice(s) {
   } catch {
     /* no launcher: nothing to report */
   }
+}
+
+/**
+ * Fill the keyboard-shortcuts dialog and open it with "?" or the hint link.
+ * @param {string} lang
+ * @param {Record<string, any>} s
+ */
+function setupKeySheet(lang, s) {
+  const dialog = /** @type {HTMLDialogElement} */ ($("key-sheet"));
+  const mac = /Mac/i.test(navigator.platform ?? "");
+  $("key-sheet-title").textContent = s.keySheet;
+  $("key-sheet-done").textContent = s.done;
+  $("open-keys").textContent = s.allKeys;
+  const groups = $("key-groups");
+  for (const group of KEY_SHEET[lang] ?? KEY_SHEET.en) {
+    const title = document.createElement("h3");
+    title.textContent = group.title;
+    const list = document.createElement("dl");
+    for (const [combo, label] of group.rows) {
+      const dt = document.createElement("dt");
+      for (const key of shortcutKeys(combo, mac)) {
+        const kbd = document.createElement("kbd");
+        kbd.textContent = key;
+        dt.append(kbd);
+      }
+      const dd = document.createElement("dd");
+      dd.textContent = label;
+      list.append(dt, dd);
+    }
+    const section = document.createElement("section");
+    section.append(title, list);
+    groups.append(section);
+  }
+  $("open-keys").addEventListener("click", () => dialog.showModal());
+  document.addEventListener("keydown", (event) => {
+    if (dialog.open || document.querySelector("dialog[open]")) return;
+    if (opensKeySheet(event, /** @type {Element|null} */ (event.target))) {
+      event.preventDefault();
+      dialog.showModal();
+    }
+  });
 }
 
 main();

@@ -136,7 +136,7 @@ oxidefox config set search "https://kagi.com/search?q={q}"
 oxidefox config reset
 ```
 
-The start page shows your pinned sites (★ to pin, + to add an address, × to remove or hide) before the most visited ones. Its ⚙ button opens **Customize**: seven backgrounds (accent glow, plain, aurora, sunset, ocean, forest, ember) or your own photo (scaled to 1920 px, optionally blurred and darkened), and which sections to show; changes apply instantly and need no restart. A **Recently closed** list reopens a closed tab or a whole window in one click. On the very first start, a **welcome page** offers the theme, the accent colour, the search engine, the start-page background and the default-browser switch in one screen.
+The start page shows your pinned sites (★ to pin, + to add an address, × to remove or hide) before the most visited ones. Its ⚙ button opens **Customize**: seven backgrounds (accent glow, plain, aurora, sunset, ocean, forest, ember) or your own photo (scaled to 1920 px, optionally blurred and darkened), and which sections to show; changes apply instantly and need no restart. A **Recently closed** list reopens a closed tab or a whole window in one click, and pressing **?** shows every keyboard shortcut. On the very first start, a **welcome page** offers the theme, the accent colour, the search engine, the start-page background and the default-browser switch in one screen.
 
 Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js` next to it; it is appended last to `user.js`. The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
 

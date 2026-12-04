@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  KEY_SHEET,
+  shortcutKeys,
+  opensKeySheet,
   START_DEFAULTS,
   normalizeSettings,
   resolveInput,
@@ -186,4 +189,23 @@ test("recently closed: web pages only, windows counted, limited", () => {
   assert.equal(recentClosed(sessions, 1).length, 1);
   assert.deepEqual(recentClosed(undefined), []);
   assert.equal(normalizeLook({ showRecent: false }).showRecent, false);
+});
+
+test("key sheet: same groups in every language, keys split for display", () => {
+  assert.equal(KEY_SHEET.fr.length, KEY_SHEET.en.length);
+  KEY_SHEET.fr.forEach((group, i) => assert.equal(group.rows.length, KEY_SHEET.en[i].rows.length));
+  assert.deepEqual(shortcutKeys("Ctrl+Maj+T"), ["Ctrl", "Maj", "T"]);
+  assert.deepEqual(shortcutKeys("Ctrl++"), ["Ctrl", "+"]);
+  assert.deepEqual(shortcutKeys("Ctrl+T", true), ["⌘", "T"]);
+  assert.deepEqual(shortcutKeys("Alt+K", true), ["Alt", "K"]);
+  assert.deepEqual(shortcutKeys("?"), ["?"]);
+});
+
+test("key sheet: '?' opens it, but not while typing", () => {
+  const body = { tagName: "BODY" };
+  assert.equal(opensKeySheet({ key: "?" }, body), true);
+  assert.equal(opensKeySheet({ key: "?" }, { tagName: "INPUT" }), false);
+  assert.equal(opensKeySheet({ key: "?" }, { tagName: "DIV", isContentEditable: true }), false);
+  assert.equal(opensKeySheet({ key: "?", ctrlKey: true }, body), false);
+  assert.equal(opensKeySheet({ key: "/" }, body), false);
 });

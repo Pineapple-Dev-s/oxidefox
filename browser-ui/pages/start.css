@@ -563,3 +563,59 @@ html:root.on-photo {
   color: var(--ox-muted);
   font-size: 12px;
 }
+
+/* ---- Keyboard shortcuts sheet ---- */
+
+.hint .link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.hint .link:hover {
+  color: var(--ox-titanium);
+}
+
+.keys-sheet {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.key-groups {
+  display: grid;
+  gap: var(--ox-space-2);
+}
+
+.key-groups dl {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.key-groups dt {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.key-groups dd {
+  margin: 0;
+  color: var(--ox-titanium);
+  align-self: center;
+}
+
+.key-groups kbd {
+  font-family: var(--ox-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--ox-hairline);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.04);
+  color: var(--ox-titanium);
+}

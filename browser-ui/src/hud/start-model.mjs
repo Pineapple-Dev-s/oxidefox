@@ -95,6 +95,8 @@ export const STRINGS = Object.freeze({
     settingsHelp: "Modifiez config.json (oxidefox config) puis relancez OxideFox.",
     noSites: "Vos sites les plus visités apparaîtront ici.",
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
+    allKeys: "Tous les raccourcis (?)",
+    keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
     install: "Installer",
@@ -145,6 +147,8 @@ export const STRINGS = Object.freeze({
     settingsHelp: "Edit config.json (oxidefox config) and restart OxideFox.",
     noSites: "Your most visited sites will show up here.",
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
+    allKeys: "All shortcuts (?)",
+    keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
     install: "Install",
@@ -307,6 +311,106 @@ export function tiles(sites, limit = 8) {
 }
 
 /** `storage.local` keys of the start page. */
+/**
+ * The keyboard-shortcuts sheet of the start page: groups of `[keys, label]`
+ * rows. Engine shortcuts use Ctrl; {@link shortcutKeys} swaps in ⌘ on macOS.
+ */
+export const KEY_SHEET = Object.freeze({
+  fr: [
+    {
+      title: "Onglets et fenêtres",
+      rows: [
+        ["Ctrl+T", "Nouvel onglet"],
+        ["Ctrl+Maj+T", "Rouvrir l'onglet fermé"],
+        ["Ctrl+W", "Fermer l'onglet"],
+        ["Ctrl+Tab", "Onglet suivant"],
+        ["Ctrl+Maj+P", "Fenêtre privée"],
+      ],
+    },
+    {
+      title: "Navigation",
+      rows: [
+        ["Ctrl+L", "Barre d'adresse"],
+        ["Ctrl+F", "Rechercher dans la page"],
+        ["Ctrl+D", "Ajouter aux favoris"],
+        ["Ctrl+H", "Historique"],
+        ["Ctrl++", "Zoom"],
+      ],
+    },
+    {
+      title: "OxideFox",
+      rows: [
+        ["Alt+K", "Barre de commandes"],
+        ["Alt+Maj+H", "Panneau OxideFox"],
+        ["Alt+Clic", "Voler un élément"],
+        ["Alt+X", "Audit accessibilité"],
+        ["Alt+Maj+Z", "Mode zen"],
+        ["?", "Cette aide"],
+      ],
+    },
+  ],
+  en: [
+    {
+      title: "Tabs and windows",
+      rows: [
+        ["Ctrl+T", "New tab"],
+        ["Ctrl+Shift+T", "Reopen closed tab"],
+        ["Ctrl+W", "Close tab"],
+        ["Ctrl+Tab", "Next tab"],
+        ["Ctrl+Shift+P", "Private window"],
+      ],
+    },
+    {
+      title: "Browsing",
+      rows: [
+        ["Ctrl+L", "Address bar"],
+        ["Ctrl+F", "Find in page"],
+        ["Ctrl+D", "Bookmark this page"],
+        ["Ctrl+H", "History"],
+        ["Ctrl++", "Zoom"],
+      ],
+    },
+    {
+      title: "OxideFox",
+      rows: [
+        ["Alt+K", "Command bar"],
+        ["Alt+Shift+H", "OxideFox panel"],
+        ["Alt+Click", "Steal an element"],
+        ["Alt+X", "Accessibility audit"],
+        ["Alt+Shift+Z", "Zen mode"],
+        ["?", "This help"],
+      ],
+    },
+  ],
+});
+
+/**
+ * Split a shortcut into its keys for display, with ⌘ instead of Ctrl on
+ * macOS (Alt stays: Firefox maps it to ⌥).
+ * @param {string} combo e.g. `"Ctrl+Maj+T"`
+ * @param {boolean} [mac]
+ * @returns {string[]}
+ */
+export function shortcutKeys(combo, mac = false) {
+  return combo
+    .split(/\+(?=\S)/)
+    .map((key) => key.trim())
+    .filter(Boolean)
+    .map((key) => (mac && key === "Ctrl" ? "⌘" : key));
+}
+
+/**
+ * Whether a key press should open the shortcuts sheet: a bare "?" outside
+ * of text fields.
+ * @param {{key: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean}} event
+ * @param {Element|null} target
+ */
+export function opensKeySheet(event, target) {
+  if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return false;
+  const tag = target?.tagName ?? "";
+  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable);
+}
+
 export const START_KEYS = Object.freeze({
   pins: "oxidefox:start:pins",
   hidden: "oxidefox:start:hidden",

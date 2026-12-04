@@ -39,7 +39,7 @@
           <button type="button" id="open-private"></button>
           <button type="button" id="open-settings"></button>
         </div>
-        <p id="keys" class="hint"></p>
+        <p class="hint"><span id="keys"></span> · <button type="button" id="open-keys" class="link" aria-haspopup="dialog"></button></p>
         <p id="settings-help" class="hint" hidden></p>
       </section>
     </main>
@@ -64,6 +64,16 @@
         <footer>
           <button type="button" id="look-reset" class="link"></button>
           <button type="submit" id="look-done" class="primary"></button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="key-sheet" class="look keys-sheet" aria-labelledby="key-sheet-title">
+      <form method="dialog">
+        <h2 id="key-sheet-title"></h2>
+        <div id="key-groups" class="key-groups"></div>
+        <footer>
+          <span></span>
+          <button type="submit" id="key-sheet-done" class="primary"></button>
         </footer>
       </form>
     </dialog>

@@ -367,7 +367,9 @@ Toujours inclus :
 - Au premier lancement, une page d'accueil propose thème, couleur, moteur
   de recherche, fond et navigateur par défaut.
 - « Récemment fermés » sur la page de démarrage : rouvrez un onglet ou une
-  fenêtre fermés en un clic.
+  fenêtre fermés en un clic. Touche ? : tous les raccourcis clavier.
+- Réglages > Système > « Ouvrir le dossier » / « Voir le journal » : profil,
+  sauvegardes et journaux en un clic (utile pour signaler un problème).
 
 ENGLISH
 -------

@@ -91,7 +91,7 @@ fn print_usage() {
     println!(
         "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]"
     );
-    println!("  oxidefox config [show | path | keys | get <key> | set <key> <value> | reset]");
+    println!("  oxidefox config [show | path | keys | get <key> | set <key> <value> | export [file] | import <file> | reset]");
     println!("  oxidefox doctor                      check the engine, HUD, config, ports");
     println!("  oxidefox shortcuts [--desktop] [--remove]");
     println!("  oxidefox default-browser [--status] [--remove]");

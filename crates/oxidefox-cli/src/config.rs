@@ -794,12 +794,63 @@ pub fn doh_url(config: &Config) -> Option<String> {
     }
 }
 
+/// Keys tied to one computer (ports, shortcuts): never exported, never
+/// imported — the same list as the settings page's export.
+pub const MACHINE_KEYS: &[&str] = &["daemon_port", "rdp_port", "shortcuts"];
+
 /// Pretty-print a config as an editable `config.json`, with a help block.
 pub fn to_document(config: &Config) -> String {
+    document(config, false)
+}
+
+/// The settings to carry to another computer: [`to_document`] without the
+/// [`MACHINE_KEYS`].
+pub fn export_document(config: &Config) -> String {
+    document(config, true)
+}
+
+/// Apply the settings of an exported (or hand-written) document on top of
+/// `current`: keys the document does not mention, unknown keys and the
+/// [`MACHINE_KEYS`] are left alone; bad values become warnings.
+pub fn import_document(current: &Config, text: &str) -> Result<(Config, Vec<String>), String> {
+    let text = text.trim_start_matches('\u{feff}').trim();
+    let Ok(Json::Object(map)) = Json::parse(text) else {
+        return Err("not a JSON object (expected an exported OxideFox settings file)".into());
+    };
+    let mut config = current.clone();
+    let mut warnings = Vec::new();
+    let mut applied = 0;
+    for (key, value) in &map {
+        if key.starts_with('_') || MACHINE_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        if !KEYS.iter().any(|doc| doc.key == key) {
+            warnings.push(format!("{key}: unknown key, skipped"));
+            continue;
+        }
+        match apply(&mut config, key, value) {
+            Ok(()) => applied += 1,
+            Err(err) => warnings.push(format!("{key}: {err}")),
+        }
+    }
+    if applied == 0 {
+        return Err(if warnings.is_empty() {
+            "no setting to import".into()
+        } else {
+            format!("no setting to import ({})", warnings.join("; "))
+        });
+    }
+    Ok((config, warnings))
+}
+
+fn document(config: &Config, portable: bool) -> String {
     let mut out = String::from("{\n");
     out.push_str("  \"_help\": \"OxideFox settings. Edit, save, restart OxideFox. Reference: oxidefox config keys\",\n");
     let mut lines = Vec::new();
-    for doc in KEYS {
+    for doc in KEYS
+        .iter()
+        .filter(|doc| !portable || !MACHINE_KEYS.contains(&doc.key))
+    {
         if let Some(value) = get(config, doc.key) {
             lines.push(format!("  \"{}\": {}", doc.key, pretty(&value, 2)));
         }
@@ -1061,5 +1112,30 @@ mod tests {
         let reparsed = parse(&doc);
         assert!(reparsed.warnings.is_empty(), "{:?}", reparsed.warnings);
         assert_eq!(reparsed.config, c);
+    }
+
+    #[test]
+    fn export_then_import_carries_settings_but_not_machine_keys() {
+        let mut mine = Config::default();
+        mine.theme = Theme::Light;
+        mine.accent = "#10b981".into();
+        mine.daemon_port = 9600;
+        let exported = export_document(&mine);
+        assert!(!exported.contains("daemon_port") && exported.contains("\"theme\": \"light\""));
+        let mut other = Config::default();
+        other.daemon_port = 9700;
+        let (merged, warnings) = import_document(&other, &exported).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(merged.theme, Theme::Light);
+        assert_eq!(merged.accent, "#10b981");
+        assert_eq!(merged.daemon_port, 9700);
+        // Partial and partly wrong files: the good keys still apply.
+        let (partial, warnings) =
+            import_document(&other, r#"{"search": "qwant", "font_size": 99, "warp": 1}"#).unwrap();
+        assert_eq!(partial.search, "qwant");
+        assert_eq!(partial.font_size, other.font_size);
+        assert_eq!(warnings.len(), 2);
+        assert!(import_document(&other, "[1, 2]").is_err());
+        assert!(import_document(&other, r#"{"rdp_port": 1}"#).is_err());
     }
 }

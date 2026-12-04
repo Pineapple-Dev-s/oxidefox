@@ -92,7 +92,7 @@ pub fn cmd_launch(rest: &[String]) -> ExitCode {
     }
 }
 
-/// `oxidefox config [show|path|keys|get <key>|set <key> <value>|reset] [--config <file>]`
+/// `oxidefox config [show|path|keys|get <key>|set <key> <value>|export [file]|import <file>|reset] [--config <file>]`
 pub fn cmd_config(rest: &[String]) -> ExitCode {
     let (flags, positional) = match parse_flags(rest, &[]) {
         Ok(parsed) => parsed,
@@ -151,6 +151,56 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                 }
                 Err(err) => {
                     eprintln!("oxidefox config: {key}: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "export" => {
+            let text = config::export_document(&config::load(&file).config);
+            match positional.get(1) {
+                Some(out) => match fs::write(out, text) {
+                    Ok(()) => {
+                        println!("settings exported to {out} (ports and shortcuts left out)");
+                        ExitCode::SUCCESS
+                    }
+                    Err(err) => {
+                        eprintln!("oxidefox config: {out}: {err}");
+                        ExitCode::FAILURE
+                    }
+                },
+                None => {
+                    print!("{text}");
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        "import" => {
+            let Some(input) = positional.get(1) else {
+                return usage_error("usage: oxidefox config import <file>");
+            };
+            let text = match fs::read_to_string(input) {
+                Ok(text) => text,
+                Err(err) => {
+                    eprintln!("oxidefox config: {input}: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let current = config::load(&file).config;
+            let result = config::import_document(&current, &text)
+                .and_then(|(merged, warnings)| config::save(&file, &merged).map(|()| warnings));
+            match result {
+                Ok(warnings) => {
+                    for warning in &warnings {
+                        eprintln!("warning: {warning}");
+                    }
+                    println!(
+                        "settings imported into {} (restart OxideFox to apply)",
+                        file.display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox config: {input}: {err}");
                     ExitCode::FAILURE
                 }
             }

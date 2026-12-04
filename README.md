@@ -136,6 +136,8 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 oxidefox config show                     # every value; `keys` documents them
 oxidefox config set theme light          # validated; "restart OxideFox to apply"
 oxidefox config set search "https://kagi.com/search?q={q}"
+oxidefox config export settings.json      # portable copy (no ports or shortcuts)
+oxidefox config import settings.json      # on the other computer; bad values are skipped
 oxidefox config reset
 ```
 

@@ -143,6 +143,9 @@ export const STRINGS = Object.freeze({
     showSites: "Sites",
     showTools: "Outils",
     showRecent: "Récemment fermés",
+    showNotes: "Bloc-notes",
+    notes: "Bloc-notes",
+    notesPlaceholder: "Une idée, une liste, un numéro… gardé sur cet ordinateur.",
     recent: "Récemment fermés",
     closedWindow: (n) => `Fenêtre · ${n} onglet${n > 1 ? "s" : ""}`,
     blur: "Flouter la photo",
@@ -195,6 +198,9 @@ export const STRINGS = Object.freeze({
     showSites: "Sites",
     showTools: "Tools",
     showRecent: "Recently closed",
+    showNotes: "Notepad",
+    notes: "Notepad",
+    notesPlaceholder: "An idea, a list, a number… kept on this computer.",
     recent: "Recently closed",
     closedWindow: (n) => `Window · ${n} tab${n > 1 ? "s" : ""}`,
     blur: "Blur the photo",
@@ -467,7 +473,20 @@ export const START_KEYS = Object.freeze({
   pins: "oxidefox:start:pins",
   hidden: "oxidefox:start:hidden",
   look: "oxidefox:start:look",
+  notes: "oxidefox:start:notes",
 });
+
+/** Longest start-page note kept, in characters. */
+export const MAX_NOTE_CHARS = 5000;
+
+/**
+ * A storable note: a string, without trailing blanks, bounded.
+ * @param {unknown} text
+ * @returns {string}
+ */
+export function cleanNote(text) {
+  return typeof text === "string" ? text.replace(/\s+$/, "").slice(0, MAX_NOTE_CHARS) : "";
+}
 
 /** Most pinned sites kept. */
 export const MAX_PINS = 12;
@@ -554,6 +573,7 @@ export const LOOK_DEFAULTS = Object.freeze({
   showSites: true,
   showTools: true,
   showRecent: true,
+  showNotes: false,
 });
 
 /** Largest stored photo (data URL length, about 3 MB of JPEG). */
@@ -583,6 +603,7 @@ export function normalizeLook(raw) {
     showSites: bool("showSites"),
     showTools: bool("showTools"),
     showRecent: bool("showRecent"),
+    showNotes: bool("showNotes"),
   };
 }
 

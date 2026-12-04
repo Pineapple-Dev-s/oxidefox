@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  cleanNote,
+  MAX_NOTE_CHARS,
   parseBang,
   KEY_SHEET,
   shortcutKeys,
@@ -221,4 +223,12 @@ test("bangs search another site, before or after the words", () => {
   assert.equal(resolveInput("!nope cats", "https://s.example/?q={q}"), "https://s.example/?q=!nope%20cats");
   // A URL is never mistaken for a bang.
   assert.equal(resolveInput("https://example.org/!w x"), "https://example.org/!w x");
+});
+
+test("notepad: off by default, notes are trimmed and bounded", () => {
+  assert.equal(normalizeLook({}).showNotes, false);
+  assert.equal(normalizeLook({ showNotes: true }).showNotes, true);
+  assert.equal(cleanNote("courses\n- pain\n  \n"), "courses\n- pain");
+  assert.equal(cleanNote(42), "");
+  assert.equal(cleanNote("x".repeat(MAX_NOTE_CHARS + 10)).length, MAX_NOTE_CHARS);
 });

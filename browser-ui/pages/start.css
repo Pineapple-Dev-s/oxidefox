@@ -620,3 +620,29 @@ html:root.on-photo {
   background: rgb(255 255 255 / 0.04);
   color: var(--ox-titanium);
 }
+
+/* ---- Notepad ---- */
+
+.notes {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.notes:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+}
+
+.notes::placeholder {
+  color: var(--ox-muted);
+}

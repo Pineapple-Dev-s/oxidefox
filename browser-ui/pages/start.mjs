@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -242,6 +242,7 @@ async function main() {
   $("tools-title").textContent = s.tools;
   $("keys").textContent = s.keys;
   setupKeySheet(lang, s);
+  setupNotes(s).catch(() => {});
   $("open-hud").textContent = s.hud;
   $("open-wall").textContent = s.syncWall;
   $("open-private").textContent = s.privateWindow;
@@ -290,6 +291,36 @@ function paintLook(look) {
   $("sites-section").hidden = !look.showSites;
   $("tools-section").hidden = !look.showTools;
   document.documentElement.classList.toggle("no-recent", !look.showRecent);
+  $("notes-section").hidden = !look.showNotes;
+}
+
+/**
+ * The start-page notepad: saved in storage.local as you type, and kept in
+ * sync across open start pages.
+ * @param {Record<string, any>} s
+ */
+async function setupNotes(s) {
+  const box = /** @type {HTMLTextAreaElement} */ ($("notes"));
+  $("notes-title").textContent = s.notes;
+  box.placeholder = s.notesPlaceholder;
+  box.value = cleanNote(await readStore(START_KEYS.notes, ""));
+  let timer = 0;
+  const save = () => {
+    clearTimeout(timer);
+    timer = 0;
+    api?.storage?.local?.set?.({ [START_KEYS.notes]: cleanNote(box.value) });
+  };
+  box.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  });
+  // Closing the tab right after typing must not lose the last words.
+  addEventListener("pagehide", () => timer && save());
+  api?.storage?.onChanged?.addListener?.((changes, area) => {
+    if (area === "local" && START_KEYS.notes in changes && document.activeElement !== box) {
+      box.value = cleanNote(changes[START_KEYS.notes].newValue);
+    }
+  });
 }
 
 /** "Recently closed": one click reopens a tab or a whole window. */
@@ -381,6 +412,7 @@ async function setupLook(s) {
   $("look-sites-text").textContent = s.showSites;
   $("look-tools-text").textContent = s.showTools;
   $("look-recent-text").textContent = s.showRecent;
+  $("look-notes-text").textContent = s.showNotes;
   $("look-reset").textContent = s.resetLook;
   $("look-done").textContent = s.done;
 
@@ -418,6 +450,7 @@ async function setupLook(s) {
     $("look-sites").checked = look.showSites;
     $("look-tools").checked = look.showTools;
     $("look-recent").checked = look.showRecent;
+    $("look-notes").checked = look.showNotes;
   }
   paintPanel();
 
@@ -443,6 +476,7 @@ async function setupLook(s) {
     ["look-sites", "showSites"],
     ["look-tools", "showTools"],
     ["look-recent", "showRecent"],
+    ["look-notes", "showNotes"],
   ]) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }

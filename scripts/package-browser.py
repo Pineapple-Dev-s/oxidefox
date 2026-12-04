@@ -368,6 +368,7 @@ Toujours inclus :
   de recherche, fond et navigateur par défaut.
 - « Récemment fermés » sur la page de démarrage : rouvrez un onglet ou une
   fenêtre fermés en un clic. Touche ? : tous les raccourcis clavier.
+- Bloc-notes sur la page de démarrage : à activer dans ⚙.
 - Recherche rapide : « !w Guadeloupe » cherche sur Wikipédia, !yt sur
   YouTube, !gh sur GitHub, !m sur la carte OpenStreetMap.
 - Réglages > Système > « Ouvrir le dossier » / « Voir le journal » : profil,

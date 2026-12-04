@@ -185,6 +185,7 @@ cargo run -q -p oxidefox-cli --offline -- capabilities
 
 # 3. Generate a hardened Firefox profile (HUD linked from browser-ui/).
 cargo run -q -p oxidefox-cli --offline -- profile-build ./oxidefox-profile
+#    (add --config path/to/config.json to apply your OxideFox settings too)
 
 # 4. Launch the daemon: line TCP, ws://127.0.0.1:9477/, GET /health, POST /rpc.
 cargo run -q -p oxidefox-cli --offline -- serve --port 9477

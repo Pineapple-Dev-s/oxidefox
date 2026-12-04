@@ -4,7 +4,8 @@
 //!
 //! - `oxidefox status` — a system report plus the 15-slot capability table.
 //! - `oxidefox capabilities` — a detailed listing of slots `m01`–`m15`.
-//! - `oxidefox profile-build <dir>` — generate a hardened Firefox profile.
+//! - `oxidefox profile-build <dir> [--config f]` — generate a hardened Firefox
+//!   profile, personalised by a config.json when given.
 //! - `oxidefox serve` — start the local IPC daemon (line TCP, WebSocket, HTTP).
 //! - `oxidefox call <method> [json]` — send one JSON-RPC request to a daemon.
 //! - `oxidefox install-addon [dir]` — load the HUD into a running Firefox.
@@ -79,7 +80,7 @@ fn print_usage() {
     println!("Usage:");
     println!("  oxidefox status");
     println!("  oxidefox capabilities");
-    println!("  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension]");
+    println!("  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension] [--config <config.json>]");
     println!("                         [--daemon-port <n>] [--rdp-port <n>]");
     println!("  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]...");
     println!("  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]");
@@ -278,6 +279,21 @@ fn cmd_profile_build(rest: &[String]) -> ExitCode {
     }
     if options.daemon_port == options.rdp_port {
         return usage_error("--daemon-port and --rdp-port must differ");
+    }
+    // `--config <file>` applies a config.json (theme, search, privacy,
+    // extra prefs…) and its sibling user-overrides.js, like `launch` does.
+    if let Some(file) = flag(&flags, "--config") {
+        let path = PathBuf::from(file);
+        if !path.is_file() {
+            return usage_error(&format!("--config: {} does not exist", path.display()));
+        }
+        let loaded = oxidefox_cli::config::load(&path);
+        for warning in &loaded.warnings {
+            eprintln!("  warning: config.json: {warning}");
+        }
+        options.config = loaded.config;
+        options.overrides = std::fs::read_to_string(path.with_file_name("user-overrides.js")).ok();
+        println!("  settings: {}", path.display());
     }
     if flag(&flags, "--no-extension").is_some() {
         options.extension = None;

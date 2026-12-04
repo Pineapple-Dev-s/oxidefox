@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -163,4 +163,12 @@ test("settings export leaves machine keys out and import filters unknown ones", 
   assert.throws(() => importValues("[1, 2]", known));
   assert.throws(() => importValues("{oops", known));
   assert.throws(() => importValues("null", known));
+});
+
+test("settings filter ignores accents, case and word order", () => {
+  assert.equal(fold("Thème ÉCRAN"), "theme ecran");
+  assert.ok(matchesQuery("Défilement fluide — Anime le défilement", "defilement"));
+  assert.ok(matchesQuery("Taille du texte des pages (px)", "pages taille"));
+  assert.ok(!matchesQuery("Taille du texte", "taille police"));
+  assert.ok(matchesQuery("anything", "   "));
 });

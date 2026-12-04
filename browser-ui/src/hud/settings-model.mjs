@@ -79,6 +79,8 @@ export const LABELS = Object.freeze({
     confirmInSettings: "Dans la page Paramètres de Windows qui vient de s'ouvrir, choisissez OxideFox.",
     nowDefault: "OxideFox est maintenant votre navigateur par défaut.",
     configWarnings: "config.json contient des erreurs ; les valeurs concernées sont remplacées par les valeurs par défaut. Si vous enregistrez, une copie du fichier illisible est gardée dans config.broken.json.",
+    filter: "Rechercher un réglage…",
+    noMatch: (q) => `Aucun réglage ne correspond à « ${q} ».`,
     exportSettings: "Exporter",
     importSettings: "Importer…",
     imported: (n, ignored) => `${n} réglage(s) importé(s)${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}. Redémarrez pour appliquer.`,
@@ -173,6 +175,8 @@ export const LABELS = Object.freeze({
     confirmInSettings: "In the Windows Settings page that just opened, choose OxideFox.",
     nowDefault: "OxideFox is now your default browser.",
     configWarnings: "config.json has errors; the affected values fall back to their defaults. If you save, an unreadable file is kept as config.broken.json.",
+    filter: "Search settings…",
+    noMatch: (q) => `No setting matches “${q}”.`,
     exportSettings: "Export",
     importSettings: "Import…",
     imported: (n, ignored) => `${n} setting(s) imported${ignored.length ? `; ignored: ${ignored.join(", ")}` : ""}. Restart to apply.`,
@@ -375,4 +379,29 @@ export function importValues(text, knownKeys) {
     else ignored.push(key);
   }
   return { values, ignored };
+}
+
+/**
+ * Lower-case, accent-free text for matching ("Thème" → "theme").
+ * @param {string} text
+ */
+export function fold(text) {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Whether `text` contains every word of `query` (accents and case ignored).
+ * An empty query matches everything.
+ * @param {string} text
+ * @param {string} query
+ */
+export function matchesQuery(text, query) {
+  const haystack = fold(text);
+  return fold(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => haystack.includes(word));
 }

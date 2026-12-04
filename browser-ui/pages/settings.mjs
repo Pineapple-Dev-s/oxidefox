@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -127,6 +127,32 @@ function preview(accent) {
   document.documentElement.style.setProperty("--ox-on-accent", onAccent(accent));
 }
 
+/**
+ * Show only the settings matching the search box: a section whose title
+ * matches stays whole; sections without a match are hidden.
+ */
+function applyFilter() {
+  const query = $("filter").value.trim();
+  let shown = 0;
+  for (const set of document.querySelectorAll("main.settings fieldset")) {
+    const legend = set.querySelector("legend")?.textContent ?? "";
+    const whole = matchesQuery(legend, query);
+    const rows = [...set.querySelectorAll(".row")];
+    let visible = 0;
+    for (const row of rows) {
+      const match = whole || matchesQuery(`${row.textContent} ${row.dataset.key ?? ""}`, query);
+      row.hidden = !match;
+      if (match) visible += 1;
+    }
+    // Sections without rows (the backups list) match on their whole text.
+    const own = rows.length === 0 && matchesQuery(set.textContent, query);
+    set.hidden = !(whole || visible > 0 || own);
+    if (!set.hidden) shown += 1;
+  }
+  $("no-match").textContent = query ? L.noMatch(query) : "";
+  $("no-match").hidden = shown > 0 || !query;
+}
+
 function render(lang) {
   const form = $("form");
   form.replaceChildren();
@@ -139,6 +165,7 @@ function render(lang) {
     for (const field of group.fields) {
       const row = document.createElement("div");
       row.className = field.kind === "json" ? "row wide" : "row";
+      row.dataset.key = field.key;
       const label = document.createElement("label");
       label.htmlFor = `f-${field.key}`;
       label.textContent = field.label;
@@ -165,6 +192,7 @@ function render(lang) {
   }
   $("path").textContent = `${L.file} : ${snapshot.path}`;
   if (snapshot.restartNeeded) banner(L.pending);
+  if ($("filter").value) applyFilter();
 }
 
 function collect() {
@@ -392,6 +420,16 @@ async function main() {
     return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
   }
   render(lang);
+  $("filter").placeholder = L.filter;
+  $("filter").setAttribute("aria-label", L.filter);
+  $("filter").addEventListener("input", applyFilter);
+  // Ctrl+F stays the page's find bar; "/" jumps to the settings search.
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) {
+      event.preventDefault();
+      $("filter").focus();
+    }
+  });
   if (Array.isArray(snapshot.warnings) && snapshot.warnings.length > 0) {
     banner(L.configWarnings, "error", snapshot.warnings.join("\n"));
   }

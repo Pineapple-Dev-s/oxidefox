@@ -283,3 +283,26 @@ button.inline:disabled {
   height: 1px;
   opacity: 0;
 }
+
+#filter {
+  margin-left: auto;
+  width: min(260px, 45vw);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+#filter:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+}
+
+/* While filtering, the last visible row of a section has no separator. */
+.row:not(:has(~ .row:not([hidden]))) {
+  border-bottom: 0;
+}

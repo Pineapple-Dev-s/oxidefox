@@ -181,6 +181,7 @@ they extend the wire contract but never change it. The OxideFox launcher
 | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; the action runs before the next engine start, while the SQLite files are closed |
 | `browser.update.get` | — | `{ state, message, pending, current, supported }`; `state` is `idle`, `checking`, `downloading`, `ready`, `uptodate` or `error` |
 | `browser.update.start` | — | starts check → download → SHA-256 check → staging in the background; poll `browser.update.get` |
+| `browser.folder.open` | `{ which: "data" \| "log" }` | `{ opened, path }` — shows the data folder or the launch log in the system file manager |
 
 `-32010` means the settings file could not be written. A daemon started with
 `oxidefox serve` has no host methods and answers `-32601`.

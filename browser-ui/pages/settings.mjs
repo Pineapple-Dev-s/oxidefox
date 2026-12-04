@@ -266,6 +266,30 @@ function defaultBrowserRow(state) {
   return row;
 }
 
+function folderRow() {
+  const { row, small, button } = actionRow(L.dataFolder, L.dataFolderHint, L.openFolder, "open-folder");
+  const log = document.createElement("button");
+  log.type = "button";
+  log.id = "open-log";
+  log.className = "inline";
+  log.textContent = L.openLog;
+  const buttons = document.createElement("span");
+  buttons.className = "buttons";
+  buttons.append(log, button);
+  row.append(buttons);
+  const open = async (which) => {
+    try {
+      const r = await rpc("browser.folder.open", { which });
+      small.textContent = r.opened ? L.openedAt(r.path) : r.path;
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
+  };
+  button.addEventListener("click", () => open("data"));
+  log.addEventListener("click", () => open("log"));
+  return row;
+}
+
 function updateRow(state, version) {
   const ready = (tag) => {
     small.textContent = L.updateReady(tag);
@@ -373,6 +397,7 @@ async function systemSection() {
   );
   const rows = [];
   if (defaults?.supported) rows.push(defaultBrowserRow(defaults));
+  if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
   const set = document.createElement("fieldset");

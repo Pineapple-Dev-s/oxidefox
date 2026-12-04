@@ -14,6 +14,7 @@
 //! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported }` |
 //! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending }` |
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
+//! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
@@ -22,6 +23,7 @@
 //! applies the new settings and starts Gecko again.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -81,6 +83,39 @@ impl BrowserHost {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default()
+    }
+
+    /// Show the data folder (profile, config, backups, logs) or the launch
+    /// log in the system's file manager / text viewer.
+    fn open_folder(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let which = match params.get("which") {
+            Some(Json::String(s)) => s.as_str(),
+            _ => "data",
+        };
+        let path = match which {
+            "data" => self.data_dir(),
+            // The launch log of the bundled release (Windows GUI); elsewhere
+            // the folder holding the logs.
+            "log" => {
+                let log = self.data_dir().join("launch.log");
+                if log.is_file() {
+                    log
+                } else {
+                    self.data_dir()
+                }
+            }
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "which must be \"data\" or \"log\"".into(),
+                ))
+            }
+        };
+        let opened = open_with_system(&path).is_ok();
+        Ok(Json::obj(vec![
+            ("opened", Json::Bool(opened)),
+            ("path", Json::String(path.display().to_string())),
+        ]))
     }
 
     fn backups(&self) -> Json {
@@ -428,11 +463,31 @@ impl HostMethods for BrowserHost {
             "browser.default.set" => self.default_set(),
             "browser.update.get" => Ok(self.update_get()),
             "browser.backup.list" => Ok(self.backups()),
+            "browser.folder.open" => self.open_folder(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             _ => return None,
         })
     }
+}
+
+/// Open `path` with the desktop's default handler (Explorer, Finder,
+/// xdg-open), without waiting for it.
+fn open_with_system(path: &Path) -> std::io::Result<()> {
+    let mut command = if cfg!(windows) {
+        Command::new("explorer.exe")
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    };
+    command
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
 }
 
 #[cfg(test)]
@@ -530,6 +585,20 @@ mod tests {
         assert_eq!(queued["pending"]["action"], Json::String("restore".into()));
         assert_eq!(queued["pending"]["name"], Json::String(taken.name.clone()));
         assert_eq!(ask("cancel", "").unwrap()["pending"], Json::Null);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_requests_are_validated() {
+        let (host, dir) = host("folder");
+        let err = host
+            .call(
+                "browser.folder.open",
+                &Json::obj(vec![("which", Json::String("../../etc".into()))]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

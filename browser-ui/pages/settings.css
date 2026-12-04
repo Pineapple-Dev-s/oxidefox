@@ -306,3 +306,13 @@ button.inline:disabled {
 .row:not(:has(~ .row:not([hidden]))) {
   border-bottom: 0;
 }
+
+.row .buttons {
+  justify-self: end;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.row .buttons button.inline {
+  justify-self: auto;
+}

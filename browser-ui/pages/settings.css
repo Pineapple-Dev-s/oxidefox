@@ -307,10 +307,20 @@ button.inline:disabled {
   border-bottom: 0;
 }
 
+.row.with-buttons {
+  grid-template-columns: 1fr auto;
+}
+
 .row .buttons {
   justify-self: end;
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.row .buttons button {
+  white-space: nowrap;
 }
 
 .row .buttons button.inline {

@@ -372,7 +372,8 @@ Toujours inclus :
 - Recherche rapide : « !w Guadeloupe » cherche sur Wikipédia, !yt sur
   YouTube, !gh sur GitHub, !m sur la carte OpenStreetMap.
 - Réglages > Système > « Ouvrir le dossier » / « Voir le journal » : profil,
-  sauvegardes et journaux en un clic (utile pour signaler un problème).
+  sauvegardes et journaux en un clic ; « Copier le diagnostic » pour
+  signaler un problème.
 
 ENGLISH
 -------

@@ -21,6 +21,31 @@ export function releasePage(tag) {
   return typeof tag === "string" && /^v\d+\.\d+\.\d+[\w.-]*$/.test(tag) ? `${RELEASES}/tag/${tag}` : RELEASES;
 }
 
+/**
+ * A plain-text report to paste into a bug report: versions, engine, state
+ * flags, settings warnings and the settings that differ from the defaults
+ * (only their names: values may be personal).
+ * @param {{ info?: Record<string, any> | null, snapshot?: Record<string, any> | null, update?: Record<string, any> | null, hud?: string, userAgent?: string, now?: Date }} parts
+ * @returns {string}
+ */
+export function diagnosticReport({ info = null, snapshot = null, update = null, hud = "", userAgent = "", now = new Date() } = {}) {
+  const yes = (b) => (b ? "yes" : "no");
+  const lines = [
+    "OxideFox diagnostic",
+    `date: ${now.toISOString()}`,
+    `release: ${info?.version ?? "?"} · HUD ${hud || "?"}`,
+    `engine: ${info?.bundled ? "bundled" : "system"} · ${userAgent || "?"}`,
+    `safe mode: ${yes(info?.safeMode)} · restart pending: ${yes(info?.restartNeeded)}`,
+  ];
+  if (update) lines.push(`update: ${update.state ?? "?"}${update.pending ? ` (${update.pending} ready)` : ""}`);
+  const warnings = Array.isArray(snapshot?.warnings) ? snapshot.warnings : [];
+  lines.push(`settings warnings: ${warnings.length === 0 ? "none" : ""}`);
+  for (const w of warnings) lines.push(`  - ${w}`);
+  const prefs = snapshot?.config?.prefs;
+  if (prefs && typeof prefs === "object") lines.push(`extra prefs: ${Object.keys(prefs).length}`);
+  return `${lines.join("\n")}\n`;
+}
+
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
@@ -121,6 +146,8 @@ export const LABELS = Object.freeze({
     openFolder: "Ouvrir le dossier",
     openLog: "Voir le journal",
     whatsNew: "Nouveautés",
+    copyReport: "Copier le diagnostic",
+    reportCopied: "Diagnostic copié : collez-le dans votre signalement.",
     openedAt: (p) => `Ouvert : ${p}`,
     updates: "Mises à jour",
     version: (v) => `Version ${v}`,
@@ -232,6 +259,8 @@ export const LABELS = Object.freeze({
     openFolder: "Open the folder",
     openLog: "View the log",
     whatsNew: "What's new",
+    copyReport: "Copy diagnostic",
+    reportCopied: "Diagnostic copied: paste it into your report.",
     openedAt: (p) => `Opened: ${p}`,
     updates: "Updates",
     version: (v) => `Version ${v}`,

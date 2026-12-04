@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES } from "../src/hud/settings-model.mjs";
+import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -179,4 +179,23 @@ test("release notes link: tags only", () => {
   assert.equal(releasePage("../../evil"), RELEASES);
   assert.equal(releasePage("v1.2.3/../../x"), RELEASES);
   assert.equal(releasePage(null), RELEASES);
+});
+
+test("diagnostic report: states and warnings, never setting values", () => {
+  const text = diagnosticReport({
+    info: { version: "v0.4.0", bundled: true, safeMode: true, restartNeeded: false },
+    snapshot: { warnings: ["theme: unknown theme 'neon'"], config: { homepage: "https://my-bank.example/", prefs: { a: 1, b: 2 } } },
+    update: { state: "ready", pending: "v0.5.0" },
+    hud: "0.4.0",
+    userAgent: "Mozilla/5.0 Firefox/141.0",
+    now: new Date("2026-12-04T22:00:00Z"),
+  });
+  assert.match(text, /release: v0\.4\.0 · HUD 0\.4\.0/);
+  assert.match(text, /engine: bundled · Mozilla\/5\.0 Firefox\/141\.0/);
+  assert.match(text, /safe mode: yes · restart pending: no/);
+  assert.match(text, /update: ready \(v0\.5\.0 ready\)/);
+  assert.match(text, /  - theme: unknown theme 'neon'/);
+  assert.match(text, /extra prefs: 2/);
+  assert.ok(!text.includes("my-bank"));
+  assert.match(diagnosticReport(), /settings warnings: none/);
 });

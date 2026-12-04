@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -285,9 +285,25 @@ function folderRow() {
   log.id = "open-log";
   log.className = "inline";
   log.textContent = L.openLog;
+  const report = document.createElement("button");
+  report.type = "button";
+  report.id = "copy-report";
+  report.className = "inline";
+  report.textContent = L.copyReport;
+  report.addEventListener("click", async () => {
+    const [info, update] = await Promise.all([rpc("browser.info").catch(() => null), rpc("browser.update.get").catch(() => null)]);
+    const text = diagnosticReport({ info, snapshot, update, hud: api.runtime.getManifest?.().version, userAgent: navigator.userAgent });
+    try {
+      await navigator.clipboard.writeText(text);
+      banner(L.reportCopied, "ok", text);
+    } catch (err) {
+      banner(String(err.message ?? err), "error", text);
+    }
+  });
   const buttons = document.createElement("span");
   buttons.className = "buttons";
-  buttons.append(log, button);
+  buttons.append(report, log, button);
+  row.classList.add("with-buttons");
   row.append(buttons);
   const open = async (which) => {
     try {

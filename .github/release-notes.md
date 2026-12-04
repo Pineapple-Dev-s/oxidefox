@@ -17,11 +17,13 @@ L'archive contient le navigateur entier :
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
 **Nouveau dans 0.4 :**
-- **Réglages dans le navigateur** (bouton « Réglages » de la page de démarrage) : thème, couleur d'accent, langue (9 langues incluses), moteur de recherche (ou le vôtre), bloqueur de pubs, DNS chiffré, mode HTTPS uniquement, effacement à la fermeture, vie privée stricte… « Enregistrer et redémarrer » applique tout, vos onglets sont restaurés.
-- **Page de démarrage OxideFox** (nouvel onglet et accueil) : horloge, recherche, sites favoris, outils, avis de nouvelle version.
+- **Page d'accueil au premier lancement** : thème, couleur, moteur de recherche, fond de la page de démarrage et navigateur par défaut, sur un seul écran.
+- **Réglages dans le navigateur** (bouton « Réglages » de la page de démarrage) : thème, couleur d'accent, densité, onglets verticaux, barre personnelle, taille du texte, langue (9 langues incluses), moteur de recherche (ou le vôtre), suggestions, bloqueur de pubs, DNS chiffré, mode HTTPS uniquement, effacement à la fermeture, confirmation de fermeture, Ctrl+Tab par ordre d'utilisation… Une **barre de recherche** filtre les réglages ; **Exporter / Importer** transfère vos réglages sur un autre PC. « Enregistrer et redémarrer » applique tout, vos onglets sont restaurés.
+- **Page de démarrage personnalisable** (bouton ⚙) : 7 fonds ou votre photo, sections affichées, sites épinglés (★), « Récemment fermés », recherche rapide (`!w`, `!yt`, `!gh`, `!m`…) et la touche <kbd>?</kbd> pour tous les raccourcis clavier.
+- **Mises à jour intégrées** : OxideFox télécharge la nouvelle version, vérifie son empreinte SHA-256 et l'installe au redémarrage suivant (retour arrière automatique en cas d'échec).
+- **Robustesse** : sauvegardes du profil (chaque semaine, avant chaque mise à jour, ou à la demande depuis les Réglages, avec restauration), mode sans échec après deux plantages au démarrage, réglages illisibles mis de côté (`config.broken.json`) au lieu de bloquer le démarrage, port de secours si 9477 est pris, journaux conservés, bouton « Ouvrir le dossier / Voir le journal ».
 - **Navigateur par défaut** en un clic, raccourci dans le menu Démarrer, icône OxideFox.
-- **Robustesse** : sauvegarde automatique du profil (chaque semaine et avant chaque mise à jour du moteur), mode sans échec après deux plantages au démarrage, port de secours si 9477 est pris, journaux conservés.
-- **En ligne de commande** : `oxidefox config`, `oxidefox doctor`, `oxidefox backup`, `oxidefox default-browser`, `oxidefox shortcuts`, `oxidefox profile-reset`.
+- **En ligne de commande** : `oxidefox config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset`, et `profile-build --config` pour préparer un profil avec vos réglages.
 
 **Raccourcis :**
 - <kbd>Alt</kbd>+<kbd>K</kbd> : barre de commandes
@@ -40,6 +42,6 @@ Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./Oxid
 
 macOS: the archive is the launcher package and needs an installed Firefox.
 
-New in 0.4: in-browser settings with one-click restart (theme, accent, 9 languages, search engine or your own, ad blocker, DoH, HTTPS-Only, clear on exit, strict privacy), the OxideFox start page, default-browser registration, Start-menu shortcut and icon, automatic profile backups, safe mode after repeated start-up crashes, daemon port fallback, and the `config`, `doctor`, `backup`, `default-browser`, `shortcuts` and `profile-reset` commands.
+New in 0.4: a first-run welcome page (theme, accent, search engine, start background, default browser); in-browser settings with search, export/import and one-click restart (theme, accent, density, vertical tabs, bookmarks bar, font size, 9 languages, search engine or your own, suggestions, ad blocker, DoH, HTTPS-Only, clear on exit, close warning, recent-order Ctrl+Tab, strict privacy); a customisable start page (7 backgrounds or your photo, pinned sites, Recently closed, `!w`/`!yt`/`!gh` quick search, a <kbd>?</kbd> shortcuts sheet); built-in self-update with SHA-256 verification and rollback; profile backups and restore from the settings; safe mode after repeated start-up crashes; unreadable settings set aside instead of blocking the start; default-browser registration, Start-menu shortcut and icon; and the `config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset` and `profile-build --config` commands.
 
 Each archive is started headless in CI with its bundled engine before it is published: the test checks that the HUD connects to the daemon, that the settings methods answer, and drives the browser over Marionette to open the start and settings pages and take screenshots. It has not been hand-tested yet. Checksums are in `SHA256SUMS.txt`.

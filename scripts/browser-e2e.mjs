@@ -174,6 +174,17 @@ async function tour(port) {
         );
         if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
       }
+      // Informational: on a fresh profile the HUD opens its welcome page by
+      // itself (runtime.onInstalled, reason "install").
+      await new Promise((r) => setTimeout(r, 1500));
+      const tabs = (
+        await m.send("WebDriver:ExecuteScript", {
+          script: "return [...gBrowser.tabs].map((t) => t.linkedBrowser.currentURI.spec);",
+          args: [],
+        })
+      ).value;
+      results.welcomeAuto = Array.isArray(tabs) && tabs.some((u) => String(u).includes("/pages/welcome.html"));
+      console.log(`browser-e2e: open tabs ${JSON.stringify(tabs)}; welcome opened by itself: ${results.welcomeAuto}`);
       await m.send("Marionette:SetContext", { value: "content" });
     } catch (err) {
       chrome = false;

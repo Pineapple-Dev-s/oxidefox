@@ -72,6 +72,14 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     ));
     out.push(("browser.tabs.warnOnClose", Pref::Bool(config.warn_on_close)));
     out.push((
+        "browser.search.suggest.enabled",
+        Pref::Bool(config.search_suggestions),
+    ));
+    out.push((
+        "browser.urlbar.suggest.searches",
+        Pref::Bool(config.search_suggestions),
+    ));
+    out.push((
         "browser.warnOnQuitShortcut",
         Pref::Bool(config.warn_on_close),
     ));
@@ -433,6 +441,36 @@ mod tests {
         assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(5)));
         assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(false)));
         assert!(pref(&p, "browser.startup.homepage").is_none());
+    }
+
+    #[test]
+    fn tab_and_suggestion_switches() {
+        let mut c = Config::default();
+        let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "browser.tabs.warnOnClose"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.ctrlTab.sortByRecentlyUsed"),
+            Some(&Pref::Bool(false))
+        );
+        c.warn_on_close = false;
+        c.ctrl_tab_recent = true;
+        c.search_suggestions = false;
+        let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "browser.warnOnQuitShortcut"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(
+            pref(&p, "browser.ctrlTab.sortByRecentlyUsed"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.search.suggest.enabled"),
+            Some(&Pref::Bool(false))
+        );
     }
 
     #[test]

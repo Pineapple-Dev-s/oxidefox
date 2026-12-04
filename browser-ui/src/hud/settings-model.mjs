@@ -12,7 +12,7 @@ export const CUSTOM = "__custom";
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
   { id: "browsing", keys: ["homepage", "search", "restore_session", "warn_on_close", "ctrl_tab_recent", "passwords", "adblock", "drm"] },
-  { id: "privacy", keys: ["privacy", "https_only", "doh", "clear_on_exit", "check_updates"] },
+  { id: "privacy", keys: ["privacy", "https_only", "search_suggestions", "doh", "clear_on_exit", "check_updates"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
@@ -34,6 +34,7 @@ export const LABELS = Object.freeze({
       search: "Moteur de recherche",
       restore_session: "Rouvrir les onglets au démarrage",
       warn_on_close: "Confirmer la fermeture de plusieurs onglets",
+      search_suggestions: "Suggestions de recherche",
       ctrl_tab_recent: "Ctrl+Tab par ordre d'utilisation",
       passwords: "Proposer d'enregistrer les mots de passe",
       adblock: "Bloqueur de publicités (uBlock Origin)",
@@ -59,6 +60,7 @@ export const LABELS = Object.freeze({
       privacy: "Strict ajoute la résistance au pistage par empreinte et un cache en mémoire uniquement.",
       restore_session: "Retrouver vos onglets au démarrage.",
       warn_on_close: "Évite de fermer une fenêtre pleine d'onglets par erreur.",
+      search_suggestions: "Propositions du moteur pendant la saisie (ce que vous tapez lui est envoyé).",
       ctrl_tab_recent: "Ctrl+Tab revient au dernier onglet consulté, avec aperçus.",
       adblock: "Installe uBlock Origin au démarrage.",
       check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
@@ -139,6 +141,7 @@ export const LABELS = Object.freeze({
       search: "Search engine",
       restore_session: "Reopen tabs at start",
       warn_on_close: "Confirm before closing several tabs",
+      search_suggestions: "Search suggestions",
       ctrl_tab_recent: "Ctrl+Tab in recently used order",
       passwords: "Offer to save passwords",
       adblock: "Ad blocker (uBlock Origin)",
@@ -164,6 +167,7 @@ export const LABELS = Object.freeze({
       privacy: "Strict adds fingerprinting resistance and a memory-only cache.",
       restore_session: "Get your tabs back at start.",
       warn_on_close: "Avoids closing a window full of tabs by mistake.",
+      search_suggestions: "Engine suggestions as you type (what you type is sent to it).",
       ctrl_tab_recent: "Ctrl+Tab goes back to the last tab you viewed, with previews.",
       adblock: "Installs uBlock Origin at start.",
       check_updates: "Shows a button on the start page when a release is out.",

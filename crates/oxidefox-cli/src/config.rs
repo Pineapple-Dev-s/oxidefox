@@ -89,6 +89,9 @@ pub struct Config {
     pub ctrl_tab_recent: bool,
     /// HTTPS-Only mode (plain-HTTP sites ask before loading).
     pub https_only: bool,
+    /// Search suggestions in the address bar (what you type is sent to the
+    /// search engine as you type).
+    pub search_suggestions: bool,
     /// What to erase when OxideFox closes: `"none"`, `"cookies"`,
     /// `"history"` or `"all"`.
     pub clear_on_exit: String,
@@ -126,6 +129,7 @@ impl Default for Config {
             warn_on_close: true,
             ctrl_tab_recent: false,
             https_only: true,
+            search_suggestions: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
             rdp_port: DEFAULT_RDP_PORT,
@@ -317,6 +321,11 @@ pub const KEYS: &[KeyDoc] = &[
         key: "https_only",
         values: "true | false",
         help: "HTTPS-Only mode: plain-HTTP sites ask before loading",
+    },
+    KeyDoc {
+        key: "search_suggestions",
+        values: "true | false",
+        help: "address-bar suggestions from the search engine (sends what you type)",
     },
     KeyDoc {
         key: "clear_on_exit",
@@ -532,6 +541,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         }
         "smooth_scrolling" => config.smooth_scrolling = want_bool(value)?,
         "warn_on_close" => config.warn_on_close = want_bool(value)?,
+        "search_suggestions" => config.search_suggestions = want_bool(value)?,
         "ctrl_tab_recent" => config.ctrl_tab_recent = want_bool(value)?,
         "clear_on_exit" => {
             let s = want_str(value)?.to_ascii_lowercase();
@@ -683,6 +693,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "font_size" => Json::Number(f64::from(config.font_size)),
         "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
         "warn_on_close" => Json::Bool(config.warn_on_close),
+        "search_suggestions" => Json::Bool(config.search_suggestions),
         "ctrl_tab_recent" => Json::Bool(config.ctrl_tab_recent),
         "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
         "daemon_port" => Json::Number(config.daemon_port as f64),
@@ -1020,6 +1031,8 @@ mod tests {
         .unwrap();
         apply(&mut c, "ctrl_tab_recent", &Json::Bool(true)).unwrap();
         assert!(!c.warn_on_close && c.ctrl_tab_recent);
+        apply(&mut c, "search_suggestions", &Json::Bool(false)).unwrap();
+        assert!(!c.search_suggestions);
         assert!(apply(&mut c, "ctrl_tab_recent", &Json::String("maybe".into())).is_err());
         assert!(!c.https_only);
         assert_eq!(

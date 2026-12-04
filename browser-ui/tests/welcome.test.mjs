@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 
 test("welcome: strings in both languages, valid palette", () => {
   assert.deepEqual(Object.keys(WELCOME_STRINGS.fr).sort(), Object.keys(WELCOME_STRINGS.en).sort());
@@ -38,4 +38,18 @@ test("welcome page: module script, no inline code, opened by the background on i
   assert.doesNotMatch(html, /\son[a-z]+="/, "no inline handlers");
   const bg = readFileSync(new URL("../src/hud/background.mjs", import.meta.url), "utf8");
   assert.match(bg, /pages\/welcome\.html/);
+});
+
+test("welcome: bundled languages, automatic relabelled, saved only when changed", () => {
+  const snapshot = {
+    keys: [{ key: "language", options: [{ value: "auto", label: "Automatic (system)" }, { value: "fr", label: "Français" }, { value: "de", label: "Deutsch" }] }],
+  };
+  assert.deepEqual(languageChoices(snapshot, "fr"), [
+    { value: "auto", label: "Comme le système" },
+    { value: "fr", label: "Français" },
+    { value: "de", label: "Deutsch" },
+  ]);
+  assert.deepEqual(languageChoices({}, "en"), []);
+  assert.deepEqual(welcomeValues({ language: "auto" }, { language: "fr" }), { language: "fr" });
+  assert.deepEqual(welcomeValues({ language: "fr" }, { language: "fr" }), {});
 });

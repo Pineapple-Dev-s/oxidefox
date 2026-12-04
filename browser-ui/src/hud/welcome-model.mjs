@@ -16,6 +16,8 @@ export const WELCOME_STRINGS = Object.freeze({
     themes: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
     accent: "Couleur d'accent",
     search: "Moteur de recherche",
+    language: "Langue du navigateur",
+    autoLanguage: "Comme le système",
     start: "Fond de la page de démarrage",
     defaultBrowser: "Navigateur par défaut",
     makeDefault: "Faire d'OxideFox mon navigateur par défaut",
@@ -34,6 +36,8 @@ export const WELCOME_STRINGS = Object.freeze({
     themes: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Match the system" },
     accent: "Accent colour",
     search: "Search engine",
+    language: "Browser language",
+    autoLanguage: "Like the system",
     start: "Start page background",
     defaultBrowser: "Default browser",
     makeDefault: "Make OxideFox my default browser",
@@ -54,23 +58,45 @@ export const WELCOME_STRINGS = Object.freeze({
  * @returns {{ value: string, label: string }[]}
  */
 export function searchChoices(snapshot) {
+  return optionChoices(snapshot, "search").filter((o) => !o.value.includes("{q}"));
+}
+
+/**
+ * Interface languages to offer (the languages bundled with the engine),
+ * with "automatic" relabelled in the page's language.
+ * @param {unknown} snapshot
+ * @param {"fr" | "en"} lang
+ * @returns {{ value: string, label: string }[]}
+ */
+export function languageChoices(snapshot, lang) {
+  const auto = (WELCOME_STRINGS[lang] ?? WELCOME_STRINGS.en).autoLanguage;
+  return optionChoices(snapshot, "language").map((o) => (o.value === "auto" ? { ...o, label: auto } : o));
+}
+
+/**
+ * The selectable options of one config key in a snapshot.
+ * @param {unknown} snapshot
+ * @param {string} key
+ * @returns {{ value: string, label: string }[]}
+ */
+function optionChoices(snapshot, key) {
   const keys = Array.isArray(snapshot?.keys) ? snapshot.keys : [];
-  const search = keys.find((k) => k?.key === "search");
-  const options = Array.isArray(search?.options) ? search.options : [];
+  const doc = keys.find((k) => k?.key === key);
+  const options = Array.isArray(doc?.options) ? doc.options : [];
   return options
-    .filter((o) => typeof o?.value === "string" && !o.value.includes("{q}"))
+    .filter((o) => typeof o?.value === "string")
     .map((o) => ({ value: o.value, label: String(o.label ?? o.value) }));
 }
 
 /**
  * The settings to save: only what differs from the current config.
  * @param {Record<string, unknown>} current  `config` of the snapshot
- * @param {{ theme?: string, accent?: string, search?: string }} choice
+ * @param {{ theme?: string, accent?: string, search?: string, language?: string }} choice
  * @returns {Record<string, string>}
  */
 export function welcomeValues(current, choice) {
   const out = {};
-  for (const key of ["theme", "accent", "search"]) {
+  for (const key of ["theme", "accent", "search", "language"]) {
     const value = choice?.[key];
     if (typeof value === "string" && value !== "" && value !== current?.[key]) out[key] = value;
   }

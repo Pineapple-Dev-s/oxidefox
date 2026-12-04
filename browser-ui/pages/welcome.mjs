@@ -4,7 +4,7 @@
 // is stored locally and applies at once.
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -62,6 +62,7 @@ async function main() {
     ["look-title", "look"],
     ["accent-title", "accent"],
     ["search-title", "search"],
+    ["language-title", "language"],
     ["start-title", "start"],
     ["default-title", "defaultBrowser"],
     ["make-default", "makeDefault"],
@@ -82,6 +83,7 @@ async function main() {
     theme: THEMES.includes(current.theme) ? current.theme : "dark",
     accent: typeof current.accent === "string" ? current.accent : ACCENTS[0],
     search: typeof current.search === "string" ? current.search : "",
+    language: typeof current.language === "string" ? current.language : "",
   };
   preview(choice.theme, choice.accent);
 
@@ -107,6 +109,11 @@ async function main() {
         preview(choice.theme, choice.accent);
       },
     );
+    const languages = languageChoices(snapshot, lang);
+    if (languages.length > 0) {
+      $("language-card").hidden = false;
+      radioGroup($("languages"), languages, choice.language, (l) => (choice.language = l));
+    }
     const engines = searchChoices(snapshot);
     if (engines.length > 0) {
       $("search-card").hidden = false;

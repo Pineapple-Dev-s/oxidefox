@@ -18,6 +18,8 @@ export const WELCOME_STRINGS = Object.freeze({
     search: "Moteur de recherche",
     language: "Langue du navigateur",
     autoLanguage: "Comme le système",
+    privacy: "Protection",
+    privacyLevels: { balanced: "Équilibrée — tous les sites fonctionnent", strict: "Stricte — anti-pistage renforcé" },
     start: "Fond de la page de démarrage",
     defaultBrowser: "Navigateur par défaut",
     makeDefault: "Faire d'OxideFox mon navigateur par défaut",
@@ -38,6 +40,8 @@ export const WELCOME_STRINGS = Object.freeze({
     search: "Search engine",
     language: "Browser language",
     autoLanguage: "Like the system",
+    privacy: "Protection",
+    privacyLevels: { balanced: "Balanced — every site works", strict: "Strict — stronger anti-tracking" },
     start: "Start page background",
     defaultBrowser: "Default browser",
     makeDefault: "Make OxideFox my default browser",
@@ -74,6 +78,17 @@ export function languageChoices(snapshot, lang) {
 }
 
 /**
+ * Protection levels to offer, labelled and explained in the page's language.
+ * @param {unknown} snapshot
+ * @param {"fr" | "en"} lang
+ * @returns {{ value: string, label: string }[]}
+ */
+export function privacyChoices(snapshot, lang) {
+  const w = WELCOME_STRINGS[lang] ?? WELCOME_STRINGS.en;
+  return optionChoices(snapshot, "privacy").map((o) => ({ ...o, label: w.privacyLevels[o.value] ?? o.label }));
+}
+
+/**
  * The selectable options of one config key in a snapshot.
  * @param {unknown} snapshot
  * @param {string} key
@@ -91,12 +106,12 @@ function optionChoices(snapshot, key) {
 /**
  * The settings to save: only what differs from the current config.
  * @param {Record<string, unknown>} current  `config` of the snapshot
- * @param {{ theme?: string, accent?: string, search?: string, language?: string }} choice
+ * @param {{ theme?: string, accent?: string, search?: string, language?: string, privacy?: string }} choice
  * @returns {Record<string, string>}
  */
 export function welcomeValues(current, choice) {
   const out = {};
-  for (const key of ["theme", "accent", "search", "language"]) {
+  for (const key of ["theme", "accent", "search", "language", "privacy"]) {
     const value = choice?.[key];
     if (typeof value === "string" && value !== "" && value !== current?.[key]) out[key] = value;
   }

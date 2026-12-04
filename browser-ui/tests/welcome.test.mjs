@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 
 test("welcome: strings in both languages, valid palette", () => {
   assert.deepEqual(Object.keys(WELCOME_STRINGS.fr).sort(), Object.keys(WELCOME_STRINGS.en).sort());
@@ -52,4 +52,13 @@ test("welcome: bundled languages, automatic relabelled, saved only when changed"
   assert.deepEqual(languageChoices({}, "en"), []);
   assert.deepEqual(welcomeValues({ language: "auto" }, { language: "fr" }), { language: "fr" });
   assert.deepEqual(welcomeValues({ language: "fr" }, { language: "fr" }), {});
+});
+
+test("welcome: protection levels relabelled, saved only when changed", () => {
+  const snapshot = { keys: [{ key: "privacy", options: [{ value: "balanced", label: "Balanced" }, { value: "strict", label: "Strict" }] }] };
+  const fr = privacyChoices(snapshot, "fr");
+  assert.equal(fr.length, 2);
+  assert.match(fr[1].label, /^Stricte/);
+  assert.deepEqual(welcomeValues({ privacy: "balanced" }, { privacy: "strict" }), { privacy: "strict" });
+  assert.deepEqual(welcomeValues({ privacy: "strict" }, { privacy: "strict" }), {});
 });

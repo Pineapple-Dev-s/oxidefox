@@ -4,7 +4,7 @@
 // is stored locally and applies at once.
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -63,6 +63,7 @@ async function main() {
     ["accent-title", "accent"],
     ["search-title", "search"],
     ["language-title", "language"],
+    ["privacy-title", "privacy"],
     ["start-title", "start"],
     ["default-title", "defaultBrowser"],
     ["make-default", "makeDefault"],
@@ -84,6 +85,7 @@ async function main() {
     accent: typeof current.accent === "string" ? current.accent : ACCENTS[0],
     search: typeof current.search === "string" ? current.search : "",
     language: typeof current.language === "string" ? current.language : "",
+    privacy: typeof current.privacy === "string" ? current.privacy : "",
   };
   preview(choice.theme, choice.accent);
 
@@ -113,6 +115,11 @@ async function main() {
     if (languages.length > 0) {
       $("language-card").hidden = false;
       radioGroup($("languages"), languages, choice.language, (l) => (choice.language = l));
+    }
+    const levels = privacyChoices(snapshot, lang);
+    if (levels.length > 0) {
+      $("privacy-card").hidden = false;
+      radioGroup($("privacy-levels"), levels, choice.privacy, (p) => (choice.privacy = p));
     }
     const engines = searchChoices(snapshot);
     if (engines.length > 0) {

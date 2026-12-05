@@ -159,6 +159,9 @@ pub struct Config {
     pub shortcuts: bool,
     /// Let the start page check GitHub for a newer release.
     pub check_updates: bool,
+    /// Download a new release in the background (a while after the start)
+    /// so it installs at the next start; needs `check_updates`.
+    pub auto_update: bool,
     /// Extra Gecko prefs written last into `user.js`.
     pub prefs: BTreeMap<String, Json>,
 }
@@ -212,6 +215,7 @@ impl Default for Config {
             rdp_port: DEFAULT_RDP_PORT,
             shortcuts: true,
             check_updates: true,
+            auto_update: false,
             prefs: BTreeMap::new(),
         }
     }
@@ -641,6 +645,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "show a notice on the start page when a release is out",
     },
     KeyDoc {
+        key: "auto_update",
+        values: "true | false",
+        help: "download a new release in the background; it installs at the next start",
+    },
+    KeyDoc {
         key: "prefs",
         values: "{\"pref.name\": value, …}",
         help: "extra Gecko prefs (advanced)",
@@ -916,6 +925,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "rdp_port" => config.rdp_port = want_port(value)?,
         "shortcuts" => config.shortcuts = want_bool(value)?,
         "check_updates" => config.check_updates = want_bool(value)?,
+        "auto_update" => config.auto_update = want_bool(value)?,
         "prefs" => match value {
             Json::Object(map) => {
                 let mut prefs = BTreeMap::new();
@@ -1043,6 +1053,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "rdp_port" => Json::Number(config.rdp_port as f64),
         "shortcuts" => Json::Bool(config.shortcuts),
         "check_updates" => Json::Bool(config.check_updates),
+        "auto_update" => Json::Bool(config.auto_update),
         "prefs" => Json::Object(config.prefs.clone()),
         _ => return None,
     })

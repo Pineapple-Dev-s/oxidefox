@@ -517,6 +517,9 @@ const RELEASE_POLLS: u32 = 50;
 /// installed over it (a cold start on a slow disk).
 const RDP_START_TIMEOUT: Duration = Duration::from_secs(45);
 
+/// How long after the start `auto_update` looks for a new release.
+const AUTO_UPDATE_DELAY: Duration = Duration::from_secs(180);
+
 /// Start-up steps that run before the engine, with the time they normally
 /// stay under and what to do when one is slower (written to `launch.log`).
 const SLOW_STEPS: &[(&str, Duration, &str)] = &[
@@ -942,6 +945,18 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
 
     if config.shortcuts && engine.bundled {
         spawn_shortcut_refresh(&engine, log);
+    }
+    // Silent updates (opt-in): a while after the start, so the first pages
+    // load at full speed; the release installs at the next start.
+    if config.auto_update && config.check_updates && options.daemon && !options.dry_run {
+        let host = Arc::clone(&host);
+        let _ = std::thread::Builder::new()
+            .name("oxidefox-auto-update".into())
+            .spawn(move || {
+                std::thread::sleep(AUTO_UPDATE_DELAY);
+                let _ = host.call("browser.update.start", &Json::Null);
+            });
+        log("updates: automatic (background download, installed at the next start)");
     }
 
     let mut config = config;

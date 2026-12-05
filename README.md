@@ -147,6 +147,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `warn_on_close` · `ctrl_tab_recent` | ask before closing several tabs · Ctrl+Tab in recently used order | `true` · `false` |
 | `search_suggestions` | address-bar suggestions from the search engine (sends what you type) | `true` |
 | `shortcuts` · `check_updates` | Start-menu shortcut · start-page notice when a release is out | `true` |
+| `auto_update` | download a new release in the background (3 minutes after the start, Windows and Linux releases); it installs at the next start | `false` |
 | `download_dir` · `dblclick_close` · `search_bar` | downloads folder (empty: system Downloads) · close a tab by double-click · separate search box | `""` · `false` · `false` |
 | `ui_text_scale` · `sleep_exceptions` | interface text size 100–200 % · hosts whose tabs never sleep (`mail.example.org, music.example`) | `100` · `""` |
 | `backup_every` · `backup_keep` · `update_channel` | days between automatic backups (1–90) · backups kept (1–30) · `preview` or `stable` (no pre-releases) | `7` · `5` · `preview` |

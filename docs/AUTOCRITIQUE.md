@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **278 faits** (cochés) et **232 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **279 faits** (cochés) et **231 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -19,7 +19,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Domaine | Faits | Total |
 |---|---|---|
 | Démarrage et installation Windows | 29 | 40 |
-| Mises à jour | 13 | 20 |
+| Mises à jour | 14 | 20 |
 | Mémoire et performances | 20 | 40 |
 | Page de démarrage | 11 | 20 |
 | Réglages | 13 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 7 | 10 |
 | Détails d'ergonomie | 17 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **278** | **510** |
+| **Total** | **279** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -115,7 +115,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Tester la mise à jour de bout en bout sur Windows en CI
 - [x] Migrer les anciennes installations qui ont `oxidefox` (Linux) vers `oxidefox-cli`
 - [ ] Limiter la bande passante du téléchargement en arrière-plan
-- [ ] Mise à jour automatique silencieuse optionnelle
+- [x] Mise à jour automatique silencieuse optionnelle
 - [ ] Gérer un proxy d'entreprise pour les mises à jour
 - [x] Journal des mises à jour consultable dans les Réglages
 - [x] Annuler une mise à jour en cours de téléchargement

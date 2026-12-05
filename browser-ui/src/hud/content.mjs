@@ -35,7 +35,7 @@ import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs
 import { createFrameProfiler } from "../capabilities/m07-webgl-shader-radar/index.mjs";
 import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { scanPage, audit, watchAudit } from "../capabilities/m12-anti-slop-xray/index.mjs";
+import { scanPage, audit, watchAudit, reportMarkdown } from "../capabilities/m12-anti-slop-xray/index.mjs";
 import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
 
 /** Whether the page is a local dev server (the HUD is more eager there). */
@@ -448,6 +448,11 @@ export function boot(env = {}) {
             },
           },
           { label: "Copy report", onClick: () => copyText(JSON.stringify(last, null, 2)).then(() => ui.toast("Report copied", "ok")) },
+          {
+            label: "Copy as Markdown",
+            onClick: () =>
+              copyText(reportMarkdown(last, { url: win.location.href, date: new Date().toISOString().slice(0, 10) })).then(() => ui.toast("Markdown report copied", "ok")),
+          },
         ],
         onClose: () => {
           watcher?.stop();

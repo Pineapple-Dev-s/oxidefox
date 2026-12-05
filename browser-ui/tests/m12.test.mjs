@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import m12, { audit, cumulativeLayoutShift, extractColors, maxPx, scanPage, severity, watchAudit } from "../src/capabilities/m12-anti-slop-xray/index.mjs";
+import m12, { audit, cumulativeLayoutShift, extractColors, maxPx, scanPage, severity, watchAudit, reportMarkdown, SAMPLE_INPUT } from "../src/capabilities/m12-anti-slop-xray/index.mjs";
 import { EventBus } from "../src/core/event-bus.mjs";
 
 const rule = (out, name) => out.checks.find((c) => c.rule === name);
@@ -145,4 +145,15 @@ test("m12 scans a live page, skips hidden elements, and re-audits on mutation", 
   assert.equal(scores.length, 2);
   assert.ok(scores[1] > scores[0], "fixing contrast raises the score");
   watcher.stop();
+});
+
+test("the report reads as Markdown: score, a table, what to fix", () => {
+  const report = audit(SAMPLE_INPUT);
+  const md = reportMarkdown(report, { url: "http://localhost:3000/", date: "2026-12-02" });
+  assert.match(md, new RegExp(`^## Anti-slop X-Ray: ${report.score}/100`));
+  assert.match(md, /Page: http:\/\/localhost:3000\/ · 2026-12-02/);
+  assert.match(md, /\| Check \| Value \| Threshold \| Result \|/);
+  assert.equal(md.split("\n").filter((l) => /^\| (?!Check|---)/.test(l)).length, report.checks.length);
+  if (report.checks.some((c) => c.pass === false && c.failures.length)) assert.match(md, /### To fix\n\n\*\*/);
+  assert.match(reportMarkdown({ score: 1, severity: "fail", checks: [{ rule: "a|b", value: 1, threshold: 2, pass: false, failures: [] }] }), /a\\\|b/);
 });

@@ -502,6 +502,41 @@ export function audit(params = {}) {
   };
 }
 
+/**
+ * An audit report as Markdown, for an issue or a pull request: the score,
+ * a table of checks, the first failing elements of each, and the slop tells.
+ * @param {ReturnType<typeof audit>} report
+ * @param {{ url?: string, date?: string }} [where]
+ * @returns {string}
+ */
+export function reportMarkdown(report, where = {}) {
+  const cell = (v) => String(v ?? "—").replace(/\|/g, "\\|").replace(/\s+/g, " ");
+  const lines = [`## Anti-slop X-Ray: ${report?.score ?? "?"}/100 (${report?.severity ?? "?"})`, ""];
+  if (where.url) lines.push(`Page: ${where.url}${where.date ? ` · ${where.date}` : ""}`, "");
+  if (report?.summary) lines.push(report.summary, "");
+  lines.push("| Check | Value | Threshold | Result |", "|---|---|---|---|");
+  for (const c of report?.checks ?? []) {
+    const result = c.measured === false ? "not measured" : c.pass ? "✅ pass" : "❌ fail";
+    lines.push(`| ${cell(c.rule)} | ${cell(c.value)} | ${cell(c.threshold)} | ${result} |`);
+  }
+  const failing = (report?.checks ?? []).filter((c) => c.pass === false && c.failures?.length);
+  if (failing.length) {
+    lines.push("", "### To fix");
+    for (const c of failing) {
+      lines.push("", `**${c.rule}**`);
+      for (const f of c.failures.slice(0, 5)) {
+        const what = typeof f === "string" ? f : [f.selector && `\`${f.selector}\``, f.detail].filter(Boolean).join(" — ");
+        lines.push(`- ${cell(what || JSON.stringify(f))}`);
+      }
+    }
+  }
+  if (report?.signals?.length) {
+    lines.push("", "### Slop tells");
+    for (const s of report.signals) lines.push(`- ${cell(s.signal)}: ${cell(s.detail)}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 // --- Live page measurement ---------------------------------------------------
 
 const px = (v) => {

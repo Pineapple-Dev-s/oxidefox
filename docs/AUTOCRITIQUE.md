@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **239 faits** (cochés) et **271 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **240 faits** (cochés) et **270 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -25,7 +25,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 14 | 20 |
 | Vie privée et sécurité | 16 | 30 |
-| HUD et outils développeur | 6 | 25 |
+| HUD et outils développeur | 7 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 5 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **239** | **510** |
+| **Total** | **240** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -273,7 +273,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Désactiver le HUD par site
 - [ ] Thème du HUD aligné sur le thème du navigateur
 - [ ] Copier une capture d'élément en Tailwind
-- [ ] Exporter un rapport anti-slop en Markdown
+- [x] Exporter un rapport anti-slop en Markdown
 - [ ] Historique des captures consultable et effaçable
 - [ ] Envoyer une capture directement à un agent IA local
 - [ ] Mode « présentation » qui masque le HUD

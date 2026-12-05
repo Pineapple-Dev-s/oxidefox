@@ -1396,10 +1396,40 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
     if flag(&flags, "--check").is_some() {
         return ExitCode::SUCCESS;
     }
+    install_release("update", &release, &data)
+}
+
+/// `oxidefox repair` — download this very version again, verify it and
+/// install it over the release folder (a damaged or half-deleted folder,
+/// a file an antivirus removed). Profiles and settings are not touched.
+pub fn cmd_repair(rest: &[String]) -> ExitCode {
+    if let Err(err) = parse_flags(rest, &[]) {
+        return usage_error(&err);
+    }
+    let current = personalize::release_version();
+    let data = launch::shared_dir(&launch::data_dir(&env_var));
+    let release = match update::same_release(current) {
+        Ok(Some(release)) => release,
+        Ok(None) => {
+            eprintln!("oxidefox repair: OxideFox {current} is not published as a release for this platform; download the newest one from https://github.com/Pineapple-Dev-s/oxidefox/releases");
+            return ExitCode::FAILURE;
+        }
+        Err(err) => {
+            eprintln!("oxidefox repair: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("Repairing OxideFox {current} from {}", release.page);
+    install_release("repair", &release, &data)
+}
+
+/// Stage `release` (download and checksum) and install it over the release
+/// folder this command runs from, or at the next start if OxideFox runs.
+fn install_release(command: &str, release: &update::Release, data: &Path) -> ExitCode {
     let engine = match launch::find_engine(None) {
         Ok(engine) if engine.bundled => engine,
         _ => {
-            eprintln!("oxidefox update: run this from the extracted OxideFox release folder");
+            eprintln!("oxidefox {command}: run this from the extracted OxideFox release folder");
             return ExitCode::FAILURE;
         }
     };
@@ -1407,22 +1437,22 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
         return usage_error("cannot locate the release folder");
     };
     let mut log = |line: &str| println!("{line}");
-    if let Err(err) = update::stage(&release, &data, &mut log) {
-        eprintln!("oxidefox update: {err}");
+    if let Err(err) = update::stage(release, data, &mut log) {
+        eprintln!("oxidefox {command}: {err}");
         return ExitCode::FAILURE;
     }
     if launch::profile_locked(&launch::default_profile_dir(&env_var)) {
-        println!("OxideFox is running: the update is installed when you restart it");
+        println!("OxideFox is running: the new files are installed when you restart it");
         return ExitCode::SUCCESS;
     }
-    match update::apply(&data, &install_dir) {
+    match update::apply(data, &install_dir) {
         Ok(Some(tag)) => {
             println!("OxideFox {tag} installed in {}", install_dir.display());
             ExitCode::SUCCESS
         }
         Ok(None) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("oxidefox update: {err}");
+            eprintln!("oxidefox {command}: {err}");
             ExitCode::FAILURE
         }
     }

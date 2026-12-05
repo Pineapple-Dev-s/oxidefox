@@ -17,6 +17,7 @@
 //! - `oxidefox default-browser` — make OxideFox the default browser.
 //! - `oxidefox backup` — list, take and restore profile backups.
 //! - `oxidefox update` — self-update of the portable release.
+//! - `oxidefox repair` — download this version again and reinstall it.
 //! - `oxidefox profile-reset` — start over with a fresh profile.
 //! - `oxidefox users` — separate OxideFox profiles (`--user <name>` selects
 //!   one for any command).
@@ -95,6 +96,7 @@ fn main() -> ExitCode {
         "profile-reset" => commands::cmd_profile_reset(&args[2..]),
         "backup" => commands::cmd_backup(&args[2..]),
         "update" => commands::cmd_update(&args[2..]),
+        "repair" => commands::cmd_repair(&args[2..]),
         "users" => commands::cmd_users(&args[2..]),
         "logs" => commands::cmd_logs(&args[2..]),
         "version" => commands::cmd_version(&args[2..]),
@@ -154,6 +156,7 @@ const COMMANDS: &[&str] = &[
     "default-browser",
     "backup",
     "update",
+    "repair",
     "profile-reset",
     "users",
     "version",
@@ -369,6 +372,7 @@ const USAGE: &[&str] = &[
     "  oxidefox import-firefox [--list] [--from <profile dir>]",
     "                                       bookmarks, history, passwords, cookies from Firefox",
     "  oxidefox update [--check]            download and install the newest release",
+    "  oxidefox repair                      download this version again and reinstall it",
     "  oxidefox profile-reset               move the profile aside, start fresh",
     "  oxidefox users [list | new <name> [--desktop] | copy <from> <name> | guest | remove <name> [--delete-data]]",
     "                                       separate OxideFox profiles (Perso, Travail…) and their sizes",

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **245 faits** (cochés) et **265 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **246 faits** (cochés) et **264 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,7 +18,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 27 | 40 |
+| Démarrage et installation Windows | 28 | 40 |
 | Mises à jour | 9 | 20 |
 | Mémoire et performances | 19 | 40 |
 | Page de démarrage | 7 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **245** | **510** |
+| **Total** | **246** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -82,7 +82,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Gérer un nom d'utilisateur Windows avec accents ou espaces dans tous les chemins
 - [x] Ne pas relancer deux fois le moteur sur un double-clic répété (nouvelle fenêtre à la place)
 - [ ] Afficher une notification si le démarrage prend plus de 20 secondes
-- [ ] Proposer « Réparer OxideFox » quand le moteur est incomplet
+- [x] Proposer « Réparer OxideFox » quand le moteur est incomplet
 - [ ] Vérifier au démarrage l'intégrité de `gecko/` (sommes SHA-256 de l'archive)
 - [ ] Prendre en charge Windows ARM64
 - [ ] Prendre en charge Windows 10 LTSC sans PowerShell

@@ -152,7 +152,30 @@ pub fn pick_release_on(
     suffix: &str,
     stable_only: bool,
 ) -> Option<Release> {
-    let allow_pre = !stable_only && parse_version(current).map_or(true, |v| !v.pre.is_empty());
+    pick(
+        feed,
+        current,
+        suffix,
+        stable_only,
+        std::cmp::Ordering::Greater,
+    )
+}
+
+/// The release that is exactly `current` (to download it again and repair
+/// a damaged folder).
+pub fn pick_same_release(feed: &Json, current: &str, suffix: &str) -> Option<Release> {
+    pick(feed, current, suffix, false, std::cmp::Ordering::Equal)
+}
+
+fn pick(
+    feed: &Json,
+    current: &str,
+    suffix: &str,
+    stable_only: bool,
+    wanted: std::cmp::Ordering,
+) -> Option<Release> {
+    let allow_pre = wanted == std::cmp::Ordering::Equal
+        || (!stable_only && parse_version(current).map_or(true, |v| !v.pre.is_empty()));
     let Json::Array(releases) = feed else {
         return None;
     };
@@ -169,7 +192,7 @@ pub fn pick_release_on(
         if flag("draft") || (flag("prerelease") && !allow_pre) || parse_version(&tag).is_none() {
             continue;
         }
-        if compare_versions(&tag, current) != std::cmp::Ordering::Greater {
+        if compare_versions(&tag, current) != wanted {
             continue;
         }
         if let Some(b) = &best {
@@ -498,6 +521,15 @@ pub fn check(current: &str, stable_only: bool) -> Result<Option<Release>, String
     Ok(pick_release_on(&feed, current, suffix, stable_only))
 }
 
+/// Ask GitHub for the release that is exactly `current`.
+pub fn same_release(current: &str) -> Result<Option<Release>, String> {
+    let suffix = asset_suffix().ok_or("repair is available on Windows and Linux x64")?;
+    let body = fetch(RELEASES_API, None).map_err(|e| e.to_string())?;
+    let feed =
+        Json::parse(body.trim()).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
+    Ok(pick_same_release(&feed, current, suffix))
+}
+
 /// Download, verify and extract `release` into the staging folder; returns
 /// the staged release folder.
 pub fn stage(
@@ -776,6 +808,21 @@ mod tests {
             None
         );
         assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+    }
+
+    #[test]
+    fn repair_picks_the_very_same_release() {
+        let r = pick_same_release(&feed(), "0.5.0-preview.1", "-linux-x64.tar.gz").unwrap();
+        assert_eq!(r.url, "https://d/5.tgz");
+        // Only the exact version, and only with an archive.
+        assert_eq!(
+            pick_same_release(&feed(), "0.4.1", "-windows-x64.zip"),
+            None
+        );
+        assert_eq!(
+            pick_same_release(&feed(), "0.5.0", "-windows-x64.zip"),
+            None
+        );
     }
 
     #[test]

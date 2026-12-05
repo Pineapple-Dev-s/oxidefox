@@ -119,6 +119,9 @@ supprimiez ce dossier.
 5. Restaurer une sauvegarde : *Réglages > Sauvegardes du profil > Restaurer*
    (l'état actuel est sauvegardé d'abord), ou
    `oxidefox-cli backup verify` puis `oxidefox-cli backup restore <nom>`.
+6. Fichiers d'OxideFox abîmés (un antivirus en a supprimé un, extraction
+   interrompue) : `oxidefox-cli repair` retélécharge la même version, la
+   vérifie et la réinstalle par-dessus ; vos profils ne sont pas touchés.
 
 Signalez un problème sur
 [GitHub](https://github.com/Pineapple-Dev-s/oxidefox/issues) avec le texte du

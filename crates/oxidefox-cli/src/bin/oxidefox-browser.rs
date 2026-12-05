@@ -161,7 +161,8 @@ fn failure_text(french: bool, err: &str, log: &str) -> String {
             "OxideFox n'a pas pu démarrer :\n\n{err}\n\nÀ essayer :\n\
              • extraire à nouveau TOUT le fichier .zip, dans un dossier à vous (Documents) ;\n\
              • redémarrer l'ordinateur si OxideFox était déjà ouvert ;\n\
-             • lancer « oxidefox-cli doctor » dans ce dossier pour un diagnostic.\n\n\
+             • lancer « oxidefox-cli doctor » dans ce dossier pour un diagnostic,\n\
+             puis « oxidefox-cli repair » pour retélécharger les fichiers abîmés.\n\n\
              Journal : {log}\n\nOuvrir le journal ?"
         )
     } else {
@@ -169,7 +170,8 @@ fn failure_text(french: bool, err: &str, log: &str) -> String {
             "OxideFox could not start:\n\n{err}\n\nThings to try:\n\
              • extract the WHOLE archive again, into a folder you own (Documents);\n\
              • restart the computer if OxideFox was already open;\n\
-             • run \"oxidefox-cli doctor\" in that folder for a diagnosis.\n\n\
+             • run \"oxidefox-cli doctor\" in that folder for a diagnosis,\n\
+             then \"oxidefox-cli repair\" to download damaged files again.\n\n\
              Log: {log}\n\nOpen the log?"
         )
     }

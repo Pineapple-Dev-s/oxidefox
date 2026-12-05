@@ -401,6 +401,7 @@ ou en ligne de commande :
   oxidefox shortcuts --desktop    raccourci sur le bureau
   oxidefox install                installer pour vous (sans droits admin)
   oxidefox uninstall              désinstaller (profils gardés au choix)
+  oxidefox repair                 retélécharger et réinstaller cette version
   oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
   oxidefox default-browser        devenir le navigateur par défaut
   oxidefox backup [list|now|restore <nom>]   sauvegardes du profil
@@ -459,7 +460,7 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
 `oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,
-`oxidefox update`, `oxidefox users new Work` (separate profiles, each with
+`oxidefox update`, `oxidefox repair`, `oxidefox users new Work` (separate profiles, each with
 its own shortcut; also in Settings > System), `oxidefox import-firefox`
 (bookmarks, passwords, cookies from Firefox). Personal Gecko prefs:
 user-overrides.js next to config.json. Built in: one-click verified updates

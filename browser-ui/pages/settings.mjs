@@ -37,6 +37,63 @@ function banner(text, kind = "info", code = null) {
   el.hidden = false;
 }
 
+/**
+ * Ask in a styled, in-page dialog (in OxideFox's language, unlike the
+ * browser's confirm() and prompt() boxes, and without freezing the page).
+ * With `value`, the dialog has a text field and resolves to its trimmed
+ * text; without, it resolves to `true`. Cancel or Esc resolves to `null`.
+ * @param {string} message
+ * @param {{ ok?: string, value?: string, danger?: boolean }} [options]
+ * @returns {Promise<string | true | null>}
+ */
+function askUser(message, { ok = L.proceed, value, danger = false } = {}) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "look ask";
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const text = document.createElement("p");
+    text.textContent = message;
+    form.append(text);
+    let input = null;
+    if (value !== undefined) {
+      input = document.createElement("input");
+      input.type = "text";
+      input.value = value;
+      input.setAttribute("aria-label", message);
+      form.append(input);
+    }
+    const footer = document.createElement("footer");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "link";
+    cancel.textContent = L.cancel;
+    const yes = document.createElement("button");
+    yes.type = "submit";
+    yes.className = danger ? "primary danger" : "primary";
+    yes.textContent = ok;
+    footer.append(cancel, yes);
+    form.append(footer);
+    dialog.append(form);
+    let answer = null;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (input && !input.value.trim()) return input.focus();
+      answer = input ? input.value.trim() : true;
+      dialog.close();
+    });
+    cancel.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(answer);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    (input ?? cancel).focus();
+    input?.select();
+  });
+}
+
 function control(field) {
   const id = `f-${field.key}`;
   switch (field.kind) {
@@ -475,7 +532,7 @@ function profilesRow(state) {
       sync();
       remove.addEventListener("click", async () => {
         const who = pick.value;
-        if (who === "default" || !confirm(L.confirmRemoveProfile(who))) return;
+        if (who === "default" || !(await askUser(L.confirmRemoveProfile(who), { ok: L.removeProfile, danger: true }))) return;
         try {
           const next = await rpc("browser.users.remove", { name: who });
           banner(L.profileRemoved(who, next.keptIn ?? "removed-profiles"), "ok");
@@ -491,7 +548,7 @@ function profilesRow(state) {
       copy.title = L.copyNeedsClosed;
       copy.addEventListener("click", async () => {
         const label = pick.selectedOptions[0].textContent;
-        const wanted = prompt(L.askCopyName(label), `${pick.value === "default" ? "Copie" : pick.value}-2`)?.trim();
+        const wanted = await askUser(L.askCopyName(label), { ok: L.duplicateProfile, value: `${pick.value === "default" ? "Copie" : pick.value}-2` });
         if (!wanted) return;
         try {
           const next = await rpc("browser.users.duplicate", { from: pick.value, name: wanted });
@@ -641,9 +698,9 @@ function backupsSection(initial, lang) {
       button.type = "button";
       button.className = "inline";
       button.textContent = r.pending ? L.cancel : L.restore;
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         if (r.pending) return ask({ action: "cancel" });
-        if (confirm(L.confirmRestore(r.title))) ask({ action: "restore", name: r.name }, L.restoreQueued(r.title));
+        if (await askUser(L.confirmRestore(r.title), { ok: L.restore })) ask({ action: "restore", name: r.name }, L.restoreQueued(r.title));
       });
       li.append(text, button);
       li.classList.toggle("pending", r.pending);
@@ -934,7 +991,7 @@ async function main() {
     }
   });
   $("reset").addEventListener("click", async () => {
-    if (!confirm(L.confirmReset)) return;
+    if (!(await askUser(L.confirmReset, { ok: L.reset, danger: true }))) return;
     try {
       snapshot = await rpc("browser.config.reset");
       render(lang);

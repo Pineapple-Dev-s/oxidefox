@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Settings: removing or duplicating a profile, restoring a backup and resetting all settings ask in a styled in-page dialog (in OxideFox's language, with a red button for destructive actions) instead of the browser's blocking `confirm()`/`prompt()` boxes.
 - Backups survive power cuts: every file is flushed to disk before the backup becomes visible, and the `.partial` folders of interrupted backups are deleted (after an hour) instead of piling up.
 - Slow start-up steps (backup, requested restore, profile preparation) write a warning to `launch.log` with how long they took, their usual time and the likely cause.
 - Ghost profile locks (Linux): a `lock` whose pid now belongs to another program (after a reboot) is removed, so Gecko no longer says "already running, but is not responding".

@@ -468,3 +468,29 @@ button.link:focus-visible {
   outline: 2px solid var(--ox-accent);
   outline-offset: 2px;
 }
+
+/* ---- In-page confirmations (instead of confirm()/prompt()) ---- */
+
+.ask p {
+  margin: 0 0 var(--ox-space-3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ask input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.ask .primary.danger {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}

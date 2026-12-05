@@ -59,7 +59,7 @@ export const GROUPS = Object.freeze([
 export const LABELS = Object.freeze({
   fr: {
     title: "Réglages OxideFox",
-    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et téléchargements", privacy: "Vie privée et sécurité", advanced: "Avancé" },
+    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", privacy: "Vie privée et sécurité", advanced: "Avancé" },
     keys: {
       theme: "Thème",
       accent: "Couleur d'accent",
@@ -154,6 +154,14 @@ export const LABELS = Object.freeze({
     backupLabels: { auto: "automatique", manual: "manuelle", "before-restore": "avant restauration", "before-gecko": "avant mise à jour du moteur" },
     dataFolder: "Dossier OxideFox",
     dataFolderHint: "Profil, réglages, sauvegardes et journaux.",
+    profiles: "Profils OxideFox",
+    profilesHint: (name) => `Vous êtes sur ${name ?? "le profil principal"}. Chaque profil a ses favoris, mots de passe, cookies et réglages.`,
+    mainProfile: "Profil principal",
+    openProfile: "Ouvrir",
+    newProfile: "Nouveau profil (ex. Travail)",
+    createProfile: "Créer",
+    profileCreated: (n) => `Profil ${n} créé : un raccourci « OxideFox (${n}) » est dans le menu Démarrer et sur le bureau.`,
+    profileOpening: (n) => `Ouverture de ${n}…`,
     openFolder: "Ouvrir le dossier",
     openLog: "Voir le journal",
     whatsNew: "Nouveautés",
@@ -183,7 +191,7 @@ export const LABELS = Object.freeze({
   },
   en: {
     title: "OxideFox settings",
-    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and downloads", privacy: "Privacy & security", advanced: "Advanced" },
+    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", privacy: "Privacy & security", advanced: "Advanced" },
     keys: {
       theme: "Theme",
       accent: "Accent colour",
@@ -278,6 +286,14 @@ export const LABELS = Object.freeze({
     backupLabels: { auto: "automatic", manual: "manual", "before-restore": "before restore", "before-gecko": "before engine update" },
     dataFolder: "OxideFox folder",
     dataFolderHint: "Profile, settings, backups and logs.",
+    profiles: "OxideFox profiles",
+    profilesHint: (name) => `You are on ${name ?? "the main profile"}. Each profile has its own bookmarks, passwords, cookies and settings.`,
+    mainProfile: "Main profile",
+    openProfile: "Open",
+    newProfile: "New profile (e.g. Work)",
+    createProfile: "Create",
+    profileCreated: (n) => `Profile ${n} created: an "OxideFox (${n})" shortcut is in the Start menu and on the desktop.`,
+    profileOpening: (n) => `Opening ${n}…`,
     openFolder: "Open the folder",
     openLog: "View the log",
     whatsNew: "What's new",

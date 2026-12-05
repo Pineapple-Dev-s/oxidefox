@@ -26,3 +26,4 @@ pub mod rdp;
 pub mod resilience;
 pub mod shortcuts;
 pub mod update;
+pub mod users;

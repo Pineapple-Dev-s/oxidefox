@@ -322,6 +322,75 @@ function folderRow() {
   return row;
 }
 
+/** The OxideFox profiles: open another one, or create one. */
+function profilesRow(state) {
+  const row = document.createElement("div");
+  row.className = "row with-buttons profiles";
+  const label = document.createElement("label");
+  label.textContent = L.profiles;
+  const small = document.createElement("small");
+  label.append(small);
+  const buttons = document.createElement("span");
+  buttons.className = "buttons";
+  row.append(label, buttons);
+
+  const paint = (s) => {
+    small.textContent = L.profilesHint(s.current);
+    buttons.replaceChildren();
+    const others = [null, ...s.users].filter((u) => u !== s.current);
+    if (s.canOpen && others.length > 0) {
+      const pick = document.createElement("select");
+      pick.id = "profile-pick";
+      pick.setAttribute("aria-label", L.profiles);
+      for (const user of others) pick.append(new Option(user ?? L.mainProfile, user ?? "default"));
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "inline";
+      open.textContent = L.openProfile;
+      open.addEventListener("click", async () => {
+        try {
+          await rpc("browser.users.open", { name: pick.value });
+          banner(L.profileOpening(pick.selectedOptions[0].textContent), "ok");
+        } catch (err) {
+          banner(String(err.message ?? err), "error");
+        }
+      });
+      buttons.append(pick, open);
+    }
+    const name = document.createElement("input");
+    name.id = "profile-name";
+    name.type = "text";
+    name.maxLength = 32;
+    name.placeholder = L.newProfile;
+    name.setAttribute("aria-label", L.newProfile);
+    const create = document.createElement("button");
+    create.type = "button";
+    create.className = "inline";
+    create.textContent = L.createProfile;
+    const submit = async () => {
+      const wanted = name.value.trim();
+      if (!wanted) return name.focus();
+      try {
+        const next = await rpc("browser.users.create", { name: wanted });
+        banner(L.profileCreated(next.created?.name ?? wanted), "ok");
+        paint(next);
+      } catch (err) {
+        banner(String(err.message ?? err), "error");
+      }
+    };
+    create.addEventListener("click", submit);
+    name.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    });
+    buttons.append(name, create);
+  };
+  paint(state);
+  return row;
+}
+
 function updateRow(state, version) {
   const ready = (tag) => {
     small.textContent = `${L.updateReady(tag)} `;
@@ -472,11 +541,15 @@ function paintJump() {
 }
 
 async function systemSection() {
-  const [defaults, update] = await Promise.all(
-    ["browser.default.get", "browser.update.get"].map((m) => rpc(m).catch(() => null)),
+  const [defaults, update, users] = await Promise.all(
+    ["browser.default.get", "browser.update.get", "browser.users.get"].map((m) => rpc(m).catch(() => null)),
   );
   const rows = [];
   if (defaults?.supported) rows.push(defaultBrowserRow(defaults));
+  if (users) {
+    rows.push(profilesRow(users));
+    if (users.current) $("title").textContent = `${L.title} · ${users.current}`;
+  }
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;

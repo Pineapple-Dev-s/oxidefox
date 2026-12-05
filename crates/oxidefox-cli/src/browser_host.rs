@@ -16,6 +16,9 @@
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
+//! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
+//! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
+//! | `browser.users.open`   | `{ name }` (`"default"`: the main profile) | `{ opened }`            |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
 //! one is invalid. `browser.restart` only raises a flag: the HUD then closes
@@ -83,6 +86,87 @@ impl BrowserHost {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default()
+    }
+
+    /// The OxideFox profiles: the current one (`null`: the main profile),
+    /// the extra ones, and whether this launcher can start another.
+    fn users_get(&self) -> Json {
+        let env = |name: &str| std::env::var(name).ok();
+        Json::obj(vec![
+            (
+                "current",
+                crate::launch::current_user(&env).map_or(Json::Null, Json::String),
+            ),
+            (
+                "users",
+                Json::Array(
+                    crate::launch::list_users(&env)
+                        .into_iter()
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
+            ("canOpen", Json::Bool(self.browser_exe.is_some())),
+        ])
+    }
+
+    fn user_name(params: &Json) -> Result<String, (i64, String)> {
+        match params.get("name") {
+            Some(Json::String(name)) => Ok(name.trim().to_string()),
+            _ => Err((ERR_INVALID_PARAMS, "name must be a string".into())),
+        }
+    }
+
+    /// Create a profile with Start-menu and desktop shortcuts.
+    fn users_create(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let env = |name: &str| std::env::var(name).ok();
+        let icon = self
+            .browser_exe
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|dir| dir.join("gecko/browser/chrome/icons/default/default128.png"))
+            .filter(|icon| !cfg!(windows) && icon.is_file());
+        let launcher = self
+            .browser_exe
+            .as_deref()
+            .map(|exe| (exe, icon.as_deref()));
+        let created = crate::users::create(&env, &name, launcher, true)
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert(
+                "created".into(),
+                Json::obj(vec![
+                    ("name", Json::String(name)),
+                    ("dir", Json::String(created.dir.display().to_string())),
+                    ("shortcuts", Json::Number(created.shortcuts.len() as f64)),
+                ]),
+            );
+        }
+        Ok(reply)
+    }
+
+    /// Start OxideFox on another profile.
+    fn users_open(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let env = |name: &str| std::env::var(name).ok();
+        let target = if name.is_empty() || name.eq_ignore_ascii_case("default") {
+            None
+        } else {
+            let found = crate::launch::list_users(&env)
+                .into_iter()
+                .find(|u| u.eq_ignore_ascii_case(&name));
+            Some(found.ok_or((ERR_INVALID_PARAMS, format!("no profile named {name}")))?)
+        };
+        let Some(exe) = self.browser_exe.as_deref() else {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "only the OxideFox release can open another profile".into(),
+            ));
+        };
+        let opened = crate::users::open(exe, target.as_deref()).is_ok();
+        Ok(Json::obj(vec![("opened", Json::Bool(opened))]))
     }
 
     /// Show the data folder (profile, config, backups, logs) or the launch
@@ -477,6 +561,9 @@ impl HostMethods for BrowserHost {
             "browser.folder.open" => self.open_folder(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
+            "browser.users.get" => Ok(self.users_get()),
+            "browser.users.create" => self.users_create(params),
+            "browser.users.open" => self.users_open(params),
             _ => return None,
         })
     }

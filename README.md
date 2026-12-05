@@ -157,6 +157,8 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox backup [list \| now \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; five are kept, and a restore saves the current state first. The settings page lists them too and queues a backup or a restore for the next restart |
 | `oxidefox update [--check]` | self-update: downloads the newest release for this platform, checks it against the release's `SHA256SUMS.txt` and installs it (at the next start when OxideFox is running; a failed install rolls back). The start page and the settings page offer the same in one click |
 | `oxidefox profile-reset` | moves the profile aside and starts fresh |
+| `oxidefox users [list \| new <name> [--desktop] \| remove <name> [--delete-data]]` | separate OxideFox profiles (Perso, Travail…): each has its own settings, bookmarks, passwords, backups, ports and an `OxideFox (name)` shortcut. Settings > System creates and opens them too |
+| `oxidefox --user <name> <command>` | runs any command (`launch`, `config`, `backup`…) for that profile; `OxideFox --user <name>` starts it |
 
 If the engine crashes at start-up twice in a row, the next start uses **safe mode**: it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
 

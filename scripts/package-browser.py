@@ -375,6 +375,12 @@ Toujours inclus :
 - Réglages > Système > « Ouvrir le dossier » / « Voir le journal » : profil,
   sauvegardes et journaux en un clic ; « Copier le diagnostic » pour
   signaler un problème.
+- Plusieurs profils (Perso, Travail…) : Réglages > Système > Profils
+  OxideFox. Chacun a ses favoris, mots de passe et réglages, et son
+  raccourci « OxideFox (Travail) ». En ligne de commande :
+  « oxidefox users new Travail ».
+- Onglets conteneurs (clic droit sur +) et traduction des pages sur
+  l'ordinateur, sans rien envoyer en ligne.
 
 ENGLISH
 -------
@@ -387,7 +393,8 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
 `oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,
-`oxidefox update`. Personal Gecko prefs: user-overrides.js next to
+`oxidefox update`, `oxidefox users new Work` (separate profiles, each with
+its own shortcut; also in Settings > System). Personal Gecko prefs: user-overrides.js next to
 config.json. Built in: one-click verified updates (installed at restart,
 rolled back on failure), weekly profile backups (five kept), a safe mode
 after two start-up crashes, and pinned sites on the start page.

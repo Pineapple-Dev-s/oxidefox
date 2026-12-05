@@ -27,8 +27,12 @@ fn log_path() -> PathBuf {
 }
 
 fn main() -> ExitCode {
+    let mut gecko_args: Vec<String> = std::env::args().skip(1).collect();
+    // `--user Travail` selects an extra OxideFox profile (set before any
+    // path is computed, the log included).
+    let user_error = launch::select_user(&mut gecko_args).err();
     let options = LaunchOptions {
-        gecko_args: std::env::args().skip(1).collect(),
+        gecko_args,
         ..LaunchOptions::default()
     };
     let path = log_path();
@@ -52,6 +56,17 @@ fn main() -> ExitCode {
         }
     };
     log(&format!("OxideFox {}", env!("CARGO_PKG_VERSION")));
+    if let Some(err) = user_error {
+        log(&format!("error: {err}"));
+        error_box(
+            "OxideFox",
+            &failure_text(french(), &err, &path.display().to_string()),
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Some(user) = launch::current_user(&|name| std::env::var(name).ok()) {
+        log(&format!("profile: {user}"));
+    }
     match launch::run(&options, &mut log) {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {

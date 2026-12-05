@@ -369,3 +369,24 @@ button.inline:disabled {
 fieldset[id] {
   scroll-margin-top: 64px;
 }
+
+/* ---- Profiles ---- */
+
+.row.profiles {
+  grid-template-columns: 1fr;
+}
+
+.row.profiles .buttons {
+  justify-self: start;
+  justify-content: flex-start;
+}
+
+.row.profiles .buttons select,
+.row.profiles .buttons input {
+  width: auto;
+  min-width: 0;
+}
+
+.row.profiles .buttons input {
+  width: 15em;
+}

@@ -18,6 +18,8 @@
 //! - `oxidefox backup` — list, take and restore profile backups.
 //! - `oxidefox update` — self-update of the portable release.
 //! - `oxidefox profile-reset` — start over with a fresh profile.
+//! - `oxidefox users` — separate OxideFox profiles (`--user <name>` selects
+//!   one for any command).
 
 mod commands;
 
@@ -37,7 +39,12 @@ use oxidefox_protocol::Json;
 use profile::{ProfileOptions, DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    // A global `--user <name>` selects an extra OxideFox profile for any
+    // command (launch, config, backup, doctor, …).
+    if let Err(err) = oxidefox_cli::launch::select_user(&mut args) {
+        return usage_error(&err);
+    }
     if args.len() < 2 {
         print_usage();
         return ExitCode::from(1);
@@ -58,6 +65,7 @@ fn main() -> ExitCode {
         "profile-reset" => commands::cmd_profile_reset(&args[2..]),
         "backup" => commands::cmd_backup(&args[2..]),
         "update" => commands::cmd_update(&args[2..]),
+        "users" => commands::cmd_users(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -98,6 +106,9 @@ fn print_usage() {
     println!("  oxidefox backup [list | now | restore <name>]   profile backups");
     println!("  oxidefox update [--check]            download and install the newest release");
     println!("  oxidefox profile-reset               move the profile aside, start fresh");
+    println!("  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]");
+    println!("                                       separate OxideFox profiles (Perso, Travail…)");
+    println!("  oxidefox --user <name> <command>     run any command for that profile");
 }
 
 /// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.

@@ -15,6 +15,7 @@ use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
 use oxidefox_cli::resilience::{CrashGuard, SAFE_MODE_AFTER};
 use oxidefox_cli::shortcuts::{self, Place};
 use oxidefox_cli::update;
+use oxidefox_cli::users;
 use oxidefox_cli::{personalize, profile};
 use oxidefox_protocol::Json;
 
@@ -742,5 +743,131 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
             eprintln!("oxidefox update: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The `OxideFox(.exe)` next to this executable, for shortcuts.
+fn desktop_launcher() -> Result<(PathBuf, Option<PathBuf>), String> {
+    let dir = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+        .ok_or("cannot locate the executable")?;
+    let exe = dir.join(if cfg!(windows) {
+        "OxideFox.exe"
+    } else {
+        "OxideFox"
+    });
+    if !exe.is_file() {
+        return Err(format!(
+            "{} not found (run this from the extracted OxideFox folder)",
+            exe.display()
+        ));
+    }
+    let icon = dir.join("gecko/browser/chrome/icons/default/default128.png");
+    Ok((exe, (!cfg!(windows) && icon.is_file()).then_some(icon)))
+}
+
+/// `oxidefox users [list | new <name> [--desktop] | remove <name>
+/// [--delete-data]]` — separate OxideFox profiles (Perso, Travail…), each
+/// with its own settings, bookmarks, passwords, backups and shortcut.
+pub fn cmd_users(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &["--desktop", "--delete-data"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let action = positional.first().map_or("list", String::as_str);
+    let name = positional.get(1).map(String::as_str);
+    let users = launch::list_users(&env_var);
+    let current = launch::current_user(&env_var);
+    match (action, name) {
+        ("list", None) => {
+            let mark = |me: bool| if me { "*" } else { " " };
+            println!(
+                "{} default    {}",
+                mark(current.is_none()),
+                launch::data_root(&env_var).display()
+            );
+            for user in &users {
+                println!(
+                    "{} {user:<10} {}",
+                    mark(current.as_deref() == Some(user.as_str())),
+                    launch::users_dir(&env_var).join(user).display()
+                );
+            }
+            if users.is_empty() {
+                println!("\nno other profile yet: oxidefox users new Travail");
+            }
+            ExitCode::SUCCESS
+        }
+        ("new", Some(name)) => {
+            let launcher = desktop_launcher();
+            let created = match users::create(
+                &env_var,
+                name,
+                launcher
+                    .as_ref()
+                    .ok()
+                    .map(|(exe, icon)| (exe.as_path(), icon.as_deref())),
+                flag(&flags, "--desktop").is_some(),
+            ) {
+                Ok(created) => created,
+                Err(err) => {
+                    eprintln!("oxidefox users: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            println!("profile {name}: {}", created.dir.display());
+            println!(
+                "  ports {} / {} (it can run next to the others)",
+                created.daemon_port, created.rdp_port
+            );
+            for path in &created.shortcuts {
+                println!("  shortcut: {}", path.display());
+            }
+            for err in &created.shortcut_errors {
+                eprintln!("  no shortcut ({err})");
+            }
+            if let Err(err) = launcher {
+                eprintln!("  no shortcut: {err}");
+            }
+            println!("  start it with: OxideFox --user {name}");
+            ExitCode::SUCCESS
+        }
+        ("remove", Some(name)) => {
+            let Some(name) = users.iter().find(|u| u.eq_ignore_ascii_case(name)) else {
+                eprintln!("oxidefox users: no profile named {name}");
+                return ExitCode::FAILURE;
+            };
+            for place in [Place::Menu, Place::Desktop] {
+                if let Ok(true) = shortcuts::remove_for(place, Some(name)) {
+                    println!("shortcut removed");
+                }
+            }
+            let dir = launch::users_dir(&env_var).join(name);
+            if flag(&flags, "--delete-data").is_none() {
+                println!(
+                    "the data stays in {} (add --delete-data to erase it)",
+                    dir.display()
+                );
+                return ExitCode::SUCCESS;
+            }
+            if launch::profile_locked(&dir.join("profile")) {
+                eprintln!("oxidefox users: close OxideFox ({name}) first");
+                return ExitCode::FAILURE;
+            }
+            match fs::remove_dir_all(&dir) {
+                Ok(()) => {
+                    println!("profile {name} erased");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox users: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        _ => usage_error(
+            "usage: oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
+        ),
     }
 }

@@ -255,23 +255,122 @@ pub fn data_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
 /// Per-user profile location: `%LOCALAPPDATA%\OxideFox\profile`,
 /// `~/Library/Application Support/OxideFox/profile`, or
 /// `$XDG_DATA_HOME/oxidefox/profile` (`~/.local/share/oxidefox/profile`).
+///
+/// When [`USER_ENV`] names an OxideFox profile (`--user Travail`), it is
+/// `<root>/users/Travail/profile` instead, so that profile has its own
+/// settings, backups, logs and staged updates next to it.
 pub fn default_profile_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    match current_user(env_var) {
+        Some(name) => users_dir(env_var).join(name).join("profile"),
+        None => data_root(env_var).join("profile"),
+    }
+}
+
+/// The OxideFox folder in the user's data directory: `%LOCALAPPDATA%\OxideFox`,
+/// `~/Library/Application Support/OxideFox` or `~/.local/share/oxidefox`.
+pub fn data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     if cfg!(windows) {
         let base = env_var("LOCALAPPDATA")
             .or_else(|| env_var("APPDATA"))
             .unwrap_or_else(|| ".".into());
-        PathBuf::from(base).join("OxideFox").join("profile")
+        PathBuf::from(base).join("OxideFox")
     } else if cfg!(target_os = "macos") {
         PathBuf::from(env_var("HOME").unwrap_or_else(|| ".".into()))
-            .join("Library/Application Support/OxideFox/profile")
+            .join("Library/Application Support/OxideFox")
     } else {
         env_var("XDG_DATA_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 PathBuf::from(env_var("HOME").unwrap_or_else(|| ".".into())).join(".local/share")
             })
-            .join("oxidefox/profile")
+            .join("oxidefox")
     }
+}
+
+/// Environment variable naming the OxideFox profile to use; set from the
+/// `--user <name>` argument of both executables, inherited by restarts.
+pub const USER_ENV: &str = "OXIDEFOX_USER";
+
+/// Where the extra OxideFox profiles live: `<root>/users`.
+pub fn users_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    data_root(env_var).join("users")
+}
+
+/// Whether `name` can name an OxideFox profile: 1–32 letters, digits, `-`
+/// or `_` (it becomes a folder and a shortcut name), and not `default`.
+pub fn valid_user_name(name: &str) -> bool {
+    let count = name.chars().count();
+    (1..=32).contains(&count)
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+        && !name.eq_ignore_ascii_case("default")
+}
+
+/// The OxideFox profile selected by [`USER_ENV`], if it is a valid name.
+pub fn current_user(env_var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    env_var(USER_ENV).filter(|name| valid_user_name(name))
+}
+
+/// The extra OxideFox profiles that exist, sorted by name.
+pub fn list_users(env_var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(users_dir(env_var))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| valid_user_name(name))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+}
+
+/// Remove `--user <name>` / `--user=<name>` from `args` (before a `--`
+/// separator) and return the name. `default` selects the main profile.
+pub fn take_user_flag(args: &mut Vec<String>) -> Result<Option<String>, String> {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let Some(at) = args[..end]
+        .iter()
+        .position(|a| a == "--user" || a.starts_with("--user="))
+    else {
+        return Ok(None);
+    };
+    let name = match args[at].strip_prefix("--user=") {
+        Some(value) => {
+            let value = value.to_string();
+            args.remove(at);
+            value
+        }
+        None => {
+            if at + 1 >= end {
+                return Err("--user needs a profile name".into());
+            }
+            let value = args.remove(at + 1);
+            args.remove(at);
+            value
+        }
+    };
+    if name.eq_ignore_ascii_case("default") {
+        return Ok(Some("default".into()));
+    }
+    if !valid_user_name(&name) {
+        return Err(format!(
+            "invalid profile name {name:?}: use 1-32 letters, digits, '-' or '_'"
+        ));
+    }
+    Ok(Some(name))
+}
+
+/// Apply `--user` from `args` to this process: sets (or, for `default`,
+/// clears) [`USER_ENV`] so every path and every restarted launcher follows.
+pub fn select_user(args: &mut Vec<String>) -> Result<(), String> {
+    match take_user_flag(args)? {
+        Some(name) if name == "default" => env::remove_var(USER_ENV),
+        Some(name) => env::set_var(USER_ENV, name),
+        None => {}
+    }
+    Ok(())
 }
 
 /// Whether the HUD must be installed over RDP for this engine.
@@ -562,6 +661,10 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                 ("profile", Json::String(profile_dir.display().to_string())),
                 ("config", Json::String(config_file.display().to_string())),
                 ("daemonPort", Json::Number(daemon_port as f64)),
+                (
+                    "user",
+                    current_user(&|name| env::var(name).ok()).map_or(Json::Null, Json::String),
+                ),
             ]),
         )
         .with_browser_exe(desktop_exe(&engine)),
@@ -824,6 +927,10 @@ fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
     let Some(exe) = desktop_exe(engine) else {
         return;
     };
+    // Extra profiles get their shortcuts from `oxidefox users new`.
+    if current_user(&|name| env::var(name).ok()).is_some() {
+        return;
+    }
     let icon = engine
         .dir()
         .map(|d| d.join("browser/chrome/icons/default/default128.png"))
@@ -921,6 +1028,44 @@ mod tests {
         } else {
             assert_eq!(dir, PathBuf::from("/home/a/.local/share/oxidefox/profile"));
         }
+    }
+
+    #[test]
+    fn extra_profiles_live_under_users() {
+        let env = |name: &str| match name {
+            "LOCALAPPDATA" => Some("C:\\L".to_string()),
+            "HOME" => Some("/home/a".to_string()),
+            "OXIDEFOX_USER" => Some("Travail".to_string()),
+            _ => None,
+        };
+        let dir = default_profile_dir(&env);
+        assert!(dir.ends_with(Path::new("users").join("Travail").join("profile")));
+        assert_eq!(
+            data_dir(&env),
+            data_root(&env).join("users").join("Travail")
+        );
+        let bad = |name: &str| (name == "OXIDEFOX_USER").then(|| "../x".to_string());
+        assert_eq!(default_profile_dir(&bad), data_root(&bad).join("profile"));
+    }
+
+    #[test]
+    fn user_names_and_the_user_flag() {
+        assert!(valid_user_name("Travail") && valid_user_name("école_2"));
+        assert!(!valid_user_name("") && !valid_user_name("a b") && !valid_user_name("../x"));
+        assert!(!valid_user_name("Default") && !valid_user_name(&"x".repeat(33)));
+        let mut args: Vec<String> = ["--user", "Perso", "https://a.b"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(take_user_flag(&mut args).unwrap(), Some("Perso".into()));
+        assert_eq!(args, ["https://a.b"]);
+        let mut args = vec!["launch".to_string(), "--user=Pro".to_string()];
+        assert_eq!(take_user_flag(&mut args).unwrap(), Some("Pro".into()));
+        assert_eq!(args, ["launch"]);
+        let mut args = vec!["--".to_string(), "--user".to_string(), "x".to_string()];
+        assert_eq!(take_user_flag(&mut args).unwrap(), None);
+        assert!(take_user_flag(&mut vec!["--user".to_string()]).is_err());
+        assert!(take_user_flag(&mut vec!["--user=a/b".to_string()]).is_err());
     }
 
     #[test]

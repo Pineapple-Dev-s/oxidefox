@@ -22,15 +22,39 @@ pub enum Place {
 
 /// Path of the shortcut file for `place`.
 pub fn shortcut_path(place: Place, env_var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    shortcut_path_for(place, None, env_var)
+}
+
+/// The shortcut's display name: `OxideFox` or `OxideFox (Travail)`.
+pub fn display_name(user: Option<&str>) -> String {
+    match user {
+        Some(user) => format!("OxideFox ({user})"),
+        None => "OxideFox".into(),
+    }
+}
+
+/// Path of the shortcut file for `place` that opens the OxideFox profile
+/// `user` (`None`: the main profile).
+pub fn shortcut_path_for(
+    place: Place,
+    user: Option<&str>,
+    env_var: &dyn Fn(&str) -> Option<String>,
+) -> Option<PathBuf> {
+    let lnk = format!("{}.lnk", display_name(user));
+    let desktop = match user {
+        Some(user) => format!("oxidefox-{}.desktop", user.to_lowercase()),
+        None => "oxidefox.desktop".into(),
+    };
     if cfg!(windows) {
         match place {
             Place::Menu => env_var("APPDATA").map(|d| {
                 PathBuf::from(d)
                     .join("Microsoft\\Windows\\Start Menu\\Programs")
-                    .join("OxideFox.lnk")
+                    .join(&lnk)
             }),
-            Place::Desktop => env_var("USERPROFILE")
-                .map(|d| PathBuf::from(d).join("Desktop").join("OxideFox.lnk")),
+            Place::Desktop => {
+                env_var("USERPROFILE").map(|d| PathBuf::from(d).join("Desktop").join(&lnk))
+            }
         }
     } else if cfg!(target_os = "macos") {
         None
@@ -41,22 +65,36 @@ pub fn shortcut_path(place: Place, env_var: &dyn Fn(&str) -> Option<String>) -> 
                 env_var("XDG_DATA_HOME")
                     .map(PathBuf::from)
                     .unwrap_or_else(|| home.join(".local/share"))
-                    .join("applications/oxidefox.desktop"),
+                    .join("applications")
+                    .join(&desktop),
             ),
-            Place::Desktop => Some(home.join("Desktop/oxidefox.desktop")),
+            Place::Desktop => Some(home.join("Desktop").join(&desktop)),
         }
     }
 }
 
 /// The freedesktop entry for `exe` with `icon`.
 pub fn desktop_entry(exe: &Path, icon: Option<&Path>) -> String {
-    let quote = |p: &Path| format!("\"{}\"", p.display().to_string().replace('"', "\\\""));
+    desktop_entry_for(exe, icon, None)
+}
+
+/// The freedesktop entry for `exe` with `icon`, opening the OxideFox
+/// profile `user` (`None`: the main profile).
+pub fn desktop_entry_for(exe: &Path, icon: Option<&Path>, user: Option<&str>) -> String {
+    let quote = |p: &Path| {
+        let mut command = format!("\"{}\"", p.display().to_string().replace('"', "\\\""));
+        if let Some(user) = user {
+            command.push_str(&format!(" --user {user}"));
+        }
+        command
+    };
     let mut entry = format!(
-        "[Desktop Entry]\nType=Application\nName=OxideFox\nGenericName=Web Browser\nGenericName[fr]=Navigateur web\n\
+        "[Desktop Entry]\nType=Application\nName={}\nGenericName=Web Browser\nGenericName[fr]=Navigateur web\n\
          Comment=The hardened, AI-native browser\nComment[fr]=Le navigateur durci et pensé pour l'IA\n\
          Exec={} %u\nTerminal=false\nCategories=Network;WebBrowser;\n\
          MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;\n\
          StartupWMClass=OxideFox\nActions=new-window;\n",
+        display_name(user),
         quote(exe)
     );
     if let Some(icon) = icon {
@@ -71,14 +109,32 @@ pub fn desktop_entry(exe: &Path, icon: Option<&Path>) -> String {
 
 /// The PowerShell snippet that writes a `.lnk` with WScript.Shell.
 pub fn powershell_lnk_script(lnk: &Path, exe: &Path, icon: Option<&Path>) -> String {
+    powershell_lnk_script_for(lnk, exe, icon, None)
+}
+
+/// The PowerShell snippet that writes a `.lnk` opening the OxideFox
+/// profile `user` (`None`: the main profile).
+pub fn powershell_lnk_script_for(
+    lnk: &Path,
+    exe: &Path,
+    icon: Option<&Path>,
+    user: Option<&str>,
+) -> String {
     let q = |p: &Path| p.display().to_string().replace('\'', "''");
     let workdir = exe.parent().unwrap_or_else(|| Path::new("."));
     let mut script = format!(
-        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Description = 'OxideFox';",
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Description = '{}';",
         q(lnk),
         q(exe),
-        q(workdir)
+        q(workdir),
+        display_name(user).replace('\'', "''")
     );
+    if let Some(user) = user {
+        script.push_str(&format!(
+            " $s.Arguments = '--user {}';",
+            user.replace('\'', "''")
+        ));
+    }
     if let Some(icon) = icon {
         script.push_str(&format!(" $s.IconLocation = '{},0';", q(icon)));
     }
@@ -88,7 +144,18 @@ pub fn powershell_lnk_script(lnk: &Path, exe: &Path, icon: Option<&Path>) -> Str
 
 /// Create (or refresh) the shortcut at `place` for `exe`.
 pub fn create(place: Place, exe: &Path, icon: Option<&Path>) -> io::Result<PathBuf> {
-    let path = shortcut_path(place, &|name| env::var(name).ok()).ok_or_else(|| {
+    create_for(place, exe, icon, None)
+}
+
+/// Create (or refresh) the shortcut at `place` that opens the OxideFox
+/// profile `user` (`None`: the main profile).
+pub fn create_for(
+    place: Place,
+    exe: &Path,
+    icon: Option<&Path>,
+    user: Option<&str>,
+) -> io::Result<PathBuf> {
+    let path = shortcut_path_for(place, user, &|name| env::var(name).ok()).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
             "shortcuts are not supported on this system",
@@ -105,7 +172,7 @@ pub fn create(place: Place, exe: &Path, icon: Option<&Path>) -> io::Result<PathB
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            &powershell_lnk_script(&path, exe, icon),
+            &powershell_lnk_script_for(&path, exe, icon, user),
         ]);
         hide_window(&mut command);
         let status = command.status()?;
@@ -116,7 +183,7 @@ pub fn create(place: Place, exe: &Path, icon: Option<&Path>) -> io::Result<PathB
             ));
         }
     } else {
-        fs::write(&path, desktop_entry(exe, icon))?;
+        fs::write(&path, desktop_entry_for(exe, icon, user))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -128,7 +195,12 @@ pub fn create(place: Place, exe: &Path, icon: Option<&Path>) -> io::Result<PathB
 
 /// Remove the shortcut at `place`; `Ok(false)` when there was none.
 pub fn remove(place: Place) -> io::Result<bool> {
-    match shortcut_path(place, &|name| env::var(name).ok()) {
+    remove_for(place, None)
+}
+
+/// Remove the shortcut at `place` for the OxideFox profile `user`.
+pub fn remove_for(place: Place, user: Option<&str>) -> io::Result<bool> {
+    match shortcut_path_for(place, user, &|name| env::var(name).ok()) {
         Some(path) if path.exists() => fs::remove_file(path).map(|_| true),
         _ => Ok(false),
     }
@@ -192,6 +264,28 @@ mod tests {
         assert!(script.contains("CreateShortcut('C:\\Users\\O''Brien\\Start\\OxideFox.lnk')"));
         assert!(script.contains("$s.TargetPath = 'C:\\Apps\\OxideFox\\OxideFox.exe'"));
         assert!(script.ends_with("$s.Save()"));
+    }
+
+    #[test]
+    fn profile_shortcuts_pass_the_user() {
+        let entry = desktop_entry_for(Path::new("/opt/ox/OxideFox"), None, Some("Travail"));
+        assert!(entry.contains("Name=OxideFox (Travail)\n"));
+        assert!(entry.contains("Exec=\"/opt/ox/OxideFox\" --user Travail %u\n"));
+        let script = powershell_lnk_script_for(
+            Path::new("C:\\S\\OxideFox (Travail).lnk"),
+            Path::new("C:\\A\\OxideFox.exe"),
+            None,
+            Some("Travail"),
+        );
+        assert!(script.contains("$s.Arguments = '--user Travail';"));
+        assert!(script.contains("$s.Description = 'OxideFox (Travail)';"));
+        let env = |name: &str| (name == "HOME").then(|| "/home/a".to_string());
+        if !cfg!(windows) && !cfg!(target_os = "macos") {
+            assert_eq!(
+                shortcut_path_for(Place::Desktop, Some("Pro"), &env).unwrap(),
+                PathBuf::from("/home/a/Desktop/oxidefox-pro.desktop")
+            );
+        }
     }
 
     #[test]

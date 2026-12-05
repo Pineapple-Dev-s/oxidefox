@@ -221,6 +221,7 @@ export const STRINGS = Object.freeze({
     searchHistory: "Suggérer mes recherches passées",
     tileSize: "Taille des sites",
     siteList: "Sites en liste (une colonne)",
+    themeByHour: "Clair le jour, sombre la nuit (7 h – 19 h)",
     tileSizes: { small: "Petits", medium: "Moyens", large: "Grands" },
     searchHistoryHint: "Les 20 dernières, gardées sur cet ordinateur seulement ; décocher les efface.",
     notes: "Bloc-notes",
@@ -299,6 +300,7 @@ export const STRINGS = Object.freeze({
     searchHistory: "Suggest my past searches",
     tileSize: "Site size",
     siteList: "Sites as a list (one column)",
+    themeByHour: "Light by day, dark at night (7 am – 7 pm)",
     tileSizes: { small: "Small", medium: "Medium", large: "Large" },
     searchHistoryHint: "The last 20, kept on this computer only; unticking erases them.",
     notes: "Notepad",
@@ -782,7 +784,18 @@ export const LOOK_DEFAULTS = Object.freeze({
   searchHistory: true,
   tileSize: "medium",
   siteList: false,
+  themeByHour: false,
 });
+
+/**
+ * The theme for an hour of the day when the start page follows the clock:
+ * light from 7:00 to 18:59, dark the rest of the time.
+ * @param {number} hour 0–23
+ * @returns {"light" | "dark"}
+ */
+export function themeAt(hour) {
+  return hour >= 7 && hour < 19 ? "light" : "dark";
+}
 
 /** Site tile sizes of the start page (Customize). */
 export const TILE_SIZES = Object.freeze(["small", "medium", "large"]);
@@ -818,6 +831,7 @@ export function normalizeLook(raw) {
     searchHistory: bool("searchHistory"),
     tileSize: TILE_SIZES.includes(r.tileSize) ? r.tileSize : LOOK_DEFAULTS.tileSize,
     siteList: bool("siteList"),
+    themeByHour: bool("themeByHour"),
   };
 }
 

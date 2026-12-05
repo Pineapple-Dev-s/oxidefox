@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -27,9 +27,21 @@ async function managedSettings() {
   return withLiveLook(managed, live?.[LIVE_LOOK_KEY]);
 }
 
+/** The theme from the settings, and whether the clock overrides it. */
+let baseTheme = "dark";
+let themeByHour = false;
+
+function paintTheme() {
+  document.documentElement.dataset.theme = themeByHour ? themeAt(new Date().getHours()) : baseTheme;
+}
+
+// A start page left open switches at 7:00 and 19:00.
+setInterval(() => themeByHour && paintTheme(), 5 * 60 * 1000);
+
 function applyLook(settings) {
   const root = document.documentElement;
-  root.dataset.theme = settings.theme;
+  baseTheme = settings.theme;
+  paintTheme();
   root.style.setProperty("--ox-accent", settings.accent);
   root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
 }
@@ -436,6 +448,8 @@ function paintLook(look) {
   $("notes-section").hidden = !look.showNotes;
   for (const size of TILE_SIZES) root.classList.toggle(`tiles-${size}`, look.tileSize === size && size !== "medium");
   root.classList.toggle("tiles-list", look.siteList);
+  themeByHour = look.themeByHour;
+  paintTheme();
   rememberSearches = look.searchHistory;
   paintSearchHistory().catch(() => {});
 }
@@ -639,6 +653,7 @@ async function setupLook(s) {
   $("look-searches").parentElement.title = s.searchHistoryHint;
   $("look-tiles-text").textContent = s.tileSize;
   $("look-list-text").textContent = s.siteList;
+  $("look-hour-text").textContent = s.themeByHour;
   for (const size of TILE_SIZES) {
     const option = document.createElement("option");
     option.value = size;
@@ -687,6 +702,7 @@ async function setupLook(s) {
     $("look-searches").checked = look.searchHistory;
     $("look-tiles").value = look.tileSize;
     $("look-list").checked = look.siteList;
+    $("look-hour").checked = look.themeByHour;
   }
   paintPanel();
 
@@ -715,6 +731,7 @@ async function setupLook(s) {
     ["look-notes", "showNotes"],
     ["look-searches", "searchHistory"],
     ["look-list", "siteList"],
+    ["look-hour", "themeByHour"],
   ]) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }

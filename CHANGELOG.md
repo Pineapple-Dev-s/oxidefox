@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Start page: *Customize > Light by day, dark at night* switches the page theme at 7:00 and 19:00 (the browser frame keeps its theme).
 - Start page: *Customize > Site size* (small, medium, large tiles) and *Sites as a list* (one column); the "Add a site" tile now matches the height of its neighbours.
 - Start page: the search box suggests your last 20 searches, kept on this computer only; *Customize > Suggest my past searches* turns it off and erases them.
 - The HUD can be turned off per site (page context menu): it then loads there only from a shortcut, a menu or the command bar, never on the Alt key or by itself; the same entry turns it back on.

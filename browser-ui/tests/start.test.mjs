@@ -30,7 +30,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, themeAt } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -358,4 +358,6 @@ test("start-page searches are remembered newest first, without duplicates", () =
   assert.equal(normalizeLook({ tileSize: "huge" }).tileSize, "medium");
   assert.equal(normalizeLook({}).siteList, false);
   assert.equal(normalizeLook({ siteList: true }).siteList, true);
+  assert.equal(normalizeLook({}).themeByHour, false);
+  assert.deepEqual([0, 6, 7, 12, 18, 19, 23].map(themeAt), ["dark", "dark", "light", "light", "light", "dark", "dark"]);
 });

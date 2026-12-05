@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Start page: a wrong system clock (before 2026, or 12 hours off GitHub's clock during the release check) gets a notice explaining the coming certificate errors and how to fix the time.
 - Settings > Skills vault: *SKILL.md* saves one folder per entry with its `SKILL.md` (YAML front matter `name`/`description`) in `Downloads/oxidefox-skills`; rows with many buttons keep room for their label.
 - New setting `auto_update` (*Update automatically*, off by default): 3 minutes after the start, a new release downloads in the background and installs at the next start, after the usual backup.
 - Browser frame: a loading tab shows an accent bar along its bottom edge and an accent spinner.

@@ -200,6 +200,7 @@ export const STRINGS = Object.freeze({
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
+    clockWrong: "L'horloge de cet ordinateur semble fausse : les sites sécurisés risquent d'être refusés (« certificat expiré »). Réglez la date et l'heure (Windows : Paramètres > Heure et langue > Régler l'heure automatiquement).",
     diskLow: (free) => `Disque presque plein (${free} libres) : libérez de la place, ou videz le cache d'OxideFox (Réglages > Système).`,
     diskCritical: (free) => `Disque plein (${free} libres) : OxideFox risque de ne plus pouvoir enregistrer vos onglets, vos marque-pages ni vos sauvegardes. Libérez de la place maintenant.`,
     install: "Installer",
@@ -281,6 +282,7 @@ export const STRINGS = Object.freeze({
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
+    clockWrong: "This computer's clock looks wrong: secure sites may be refused (\"certificate expired\"). Set the date and time (Windows: Settings > Time & language > Set time automatically).",
     diskLow: (free) => `Disk almost full (${free} free): make room, or empty OxideFox's cache (Settings > System).`,
     diskCritical: (free) => `Disk full (${free} free): OxideFox may no longer save your tabs, bookmarks or backups. Make room now.`,
     install: "Install",
@@ -343,6 +345,26 @@ export function diskNotice(disk, s) {
   const mb = disk.freeBytes / 1048576;
   const free = mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(0, Math.round(mb))} MB`;
   return (disk.critical ? s.diskCritical : s.diskLow)(free);
+}
+
+/** The earliest plausible date: a clock set before it is certainly wrong. */
+export const CLOCK_FLOOR = Date.UTC(2026, 0, 1);
+
+/** A gap with a server's clock beyond this is reported (12 hours). */
+export const CLOCK_SKEW_MS = 12 * 3600 * 1000;
+
+/**
+ * The start-page notice for a wrong system clock (HTTPS sites then fail
+ * with certificate errors), or `""`.
+ * @param {number} localMs `Date.now()`
+ * @param {string | null | undefined} serverDate an HTTP `Date` header, if any
+ * @param {Record<string, any>} s Strings of one language ({@link STRINGS}).
+ * @returns {string}
+ */
+export function clockNotice(localMs, serverDate, s) {
+  if (localMs < CLOCK_FLOOR) return s.clockWrong;
+  const server = Date.parse(serverDate ?? "");
+  return Number.isFinite(server) && Math.abs(localMs - server) > CLOCK_SKEW_MS ? s.clockWrong : "";
 }
 
 /**

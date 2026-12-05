@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -211,6 +211,13 @@ async function paintSites(s) {
   $("no-sites").textContent = s.noSites;
 }
 
+/** Show a wrong-clock notice unless another notice is already up. */
+function showClockNotice(text) {
+  if (!text || !$("notice").hidden) return;
+  $("notice").textContent = text;
+  $("notice").hidden = false;
+}
+
 async function checkUpdate(settings, s) {
   if (!settings.checkUpdates) return;
   let cached = null;
@@ -223,6 +230,7 @@ async function checkUpdate(settings, s) {
   if (!cached || Date.now() - cached.at > UPDATE_EVERY_MS) {
     try {
       const res = await fetch(settings.releasesApi, { headers: { Accept: "application/vnd.github+json" } });
+      showClockNotice(clockNotice(Date.now(), res.headers.get("date"), s));
       if (res.ok) {
         releases = (await res.json()).map((r) => ({
           tag_name: r.tag_name,
@@ -390,6 +398,8 @@ async function main() {
   $("tip").textContent = `${s.tip} · ${tipOfTheDay(lang)}`;
   api?.sessions?.onChanged?.addListener(() => paintRecent(s));
   await paintNotice(s);
+  // A clock years behind (flat CMOS battery) breaks every HTTPS site.
+  showClockNotice(clockNotice(Date.now(), null, s));
   await checkUpdate(settings, s);
 }
 

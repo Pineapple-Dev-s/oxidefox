@@ -30,7 +30,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, themeAt } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, themeAt, clockNotice, CLOCK_FLOOR } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -360,4 +360,16 @@ test("start-page searches are remembered newest first, without duplicates", () =
   assert.equal(normalizeLook({ siteList: true }).siteList, true);
   assert.equal(normalizeLook({}).themeByHour, false);
   assert.deepEqual([0, 6, 7, 12, 18, 19, 23].map(themeAt), ["dark", "dark", "light", "light", "light", "dark", "dark"]);
+});
+
+test("a wrong system clock gets a notice", () => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  for (const s of [STRINGS.fr, STRINGS.en]) {
+    assert.equal(clockNotice(now, "Wed, 02 Dec 2026 11:00:00 GMT", s), "");
+    assert.equal(clockNotice(now, null, s), "");
+    assert.equal(clockNotice(now, "not a date", s), "");
+    assert.equal(clockNotice(now, "Fri, 04 Dec 2026 12:00:00 GMT", s), s.clockWrong);
+    assert.equal(clockNotice(CLOCK_FLOOR - 1, null, s), s.clockWrong);
+    assert.ok(s.clockWrong.length > 40);
+  }
 });

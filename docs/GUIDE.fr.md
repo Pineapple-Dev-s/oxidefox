@@ -20,6 +20,14 @@ administrateur. Ce guide va de l'installation aux réglages utiles.
 d'`OxideFox.exe` ; profil, réglages, sauvegardes et journaux iront dans un
 dossier `data` à côté, et rien dans votre dossier utilisateur.
 
+**Installer pour de bon (facultatif) :** dans un terminal ouvert dans le
+dossier extrait, `oxidefox-cli install` copie OxideFox dans
+`%LOCALAPPDATA%\Programs\OxideFox` (aucun droit administrateur), crée le
+raccourci du menu Démarrer et l'inscrit dans *Paramètres > Applications >
+Applications installées*. Le bouton *Désinstaller* de Windows (ou
+`oxidefox-cli uninstall`) retire raccourcis, association de navigateur par
+défaut et programme, et vous demande s'il faut aussi effacer vos profils.
+
 La page d'accueil vous fait choisir le thème, la couleur d'accent, le moteur
 de recherche, et propose de faire d'OxideFox le navigateur par défaut et de
 l'ajouter au menu Démarrer.

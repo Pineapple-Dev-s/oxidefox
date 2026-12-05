@@ -17,6 +17,7 @@ Produces ``dist/OxideFox-<version>-<target>/`` and an archive next to it
                           gecko/distribution/ and the oxidefox-engine.json marker
     browser-ui/           the HUD extension
     LISEZ-MOI.txt, LICENSE.txt
+    Installer OxideFox.cmd   Windows only: optional per-user installation
 
 The engine
 ----------
@@ -357,6 +358,20 @@ def main() -> int:
         if windows
         else ""
     )
+    install_fr = (
+        "3. Facultatif : « Installer OxideFox.cmd » le copie dans\n"
+        "   %LOCALAPPDATA%\\Programs\\OxideFox (sans droits admin), avec raccourcis\n"
+        "   et désinstallation depuis Paramètres > Applications.\n"
+        if windows
+        else ""
+    )
+    install_en = (
+        "3. Optional: \"Installer OxideFox.cmd\" copies it to\n"
+        "   %LOCALAPPDATA%\\Programs\\OxideFox (no admin rights), with shortcuts\n"
+        "   and an uninstaller in Settings > Apps.\n"
+        if windows
+        else ""
+    )
     smartscreen_en = (
         "Windows SmartScreen may warn on the first start (OxideFox is not signed\n"
         "yet): click \"More info\", then \"Run anyway\".\n"
@@ -373,7 +388,7 @@ installer.
 
 1. Extrayez TOUTE l'archive dans un dossier (par ex. Documents\\OxideFox).
 2. {start}.
-
+{install_fr}
 {smartscreen}Votre profil OxideFox est séparé de tout autre navigateur.
 Langues incluses : {langs} (la langue du système est choisie
 automatiquement).
@@ -384,6 +399,8 @@ ou en ligne de commande :
   oxidefox config show            oxidefox config set theme light
   oxidefox doctor --fix           diagnostic complet et réparations
   oxidefox shortcuts --desktop    raccourci sur le bureau
+  oxidefox install                installer pour vous (sans droits admin)
+  oxidefox uninstall              désinstaller (profils gardés au choix)
   oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
   oxidefox default-browser        devenir le navigateur par défaut
   oxidefox backup [list|now|restore <nom>]   sauvegardes du profil
@@ -437,6 +454,7 @@ the OxideFox HUD and the Rust daemon are included. Nothing to install.
 
 1. Extract the WHOLE archive into a folder.
 2. {start_en}.
+{install_en}
 {smartscreen_en}
 Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
@@ -454,8 +472,18 @@ docs/ENTERPRISE.md (admin-policies.json).
 Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
 Mozilla Public License 2.0, like OxideFox.
 """
-    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users|import-firefox)\b)", f"{CLI_NAME} ", readme)
+    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users|import-firefox|install|uninstall)\b)", f"{CLI_NAME} ", readme)
     (stage / "LISEZ-MOI.txt").write_text(readme.replace("\n", "\r\n") if windows else readme, encoding="utf-8", newline="")
+    if windows:
+        # Double-click installer: per-user copy, no admin rights (see
+        # `oxidefox install`). `pause` keeps the result readable.
+        (stage / "Installer OxideFox.cmd").write_text(
+            "@echo off\r\nchcp 65001 >nul\r\n"
+            f'"%~dp0{CLI_NAME}.exe" install --desktop\r\n'
+            "pause\r\n",
+            encoding="utf-8",
+            newline="",
+        )
 
     check_case_collisions(stage)
 

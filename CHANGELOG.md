@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Installation: `oxidefox-cli install [--desktop]` (or the new *Installer OxideFox.cmd* in the Windows zip) copies OxideFox to `%LOCALAPPDATA%\Programs\OxideFox` without admin rights, with a Start-menu shortcut and an *Installed apps* entry; `oxidefox-cli uninstall [--delete-data] [--yes]` (the entry's *Uninstall* button) removes shortcuts, default-browser registration, the entry and the program, and the profiles only on request.
 - Settings: downloads folder, close a tab by double-click, separate search bar, interface text size (100–200 %), sites whose tabs never sleep, backup frequency and number kept, and an update channel (`stable` skips pre-releases); a new Backups section on the settings page.
 - Backups: every backup carries a `SHA256SUMS.txt`; a damaged backup is refused before a restore; `oxidefox-cli backup verify [name]`; `backup list` shows the total size.
 - `oxidefox-cli import-firefox [--list] [--from <dir>]`: bookmarks, history, passwords (with their key), cookies, form history, permissions and per-site zoom from a Firefox profile, after backing up the OxideFox profile.

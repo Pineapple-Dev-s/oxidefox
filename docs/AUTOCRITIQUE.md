@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **211 faits** (cochés) et **299 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **214 faits** (cochés) et **296 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,7 +18,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 23 | 40 |
+| Démarrage et installation Windows | 26 | 40 |
 | Mises à jour | 9 | 20 |
 | Mémoire et performances | 16 | 40 |
 | Page de démarrage | 6 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **211** | **510** |
+| **Total** | **214** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -68,9 +68,9 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] L'aide du CLI doit afficher le vrai nom du programme
 - [x] Expliquer le bug et la marche à suivre dans les notes de version
 - [ ] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
-- [ ] Installer optionnellement dans `%LOCALAPPDATA%\Programs\OxideFox` (installeur sans droits administrateur)
-- [ ] Inscrire OxideFox dans « Applications installées » pour une désinstallation propre
-- [ ] Fournir un désinstalleur qui retire raccourcis, association et données (au choix)
+- [x] Installer optionnellement dans `%LOCALAPPDATA%\Programs\OxideFox` (installeur sans droits administrateur)
+- [x] Inscrire OxideFox dans « Applications installées » pour une désinstallation propre
+- [x] Fournir un désinstalleur qui retire raccourcis, association et données (au choix)
 - [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen
 - [x] Ajouter les métadonnées de version (VERSIONINFO) aux .exe : éditeur, description, version
 - [x] Intégrer l'icône OxideFox dans `oxidefox-cli.exe` aussi

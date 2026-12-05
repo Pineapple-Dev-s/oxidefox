@@ -17,6 +17,7 @@
 //! - [`firefox_import`] — copies bookmarks, history, passwords and cookies
 //!   from an existing Firefox profile.
 //! - [`users`] — the separate OxideFox profiles ("Work", "Personal"…).
+//! - [`install`] — per-user installation and uninstallation.
 //! - [`memory`] — memory used by the running browser.
 //! - [`term`] — terminal colours (`NO_COLOR` turns them off).
 
@@ -25,6 +26,7 @@ pub mod browser_host;
 pub mod config;
 pub mod default_browser;
 pub mod firefox_import;
+pub mod install;
 pub mod launch;
 pub mod memory;
 pub mod personalize;

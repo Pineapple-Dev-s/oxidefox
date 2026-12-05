@@ -728,6 +728,153 @@ fn hud_version(dir: &Path) -> Option<String> {
     }
 }
 
+/// Ask a yes/no question on the terminal (default: no).
+fn ask_yes(question: &str) -> bool {
+    use std::io::Write;
+    print!("{question} [o/N / y/N] ");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err() {
+        return false;
+    }
+    matches!(
+        answer.trim().to_lowercase().as_str(),
+        "o" | "oui" | "y" | "yes"
+    )
+}
+
+/// `oxidefox install [--desktop]`: copy this extracted release to the
+/// per-user programs folder, with a Start-menu shortcut and an "Installed
+/// apps" entry.
+pub fn cmd_install(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--desktop"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let Some(from) = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    else {
+        eprintln!("oxidefox install: cannot locate the executable");
+        return ExitCode::FAILURE;
+    };
+    let to = flag(&flags, "--to")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| oxidefox_cli::install::install_dir(&env_var));
+    println!("installing OxideFox in {} …", to.display());
+    let bytes = match oxidefox_cli::install::copy_release(&from, &to) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("oxidefox install: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let exe = to.join(if cfg!(windows) {
+        "OxideFox.exe"
+    } else {
+        "OxideFox"
+    });
+    let icon = to.join("gecko/browser/chrome/icons/default/default128.png");
+    let icon = (!cfg!(windows) && icon.is_file()).then_some(icon);
+    let mut places = vec![Place::Menu];
+    if flag(&flags, "--desktop").is_some() {
+        places.push(Place::Desktop);
+    }
+    for place in places {
+        match shortcuts::create_for(place, &exe, icon.as_deref(), None) {
+            Ok(path) => println!("  shortcut: {}", path.display()),
+            Err(err) => eprintln!("  no shortcut: {err}"),
+        }
+    }
+    if let Err(err) =
+        oxidefox_cli::install::register(&to, oxidefox_cli::personalize::release_version())
+    {
+        eprintln!("  warning: {err}");
+    }
+    println!(
+        "OxideFox is installed ({}). Your profile and settings stay where they were; you can delete the extracted folder.",
+        backup::human_size(bytes)
+    );
+    if cfg!(windows) {
+        println!(
+            "Remove it from Settings > Apps > Installed apps, or with: oxidefox-cli uninstall"
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+/// `oxidefox uninstall [--delete-data] [--yes]`: remove the shortcuts, the
+/// default-browser registration, the "Installed apps" entry and the program
+/// folder (this one); the profiles are kept unless `--delete-data`.
+pub fn cmd_uninstall(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--delete-data", "--yes"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let yes = flag(&flags, "--yes").is_some();
+    let Some(dir) = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    else {
+        eprintln!("oxidefox uninstall: cannot locate the executable");
+        return ExitCode::FAILURE;
+    };
+    let data = launch::data_root(&env_var);
+    if launch::profile_locked(&data.join("profile")) {
+        eprintln!("oxidefox uninstall: close OxideFox first");
+        return ExitCode::FAILURE;
+    }
+    if !yes
+        && !ask_yes(&format!(
+            "Désinstaller OxideFox de {} ? / Uninstall OxideFox from {}?",
+            dir.display(),
+            dir.display()
+        ))
+    {
+        println!("nothing removed");
+        return ExitCode::SUCCESS;
+    }
+    let delete_data = flag(&flags, "--delete-data").is_some()
+        || (!yes
+            && ask_yes(&format!(
+                "Supprimer aussi vos profils, favoris et mots de passe ({}) ? / Also delete your profiles, bookmarks and passwords?",
+                data.display()
+            )));
+    let users = launch::list_users(&env_var);
+    for place in [Place::Menu, Place::Desktop] {
+        let _ = shortcuts::remove_for(place, None);
+        for user in &users {
+            let _ = shortcuts::remove_for(place, Some(user));
+        }
+    }
+    let _ = default_browser::unregister();
+    oxidefox_cli::install::unregister();
+    if delete_data {
+        match fs::remove_dir_all(&data) {
+            Ok(()) => println!("data deleted: {}", data.display()),
+            Err(err) => eprintln!("  could not delete {}: {err}", data.display()),
+        }
+    } else {
+        println!("your profiles are kept in {}", data.display());
+    }
+    if oxidefox_cli::install::is_release_folder(&dir) && !dir.starts_with(&data) {
+        match oxidefox_cli::install::remove_program_folder(&dir) {
+            Ok(()) => println!("OxideFox is uninstalled."),
+            Err(err) => eprintln!("  remove {} by hand: {err}", dir.display()),
+        }
+    } else {
+        println!(
+            "shortcuts and registrations removed; delete {} by hand",
+            dir.display()
+        );
+    }
+    if !yes && cfg!(windows) {
+        println!("Appuyez sur Entrée pour fermer / Press Enter to close.");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+    ExitCode::SUCCESS
+}
+
 /// `oxidefox shortcuts [--desktop] [--remove]`
 pub fn cmd_shortcuts(rest: &[String]) -> ExitCode {
     let (flags, _) = match parse_flags(rest, &["--desktop", "--remove"]) {

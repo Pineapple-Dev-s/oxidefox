@@ -558,6 +558,24 @@ const CITIES = ["Pointe-à-Pitre", "Lyon", "Montréal", "Berlin", "Tokyo", "Aust
 const COUNTRIES = ["Guadeloupe", "France", "Canada", "Germany", "Japan", "United States", "Portugal", "Kenya"];
 const STREETS = ["Rue des Abymes", "Market Street", "Hauptstraße", "Sakura-dori", "Avenue Foch", "Elm Street"];
 const COMPANIES = ["Oxide Labs", "Fox & Co", "Acme Rust", "Pineapple Dev"];
+/** French data (`locale: "fr"`): names, cities, streets and phone numbers as French forms expect them. */
+const FR = Object.freeze({
+  first: ["Camille", "Léa", "Hugo", "Manon", "Louis", "Chloé", "Gabriel", "Inès", "Jules", "Maëlys", "Nathan", "Océane"],
+  last: ["Martin", "Bernard", "Dubois", "Thomas", "Robert", "Richard", "Petit", "Durand", "Leroy", "Moreau", "Laurent", "Lefèvre"],
+  cities: ["Pointe-à-Pitre", "Les Abymes", "Paris", "Lyon", "Marseille", "Toulouse", "Bordeaux", "Lille", "Nantes", "Fort-de-France"],
+  postal: ["97110", "97139", "75011", "69003", "13006", "31000", "33000", "59000", "44000", "97200"],
+  streets: ["rue de la République", "rue Victor Hugo", "allée des Lilas", "boulevard Pasteur", "avenue du Général de Gaulle", "rue Jean Jaurès"],
+  companies: ["Atelier Dubois SARL", "Caraïbes Numérique SAS", "Boulangerie Martin", "Renard & Fils"],
+});
+/** French field hints, checked before the English ones when `locale` is `"fr"` ("prénom" before "nom"). */
+const HINTS_FR = [
+  ["naissance", "date"], ["courriel", "email"], ["mail", "email"], ["portable", "tel"], ["prénom", "firstName"], ["prenom", "firstName"],
+  ["nom de famille", "lastName"], ["raison sociale", "company"], ["société", "company"], ["entreprise", "company"],
+  ["code postal", "postalCode"], ["ville", "city"], ["commune", "city"], ["pays", "country"], ["adresse", "street"], ["nom", "lastName"],
+];
+/** Strip accents for e-mail addresses ("Léa" → "lea"). */
+const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 const WORDS = ["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit", "sed", "do", "eiusmod", "tempor"];
 const EXPLICIT_KINDS = ["email", "tel", "url", "number", "range", "date", "time", "datetime-local", "month", "password", "checkbox", "radio", "color"];
 const SKIPPED_KINDS = ["hidden", "file", "submit", "button", "reset", "image"];
@@ -572,15 +590,17 @@ const HINTS = [
  * Infer what a field wants from its type, then from name/label/placeholder.
  * @param {string} fieldType
  * @param {string} hint
+ * @param {"en" | "fr"} [locale] `"fr"` also reads French labels ("Prénom", "Ville").
  * @returns {string}
  */
-export function fieldKind(fieldType, hint) {
+export function fieldKind(fieldType, hint, locale = "en") {
   const t = asciiLower(fieldType);
   if (SKIPPED_KINDS.includes(t)) return "skip";
   if (t === "select" || t === "select-one") return "select";
   if (t === "textarea") return "paragraph";
   if (EXPLICIT_KINDS.includes(t)) return t;
   const h = asciiLower(hint);
+  if (locale === "fr") for (const [needle, kind] of HINTS_FR) if (h.toLowerCase().includes(needle)) return kind;
   if (h.includes("birth") || h.includes("dob")) return "date";
   if (h.includes("website") || h.includes("url")) return "url";
   for (const [needle, kind] of HINTS) if (h.includes(needle)) return kind;
@@ -593,7 +613,40 @@ function capitalizeWords(rng, n) {
   return s === "" ? s : asciiUpper(s[0]) + s.slice(1);
 }
 
-function fillValue(kind, f, rng) {
+function fillValueFr(kind, rng) {
+  switch (kind) {
+    case "firstName":
+      return pick(rng, FR.first);
+    case "lastName":
+      return pick(rng, FR.last);
+    case "fullName":
+      return `${pick(rng, FR.first)} ${pick(rng, FR.last)}`;
+    case "email":
+      return `${plain(pick(rng, FR.first)).toLowerCase()}.${plain(pick(rng, FR.last)).toLowerCase()}+${rng.below(1000)}@exemple.test`;
+    case "tel": {
+      const pairs = Array.from({ length: 4 }, () => pad(rng.below(100), 2));
+      return `0${6 + rng.below(2)} ${pairs.join(" ")}`;
+    }
+    case "postalCode":
+      return pick(rng, FR.postal);
+    case "city":
+      return pick(rng, FR.cities);
+    case "country":
+      return "France";
+    case "street":
+      return `${1 + rng.below(120)} ${pick(rng, FR.streets)}`;
+    case "company":
+      return pick(rng, FR.companies);
+    default:
+      return undefined;
+  }
+}
+
+function fillValue(kind, f, rng, locale = "en") {
+  if (locale === "fr") {
+    const value = fillValueFr(kind, rng);
+    if (value !== undefined) return value;
+  }
   const num = (k) => finite(field(f, k));
   switch (kind) {
     case "firstName":
@@ -680,9 +733,10 @@ function fillValue(kind, f, rng) {
  * Fill form field descriptors deterministically.
  * @param {string} seed
  * @param {object[]} fields `{ name, type, id?, label?, placeholder?, required?, options?, min?, max?, maxLength? }`
+ * @param {{ locale?: "en" | "fr" }} [options] `"fr"`: French labels ("Prénom", "Code postal") and French data.
  * @returns {{ filled: number, skipped: number, fields: { name: string, kind: string, value: unknown }[], notes: string[] }}
  */
-export function fillFields(seed, fields) {
+export function fillFields(seed, fields, { locale = "en" } = {}) {
   const out = [];
   const notes = [];
   let filled = 0;
@@ -691,13 +745,13 @@ export function fillFields(seed, fields) {
     const text = (k) => str(field(f, k)) ?? "";
     const name = text("name");
     const type = text("type") || "text";
-    const kind = fieldKind(type, `${name} ${text("id")} ${text("label")} ${text("placeholder")}`);
+    const kind = fieldKind(type, `${name} ${text("id")} ${text("label")} ${text("placeholder")}`, locale);
     const key = name === "" ? `#${i}` : name;
     if (kind === "skip") {
       skipped += 1;
       return;
     }
-    let value = fillValue(kind, f, new Rng(`${seed}|${key}`));
+    let value = fillValue(kind, f, new Rng(`${seed}|${key}`), locale);
     const max = finite(field(f, "maxLength"));
     if (typeof value === "string" && max !== undefined && max >= 0) {
       value = Array.from(value).slice(0, Math.floor(max)).join("").replace(/ +$/, "");
@@ -725,11 +779,13 @@ const SAMPLE_FIELDS = [
 /**
  * Fill a live `<form>` deterministically and fire `input`/`change` events so
  * frameworks notice. Read-only fields and disabled controls are left alone.
+ * French pages (`<html lang="fr">`) get French data unless `locale` says otherwise.
  * @param {HTMLFormElement} form
- * @param {{ seed?: string }} [options]
+ * @param {{ seed?: string, locale?: "en" | "fr" }} [options]
  * @returns {ReturnType<typeof fillFields>}
  */
-export function fillForm(form, { seed = DEFAULT_SEED } = {}) {
+export function fillForm(form, { seed = DEFAULT_SEED, locale } = {}) {
+  const lang = locale ?? (String(form?.ownerDocument?.documentElement?.lang ?? "").toLowerCase().startsWith("fr") ? "fr" : "en");
   const controls = [...(form?.elements ?? [])].filter((el) => !el.disabled && !el.readOnly && el.name !== undefined);
   const seenRadio = new Set();
   const groups = [];
@@ -748,7 +804,7 @@ export function fillForm(form, { seed = DEFAULT_SEED } = {}) {
     if (typeof el.maxLength === "number" && el.maxLength >= 0) descriptor.maxLength = el.maxLength;
     groups.push([el, descriptor]);
   }
-  const result = fillFields(seed, groups.map(([, d]) => d));
+  const result = fillFields(seed, groups.map(([, d]) => d), { locale: lang });
   const fire = (el) => {
     for (const type of ["input", "change"]) {
       const Ev = el.ownerDocument?.defaultView?.Event ?? globalThis.Event;
@@ -757,7 +813,7 @@ export function fillForm(form, { seed = DEFAULT_SEED } = {}) {
   };
   let r = 0;
   for (const [el, d] of groups) {
-    if (fieldKind(d.type, `${d.name} ${d.id} ${d.label} ${d.placeholder}`) === "skip") continue;
+    if (fieldKind(d.type, `${d.name} ${d.id} ${d.label} ${d.placeholder}`, lang) === "skip") continue;
     const { value } = result.fields[r++];
     if (value === null) continue;
     if (d.type === "checkbox") el.checked = value === true;

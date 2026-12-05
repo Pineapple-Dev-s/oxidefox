@@ -142,3 +142,29 @@ test("m14 HEX↔OKLCH round-trips losslessly and validates input", () => {
   assert.match(hexToOklch("nope").error, /^Invalid hex color/);
   assert.equal(oklchToHex("oklch(70% 0.4 150)").clipped, true);
 });
+
+test("French forms get French labels understood and French data", () => {
+  const fields = [
+    { name: "a", type: "text", label: "Prénom" },
+    { name: "b", type: "text", label: "Nom" },
+    { name: "c", type: "text", label: "Adresse" },
+    { name: "d", type: "text", label: "Code postal" },
+    { name: "e", type: "text", label: "Ville" },
+    { name: "f", type: "text", label: "Téléphone portable" },
+    { name: "g", type: "text", label: "Adresse e-mail" },
+    { name: "h", type: "text", label: "Date de naissance" },
+  ];
+  const fr = fillFields("seed", fields, { locale: "fr" });
+  const kinds = Object.fromEntries(fr.fields.map((f) => [f.name, f.kind]));
+  assert.deepEqual(kinds, { a: "firstName", b: "lastName", c: "street", d: "postalCode", e: "city", f: "tel", g: "email", h: "date" });
+  const value = Object.fromEntries(fr.fields.map((f) => [f.name, f.value]));
+  assert.match(value.f, /^0[67]( \d\d){4}$/);
+  assert.match(value.d, /^\d{5}$/);
+  assert.match(value.g, /^[a-z]+\.[a-z]+\+\d+@exemple\.test$/, "accents stripped from e-mails");
+  assert.match(value.c, /^\d+ (rue|allée|boulevard|avenue) /);
+  assert.match(value.h, /^\d{4}-\d{2}-\d{2}$/, "date inputs keep ISO dates");
+  // Deterministic, and English stays exactly as before.
+  assert.deepEqual(fillFields("seed", fields, { locale: "fr" }), fr);
+  assert.equal(fieldKind("text", "Prénom"), "text");
+  assert.deepEqual(fillFields("seed", [{ name: "phone", type: "tel" }]), fillFields("seed", [{ name: "phone", type: "tel" }], { locale: "en" }));
+});

@@ -157,6 +157,117 @@ pub fn create(
     Ok(created)
 }
 
+/// Profile entries a copy leaves out: caches the engine rebuilds and the
+/// lock files of a running engine.
+const NOT_COPIED: &[&str] = &[
+    "cache2",
+    "startupCache",
+    "thumbnails",
+    "jumpListCache",
+    "shader-cache",
+    "safebrowsing-updating",
+    "OfflineCache",
+    "parent.lock",
+    "lock",
+    ".parentlock",
+];
+
+fn copy_profile(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if NOT_COPIED.iter().any(|n| name == std::ffi::OsStr::new(n)) {
+            continue;
+        }
+        let target = to.join(&name);
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_profile(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Create the profile `to` as a copy of `from` (`None`: the main profile):
+/// bookmarks, passwords, cookies, extensions and settings, with its own
+/// ports and colour. The source must not be running (its databases would
+/// be copied half-written).
+pub fn duplicate(
+    env_var: &dyn Fn(&str) -> Option<String>,
+    from: Option<&str>,
+    to: &str,
+    launcher: Option<(&Path, Option<&Path>)>,
+) -> Result<Created, String> {
+    let source = match from {
+        None => launch::data_root(env_var),
+        Some(name) => {
+            let found = launch::list_users(env_var)
+                .into_iter()
+                .find(|u| u.eq_ignore_ascii_case(name))
+                .ok_or_else(|| format!("no profile named {name}"))?;
+            launch::users_dir(env_var).join(found)
+        }
+    };
+    let source_profile = source.join("profile");
+    if launch::profile_locked(&source_profile) {
+        return Err(format!(
+            "close OxideFox ({}) first: a running profile cannot be copied safely",
+            from.unwrap_or("main profile")
+        ));
+    }
+    let created = create(env_var, to, launcher, true)?;
+    let fresh = config::load(&config::config_path(&created.dir)).config;
+    let mut copied = config::load(&config::config_path(&source)).config;
+    copied.daemon_port = fresh.daemon_port;
+    copied.rdp_port = fresh.rdp_port;
+    copied.accent = fresh.accent;
+    config::save(&config::config_path(&created.dir), &copied)?;
+    if source_profile.is_dir() {
+        copy_profile(&source_profile, &created.dir.join("profile"))
+            .map_err(|e| format!("copy of {}: {e}", source_profile.display()))?;
+    }
+    Ok(created)
+}
+
+/// Remove the profile `name` from OxideFox: its shortcuts go away and its
+/// folder moves to `<data>/removed-profiles/<name>-<time>` (kept until the
+/// user deletes it, so a mistaken click loses nothing). Refuses the main
+/// profile, the profile asking (`current`) and a profile that is running.
+/// Returns where the data went.
+pub fn remove(
+    env_var: &dyn Fn(&str) -> Option<String>,
+    name: &str,
+    current: Option<&str>,
+) -> Result<PathBuf, String> {
+    let Some(name) = launch::list_users(env_var)
+        .into_iter()
+        .find(|u| u.eq_ignore_ascii_case(name))
+    else {
+        return Err(format!("no profile named {name}"));
+    };
+    if current.map_or(false, |c| c.eq_ignore_ascii_case(&name)) {
+        return Err(format!(
+            "{name} is the profile in use: open another one to remove it"
+        ));
+    }
+    let dir = launch::users_dir(env_var).join(&name);
+    if launch::profile_locked(&dir.join("profile")) {
+        return Err(format!("close OxideFox ({name}) first"));
+    }
+    for place in [Place::Menu, Place::Desktop] {
+        let _ = shortcuts::remove_for(place, Some(&name));
+    }
+    let bin = launch::data_root(env_var).join("removed-profiles");
+    std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
+    let stamp = crate::resilience::now_stamp().replace([':', ' '], "-");
+    let target = bin.join(format!("{name}-{stamp}"));
+    std::fs::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(target)
+}
+
 /// Start `exe` (the desktop launcher) on the profile `name` (`None`: the
 /// main profile) as an independent process.
 pub fn open(exe: &Path, name: Option<&str>) -> std::io::Result<Child> {
@@ -210,6 +321,34 @@ mod tests {
         assert_eq!(launch::list_users(&env), ["Perso", "Travail"]);
         assert!(create(&env, "travail", None, false).is_err());
         assert!(create(&env, "a/b", None, false).is_err());
+        // Duplicating copies the settings and the profile, not the ports.
+        let perso = launch::users_dir(&env).join("Perso");
+        std::fs::create_dir_all(perso.join("profile/cache2")).unwrap();
+        std::fs::write(perso.join("profile/places.sqlite"), b"bookmarks").unwrap();
+        std::fs::write(perso.join("profile/cache2/entry"), b"cache").unwrap();
+        let copy = duplicate(&env, Some("perso"), "Copie", None).unwrap();
+        assert_eq!(
+            std::fs::read(copy.dir.join("profile/places.sqlite")).unwrap(),
+            b"bookmarks"
+        );
+        assert!(
+            !copy.dir.join("profile/cache2").exists(),
+            "caches are not copied"
+        );
+        let copied = config::load(&config::config_path(&copy.dir)).config;
+        assert_ne!(copied.daemon_port, 9497, "its own ports");
+        assert!(duplicate(&env, Some("nobody"), "X", None).is_err());
+        assert!(
+            duplicate(&env, None, "Copie", None).is_err(),
+            "names are unique"
+        );
+        assert!(remove(&env, "Copie", None).is_ok());
+        // Removing: never the profile in use; the data is kept aside.
+        assert!(remove(&env, "Perso", Some("perso")).is_err());
+        assert!(remove(&env, "Nobody", None).is_err());
+        let kept = remove(&env, "perso", Some("Travail")).unwrap();
+        assert!(kept.join("config.json").is_file(), "{}", kept.display());
+        assert_eq!(launch::list_users(&env), ["Travail"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -450,7 +450,43 @@ function profilesRow(state) {
           banner(String(err.message ?? err), "error");
         }
       });
-      buttons.append(pick, open);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "inline ghost";
+      remove.textContent = L.removeProfile;
+      // The main profile cannot be removed.
+      const sync = () => (remove.disabled = pick.value === "default");
+      pick.addEventListener("change", sync);
+      sync();
+      remove.addEventListener("click", async () => {
+        const who = pick.value;
+        if (who === "default" || !confirm(L.confirmRemoveProfile(who))) return;
+        try {
+          const next = await rpc("browser.users.remove", { name: who });
+          banner(L.profileRemoved(who, next.keptIn ?? "removed-profiles"), "ok");
+          paint(next);
+        } catch (err) {
+          banner(String(err.message ?? err), "error");
+        }
+      });
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "inline ghost";
+      copy.textContent = L.duplicateProfile;
+      copy.title = L.copyNeedsClosed;
+      copy.addEventListener("click", async () => {
+        const label = pick.selectedOptions[0].textContent;
+        const wanted = prompt(L.askCopyName(label), `${pick.value === "default" ? "Copie" : pick.value}-2`)?.trim();
+        if (!wanted) return;
+        try {
+          const next = await rpc("browser.users.duplicate", { from: pick.value, name: wanted });
+          banner(L.profileCreated(next.created?.name ?? wanted), "ok");
+          paint(next);
+        } catch (err) {
+          banner(String(err.message ?? err), "error");
+        }
+      });
+      buttons.append(pick, open, copy, remove);
     }
     const name = document.createElement("input");
     name.id = "profile-name";

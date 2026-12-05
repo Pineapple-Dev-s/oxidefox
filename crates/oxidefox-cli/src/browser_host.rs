@@ -19,6 +19,8 @@
 //! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
 //! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
 //! | `browser.users.open`   | `{ name }` (`"default"`: the main profile) | `{ opened }`            |
+//! | `browser.users.remove` | `{ name }` (not the main or current one) | the profiles, `keptIn` |
+//! | `browser.users.duplicate` | `{ from, name }` (`from` must be closed) | the profiles, `created` |
 //!
 //! `browser.config.set` validates every value first and writes nothing if
 //! one is invalid. `browser.restart` only raises a flag: the HUD then closes
@@ -143,6 +145,49 @@ impl BrowserHost {
                     ("shortcuts", Json::Number(created.shortcuts.len() as f64)),
                 ]),
             );
+        }
+        Ok(reply)
+    }
+
+    /// Copy a profile (`from`, `"default"`: the main one) into a new one
+    /// (`name`), see [`crate::users::duplicate`].
+    fn users_duplicate(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let from = match params.get("from") {
+            Some(Json::String(f)) if !f.eq_ignore_ascii_case("default") => {
+                Some(f.trim().to_string())
+            }
+            Some(Json::String(_)) | None => None,
+            _ => return Err((ERR_INVALID_PARAMS, "from must be a string".into())),
+        };
+        let env = |name: &str| std::env::var(name).ok();
+        let launcher = self.browser_exe.as_deref().map(|exe| (exe, None));
+        let created = crate::users::duplicate(&env, from.as_deref(), &name, launcher)
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert(
+                "created".into(),
+                Json::obj(vec![
+                    ("name", Json::String(name)),
+                    ("dir", Json::String(created.dir.display().to_string())),
+                ]),
+            );
+        }
+        Ok(reply)
+    }
+
+    /// Remove another profile (its data is kept aside, see
+    /// [`crate::users::remove`]).
+    fn users_remove(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let env = |name: &str| std::env::var(name).ok();
+        let current = crate::launch::current_user(&env);
+        let kept = crate::users::remove(&env, &name, current.as_deref())
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert("keptIn".into(), Json::String(kept.display().to_string()));
         }
         Ok(reply)
     }
@@ -604,6 +649,8 @@ impl HostMethods for BrowserHost {
             "browser.users.get" => Ok(self.users_get()),
             "browser.users.create" => self.users_create(params),
             "browser.users.open" => self.users_open(params),
+            "browser.users.remove" => self.users_remove(params),
+            "browser.users.duplicate" => self.users_duplicate(params),
             _ => return None,
         })
     }

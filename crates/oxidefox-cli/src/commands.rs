@@ -1304,7 +1304,9 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             let mut rows = vec![(
                 "default".to_string(),
                 root.clone(),
-                tree_size(&root).saturating_sub(tree_size(&users_dir)),
+                tree_size(&root)
+                    .saturating_sub(tree_size(&users_dir))
+                    .saturating_sub(tree_size(&root.join("removed-profiles"))),
                 current.is_none(),
             )];
             for user in &users {
@@ -1379,29 +1381,56 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             println!("  start it with: OxideFox --user {name}");
             ExitCode::SUCCESS
         }
+        ("copy", Some(from)) => {
+            let Some(to) = positional.get(2) else {
+                return usage_error("usage: oxidefox users copy <from|default> <new name>");
+            };
+            let source = (!from.eq_ignore_ascii_case("default")).then_some(from);
+            let launcher = desktop_launcher();
+            match users::duplicate(
+                &env_var,
+                source,
+                to,
+                launcher
+                    .as_ref()
+                    .ok()
+                    .map(|(exe, icon)| (exe.as_path(), icon.as_deref())),
+            ) {
+                Ok(created) => {
+                    println!(
+                        "profile {to}: a copy of {from} in {} (ports {} / {})",
+                        created.dir.display(),
+                        created.daemon_port,
+                        created.rdp_port
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox users: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ("remove", Some(name)) => {
             let Some(name) = users.iter().find(|u| u.eq_ignore_ascii_case(name)) else {
                 eprintln!("oxidefox users: no profile named {name}");
                 return ExitCode::FAILURE;
             };
-            for place in [Place::Menu, Place::Desktop] {
-                if let Ok(true) = shortcuts::remove_for(place, Some(name)) {
-                    println!("shortcut removed");
+            let kept = match users::remove(&env_var, name, current.as_deref()) {
+                Ok(kept) => kept,
+                Err(err) => {
+                    eprintln!("oxidefox users: {err}");
+                    return ExitCode::FAILURE;
                 }
-            }
-            let dir = launch::users_dir(&env_var).join(name);
+            };
             if flag(&flags, "--delete-data").is_none() {
                 println!(
-                    "the data stays in {} (add --delete-data to erase it)",
-                    dir.display()
+                    "profile {name} removed; its data is kept in {} (add --delete-data to erase it)",
+                    kept.display()
                 );
                 return ExitCode::SUCCESS;
             }
-            if launch::profile_locked(&dir.join("profile")) {
-                eprintln!("oxidefox users: close OxideFox ({name}) first");
-                return ExitCode::FAILURE;
-            }
-            match fs::remove_dir_all(&dir) {
+            match fs::remove_dir_all(&kept) {
                 Ok(()) => {
                     println!("profile {name} erased");
                     ExitCode::SUCCESS
@@ -1413,7 +1442,7 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             }
         }
         _ => usage_error(
-            "usage: oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
+            "usage: oxidefox users [list | new <name> [--desktop] | copy <from> <name> | remove <name> [--delete-data]]",
         ),
     }
 }

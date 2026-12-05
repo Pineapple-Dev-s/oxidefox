@@ -119,6 +119,8 @@ and specified in [`docs/specs`](specs).
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| …}` | `{opened, path}` |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
+| `browser.users.remove` | `{name}` | removes another profile (never the main or current one): shortcuts deleted, data moved to `removed-profiles/`; returns the profiles and `keptIn` |
+| `browser.users.duplicate` | `{from, name}` | copies a closed profile (`"default"`: the main one) into a new one with its own ports; returns the profiles and `created` |
 
 The settings keys, their values and defaults are listed by
 `oxidefox-cli config keys`.

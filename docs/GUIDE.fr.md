@@ -90,7 +90,10 @@ les reporter sur un autre PC.
 
 *Réglages > Système > Profils OxideFox* : créez « Travail », « Perso »… Chaque profil a
 ses favoris, mots de passe, cookies et réglages, et son raccourci
-« OxideFox (Travail) » dans le menu Démarrer.
+« OxideFox (Travail) » dans le menu Démarrer. Le bouton *Retirer* enlève un
+profil (pas le principal ni celui ouvert) : ses raccourcis disparaissent et
+ses données sont mises de côté dans `removed-profiles\` jusqu'à ce que vous
+supprimiez ce dossier.
 
 ## 6. En cas de problème
 

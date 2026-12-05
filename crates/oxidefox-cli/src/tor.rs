@@ -185,6 +185,7 @@ mod tests {
         };
         let list = candidates(&env);
         assert_eq!(list[0], PathBuf::from("/custom/tor"));
-        assert!(list.len() > 2);
+        // macOS has a single standard place; Windows and Linux have several.
+        assert!(list.len() >= 2);
     }
 }

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **230 faits** (cochés) et **280 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **235 faits** (cochés) et **275 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -23,8 +23,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Mémoire et performances | 18 | 40 |
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
-| Onglets et fenêtres | 13 | 20 |
-| Vie privée et sécurité | 15 | 30 |
+| Onglets et fenêtres | 14 | 20 |
+| Vie privée et sécurité | 16 | 30 |
 | HUD et outils développeur | 5 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
@@ -37,9 +37,9 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
 | Téléchargements | 3 | 10 |
-| Favoris et historique | 0 | 10 |
+| Favoris et historique | 2 | 10 |
 | Lecture, PDF et médias | 6 | 10 |
-| Extensions | 2 | 10 |
+| Extensions | 3 | 10 |
 | Synchronisation | 1 | 5 |
 | Réseau et compatibilité web | 1 | 10 |
 | Entreprise et politiques | 8 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **230** | **510** |
+| **Total** | **235** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -222,7 +222,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Déplacer un onglet vers un autre profil
 - [x] Écran partagé (deux onglets côte à côte)
 - [ ] Sessions nommées enregistrables
-- [ ] Restauration fiable après plantage avec choix des onglets
+- [x] Restauration fiable après plantage avec choix des onglets
 - [ ] Limite d'onglets ouverts avec avertissement
 - [x] Raccourci pour dupliquer un onglet
 - [x] Indicateur d'onglet en veille
@@ -242,7 +242,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] DNS chiffré activé par défaut (actuellement désactivé)
 - [x] Désactiver WebRTC qui révèle l'IP locale (option)
 - [x] Résistance au pistage par empreinte en mode strict (déjà) avec explication
-- [ ] Gestion des autorisations caméra/micro centralisée
+- [x] Gestion des autorisations caméra/micro centralisée
 - [x] Réglage « Notifications des sites » : demander ou bloquer les demandes
 - [x] Bloquer les fenêtres surgissantes (déjà Gecko)
 - [ ] Vérifier les mots de passe compromis (hors ligne)
@@ -481,11 +481,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Import automatique des favoris au premier lancement (proposé)
 - [ ] Barre de favoris avec dossiers stylés
 - [ ] Recherche plein texte dans l'historique
-- [ ] Effacer l'historique d'un site en un clic
+- [x] Effacer l'historique d'un site en un clic
 - [ ] Favoris : détection des liens morts
 - [ ] Favoris : doublons détectés
 - [ ] Export HTML des favoris depuis les Réglages
-- [ ] Historique : vue chronologique par jour
+- [x] Historique : vue chronologique par jour
 - [ ] Historique : limite de durée de conservation réglable
 - [ ] Favoris intelligents (les plus visités)
 
@@ -511,7 +511,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Installer une extension .xpi par glisser-déposer (Gecko natif) : documenté
 - [ ] Mettre à jour uBlock Origin automatiquement (AMO)
 - [ ] Embarquer uBlock dans l'archive pour un premier lancement hors ligne
-- [ ] Liste de filtres français (uBlock) activée pour un système français
+- [x] Liste de filtres français (uBlock) activée pour un système français
 - [ ] Réglage de l'agressivité du bloqueur
 - [ ] Exceptions du bloqueur par site depuis la page
 

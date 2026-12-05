@@ -101,7 +101,7 @@ export const HELP = Object.freeze({
         body: [
           "Toutes les extensions Firefox fonctionnent (addons.mozilla.org). Chacune consomme de la mémoire : gardez celles qui servent.",
           [
-            "uBlock Origin — publicités et pisteurs bloqués ; installé d'office (Réglages > Navigation > Bloqueur de publicités).",
+            "uBlock Origin — publicités et pisteurs bloqués ; installé d'office (Réglages > Navigation > Bloqueur de publicités) ; il active de lui-même la liste française quand OxideFox est en français.",
             "Bitwarden — gestionnaire de mots de passe libre, synchronisé entre vos appareils (addons.mozilla.org/firefox/addon/bitwarden-password-manager).",
             "Dark Reader — thème sombre sur tous les sites (addons.mozilla.org/firefox/addon/darkreader) ; Réglages > Thème des sites suffit souvent.",
             "SponsorBlock — saute les passages sponsorisés des vidéos YouTube (addons.mozilla.org/firefox/addon/sponsorblock).",
@@ -116,6 +116,8 @@ export const HELP = Object.freeze({
           "Windows : %LOCALAPPDATA%\\OxideFox — profile\\ (favoris, mots de passe, historique), config.json (réglages), backups\\ (sauvegardes), launch.log (journal).",
           "Supprimer le dossier du programme ne supprime pas vos données. Une sauvegarde du profil est faite chaque semaine et avant chaque mise à jour du moteur (Réglages > Sauvegardes du profil).",
           "Les favoris sont aussi copiés en HTML (bookmarks.html dans le profil) à chaque fermeture.",
+          "Historique jour par jour : Ctrl+Maj+H (Aujourd'hui, Hier, 7 derniers jours…). Clic droit sur une page > « Oublier ce site » efface en une fois son historique, ses cookies et ses données.",
+          "Après un plantage, OxideFox rouvre vos onglets (réglage « Rouvrir les onglets au démarrage ») ; si cela se répète, il affiche la liste des onglets pour cocher ceux à rouvrir.",
         ],
       },
       {
@@ -253,7 +255,7 @@ export const HELP = Object.freeze({
         body: [
           "Every Firefox extension works (addons.mozilla.org). Each one uses memory: keep the ones you need.",
           [
-            "uBlock Origin — ads and trackers blocked; installed by default (Settings > Browsing > Ad blocker).",
+            "uBlock Origin — ads and trackers blocked; installed by default (Settings > Browsing > Ad blocker); it turns on the regional list of the browser language by itself.",
             "Bitwarden — free password manager, synced across your devices (addons.mozilla.org/firefox/addon/bitwarden-password-manager).",
             "Dark Reader — a dark theme on every site (addons.mozilla.org/firefox/addon/darkreader); Settings > Website theme is often enough.",
             "SponsorBlock — skips sponsored segments in YouTube videos (addons.mozilla.org/firefox/addon/sponsorblock).",
@@ -268,6 +270,8 @@ export const HELP = Object.freeze({
           "Windows: %LOCALAPPDATA%\\OxideFox — profile\\ (bookmarks, passwords, history), config.json (settings), backups\\, launch.log.",
           "Deleting the program folder keeps your data. The profile is backed up every week and before every engine update (Settings > Profile backups).",
           "Bookmarks are also copied as HTML (bookmarks.html in the profile) on every exit.",
+          "History day by day: Ctrl+Shift+H (Today, Yesterday, Last 7 days…). Right-click a page > \"Forget About This Site\" erases its history, cookies and data at once.",
+          "After a crash, OxideFox reopens your tabs (setting \"Reopen tabs at start\"); if it happens again, it lists the tabs so you can tick the ones to reopen.",
         ],
       },
       {

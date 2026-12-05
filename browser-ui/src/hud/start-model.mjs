@@ -97,7 +97,35 @@ export const BANGS = Object.freeze({
   rs: { name: "docs.rs", url: "https://docs.rs/releases/search?query={q}" },
   g: { name: "Google", url: "https://www.google.com/search?q={q}" },
   ddg: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={q}" },
+  so: { name: "Stack Overflow", url: "https://stackoverflow.com/search?q={q}" },
+  code: { name: "grep.app", url: "https://grep.app/search?q={q}" },
+  crates: { name: "crates.io", url: "https://crates.io/search?q={q}" },
+  npm: { name: "npm", url: "https://www.npmjs.com/search?q={q}" },
+  pypi: { name: "PyPI", url: "https://pypi.org/search/?q={q}" },
+  hn: { name: "Hacker News", url: "https://hn.algolia.com/?q={q}" },
+  wb: { name: "Wayback Machine", url: "https://web.archive.org/web/*/{q}" },
+  ia: { name: "Internet Archive", url: "https://archive.org/search?query={q}" },
+  marg: { name: "Marginalia", url: "https://marginalia-search.com/search?query={q}" },
+  onion: { name: "Ahmia (.onion)", url: "https://ahmia.fi/search/?q={q}" },
 });
+
+/**
+ * Whether `url` is an `http(s)` address on a `.onion` host: such pages are
+ * handed to the official Tor Browser (mirrors `tor::is_onion_url`).
+ * @param {unknown} url
+ * @returns {boolean}
+ */
+export function isOnionUrl(url) {
+  let host;
+  try {
+    const parsed = new URL(String(url));
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  return host.length > ".onion".length && host.endsWith(".onion");
+}
 
 /** Prefix of the "Search with" context-menu entries (`search-with:w`). */
 export const SEARCH_WITH_PREFIX = "search-with:";
@@ -568,6 +596,9 @@ export const KEY_SHEET = Object.freeze({
         ["!gh", "GitHub"],
         ["!m", "Carte OpenStreetMap"],
         ["!mdn", "Documentation web MDN"],
+        ["!so · !code · !crates · !npm · !pypi", "Stack Overflow, code source, paquets"],
+        ["!wb · !ia · !marg · !onion", "Archives du web, petit web, index des sites .onion"],
+        ["@gh, @mdn, @wb… (barre d'adresse)", "Mêmes recherches depuis la barre d'adresse"],
       ],
     },
     {
@@ -621,6 +652,9 @@ export const KEY_SHEET = Object.freeze({
         ["!gh", "GitHub"],
         ["!m", "OpenStreetMap map"],
         ["!mdn", "MDN web docs"],
+        ["!so · !code · !crates · !npm · !pypi", "Stack Overflow, source code, packages"],
+        ["!wb · !ia · !marg · !onion", "Web archives, the small web, the .onion index"],
+        ["@gh, @mdn, @wb… (address bar)", "The same searches from the address bar"],
       ],
     },
     {

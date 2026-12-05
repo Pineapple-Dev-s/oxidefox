@@ -5,6 +5,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.8.0-preview.1
+
+- Protection is **Strict** by default, now built to keep signed-in sites (Google, GitHub) working: strict tracking protection, cross-site referrers trimmed to the origin, punycode for look-alike domains, no TLS early data, strict certificate pinning, no DNS/TCP pre-connections, insecure downloads blocked on HTTPS pages, and Firefox's tracking-protection allow-list off (no silent exceptions: a broken site is fixed only when you turn its shield off). Global Privacy Control is always sent. The former strict level (fingerprinting resistance, memory-only cache, DoH without fallback) is now **Paranoid**.
+- New `blocker` setting, **Maximum** by default: uBlock Origin also gets AdGuard Base, URL-tracking parameters, LAN-intrusion blocking, phishing domains, cookie notices, social widgets, annoyances and the regional list for your language (FRA-0 in French), re-applied at every start through managed storage; link prefetching, hyperlink auditing and CSP reports are off in uBlock too.
+- DNS over HTTPS is on by default with Quad9 (blocks known malware domains), falling back to the system DNS when Quad9 is unreachable.
+- Tabs are never unloaded by default (`tab_sleep` is `off`), and with `off` Firefox no longer unloads tabs when memory runs low either.
+- Agent Tab Pilot (m10) supervises agents: every name in the page, hidden text included, is scanned for prompt-injection phrasing (`injection` in the result); typing into a secret field, clicking a delete/pay/send/publish/merge/install… control, and any click or typing on a suspected page wait for the user (`confirm_secret`, `confirm_important`, `confirm_injection`) until `confirm` lists them; `buildConfirmPrompt()` gives the HUD prompt model.
+- Search reaches further: 19 address-bar keyword engines (`@gh`, `@grep`, `@sg`, `@mdn`, `@dd`, `@so`, `@crates`, `@docs`, `@npm`, `@pypi`, `@go`, `@docker`, `@hn`, `@arxiv`, `@wb`, `@ia`, `@marg`, `@mojeek`, `@onion`) and ten more start-page bangs (`!so`, `!code`, `!crates`, `!npm`, `!pypi`, `!hn`, `!wb`, `!ia`, `!marg`, `!onion`).
+- Tor Browser hand-off: `oxidefox tor [<url>] [--status]`, the `browser.tor.get` / `browser.tor.open` daemon methods (error `-32011` when it is missing), *Open link in Tor Browser* on links, and `.onion` pages opened in OxideFox go to the official Tor Browser (installed separately; `OXIDEFOX_TOR_BROWSER` for unusual places). OxideFox never routes traffic through Tor itself.
+
 ## 0.7.0-preview.1
 
 - The launcher starts the engine again when it crashes mid-session (access violation, SIGSEGV…; not a normal close or a task-manager kill), at most twice in ten minutes; Gecko then offers to restore the tabs. On Unix, crash signals now show up as exit code 128 + signal.

@@ -72,6 +72,7 @@ method takes none.
 | `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
 | `-32602` | invalid parameters (the message says which) |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
+| `-32011` | Tor Browser is not installed or did not start (`browser.tor.open`) |
 
 ## Methods
 
@@ -121,6 +122,7 @@ and specified in [`docs/specs`](specs).
 | `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| "bookmarks"}` | `{opened, path}`; `"bookmarks"` copies the profile's `bookmarks.html` (written at every exit) to the Downloads folder as `OxideFox-bookmarks-<date>.html` and opens that folder; `path` is the copy |
+| `browser.tor.get` / `browser.tor.open` | — / `{url?}` (`http://` or `https://` only) | `{found, path, download}` / `{opened, path}`: hands the page to the official Tor Browser, installed separately (`.onion` sites, anonymous visits); OxideFox never routes traffic through Tor itself |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
 | `browser.users.open` with `{name: "guest", guest: true}` | — | starts a guest session: a temporary profile deleted when its window closes |
 | `browser.users.remove` | `{name}` | removes another profile (never the main or current one): shortcuts deleted, data moved to `removed-profiles/`; returns the profiles and `keptIn` |

@@ -18,6 +18,16 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.8 — protection maximale, agents surveillés :**
+- **Protection Stricte par défaut**, compatible avec un compte Google connecté : anti-pistage strict, référents coupés entre sites, domaines trompeurs affichés en punycode, épinglage strict des certificats, Global Privacy Control, et **aucune exception silencieuse** (un site cassé n'est débloqué que si vous coupez son bouclier). L'ancien niveau strict (anti-empreinte total) s'appelle **Paranoïaque**.
+- **Bloqueur Maximum** (uBlock Origin) : en plus des listes habituelles, pistage par URL, attaques du réseau local, hameçonnage, bannières de cookies, widgets sociaux, gênes et la liste française.
+- **DNS chiffré Quad9** par défaut (bloque les domaines malveillants connus).
+- **Aucun onglet n'est jamais déchargé** par défaut, même quand la mémoire manque.
+- **Agents IA surveillés** (m10) : détection des injections de prompt (texte caché compris) ; mots de passe, clés API, suppressions, paiements, envois, publications et pages suspectes attendent votre confirmation.
+- **Recherche élargie** : `@gh`, `@grep`, `@mdn`, `@so`, `@crates`, `@npm`, `@wb` (archives), `@marg` (petit web), `@onion`… dans la barre d'adresse, et de nouveaux raccourcis `!` sur la page de démarrage.
+- **Tor Browser** : les liens `.onion` et « Ouvrir le lien dans Tor Browser » passent au Tor Browser officiel (installé à part : `winget install --id TorProject.TorBrowser`) ; `oxidefox-cli tor`.
+- Une installation existante garde ses réglages : pour adopter les nouveaux défauts, cliquez « Rétablir » sur *Niveau de protection*, *DNS chiffré* et *Mettre les onglets en veille* (ou `oxidefox-cli config reset`).
+
 **Nouveau dans 0.7 — plus solide, plus personnalisable :**
 - **Robustesse** : le moteur est relancé tout seul s'il plante en cours de route (deux fois au plus en dix minutes) ; sauvegardes à l'épreuve des coupures de courant ; mises à jour qui vérifient la place libre et disent ce qui manque ; **`oxidefox-cli repair`** retélécharge et réinstalle la version en cours ; `oxidefox-cli doctor` vérifie aussi que les raccourcis ouvrent bien ce dossier (`--fix` les recrée).
 - **Mises à jour automatiques** en option (Réglages > Vie privée > « Mettre à jour automatiquement »), **historique des mises à jour** et **historique des réglages** dans les Réglages.
@@ -78,6 +88,8 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
 
 macOS: the archive is the launcher package and needs an installed Firefox.
+
+New in 0.8 (maximum protection, supervised agents): Strict protection by default that keeps Google sign-in working (strict tracking protection, trimmed cross-site referrers, punycode, strict pinning, Global Privacy Control, no silent tracking-protection exceptions; the old strict level is now Paranoid); a Maximum uBlock Origin list set (URL tracking, LAN intrusion, phishing, cookie notices, social widgets, annoyances, regional list); Quad9 DNS over HTTPS by default; tabs are never unloaded by default; m10 scans pages for prompt injection and makes secrets, irreversible clicks and suspected pages wait for your confirmation; 19 address-bar keyword engines (`@gh`, `@grep`, `@mdn`, `@wb`, `@onion`…) and more start-page bangs; `.onion` links and *Open link in Tor Browser* hand pages to the separately installed official Tor Browser (`oxidefox-cli tor`). Existing installs keep their settings: reset *Protection level*, *DNS over HTTPS* and *Put tabs to sleep* to adopt the new defaults.
 
 New in 0.7 (sturdier, more personal): the engine restarts by itself after a mid-session crash (at most twice in ten minutes); power-cut-proof backups; updates check the free space first; `oxidefox-cli repair` reinstalls the current version; `doctor` checks that shortcuts open this folder (`--fix` recreates them); optional automatic updates, an update history and a settings history; `Installer OxideFox.cmd` / `oxidefox-cli install` and `uninstall`, portable mode, guest sessions and `import-firefox`; on the start page, past-search suggestions, site size or list view, light by day and dark at night, low-disk and wrong-clock notices; in Settings, theme preview, in-page dialogs, bookmarks HTML export and the skills vault as JSON or one `SKILL.md` per entry; the HUD can be turned off per site or hidden everywhere (presentation mode); m07/m12 Markdown reports, m08 `curl`/`fetch` replay, French form filling (m14), a Zen-mode Pomodoro; a notification for downloaded programs, a warning at 60 open tabs, a more visible tab loading state and colour-independent status marks.
 

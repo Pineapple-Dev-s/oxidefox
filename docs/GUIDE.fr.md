@@ -78,11 +78,21 @@ Ouvrez les Réglages (Ctrl+,). Chaque réglage indique sa valeur par défaut
 et un bouton « Rétablir ».
 
 - **Mémoire et performances :** *Économe* (recommandé) retire ce qui consomme
-  sans servir ; *Extrême* pour les petites machines. Les onglets inutilisés
-  se mettent en veille après 30 minutes ; ajoutez vos sites à garder chargés
-  (messagerie, musique) dans *Sites jamais mis en veille*.
-- **Vie privée :** protection *Équilibrée* ou *Stricte*, mode HTTPS
-  uniquement, DNS chiffré, effacement à la fermeture, uBlock Origin.
+  sans servir ; *Extrême* pour les petites machines. Par défaut, aucun onglet
+  n'est jamais déchargé ; si vous activez la mise en veille, ajoutez vos
+  sites à garder chargés (messagerie, musique) dans *Sites jamais mis en
+  veille*.
+- **Vie privée :** protection *Stricte* par défaut (les connexions Google
+  restent possibles), *Équilibrée* ou *Paranoïaque* ; Global Privacy Control
+  toujours envoyé, mode HTTPS uniquement, DNS chiffré Quad9 (bloque les
+  domaines malveillants connus), effacement à la fermeture, uBlock Origin
+  avec les listes *Maximum*. Si un site casse, rien n'est débloqué en
+  silence : coupez vous-même son bouclier (icône à gauche de l'adresse).
+- **Recherche :** tapez `@gh`, `@mdn`, `@so`, `@crates`, `@npm`, `@wb`
+  (archives), `@marg` (petit web) ou `@onion` puis votre recherche dans la
+  barre d'adresse. Les liens `.onion` s'ouvrent dans le Tor Browser officiel,
+  à installer à part (`winget install --id TorProject.TorBrowser`) ;
+  `oxidefox-cli tor --status` vérifie qu'il est trouvé.
 - **Onglets et outils :** dossier des téléchargements, fermeture par
   double-clic, barre de recherche séparée, Ctrl+Tab par ordre d'usage.
 - **Apparence :** taille du texte des pages et de l'interface (utile sur un

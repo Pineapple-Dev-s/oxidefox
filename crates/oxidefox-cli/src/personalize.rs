@@ -62,17 +62,22 @@ fn s(v: &str) -> Pref {
 /// process, the preloaded new tab, tab warming, page thumbnails, the local
 /// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
 /// undo lists, processes kept alive for closed sites, link prefetching and
-/// speculative connections; tabs unload early when the system runs low, and
-/// the refresh driver follows the display instead of a fixed 120 Hz.
+/// speculative connections, and the refresh driver follows the display
+/// instead of a fixed 120 Hz. With `unload_tabs` (`tab_sleep` is not
+/// `off`), tabs also unload early when the system runs low; without it,
+/// no tab is ever unloaded.
 ///
 /// `extreme` adds: two shared content processes (none kept alive idle),
 /// site isolation only for
 /// high-value sites (those with logins), no back/forward page cache, no
 /// background reader-mode parsing, no tab hover thumbnails and a 256 MB
 /// image cache cap.
-pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
+pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)> {
     if level == "standard" {
-        return Vec::new();
+        if unload_tabs {
+            return Vec::new();
+        }
+        return vec![("browser.tabs.unloadOnLowMemory", Pref::Bool(false))];
     }
     let extreme = level == "extreme";
     let mut out: Vec<(&'static str, Pref)> = vec![
@@ -89,7 +94,7 @@ pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
         ("browser.tabs.groups.smart.enabled", Pref::Bool(false)),
         ("browser.urlbar.quicksuggest.enabled", Pref::Bool(false)),
         ("layout.frame_rate", Pref::Int(-1)),
-        ("browser.tabs.unloadOnLowMemory", Pref::Bool(true)),
+        ("browser.tabs.unloadOnLowMemory", Pref::Bool(unload_tabs)),
         (
             "browser.low_commit_space_threshold_mb",
             Pref::Int(if extreme { 1536 } else { 768 }),
@@ -148,10 +153,281 @@ pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
     out
 }
 
+/// Hardening for the strict and paranoid levels that keeps signed-in sites
+/// (Google, GitHub…) working.
+fn strict_prefs() -> Vec<(&'static str, Pref)> {
+    vec![
+        // Cross-site requests send only the origin as referrer.
+        ("network.http.referer.XOriginTrimmingPolicy", Pref::Int(2)),
+        // Look-alike internationalised domains show as punycode.
+        ("network.IDN_show_punycode", Pref::Bool(true)),
+        // No TLS 1.3 early data (replayable requests).
+        ("security.tls.enable_0rtt_data", Pref::Bool(false)),
+        // Certificate pinning also applies to user-added roots (MITM tools).
+        ("security.cert_pinning.enforcement_level", Pref::Int(2)),
+        // Certificate errors show their technical details at once.
+        ("browser.xul.error_pages.expert_bad_cert", Pref::Bool(true)),
+        // WebRTC behind a proxy or VPN never reveals the real address.
+        (
+            "media.peerconnection.ice.proxy_only_if_behind_proxy",
+            Pref::Bool(true),
+        ),
+        // No DNS or TCP preconnection to links the page merely shows.
+        ("network.dns.disablePrefetch", Pref::Bool(true)),
+        ("network.predictor.enabled", Pref::Bool(false)),
+        (
+            "browser.urlbar.speculativeConnect.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.places.speculativeConnect.enabled",
+            Pref::Bool(false),
+        ),
+        // Insecure downloads on HTTPS pages are blocked.
+        ("dom.block_download_insecure", Pref::Bool(true)),
+        // No silent exceptions: Firefox's tracking-protection allow-list
+        // (trackers unblocked to fix breakage) stays off; a broken site is
+        // fixed only when the user turns its shield off.
+        (
+            "privacy.trackingprotection.allow_list.baseline.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "privacy.trackingprotection.allow_list.convenience.enabled",
+            Pref::Bool(false),
+        ),
+    ]
+}
+
+/// Keyword search engines added next to the default one: type the alias, a
+/// space and the query in the address bar (`@gh tokio spawn`). They reach
+/// code, package registries, documentation, archives, independent indexes of
+/// the small web, and Ahmia's index of `.onion` sites (which open in Tor
+/// Browser, see `oxidefox tor`). `(name, alias, URL with {searchTerms})`.
+pub const SEARCH_SHORTCUTS: &[(&str, &str, &str)] = &[
+    (
+        "GitHub code",
+        "@gh",
+        "https://github.com/search?type=code&q={searchTerms}",
+    ),
+    (
+        "grep.app",
+        "@grep",
+        "https://grep.app/search?q={searchTerms}",
+    ),
+    (
+        "Sourcegraph",
+        "@sg",
+        "https://sourcegraph.com/search?q={searchTerms}",
+    ),
+    (
+        "MDN Web Docs",
+        "@mdn",
+        "https://developer.mozilla.org/search?q={searchTerms}",
+    ),
+    ("DevDocs", "@dd", "https://devdocs.io/#q={searchTerms}"),
+    (
+        "Stack Overflow",
+        "@so",
+        "https://stackoverflow.com/search?q={searchTerms}",
+    ),
+    (
+        "crates.io",
+        "@crates",
+        "https://crates.io/search?q={searchTerms}",
+    ),
+    (
+        "docs.rs",
+        "@docs",
+        "https://docs.rs/releases/search?query={searchTerms}",
+    ),
+    (
+        "npm",
+        "@npm",
+        "https://www.npmjs.com/search?q={searchTerms}",
+    ),
+    ("PyPI", "@pypi", "https://pypi.org/search/?q={searchTerms}"),
+    (
+        "Go packages",
+        "@go",
+        "https://pkg.go.dev/search?q={searchTerms}",
+    ),
+    (
+        "Docker Hub",
+        "@docker",
+        "https://hub.docker.com/search?q={searchTerms}",
+    ),
+    (
+        "Hacker News",
+        "@hn",
+        "https://hn.algolia.com/?q={searchTerms}",
+    ),
+    (
+        "arXiv",
+        "@arxiv",
+        "https://arxiv.org/search/?searchtype=all&query={searchTerms}",
+    ),
+    (
+        "Wayback Machine",
+        "@wb",
+        "https://web.archive.org/web/*/{searchTerms}",
+    ),
+    (
+        "Internet Archive",
+        "@ia",
+        "https://archive.org/search?query={searchTerms}",
+    ),
+    (
+        "Marginalia",
+        "@marg",
+        "https://marginalia-search.com/search?query={searchTerms}",
+    ),
+    (
+        "Mojeek",
+        "@mojeek",
+        "https://www.mojeek.com/search?q={searchTerms}",
+    ),
+    (
+        "Ahmia (.onion)",
+        "@onion",
+        "https://ahmia.fi/search/?q={searchTerms}",
+    ),
+];
+
+/// A `SearchEngines.Add` policy entry.
+fn search_engine_entry(name: &str, url: &str, alias: Option<&str>) -> Json {
+    let origin: String = url.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
+    let mut pairs = vec![
+        ("Name", Json::String(name.into())),
+        ("URLTemplate", Json::String(url.into())),
+        ("Method", Json::String("GET".into())),
+        ("IconURL", Json::String(format!("{origin}/favicon.ico"))),
+        ("Description", Json::String(format!("{name} (OxideFox)"))),
+    ];
+    if let Some(alias) = alias {
+        pairs.push(("Alias", Json::String(alias.into())));
+    }
+    Json::obj(pairs)
+}
+
+/// uBlock Origin lists for `blocker = "max"`, on top of its defaults.
+pub const MAX_BLOCKER_LISTS: &[&str] = &[
+    "user-filters",
+    "ublock-filters",
+    "ublock-badware",
+    "ublock-privacy",
+    "ublock-unbreak",
+    "ublock-quick-fixes",
+    "easylist",
+    "easyprivacy",
+    "urlhaus-1",
+    "plowe-0",
+    "adguard-generic",
+    "adguard-spyware-url",
+    "block-lan",
+    "curben-phishing",
+    "adguard-cookies",
+    "ublock-cookies-adguard",
+    "fanboy-cookiemonster",
+    "ublock-cookies-easylist",
+    "adguard-social",
+    "fanboy-social",
+    "adguard-popup-overlays",
+    "adguard-mobile-app-banners",
+    "adguard-other-annoyances",
+    "adguard-widgets",
+    "easylist-annoyances",
+    "easylist-chat",
+    "fanboy-ai-suggestions",
+    "easylist-newsletters",
+    "easylist-notifications",
+    "ublock-annoyances",
+];
+
+/// uBlock Origin's regional list for a language (`fr`, `de-CH`…).
+pub fn regional_blocker_lists(language: &str) -> &'static [&'static str] {
+    match language.split(['-', '_']).next().unwrap_or("") {
+        "fr" => &["FRA-0"],
+        "de" => &["DEU-0"],
+        "it" => &["ITA-0"],
+        "es" => &["spa-0", "spa-1"],
+        "pt" => &["spa-1"],
+        "nl" => &["NLD-0"],
+        "pl" => &["POL-0", "POL-3"],
+        "ru" => &["RUS-0"],
+        "uk" => &["UKR-0"],
+        "tr" => &["TUR-0"],
+        "ja" => &["JPN-1"],
+        "zh" => &["CHN-0"],
+        _ => &[],
+    }
+}
+
+/// The operating system's UI language (`fr-FR`…), when known.
+pub fn system_language() -> Option<String> {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetUserDefaultLocaleName(name: *mut u16, len: i32) -> i32;
+        }
+        let mut buf = [0u16; 85];
+        // SAFETY: the buffer is LOCALE_NAME_MAX_LENGTH (85) wide characters.
+        let n = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+        if n > 1 {
+            return Some(String::from_utf16_lossy(&buf[..(n - 1) as usize]));
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|k| std::env::var(k).ok())
+            .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+    }
+}
+
+/// uBlock Origin's managed settings: with `blocker = "max"`, every list of
+/// [`MAX_BLOCKER_LISTS`] plus the regional one, re-applied at each start;
+/// with `"standard"`, nothing (uBlock keeps its defaults and the user's
+/// choices).
+pub fn ublock_managed(config: &Config) -> Option<Json> {
+    if config.blocker != "max" {
+        return None;
+    }
+    let language = if config.language == "auto" {
+        system_language().unwrap_or_default()
+    } else {
+        config.language.clone()
+    };
+    let lists = MAX_BLOCKER_LISTS
+        .iter()
+        .chain(regional_blocker_lists(&language))
+        .map(|l| Json::String((*l).into()))
+        .collect();
+    let setting =
+        |name: &str| Json::Array(vec![Json::String(name.into()), Json::String("true".into())]);
+    Some(Json::obj(vec![
+        (
+            "toOverwrite",
+            Json::obj(vec![("filterLists", Json::Array(lists))]),
+        ),
+        (
+            "userSettings",
+            Json::Array(vec![
+                setting("prefetchingDisabled"),
+                setting("hyperlinkAuditingDisabled"),
+                setting("noCSPReports"),
+            ]),
+        ),
+    ]))
+}
+
 /// The prefs implied by `config`, in write order.
 pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     let mut out: Vec<(&'static str, Pref)> = Vec::new();
-    let strict = config.privacy == Privacy::Strict;
+    let paranoid = config.privacy == Privacy::Paranoid;
+    let strict = config.privacy == Privacy::Strict || paranoid;
 
     // Start-up and session.
     out.push((
@@ -187,7 +463,10 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "browser.translations.enable",
         Pref::Bool(config.translations),
     ));
-    out.extend(memory_prefs(&config.memory));
+    out.extend(memory_prefs(
+        &config.memory,
+        config::tab_sleep_minutes(config) > 0,
+    ));
     out.push((
         "browser.search.suggest.enabled",
         Pref::Bool(config.search_suggestions),
@@ -285,14 +564,20 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
 
     // Privacy and performance.
     out.push(("signon.rememberSignons", Pref::Bool(config.passwords)));
-    out.push(("browser.cache.disk.enable", Pref::Bool(!strict)));
-    out.push(("privacy.resistFingerprinting", Pref::Bool(strict)));
+    // A disk cache keeps memory low; only paranoid keeps it in memory.
+    out.push(("browser.cache.disk.enable", Pref::Bool(!paranoid)));
+    out.push(("privacy.resistFingerprinting", Pref::Bool(paranoid)));
     out.push(("privacy.fingerprintingProtection", Pref::Bool(true)));
     out.push((
         "browser.contentblocking.category",
         s(if strict { "strict" } else { "standard" }),
     ));
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
+    // Sites are told not to sell or share data (Global Privacy Control).
+    out.push(("privacy.globalprivacycontrol.enabled", Pref::Bool(true)));
+    if strict {
+        out.extend(strict_prefs());
+    }
 
     // Safe Browsing: local hash lists for phishing and malware. The remote
     // download lookup (which sends file metadata) stays off.
@@ -392,7 +677,7 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     // mode 3 never does (strict), mode 5 is "off by choice".
     match config::doh_url(config) {
         Some(url) => {
-            out.push(("network.trr.mode", Pref::Int(if strict { 3 } else { 2 })));
+            out.push(("network.trr.mode", Pref::Int(if paranoid { 3 } else { 2 })));
             out.push(("network.trr.uri", Pref::Str(url.clone())));
             out.push(("network.trr.custom_uri", Pref::Str(url)));
         }
@@ -524,7 +809,7 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         Some(url) => Json::obj(vec![
             ("Enabled", Json::Bool(true)),
             ("ProviderURL", Json::String(url)),
-            ("Fallback", Json::Bool(config.privacy != Privacy::Strict)),
+            ("Fallback", Json::Bool(config.privacy != Privacy::Paranoid)),
             ("Locked", Json::Bool(false)),
         ]),
         None => Json::obj(vec![
@@ -534,37 +819,29 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
     };
     policies["PasswordManagerEnabled"] = Json::Bool(config.passwords);
     let engine = config::search_engine(config);
-    let mut search = vec![("Default", Json::String(engine.name.clone()))];
+    let mut added = Vec::new();
     if !engine.built_in {
         // Not shipped by Firefox in every region: add it. Where a regional
         // built-in engine has the same name (Qwant and Ecosia in France),
         // Gecko's un-awaited `#addPolicyEngine` rejects with
         // `duplicate-title` without affecting search start-up, and `Default`
         // then selects the built-in engine.
-        let origin: String = engine
-            .url
-            .splitn(4, '/')
-            .take(3)
-            .collect::<Vec<_>>()
-            .join("/");
-        search.push((
-            "Add",
-            Json::Array(vec![Json::obj(vec![
-                ("Name", Json::String(engine.name.clone())),
-                (
-                    "URLTemplate",
-                    Json::String(engine.url.replace("{q}", "{searchTerms}")),
-                ),
-                ("Method", Json::String("GET".into())),
-                ("IconURL", Json::String(format!("{origin}/favicon.ico"))),
-                (
-                    "Description",
-                    Json::String(format!("{} (OxideFox)", engine.name)),
-                ),
-            ])]),
+        added.push(search_engine_entry(
+            &engine.name,
+            &engine.url.replace("{q}", "{searchTerms}"),
+            None,
         ));
     }
-    policies["SearchEngines"] = Json::obj(search);
+    added.extend(
+        SEARCH_SHORTCUTS
+            .iter()
+            .filter(|(name, _, _)| *name != engine.name)
+            .map(|(name, alias, url)| search_engine_entry(name, url, Some(alias))),
+    );
+    policies["SearchEngines"] = Json::obj(vec![
+        ("Default", Json::String(engine.name.clone())),
+        ("Add", Json::Array(added)),
+    ]);
     if config.language != "auto" {
         policies["RequestedLocales"] = Json::Array(vec![Json::String(config.language.clone())]);
     }
@@ -575,10 +852,13 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
             ("private_browsing", Json::Bool(true)),
         ]);
     }
-    policies["3rdparty"] = Json::obj(vec![(
-        "Extensions",
-        Json::obj(vec![(EXTENSION_ID, managed_storage(config, daemon_port))]),
-    )]);
+    let mut extensions = vec![(EXTENSION_ID, managed_storage(config, daemon_port))];
+    if config.adblock {
+        if let Some(ublock) = ublock_managed(config) {
+            extensions.push((UBLOCK_ID, ublock));
+        }
+    }
+    policies["3rdparty"] = Json::obj(vec![("Extensions", Json::obj(extensions))]);
     doc
 }
 
@@ -715,10 +995,16 @@ mod tests {
             Some(&Pref::Int(0))
         );
         c.memory = "standard".into();
-        assert!(memory_prefs(&c.memory).is_empty());
+        assert!(memory_prefs(&c.memory, true).is_empty());
+        assert_eq!(
+            memory_prefs("saver", false)
+                .into_iter()
+                .find(|(k, _)| *k == "browser.tabs.unloadOnLowMemory"),
+            Some(("browser.tabs.unloadOnLowMemory", Pref::Bool(false)))
+        );
         assert!(pref(&prefs(&c), "browser.newtab.preload").is_none());
         let managed = managed_storage(&Config::default(), 9477);
-        assert_eq!(managed["tabSleepMinutes"], Json::Number(30.0));
+        assert_eq!(managed["tabSleepMinutes"], Json::Number(0.0));
         assert_eq!(managed["memory"], Json::String("saver".into()));
     }
 
@@ -735,9 +1021,18 @@ mod tests {
             pref(&p, "intl.locale.requested"),
             Some(&Pref::Str(String::new()))
         );
-        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(5)));
+        // Quad9 (malware-blocking DNS) with a plain-DNS fallback.
+        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(2)));
         assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(false)));
         assert!(pref(&p, "browser.startup.homepage").is_none());
+        assert_eq!(
+            pref(&p, "privacy.globalprivacycontrol.enabled"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.contentblocking.category"),
+            Some(&Pref::Str("strict".into()))
+        );
     }
 
     #[test]
@@ -796,8 +1091,17 @@ mod tests {
         c.drm = true;
         c.homepage = "https://example.org/".into();
         let p = prefs(&c);
+        // Strict keeps sign-ins working: no fingerprinting resistance.
         assert_eq!(
             pref(&p, "privacy.resistFingerprinting"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(
+            pref(&p, "network.http.referer.XOriginTrimmingPolicy"),
+            Some(&Pref::Int(2))
+        );
+        assert_eq!(
+            pref(&p, "browser.cache.disk.enable"),
             Some(&Pref::Bool(true))
         );
         assert_eq!(
@@ -806,8 +1110,19 @@ mod tests {
         );
         assert_eq!(pref(&p, "intl.locale.requested"), Some(&s("fr,en-US")));
         assert_eq!(pref(&p, "intl.accept_languages"), Some(&s("fr, en-US, en")));
-        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(3)));
+        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(2)));
         assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(true)));
+        c.privacy = Privacy::Paranoid;
+        let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "privacy.resistFingerprinting"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.cache.disk.enable"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(3)));
         assert_eq!(
             pref(&p, "browser.startup.homepage"),
             Some(&s("https://example.org/"))
@@ -846,6 +1161,18 @@ mod tests {
     }
 
     #[test]
+    fn regional_lists_follow_the_language() {
+        assert_eq!(regional_blocker_lists("fr-FR"), &["FRA-0"]);
+        assert_eq!(regional_blocker_lists("de_CH"), &["DEU-0"]);
+        assert!(regional_blocker_lists("en").is_empty());
+        let mut c = Config::default();
+        c.language = "fr".into();
+        let m = ublock_managed(&c).unwrap();
+        let text = pretty(&m);
+        assert!(text.contains("FRA-0") && text.contains("prefetchingDisabled"));
+    }
+
+    #[test]
     fn policies_carry_the_configuration() {
         let base = Json::parse(r#"{"policies":{"DisableTelemetry":true,"ExtensionSettings":{"oxidefox@oxidefox.dev":{"installation_mode":"allowed"}}}}"#).unwrap();
         let mut c = Config::default();
@@ -861,6 +1188,19 @@ mod tests {
         );
         assert!(p["ExtensionSettings"].get(UBLOCK_ID).is_some());
         assert!(p["ExtensionSettings"].get(EXTENSION_ID).is_some());
+        let added = pretty(&p["SearchEngines"]["Add"]);
+        assert!(added.contains("\"Alias\": \"@gh\"") && added.contains("ahmia.fi"));
+        assert!(
+            added.contains("https://www.qwant.com/?q={searchTerms}") || added.contains("Qwant")
+        );
+        let lists = &p["3rdparty"]["Extensions"][UBLOCK_ID]["toOverwrite"]["filterLists"];
+        let lists = match lists {
+            Json::Array(a) => a.clone(),
+            other => panic!("filterLists is {other:?}"),
+        };
+        for want in ["easylist", "ublock-annoyances", "block-lan", "user-filters"] {
+            assert!(lists.contains(&Json::String(want.into())), "{want}");
+        }
         let managed = &p["3rdparty"]["Extensions"][EXTENSION_ID];
         assert_eq!(managed["daemonPort"], Json::Number(9600.0));
         assert_eq!(
@@ -868,6 +1208,11 @@ mod tests {
             Json::String("https://www.qwant.com/?q={q}".into())
         );
         assert_eq!(Json::parse(&pretty(&doc)).unwrap(), doc);
+        c.blocker = "standard".into();
+        let doc = policies(&base, &c, 1);
+        assert!(doc["policies"]["3rdparty"]["Extensions"]
+            .get(UBLOCK_ID)
+            .is_none());
         c.adblock = false;
         assert!(
             policies(&base, &c, 1).get("policies").unwrap()["ExtensionSettings"]

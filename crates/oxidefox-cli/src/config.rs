@@ -40,9 +40,14 @@ pub enum Privacy {
     /// Hardened, but tuned for everyday browsing (disk cache on, standard
     /// tracking protection with total cookie protection).
     Balanced,
-    /// Everything in `engine/prefs/oxidefox-hardened.js`, plus fingerprinting
-    /// resistance and a memory-only cache.
+    /// Strict tracking protection, cross-site referrers trimmed, punycode
+    /// shown, no TLS early data, strict certificate pinning; signed-in sites
+    /// (Google…) keep working. DNS over HTTPS without fallback when set.
     Strict,
+    /// Strict plus Gecko's full fingerprinting resistance (UTC time zone,
+    /// letterboxed windows, generic fonts) and a memory-only cache. Some
+    /// sites and sign-ins break.
+    Paranoid,
 }
 
 /// Every setting, with its effective value.
@@ -72,6 +77,10 @@ pub struct Config {
     pub doh: String,
     /// Install the uBlock Origin content blocker.
     pub adblock: bool,
+    /// uBlock Origin's lists: `"standard"` (its defaults) or `"max"` (plus
+    /// annoyances, cookie notices, social widgets, URL tracking parameters,
+    /// phishing, LAN-intrusion blocking and the regional list).
+    pub blocker: String,
     /// Native vertical tabs.
     pub vertical_tabs: bool,
     /// Colour scheme web pages are asked for: `"browser"` (follow the
@@ -174,12 +183,13 @@ impl Default for Config {
             theme: Theme::Dark,
             accent: "#ff4f00".into(),
             language: "auto".into(),
-            privacy: Privacy::Balanced,
+            privacy: Privacy::Strict,
             restore_session: true,
             passwords: true,
             drm: false,
-            doh: "off".into(),
+            doh: "quad9".into(),
             adblock: true,
+            blocker: "max".into(),
             vertical_tabs: true,
             site_theme: "browser".into(),
             density: "normal".into(),
@@ -188,7 +198,7 @@ impl Default for Config {
             smooth_scrolling: true,
             autoplay: "block_audio".into(),
             memory: "saver".into(),
-            tab_sleep: "30m".into(),
+            tab_sleep: "off".into(),
             downloads_ask: false,
             pip_button: true,
             containers: true,
@@ -304,6 +314,9 @@ pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
 
 /// Accepted `notifications` values.
 pub const NOTIFICATIONS: &[&str] = &["ask", "block"];
+
+/// Accepted `blocker` values.
+pub const BLOCKERS: &[&str] = &["standard", "max"];
 
 /// Accepted `update_channel` values.
 pub const UPDATE_CHANNELS: &[&str] = &["preview", "stable"];
@@ -441,8 +454,8 @@ pub const KEYS: &[KeyDoc] = &[
     },
     KeyDoc {
         key: "privacy",
-        values: "balanced | strict",
-        help: "strict adds fingerprinting resistance and a memory-only cache",
+        values: "balanced | strict | paranoid",
+        help: "strict: strict tracking protection, sign-ins keep working; paranoid adds fingerprinting resistance and a memory-only cache",
     },
     KeyDoc {
         key: "restore_session",
@@ -468,6 +481,11 @@ pub const KEYS: &[KeyDoc] = &[
         key: "adblock",
         values: "true | false",
         help: "install the uBlock Origin content blocker",
+    },
+    KeyDoc {
+        key: "blocker",
+        values: "standard | max",
+        help: "uBlock Origin lists: its defaults, or max (annoyances, cookie notices, phishing, LAN intrusion…)",
     },
     KeyDoc {
         key: "vertical_tabs",
@@ -900,12 +918,14 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             config.privacy = match want_str(value)?.to_ascii_lowercase().as_str() {
                 "balanced" | "equilibre" | "équilibré" => Privacy::Balanced,
                 "strict" => Privacy::Strict,
+                "paranoid" | "parano" => Privacy::Paranoid,
                 other => return Err(format!("unknown privacy level '{other}'")),
             }
         }
         "restore_session" => config.restore_session = want_bool(value)?,
         "passwords" => config.passwords = want_bool(value)?,
         "drm" => config.drm = want_bool(value)?,
+        "blocker" => config.blocker = want_choice(value, BLOCKERS)?,
         "doh" => {
             let s = want_str(value)?;
             let lower = s.to_ascii_lowercase();
@@ -995,6 +1015,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "backup_dir"
                         | "sleep_exceptions"
                         | "update_channel"
+                        | "blocker"
                 ) =>
             {
                 Json::Bool(b)
@@ -1016,6 +1037,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "restore_session" => Json::Bool(config.restore_session),
         "passwords" => Json::Bool(config.passwords),
         "drm" => Json::Bool(config.drm),
+        "blocker" => Json::String(config.blocker.clone()),
         "doh" => Json::String(config.doh.clone()),
         "adblock" => Json::Bool(config.adblock),
         "vertical_tabs" => Json::Bool(config.vertical_tabs),
@@ -1073,6 +1095,7 @@ pub fn privacy_name(privacy: Privacy) -> &'static str {
     match privacy {
         Privacy::Balanced => "balanced",
         Privacy::Strict => "strict",
+        Privacy::Paranoid => "paranoid",
     }
 }
 
@@ -1528,7 +1551,12 @@ mod tests {
         apply(&mut c, "autoplay", &value_from_cli("autoplay", "block_all")).unwrap();
         assert_eq!(c.autoplay, "block_all");
         assert!(apply(&mut c, "autoplay", &Json::String("sometimes".into())).is_err());
-        assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("saver", 30));
+        assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("saver", 0));
+        assert_eq!((c.privacy, c.blocker.as_str()), (Privacy::Strict, "max"));
+        apply(&mut c, "privacy", &value_from_cli("privacy", "Paranoid")).unwrap();
+        assert_eq!(c.privacy, Privacy::Paranoid);
+        apply(&mut c, "blocker", &value_from_cli("blocker", "standard")).unwrap();
+        assert!(apply(&mut c, "blocker", &Json::String("off".into())).is_err());
         apply(&mut c, "memory", &value_from_cli("memory", "extreme")).unwrap();
         apply(&mut c, "tab_sleep", &value_from_cli("tab_sleep", "10m")).unwrap();
         assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("extreme", 10));

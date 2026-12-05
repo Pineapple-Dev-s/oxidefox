@@ -43,6 +43,8 @@ use crate::default_browser::{self, Registered};
 
 /// Error code for an I/O failure while saving the settings.
 pub const ERR_SAVE_FAILED: i64 = -32010;
+/// Tor Browser is not installed or did not start (`browser.tor.open`).
+pub const ERR_TOR_MISSING: i64 = -32011;
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -699,6 +701,11 @@ fn options(key: &str) -> Option<Json> {
         "privacy" => vec![
             ("balanced".into(), "Balanced".into()),
             ("strict".into(), "Strict".into()),
+            ("paranoid".into(), "Paranoid".into()),
+        ],
+        "blocker" => vec![
+            ("standard".into(), "uBlock Origin defaults".into()),
+            ("max".into(), "Maximum".into()),
         ],
         "doh" => std::iter::once(("off".to_string(), "Off".to_string()))
             .chain(
@@ -796,6 +803,8 @@ impl HostMethods for BrowserHost {
             "browser.update.get" => Ok(self.update_get()),
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
+            "browser.tor.get" => Ok(tor_state()),
+            "browser.tor.open" => tor_open(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             "browser.update.cancel" => Ok(self.update_cancel()),
@@ -809,6 +818,36 @@ impl HostMethods for BrowserHost {
             _ => return None,
         })
     }
+}
+
+/// `browser.tor.get`: whether the official Tor Browser is installed.
+fn tor_state() -> Json {
+    let found = crate::tor::find();
+    Json::obj(vec![
+        ("found", Json::Bool(found.is_some())),
+        (
+            "path",
+            found.map_or(Json::Null, |p| Json::String(p.display().to_string())),
+        ),
+        ("download", Json::String(crate::tor::TOR_DOWNLOAD.into())),
+    ])
+}
+
+/// `browser.tor.open {url?}`: start Tor Browser with an `http(s)` address.
+fn tor_open(params: &Json) -> Result<Json, (i64, String)> {
+    let url = match params.get("url") {
+        None | Some(Json::Null) => None,
+        Some(Json::String(s)) => Some(s.as_str()),
+        Some(_) => return Err((ERR_INVALID_PARAMS, "url must be a string".into())),
+    };
+    if let Some(url) = url {
+        crate::tor::check_url(url).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+    }
+    let path = crate::tor::launch(url).map_err(|e| (ERR_TOR_MISSING, e))?;
+    Ok(Json::obj(vec![
+        ("opened", Json::Bool(true)),
+        ("path", Json::String(path.display().to_string())),
+    ]))
 }
 
 /// The user's Downloads folder, when it exists.

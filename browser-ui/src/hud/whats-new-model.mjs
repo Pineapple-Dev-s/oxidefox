@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.8",
+    fr: [
+      "Protection Stricte par défaut, compatible avec votre compte Google : anti-pistage renforcé, Global Privacy Control, aucune exception silencieuse. L'anti-empreinte total devient le niveau Paranoïaque.",
+      "Bloqueur Maximum : uBlock Origin bloque aussi le pistage par URL, les attaques du réseau local, l'hameçonnage, les bannières de cookies et les gênes. DNS chiffré Quad9 par défaut.",
+      "Vos onglets ne sont plus jamais déchargés par défaut, même quand la mémoire manque.",
+      "Agents IA surveillés : injections de prompt détectées (même en texte caché) ; mots de passe, suppressions, paiements et publications attendent votre accord.",
+      "Recherche élargie (@gh, @mdn, @so, @wb, @onion… dans la barre d'adresse) et liens .onion ouverts dans le Tor Browser officiel.",
+    ],
+    en: [
+      "Strict protection by default that keeps your Google account working: stronger anti-tracking, Global Privacy Control, no silent exceptions. Full anti-fingerprinting becomes the Paranoid level.",
+      "Maximum blocker: uBlock Origin also blocks URL tracking, local-network attacks, phishing, cookie notices and annoyances. Quad9 encrypted DNS by default.",
+      "Your tabs are never unloaded by default, even when memory runs low.",
+      "Supervised AI agents: prompt injections are detected (hidden text included); passwords, deletions, payments and posts wait for your approval.",
+      "Wider search (@gh, @mdn, @so, @wb, @onion… in the address bar) and .onion links opened in the official Tor Browser.",
+    ],
+  },
+  {
     version: "0.7",
     fr: [
       "Plus solide : le moteur est relancé tout seul s'il plante, les sauvegardes résistent aux coupures de courant, les mises à jour vérifient la place libre, et « oxidefox-cli repair » réinstalle la version abîmée.",

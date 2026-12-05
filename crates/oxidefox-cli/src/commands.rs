@@ -1706,6 +1706,49 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
     cmd_launch(&args)
 }
 
+/// `oxidefox tor [<url>] [--status]`: hand a page (a `.onion` site, or any
+/// page to visit anonymously) to the official Tor Browser.
+pub fn cmd_tor(rest: &[String]) -> ExitCode {
+    use oxidefox_cli::tor;
+    let status = rest.iter().any(|a| a == "--status");
+    let urls: Vec<&String> = rest.iter().filter(|a| !a.starts_with("--")).collect();
+    if urls.len() > 1 || rest.iter().any(|a| a.starts_with("--") && a != "--status") {
+        return usage_error("usage: oxidefox tor [<url>] [--status]");
+    }
+    if status {
+        return match tor::find() {
+            Some(path) => {
+                println!("Tor Browser: {}", path.display());
+                ExitCode::SUCCESS
+            }
+            None => {
+                println!("Tor Browser: not found");
+                println!("  official download: {}", tor::TOR_DOWNLOAD);
+                for hint in tor::INSTALL_HINTS {
+                    println!("  or: {hint}");
+                }
+                println!("  elsewhere: set {} to its executable", tor::TOR_ENV);
+                ExitCode::from(1)
+            }
+        };
+    }
+    match tor::launch(urls.first().map(|u| u.as_str())) {
+        Ok(path) => {
+            println!("Tor Browser started: {}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            if tor::find().is_none() {
+                for hint in &tor::INSTALL_HINTS[1..] {
+                    eprintln!("  or: {hint}");
+                }
+            }
+            ExitCode::from(1)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{data_folder_problem, install_path_warnings, tail_lines};

@@ -110,9 +110,9 @@ test("the unsent-text probe reads typed fields and ignores autofill", () => {
   assert.equal(page([], { isContentEditable: true, textContent: "Draft" }), true);
 });
 
-test("without managed settings the defaults are saver and 30 minutes", async () => {
+test("without managed settings the defaults are saver and tabs never sleep", async () => {
   const { bg } = fake(undefined);
-  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 30, sleepExceptions: [] });
+  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [] });
 });
 
 test("m04 references: any http(s) URL is captured through a background tab", async () => {
@@ -152,4 +152,26 @@ test("health checks pause while no OxideFox window has the focus", async () => {
   assert.equal(await bg2.focused(), false);
   browser.windows.getLastFocused = async () => ({ focused: true });
   assert.equal(await bg2.focused(), true);
+});
+
+test(".onion pages go to Tor Browser once and the tab steps back", async () => {
+  const { isOnionUrl } = await import("../src/hud/start-model.mjs");
+  assert.equal(isOnionUrl("http://abcdef.onion/x"), true);
+  assert.equal(isOnionUrl("https://ABC.onion./"), true);
+  assert.equal(isOnionUrl("https://onion.example/"), false);
+  assert.equal(isOnionUrl("about:blank"), false);
+  const calls = [];
+  const back = [];
+  const browser = {
+    runtime: { id: "x", getURL: (p) => p },
+    tabs: { goBack: async (id) => back.push(id), create: async () => {} },
+    notifications: { create: async () => {} },
+  };
+  const bg = createBackground(browser, { now: () => 1000, WebSocketImpl: class { close() {} } });
+  bg.daemon.call = async (method, params) => (calls.push([method, params]), { result: { opened: true }, via: "daemon" });
+  assert.equal(await bg.handleOnion(4, { url: "http://abcdef.onion/" }), true);
+  assert.equal(await bg.handleOnion(4, { url: "http://abcdef.onion/" }), false, "once");
+  assert.equal(await bg.handleOnion(4, { url: "https://example.org/" }), false);
+  assert.deepEqual(calls, [["browser.tor.open", { url: "http://abcdef.onion/" }]]);
+  assert.deepEqual(back, [4]);
 });

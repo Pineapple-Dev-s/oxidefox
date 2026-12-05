@@ -15,7 +15,7 @@ import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { fingerprint, group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
-import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl } from "./start-model.mjs";
+import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -36,6 +36,10 @@ export const KEYS = Object.freeze({
 
 /** Context-menu entry that turns the HUD off (or back on) for a site. */
 export const HUD_SITE_MENU = "hud-site-toggle";
+/** Link context-menu entry that hands the link to Tor Browser. */
+export const TOR_MENU = "open-in-tor";
+/** Official Tor Browser download page, shown when it is not installed. */
+export const TOR_DOWNLOAD = "https://www.torproject.org/download/";
 
 /** Context-menu entry that hides (or shows again) the HUD everywhere. */
 export const PRESENT_MENU = "hud-present-toggle";
@@ -539,8 +543,59 @@ export function createBackground(browser, deps = {}) {
     }
     if (String(info.menuItemId).startsWith(SEARCH_WITH_PREFIX)) return Promise.resolve(fail("nothing selected"));
     if (info.menuItemId === HUD_SITE_MENU) return toggleHudOn(tab);
+    if (info.menuItemId === TOR_MENU) return openInTor(info.linkUrl);
     if (info.menuItemId === PRESENT_MENU) return togglePresenting();
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
+  }
+
+  /**
+   * Hand `url` to the official Tor Browser through the launcher. When it is
+   * missing, a notification says so and its download page opens.
+   * @param {unknown} url
+   */
+  async function openInTor(url) {
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    let error = "";
+    try {
+      const { via } = await daemon.call("browser.tor.open", { url: String(url ?? "") });
+      if (via !== "daemon") error = fr ? "le lanceur OxideFox ne répond pas" : "the OxideFox launcher is not running";
+    } catch (err) {
+      error = String(err?.message ?? err);
+    }
+    if (!error) return ok({ tor: true });
+    await browser.notifications
+      ?.create("tor:missing", {
+        type: "basic",
+        title: fr ? "OxideFox : Tor Browser" : "OxideFox: Tor Browser",
+        message: fr
+          ? `Impossible d'ouvrir ce site dans Tor Browser (${error}). Installez la version officielle : la page de téléchargement s'ouvre.`
+          : `Could not open this site in Tor Browser (${error}). Install the official one: its download page opens.`,
+        iconUrl: browser.runtime.getURL("icons/icon.svg"),
+      })
+      .catch(() => {});
+    if (/not installed|pas install/i.test(error)) await browser.tabs.create({ url: TOR_DOWNLOAD }).catch(() => {});
+    return fail(error);
+  }
+
+  /** `.onion` pages handed over recently, by tab, so one visit opens once. */
+  const onionHandled = new Map();
+
+  /**
+   * A tab navigating to a `.onion` address: Gecko refuses those
+   * (`network.dns.blockDotOnion`), so the page goes to Tor Browser and the
+   * tab steps back (or closes when it has no history).
+   * @param {number} tabId
+   * @param {{ url?: string }} change
+   */
+  async function handleOnion(tabId, change) {
+    if (!isOnionUrl(change?.url)) return false;
+    const now = (deps.now ?? Date.now)();
+    const last = onionHandled.get(tabId);
+    if (last && last.url === change.url && now - last.at < 5000) return false;
+    onionHandled.set(tabId, { url: change.url, at: now });
+    await openInTor(change.url);
+    await browser.tabs.goBack(tabId).catch(() => browser.tabs.remove(tabId).catch(() => {}));
+    return true;
   }
 
   /**
@@ -664,9 +719,9 @@ export function createBackground(browser, deps = {}) {
     try {
       const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions"])) ?? {};
       const exceptions = Array.isArray(m.sleepExceptions) ? m.sleepExceptions.filter((h) => typeof h === "string") : [];
-      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 30, sleepExceptions: exceptions };
+      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 0, sleepExceptions: exceptions };
     } catch {
-      return { memory: "saver", tabSleepMinutes: 30, sleepExceptions: [] };
+      return { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [] };
     }
   }
 
@@ -730,6 +785,7 @@ export function createBackground(browser, deps = {}) {
         browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
       }
       browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
+      browser.menus.create({ id: TOR_MENU, title: "Open link in Tor Browser", contexts: ["link"] });
       browser.menus.create({ id: PRESENT_MENU, title: "OxideFox: presentation mode (hide or show the HUD everywhere)", contexts: ["page"] });
       browser.menus.onClicked.addListener(handleMenu);
     }
@@ -783,12 +839,15 @@ export function createBackground(browser, deps = {}) {
         type: "basic",
         title: "OxideFox",
         message: fr
-          ? `${tabs.length} onglets ouverts. Les onglets inactifs se mettent en veille seuls (Réglages > Mémoire) ; Maj+Échap montre ceux qui consomment le plus.`
-          : `${tabs.length} open tabs. Idle tabs go to sleep on their own (Settings > Memory); Shift+Esc shows which ones use the most.`,
+          ? `${tabs.length} onglets ouverts. Maj+Échap montre ceux qui consomment le plus ; la mise en veille des onglets inactifs (Réglages > Mémoire) libère de la mémoire si besoin.`
+          : `${tabs.length} open tabs. Shift+Esc shows which ones use the most; putting idle tabs to sleep (Settings > Memory) frees memory if needed.`,
         iconUrl: browser.runtime.getURL("icons/icon.svg"),
       });
     };
     browser.tabs?.onCreated?.addListener(() => countTabs(true).catch(() => {}));
+    browser.tabs?.onUpdated?.addListener((tabId, change) => {
+      if (change?.url) handleOnion(tabId, change).catch(() => false);
+    });
     browser.tabs?.onRemoved?.addListener(() => countTabs(false).catch(() => {}));
     const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
     daemon.url = daemonUrl(s.daemonPort);
@@ -821,7 +880,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

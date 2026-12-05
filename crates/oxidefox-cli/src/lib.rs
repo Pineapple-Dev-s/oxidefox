@@ -35,5 +35,6 @@ pub mod rdp;
 pub mod resilience;
 pub mod shortcuts;
 pub mod term;
+pub mod tor;
 pub mod update;
 pub mod users;

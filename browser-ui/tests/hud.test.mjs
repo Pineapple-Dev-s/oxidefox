@@ -480,3 +480,20 @@ test("the skills vault exports the user's entries and imports several file shape
   assert.throws(() => entriesToImport("42"));
   assert.throws(() => entriesToImport("not json"));
 });
+
+test("a captured request replays as curl and fetch, without browser or secret headers", async () => {
+  const { replayCommands } = await import("../src/hud/devtools-bridge.mjs");
+  const r = replayCommands({
+    method: "post",
+    url: "http://localhost:3000/api/notes?x=1",
+    request_body: `{"title":"l'été"}`,
+    request_headers: { "content-type": "application/json", "user-agent": "Gecko", authorization: "[REDACTED]", "sec-fetch-mode": "cors" },
+  });
+  assert.deepEqual(r.redacted, ["authorization"]);
+  assert.equal(
+    r.curl,
+    "# Redacted, add by hand: authorization\ncurl -X POST 'http://localhost:3000/api/notes?x=1' \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"title\":\"l'\\''été\"}'",
+  );
+  assert.match(r.fetch, /^\/\/ Redacted, add by hand: authorization\nconst res = await fetch\("http:\/\/localhost:3000\/api\/notes\?x=1", \{ method: "POST", headers: \{"content-type":"application\/json"\}, body: /);
+  assert.equal(replayCommands({ method: "GET", url: "https://x.example/" }).curl, "curl 'https://x.example/'");
+});

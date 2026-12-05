@@ -5,7 +5,7 @@
 
 import { h } from "../src/hud/overlay.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
-import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
+import { harToRecord, isJsonRecord, replayCommands, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
 import { generate, bundleGeneratedCode } from "../src/capabilities/m08-network-to-code/index.mjs";
 import { createPipe } from "../src/capabilities/m03-console-error-pipe/index.mjs";
 
@@ -56,8 +56,11 @@ function pick(record) {
   const showFile = (file) => {
     code.textContent = file ? (result.files?.[file] ?? "") : bundleGeneratedCode(result);
   };
+  const replay = replayCommands(record);
   files.replaceChildren(
     ...(result.outputs ?? []).map((file) => el("button", { type: "button", onclick: () => showFile(file) }, file)),
+    el("button", { type: "button", title: "Replay this request from a terminal", onclick: () => (code.textContent = replay.curl) }, "curl"),
+    el("button", { type: "button", title: "Replay this request from JavaScript", onclick: () => (code.textContent = replay.fetch) }, "fetch"),
     el("button", { type: "button", class: "primary", onclick: () => navigator.clipboard.writeText(bundleGeneratedCode(result)) }, "Copy all"),
   );
   showFile(result.outputs?.[0]);

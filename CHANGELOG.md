@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- DevTools > OxideFox (m08): every captured request also replays as a `curl` command and a `fetch` call; headers the browser sets are left out and redacted ones (tokens, cookies) are listed for you to add.
 - Anti-slop X-Ray (m12): "Copy as Markdown" puts a ready-to-paste report (score, checks table, the first elements to fix, slop tells) on the clipboard for an issue or a pull request.
 - Skills vault: Settings > System exports your own entries to a JSON file and imports one (an exported vault, an array of entries or a single entry; invalid entries are counted and skipped), into the HUD and the daemon.
 - Help (F1): the task manager (Shift+Esc: memory per tab and extension), where to find the history by day, "Forget About This Site", the tab list after repeated crashes, and that uBlock Origin turns on the French list by itself in French.

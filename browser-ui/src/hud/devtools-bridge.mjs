@@ -7,7 +7,7 @@
  * not subject to the page's CSP).
  */
 
-import { redactHeaders } from "../capabilities/m08-network-to-code/index.mjs";
+import { REDACTED, redactHeaders } from "../capabilities/m08-network-to-code/index.mjs";
 
 /** Largest response body kept per request, in characters. */
 export const MAX_BODY_CHARS = 262144;
@@ -92,3 +92,34 @@ export const CONSOLE_HOOK_SOURCE = `(() => {
 
 /** Page-world source that drains the trap buffer as a JSON string. */
 export const DRAIN_SOURCE = `(() => { const t = window.__oxidefoxTraps || []; window.__oxidefoxTraps = []; return JSON.stringify(t); })()`;
+
+/** Request headers a replay leaves out: set by the browser, not the page. */
+const BROWSER_HEADERS = /^(host|connection|content-length|accept-encoding|user-agent|referer|origin|cookie|te|priority|upgrade-insecure-requests|sec-.*|:.*)$/i;
+
+/**
+ * Commands that replay a captured request: a `curl` line (POSIX shell
+ * quoting) and a `fetch` call. Headers the browser sets itself are left
+ * out, and redacted ones (tokens, cookies) are listed in a comment so the
+ * user adds them by hand.
+ * @param {{ method: string, url: string, request_body?: string, request_headers?: Record<string, string> }} record
+ * @returns {{ curl: string, fetch: string, redacted: string[] }}
+ */
+export function replayCommands(record) {
+  const method = String(record?.method ?? "GET").toUpperCase();
+  const url = String(record?.url ?? "");
+  const body = String(record?.request_body ?? "");
+  const headers = Object.entries(record?.request_headers ?? {}).filter(([name]) => !BROWSER_HEADERS.test(name));
+  const redacted = headers.filter(([, value]) => value === REDACTED).map(([name]) => name);
+  const kept = headers.filter(([, value]) => value !== REDACTED);
+  const sh = (text) => `'${String(text).replace(/'/g, "'\\''")}'`;
+  const curl = [`curl ${method === "GET" ? "" : `-X ${method} `}${sh(url)}`]
+    .concat(kept.map(([name, value]) => `  -H ${sh(`${name}: ${value}`)}`))
+    .concat(body ? [`  --data-raw ${sh(body)}`] : [])
+    .join(" \\\n");
+  const init = [`method: ${JSON.stringify(method)}`];
+  if (kept.length) init.push(`headers: ${JSON.stringify(Object.fromEntries(kept))}`);
+  if (body) init.push(`body: ${JSON.stringify(body)}`);
+  const fetch = `const res = await fetch(${JSON.stringify(url)}, { ${init.join(", ")} });\nconst data = await res.json();`;
+  const note = redacted.length ? `# Redacted, add by hand: ${redacted.join(", ")}\n` : "";
+  return { curl: `${note}${curl}`, fetch: `${note.replace(/^#/, "//")}${fetch}`, redacted };
+}

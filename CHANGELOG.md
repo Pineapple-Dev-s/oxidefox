@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Browser frame: a loading tab shows an accent bar along its bottom edge and an accent spinner.
+- Colour-blind friendly states: HUD toasts and Settings banners carry ✓ / ! / ✕, and the start page shows "daemon offline" as a hollow ring instead of only a colour change.
 - `oxidefox doctor` checks that the Start-menu and desktop shortcuts open this copy of OxideFox (not an older folder); `--fix` recreates them.
 - Downloads: a finished program or script (`.exe`, `.msi`, `.bat`, `.ps1`, `.sh`, `.AppImage`…) gets a notification asking to open it only if its source is trusted.
 - Settings > System: *Export bookmarks (HTML)* copies the profile's `bookmarks.html` to the Downloads folder (`browser.folder.open` with `which: "bookmarks"`).

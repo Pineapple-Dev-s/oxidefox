@@ -19,6 +19,7 @@ export const OVERLAY_CSS = `
 .toasts { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
 .toast { pointer-events: auto; background: #121216; border: 1px solid #27272a; border-left: 3px solid #ff4f00; padding: 8px 14px; border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); max-width: 560px; }
 .toast.ok { border-left-color: #10b981; } .toast.warn { border-left-color: #ffb000; } .toast.err { border-left-color: #ef4444; }
+.toast.ok::before { content: "✓ "; color: #10b981; font-weight: 700; } .toast.warn::before { content: "! "; color: #ffb000; font-weight: 700; } .toast.err::before { content: "✕ "; color: #ef4444; font-weight: 700; }
 .panel { pointer-events: auto; position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); background: #09090b; border: 1px solid #27272a; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgb(0 0 0 / .55); overflow: hidden; }
 .panel header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #27272a; background: #121216; }
 .panel header .slot { font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #09090b; background: #ff4f00; border-radius: 4px; padding: 1px 6px; }

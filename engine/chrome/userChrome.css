@@ -103,6 +103,18 @@ toolbarbutton:hover {
   font-style: italic;
 }
 
+/* ---- Loading ---- */
+/* A loading tab gets an accent bar along its bottom edge and an accent
+   spinner, so a slow page is visible at a glance, even among many tabs. */
+.tabbrowser-tab[busy] .tab-background {
+  box-shadow: inset 0 -2px 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+.tab-throbber[busy] {
+  -moz-context-properties: fill;
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+}
+
 /* ---- Keyboard focus ---- */
 /* A visible focus ring on every toolbar control for keyboard users. */
 toolbarbutton:focus-visible,

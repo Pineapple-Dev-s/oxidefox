@@ -219,6 +219,19 @@ textarea:focus {
   border-color: var(--ox-green);
 }
 
+/* The state is never told by colour alone (colour-blind users). */
+.banner[data-kind="error"]::before {
+  content: "✕ ";
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.banner[data-kind="ok"]::before {
+  content: "✓ ";
+  color: var(--ox-green);
+  font-weight: 700;
+}
+
 .banner code {
   font-family: var(--ox-font-mono);
   user-select: all;

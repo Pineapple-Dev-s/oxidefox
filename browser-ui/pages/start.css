@@ -78,6 +78,13 @@ body {
   background: var(--ox-green);
 }
 
+/* Offline is a hollow ring, online a filled dot: the state does not rely on
+   colour alone (colour-blind users). */
+.pill[data-up="false"] .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ox-amber);
+}
+
 /* All is well: the daemon pill shrinks to its dot (the text stays as a
    tooltip); it speaks up only when the daemon is unreachable. */
 .pill[data-up="true"] #daemon-text {

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **276 faits** (cochés) et **234 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **278 faits** (cochés) et **232 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -29,7 +29,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 5 | 15 |
-| Langues et accessibilité | 3 | 10 |
+| Langues et accessibilité | 4 | 10 |
 | Profils | 6 | 10 |
 | Sauvegardes | 7 | 10 |
 | Qualité du code | 3 | 15 |
@@ -49,9 +49,9 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 7 | 10 |
-| Détails d'ergonomie | 16 | 20 |
+| Détails d'ergonomie | 17 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **276** | **510** |
+| **Total** | **278** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -361,7 +361,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Navigation clavier testée sur toutes les pages
 - [ ] Rôles ARIA vérifiés
 - [x] Taille de texte de l'interface réglable
-- [ ] Mode daltonien pour les couleurs d'état
+- [x] Mode daltonien pour les couleurs d'état
 - [ ] Sous-titres pour les vidéos d'aide
 - [x] Lecture vocale des pages (Gecko natif, à exposer)
 
@@ -647,7 +647,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Confirmation avant de quitter avec des téléchargements en cours
 - [x] Taille de fenêtre mémorisée par profil
 - [x] Plein écran sans barres (F11) documenté
-- [ ] Indicateur de chargement plus visible
+- [x] Indicateur de chargement plus visible
 - [ ] Retour haptique / sonore désactivé par défaut
 - [x] Couleur d'accent appliquée aux cases à cocher des pages internes
 - [x] Texte des boutons cohérent (verbe d'action)

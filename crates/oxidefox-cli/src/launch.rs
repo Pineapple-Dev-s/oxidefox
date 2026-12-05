@@ -291,6 +291,33 @@ pub fn data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
 /// `--user <name>` argument of both executables, inherited by restarts.
 pub const USER_ENV: &str = "OXIDEFOX_USER";
 
+/// The folder shared by every OxideFox profile (staged updates go there,
+/// since all profiles run the same install): the data root for
+/// `<root>/users/<name>`, `data_dir` itself otherwise.
+pub fn shared_dir(data_dir: &Path) -> PathBuf {
+    match data_dir.parent() {
+        Some(users) if users.file_name().map_or(false, |n| n == "users") => users
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| data_dir.to_path_buf()),
+        _ => data_dir.to_path_buf(),
+    }
+}
+
+/// The name of an OxideFox profile other than the current one whose
+/// engine is running (`main` for the main profile), if any.
+pub fn running_profile(env_var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let current = current_user(env_var);
+    let root = data_root(env_var);
+    let main = (current.is_some() && profile_locked(&root.join("profile"))).then(|| "main".into());
+    main.or_else(|| {
+        list_users(env_var)
+            .into_iter()
+            .filter(|u| current.as_deref() != Some(u.as_str()))
+            .find(|u| profile_locked(&users_dir(env_var).join(u).join("profile")))
+    })
+}
+
 /// Where the extra OxideFox profiles live: `<root>/users`.
 pub fn users_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     data_root(env_var).join("users")
@@ -840,10 +867,18 @@ fn install_pending_update(engine: &Engine, log: &mut dyn FnMut(&str)) -> bool {
         return false;
     };
     crate::update::cleanup(install_dir);
-    let data = data_dir(&|name| env::var(name).ok());
+    let data = shared_dir(&data_dir(&|name| env::var(name).ok()));
     let Some(tag) = crate::update::pending(&data) else {
         return false;
     };
+    // Another OxideFox profile still runs from this folder: its files are
+    // in use, so the update waits for a start with every profile closed.
+    if let Some(busy) = running_profile(&|name| env::var(name).ok()) {
+        log(&format!(
+            "update: {tag} waits until OxideFox ({busy}) is closed"
+        ));
+        return false;
+    }
     let exe_name = env::current_exe()
         .ok()
         .and_then(|p| p.file_name().map(|n| n.to_owned()));
@@ -1044,6 +1079,8 @@ mod tests {
             data_dir(&env),
             data_root(&env).join("users").join("Travail")
         );
+        assert_eq!(shared_dir(&data_dir(&env)), data_root(&env));
+        assert_eq!(shared_dir(&data_root(&env)), data_root(&env));
         let bad = |name: &str| (name == "OXIDEFOX_USER").then(|| "../x".to_string());
         assert_eq!(default_profile_dir(&bad), data_root(&bad).join("profile"));
     }

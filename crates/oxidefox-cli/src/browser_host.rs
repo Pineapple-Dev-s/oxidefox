@@ -169,6 +169,11 @@ impl BrowserHost {
         Ok(Json::obj(vec![("opened", Json::Bool(opened))]))
     }
 
+    /// Where updates are staged: shared by all OxideFox profiles.
+    fn update_home(&self) -> PathBuf {
+        crate::launch::shared_dir(&self.data_dir())
+    }
+
     /// Show the data folder (profile, config, backups, logs) or the launch
     /// log in the system's file manager / text viewer.
     fn open_folder(&self, params: &Json) -> Result<Json, (i64, String)> {
@@ -263,7 +268,7 @@ impl BrowserHost {
             .lock()
             .map(|g| g.clone())
             .unwrap_or_else(|_| ("error".into(), String::new()));
-        let pending = crate::update::pending(&self.data_dir());
+        let pending = crate::update::pending(&self.update_home());
         Json::obj(vec![
             (
                 "state",
@@ -302,14 +307,14 @@ impl BrowserHost {
                 return Ok(self.update_get_locked(&state));
             }
             // Already downloaded and verified: nothing more to fetch.
-            if let Some(tag) = crate::update::pending(&self.data_dir()) {
+            if let Some(tag) = crate::update::pending(&self.update_home()) {
                 *state = ("ready".into(), tag);
                 return Ok(self.update_get_locked(&state));
             }
             *state = ("checking".into(), String::new());
         }
         let shared = Arc::clone(&self.update);
-        let data = self.data_dir();
+        let data = self.update_home();
         let set = move |state: &str, message: String| {
             if let Ok(mut g) = shared.lock() {
                 *g = (state.to_string(), message);

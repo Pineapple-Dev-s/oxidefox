@@ -379,7 +379,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             None => "none yet (taken automatically every week)".to_string(),
         },
     );
-    if let Some(tag) = update::pending(&launch::data_dir(&env_var)) {
+    if let Some(tag) = update::pending(&launch::shared_dir(&launch::data_dir(&env_var))) {
         report(
             true,
             "update",
@@ -714,7 +714,7 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
         Err(err) => return usage_error(&err),
     };
     let current = personalize::release_version();
-    let data = launch::data_dir(&env_var);
+    let data = launch::shared_dir(&launch::data_dir(&env_var));
     if let Some(tag) = update::pending(&data) {
         println!("{tag} is already downloaded; it is installed at the next start");
     }

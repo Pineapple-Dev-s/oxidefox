@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **228 faits** (cochés) et **282 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **230 faits** (cochés) et **280 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -49,9 +49,9 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 5 | 10 |
-| Détails d'ergonomie | 14 | 20 |
+| Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **228** | **510** |
+| **Total** | **230** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -650,8 +650,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Indicateur de chargement plus visible
 - [ ] Retour haptique / sonore désactivé par défaut
 - [x] Couleur d'accent appliquée aux cases à cocher des pages internes
-- [ ] Texte des boutons cohérent (verbe d'action)
-- [ ] Messages de confirmation non bloquants (toasts)
+- [x] Texte des boutons cohérent (verbe d'action)
+- [x] Messages de confirmation non bloquants (toasts)
 - [x] Raccourci pour ouvrir les Réglages OxideFox (Ctrl+,)
 - [x] Page d'aide accessible par F1
 

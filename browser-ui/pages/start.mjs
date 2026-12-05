@@ -138,13 +138,54 @@ async function paintSites(s) {
   label.className = "title";
   label.textContent = s.addSite;
   plus.append(sign, label);
-  plus.addEventListener("click", async () => {
-    const url = prompt(s.askUrl, "https://");
-    if (url === null) return;
-    const pin = makePin(url, prompt(s.askTitle, "") ?? "");
-    if (!pin) return alert(s.badUrl);
-    await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, pin) });
-    paintSites(s);
+  // An inline form instead of blocking prompt() boxes: address, optional
+  // name, and the error right there.
+  plus.addEventListener("click", () => {
+    const form = document.createElement("form");
+    form.className = "add-form";
+    const field = (labelText, value, type) => {
+      const input = document.createElement("input");
+      input.type = type;
+      input.value = value;
+      input.setAttribute("aria-label", labelText.replace(/\s*:$/, ""));
+      input.placeholder = labelText.replace(/\s*:$/, "");
+      return input;
+    };
+    const url = field(s.askUrl, "https://", "url");
+    url.required = true;
+    const title = field(s.askTitle, "", "text");
+    const error = document.createElement("small");
+    error.className = "add-error";
+    error.setAttribute("role", "alert");
+    const ok = document.createElement("button");
+    ok.type = "submit";
+    ok.textContent = s.addSite;
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = s.cancelUpdate;
+    const close = () => form.replaceWith(plus);
+    cancel.addEventListener("click", close);
+    form.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const pin = makePin(url.value, title.value);
+      if (!pin) {
+        error.textContent = s.badUrl;
+        url.focus();
+        return;
+      }
+      await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, pin) });
+      paintSites(s);
+    });
+    const actions = document.createElement("div");
+    actions.className = "add-actions";
+    actions.append(ok, cancel);
+    form.append(url, title, error, actions);
+    plus.replaceWith(form);
+    url.focus();
+    url.select();
   });
   add.append(plus);
   ol.append(add);

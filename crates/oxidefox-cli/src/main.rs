@@ -339,7 +339,7 @@ const USAGE: &[&str] = &[
     "                                       bookmarks, history, passwords, cookies from Firefox",
     "  oxidefox update [--check]            download and install the newest release",
     "  oxidefox profile-reset               move the profile aside, start fresh",
-    "  oxidefox users [list | new <name> [--desktop] | copy <from> <name> | remove <name> [--delete-data]]",
+    "  oxidefox users [list | new <name> [--desktop] | copy <from> <name> | guest | remove <name> [--delete-data]]",
     "                                       separate OxideFox profiles (Perso, Travail…) and their sizes",
     "  oxidefox version                     launcher, engine and HUD versions, folders",
     "  oxidefox help [command]              this text, or the usage of one command",

@@ -109,6 +109,52 @@ pub fn fresh_config(existing: &[Config]) -> Config {
     fresh
 }
 
+/// The desktop launcher's flag for a guest session (`OxideFox --guest`).
+pub const GUEST_FLAG: &str = "--guest";
+
+/// Accent of guest windows (neutral grey, so they read as temporary).
+pub const GUEST_ACCENT: &str = "#6b7280";
+
+fn port_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// Prepare a guest session: a fresh data folder in the temporary directory
+/// with the main profile's look and language, privacy defaults, no session
+/// restore, and ports no profile uses (nor anything else right now).
+/// Point `OXIDEFOX_HOME` at it, run, then delete it.
+pub fn guest_home(env_var: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
+    let existing = existing_configs(env_var);
+    let mut guest = fresh_config(&existing);
+    let mut used: Vec<u16> = existing
+        .iter()
+        .flat_map(|c| [c.daemon_port, c.rdp_port])
+        .collect();
+    while !(port_free(guest.daemon_port) && port_free(guest.rdp_port)) {
+        used.extend([guest.daemon_port, guest.rdp_port]);
+        (guest.daemon_port, guest.rdp_port) = free_port_pair(&used);
+        if guest.daemon_port > 60000 {
+            return Err("no free port pair for a guest session".into());
+        }
+    }
+    guest.accent = GUEST_ACCENT.into();
+    guest.restore_session = false;
+    guest.passwords = false;
+    let dir = std::env::temp_dir().join(format!("oxidefox-guest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    config::save(&config::config_path(&dir), &guest)?;
+    Ok(dir)
+}
+
+/// Start `exe` (the desktop launcher) as an independent guest session.
+pub fn open_guest(exe: &Path) -> std::io::Result<Child> {
+    Command::new(exe)
+        .arg(GUEST_FLAG)
+        .env_remove(launch::USER_ENV)
+        .spawn()
+}
+
 /// Create the profile `name` with free ports and, when `launcher` (the
 /// `OxideFox(.exe)` path and an optional icon) is given, a menu shortcut —
 /// plus a desktop one with `desktop`.
@@ -343,6 +389,17 @@ mod tests {
             "names are unique"
         );
         assert!(remove(&env, "Copie", None).is_ok());
+        // A guest session gets its own folder, ports and grey accent.
+        let guest = guest_home(&env).unwrap();
+        let saved = config::load(&config::config_path(&guest)).config;
+        assert_eq!(saved.accent, GUEST_ACCENT);
+        assert!(!saved.restore_session && !saved.passwords);
+        assert!(
+            ![9477, 9487, 9497].contains(&saved.daemon_port),
+            "{}",
+            saved.daemon_port
+        );
+        let _ = std::fs::remove_dir_all(&guest);
         // Removing: never the profile in use; the data is kept aside.
         assert!(remove(&env, "Perso", Some("perso")).is_err());
         assert!(remove(&env, "Nobody", None).is_err());

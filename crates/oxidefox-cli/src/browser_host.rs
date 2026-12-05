@@ -20,7 +20,7 @@
 //! | `browser.memory`       | —                                   | `{ running, processes, bytes, measure }` |
 //! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
 //! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
-//! | `browser.users.open`   | `{ name }` (`"default"`: the main profile) | `{ opened }`            |
+//! | `browser.users.open`   | `{ name }` (`"default"`: the main profile; `{ name: "guest", guest: true }`: a guest session) | `{ opened }` |
 //! | `browser.users.remove` | `{ name }` (not the main or current one) | the profiles, `keptIn` |
 //! | `browser.users.duplicate` | `{ from, name }` (`from` must be closed) | the profiles, `created` |
 //!
@@ -200,6 +200,17 @@ impl BrowserHost {
     /// Start OxideFox on another profile.
     fn users_open(&self, params: &Json) -> Result<Json, (i64, String)> {
         let name = Self::user_name(params)?;
+        // "guest": a throw-away session (`OxideFox --guest`).
+        if name.eq_ignore_ascii_case("guest") && params.get("guest") == Some(&Json::Bool(true)) {
+            let Some(exe) = self.browser_exe.as_deref() else {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "only the OxideFox release can open a guest session".into(),
+                ));
+            };
+            let opened = crate::users::open_guest(exe).is_ok();
+            return Ok(Json::obj(vec![("opened", Json::Bool(opened))]));
+        }
         let env = |name: &str| std::env::var(name).ok();
         let target = if name.is_empty() || name.eq_ignore_ascii_case("default") {
             None

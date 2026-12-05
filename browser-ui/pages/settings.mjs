@@ -531,6 +531,16 @@ function profilesRow(state) {
       }
     });
     buttons.append(name, create);
+    if (s.canOpen) {
+      // A throw-away window: nothing it does stays on the disk.
+      const guest = document.createElement("button");
+      guest.type = "button";
+      guest.className = "inline ghost";
+      guest.textContent = L.guestSession;
+      guest.title = L.guestHint;
+      guest.addEventListener("click", () => rpc("browser.users.open", { name: "guest", guest: true }).catch((err) => banner(String(err.message ?? err), "error")));
+      buttons.append(guest);
+    }
   };
   paint(state);
   return row;

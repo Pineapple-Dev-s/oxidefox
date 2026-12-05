@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **206 faits** (cochés) et **304 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **207 faits** (cochés) et **303 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -30,7 +30,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 4 | 15 |
 | Langues et accessibilité | 3 | 10 |
-| Profils | 5 | 10 |
+| Profils | 6 | 10 |
 | Sauvegardes | 6 | 10 |
 | Qualité du code | 2 | 15 |
 | Tests et CI | 4 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **206** | **510** |
+| **Total** | **207** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -375,7 +375,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Exporter un profil complet
 - [x] Importer un profil Firefox existant
 - [ ] Importer depuis Chrome/Edge (favoris, mots de passe)
-- [ ] Profil invité éphémère
+- [x] Profil invité éphémère
 - [x] Supprimer un profil depuis les Réglages
 
 ## Sauvegardes

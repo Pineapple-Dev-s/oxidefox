@@ -18,6 +18,7 @@ use std::process::ExitCode;
 
 use oxidefox_cli::launch::{self, LaunchOptions};
 use oxidefox_cli::resilience;
+use oxidefox_cli::users;
 
 fn log_path() -> PathBuf {
     launch::default_profile_dir(&|name| std::env::var(name).ok())
@@ -30,7 +31,21 @@ fn main() -> ExitCode {
     let mut gecko_args: Vec<String> = std::env::args().skip(1).collect();
     // `--user Travail` selects an extra OxideFox profile (set before any
     // path is computed, the log included).
-    let user_error = launch::select_user(&mut gecko_args).err();
+    let mut user_error = launch::select_user(&mut gecko_args).err();
+    // `--guest`: a throw-away session in a temporary folder, deleted when
+    // the browser closes (nothing of it stays on the disk).
+    let mut guest: Option<PathBuf> = None;
+    if let Some(at) = gecko_args.iter().position(|a| a == users::GUEST_FLAG) {
+        gecko_args.remove(at);
+        std::env::remove_var(launch::USER_ENV);
+        match users::guest_home(&|name| std::env::var(name).ok()) {
+            Ok(dir) => {
+                std::env::set_var(launch::HOME_ENV, &dir);
+                guest = Some(dir);
+            }
+            Err(err) => user_error = Some(err),
+        }
+    }
     let options = LaunchOptions {
         gecko_args,
         ..LaunchOptions::default()
@@ -70,7 +85,10 @@ fn main() -> ExitCode {
     if let Some(user) = launch::current_user(&|name| std::env::var(name).ok()) {
         log(&format!("profile: {user}"));
     }
-    match launch::run(&options, &mut log) {
+    if guest.is_some() {
+        log("guest session: everything is deleted when the browser closes");
+    }
+    let code = match launch::run(&options, &mut log) {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             log(&format!("error: {err}"));
@@ -81,7 +99,14 @@ fn main() -> ExitCode {
             }
             ExitCode::FAILURE
         }
+    };
+    if let Some(dir) = &guest {
+        // The log lives in the guest folder too: close it, then delete all.
+        drop(log);
+        drop(file);
+        let _ = fs::remove_dir_all(dir);
     }
+    code
 }
 
 /// A French explanation for the launcher's most common start errors (the

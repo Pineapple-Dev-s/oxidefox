@@ -669,6 +669,15 @@ async function setupProfileSwitch(s) {
     });
     menu.append(item);
   }
+  const guest = document.createElement("button");
+  guest.type = "button";
+  guest.setAttribute("role", "menuitem");
+  guest.textContent = s.guestSession;
+  guest.addEventListener("click", async () => {
+    menu.hidden = true;
+    await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.users.open", params: { name: "guest", guest: true } }).catch(() => null);
+  });
+  menu.append(guest);
   const manage = document.createElement("a");
   manage.href = "settings.html#system";
   manage.setAttribute("role", "menuitem");

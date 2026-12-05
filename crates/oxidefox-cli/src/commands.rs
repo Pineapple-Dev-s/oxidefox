@@ -1436,6 +1436,22 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             println!("  start it with: OxideFox --user {name}");
             ExitCode::SUCCESS
         }
+        ("guest", None) => match desktop_launcher() {
+            Ok((exe, _)) => match users::open_guest(&exe) {
+                Ok(_) => {
+                    println!("guest session started: it leaves nothing behind when its window closes");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox users: {err}");
+                    ExitCode::FAILURE
+                }
+            },
+            Err(err) => {
+                eprintln!("oxidefox users: {err}");
+                ExitCode::FAILURE
+            }
+        },
         ("copy", Some(from)) => {
             let Some(to) = positional.get(2) else {
                 return usage_error("usage: oxidefox users copy <from|default> <new name>");
@@ -1497,7 +1513,7 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             }
         }
         _ => usage_error(
-            "usage: oxidefox users [list | new <name> [--desktop] | copy <from> <name> | remove <name> [--delete-data]]",
+            "usage: oxidefox users [list | new <name> [--desktop] | copy <from> <name> | guest | remove <name> [--delete-data]]",
         ),
     }
 }

@@ -219,6 +219,8 @@ export const STRINGS = Object.freeze({
     showRecent: "Récemment fermés",
     showNotes: "Bloc-notes",
     searchHistory: "Suggérer mes recherches passées",
+    tileSize: "Taille des sites",
+    tileSizes: { small: "Petits", medium: "Moyens", large: "Grands" },
     searchHistoryHint: "Les 20 dernières, gardées sur cet ordinateur seulement ; décocher les efface.",
     notes: "Bloc-notes",
     notesPlaceholder: "Une idée, une liste, un numéro… gardé sur cet ordinateur.",
@@ -294,6 +296,8 @@ export const STRINGS = Object.freeze({
     showRecent: "Recently closed",
     showNotes: "Notepad",
     searchHistory: "Suggest my past searches",
+    tileSize: "Site size",
+    tileSizes: { small: "Small", medium: "Medium", large: "Large" },
     searchHistoryHint: "The last 20, kept on this computer only; unticking erases them.",
     notes: "Notepad",
     notesPlaceholder: "An idea, a list, a number… kept on this computer.",
@@ -774,7 +778,11 @@ export const LOOK_DEFAULTS = Object.freeze({
   showRecent: true,
   showNotes: false,
   searchHistory: true,
+  tileSize: "medium",
 });
+
+/** Site tile sizes of the start page (Customize). */
+export const TILE_SIZES = Object.freeze(["small", "medium", "large"]);
 
 /** Largest stored photo (data URL length, about 3 MB of JPEG). */
 export const MAX_IMAGE_CHARS = 4_000_000;
@@ -805,6 +813,7 @@ export function normalizeLook(raw) {
     showRecent: bool("showRecent"),
     showNotes: bool("showNotes"),
     searchHistory: bool("searchHistory"),
+    tileSize: TILE_SIZES.includes(r.tileSize) ? r.tileSize : LOOK_DEFAULTS.tileSize,
   };
 }
 

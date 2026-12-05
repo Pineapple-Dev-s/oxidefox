@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -434,6 +434,7 @@ function paintLook(look) {
   $("tools-section").hidden = !look.showTools;
   document.documentElement.classList.toggle("no-recent", !look.showRecent);
   $("notes-section").hidden = !look.showNotes;
+  for (const size of TILE_SIZES) root.classList.toggle(`tiles-${size}`, look.tileSize === size && size !== "medium");
   rememberSearches = look.searchHistory;
   paintSearchHistory().catch(() => {});
 }
@@ -635,6 +636,14 @@ async function setupLook(s) {
   $("look-notes-text").textContent = s.showNotes;
   $("look-searches-text").textContent = s.searchHistory;
   $("look-searches").parentElement.title = s.searchHistoryHint;
+  $("look-tiles-text").textContent = s.tileSize;
+  for (const size of TILE_SIZES) {
+    const option = document.createElement("option");
+    option.value = size;
+    option.textContent = s.tileSizes[size];
+    $("look-tiles").append(option);
+  }
+  $("look-tiles").addEventListener("change", () => save({ ...look, tileSize: $("look-tiles").value }));
   $("look-reset").textContent = s.resetLook;
   $("look-done").textContent = s.done;
 
@@ -674,6 +683,7 @@ async function setupLook(s) {
     $("look-recent").checked = look.showRecent;
     $("look-notes").checked = look.showNotes;
     $("look-searches").checked = look.searchHistory;
+    $("look-tiles").value = look.tileSize;
   }
   paintPanel();
 

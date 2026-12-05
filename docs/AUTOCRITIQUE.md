@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **261 faits** (cochés) et **249 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **262 faits** (cochés) et **248 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -21,7 +21,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Démarrage et installation Windows | 28 | 40 |
 | Mises à jour | 13 | 20 |
 | Mémoire et performances | 20 | 40 |
-| Page de démarrage | 8 | 20 |
+| Page de démarrage | 9 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 15 | 20 |
 | Vie privée et sécurité | 16 | 30 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **261** | **510** |
+| **Total** | **262** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -180,7 +180,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Raccourci vers les téléchargements récents
 - [ ] Accessibilité clavier complète de la page de démarrage
 - [ ] Navigation au lecteur d'écran testée (NVDA)
-- [ ] Taille des tuiles réglable
+- [x] Taille des tuiles réglable
 - [x] Masquer complètement tout sauf la recherche (mode minimal)
 - [ ] Synchroniser la disposition entre profils (export/import)
 - [x] Afficher l'état du démon de façon discrète

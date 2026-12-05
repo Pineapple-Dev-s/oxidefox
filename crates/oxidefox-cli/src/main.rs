@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     match args[1].as_str() {
-        "status" => cmd_status(),
+        "status" => cmd_status(&args[2..]),
         "capabilities" => cmd_capabilities(),
         "profile-build" => cmd_profile_build(&args[2..]),
         "serve" => cmd_serve(&args[2..]),
@@ -72,7 +72,7 @@ fn main() -> ExitCode {
         "update" => commands::cmd_update(&args[2..]),
         "users" => commands::cmd_users(&args[2..]),
         "logs" => commands::cmd_logs(&args[2..]),
-        "version" => commands::cmd_version(),
+        "version" => commands::cmd_version(&args[2..]),
         "open" => commands::cmd_open(&args[2..]),
         "cache" => commands::cmd_cache(&args[2..]),
         "import-firefox" => commands::cmd_import_firefox(&args[2..]),
@@ -324,19 +324,20 @@ const USAGE: &[&str] = &[
     "                  [--daemon-port <n>] [--rdp-port <n>] [--addon auto|rdp|profile]",
     "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]",
     "  oxidefox config [show | path | keys | get <key> | set <key> <value> | export [file] | import <file> | reset]",
-    "  oxidefox doctor                      check the engine, HUD, config, ports",
+    "  oxidefox doctor [--fix] [--json]     check the engine, HUD, config, ports (--fix repairs what it can)",
     "  oxidefox open <url>...               open pages (in the running window if any)",
     "  oxidefox logs [--lines <n>] [--path] show the end of the launch log",
     "  oxidefox shortcuts [--desktop] [--remove]",
     "  oxidefox default-browser [--status] [--remove]",
     "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
     "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
+    "  (status, version, doctor, users list, backup list and cache size take --json)",
     "  oxidefox import-firefox [--list] [--from <profile dir>]",
     "                                       bookmarks, history, passwords, cookies from Firefox",
     "  oxidefox update [--check]            download and install the newest release",
     "  oxidefox profile-reset               move the profile aside, start fresh",
     "  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
-    "                                       separate OxideFox profiles (Perso, Travail…)",
+    "                                       separate OxideFox profiles (Perso, Travail…) and their sizes",
     "  oxidefox version                     launcher, engine and HUD versions, folders",
     "  oxidefox help [command]              this text, or the usage of one command",
     "  oxidefox completions <bash | powershell>   tab completion for your shell",
@@ -452,8 +453,37 @@ fn cmd_exec(rest: &[String]) -> ExitCode {
     }
 }
 
-fn cmd_status() -> ExitCode {
+fn cmd_status(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--json"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
     let registry = CapabilityRegistry::with_builtin_slots();
+    if flag(&flags, "--json").is_some() {
+        let slots = registry
+            .slot_ids()
+            .iter()
+            .filter_map(|id| registry.get(id))
+            .map(|h| {
+                Json::obj(vec![
+                    ("id", Json::String(h.id().to_string())),
+                    ("name", Json::String(h.name().to_string())),
+                    ("shortcut", Json::String(h.keyboard_shortcut().to_string())),
+                    ("summary", Json::String(h.summary().to_string())),
+                ])
+            })
+            .collect();
+        println!(
+            "{}",
+            Json::obj(vec![
+                ("runtime", Json::String(env!("CARGO_PKG_VERSION").into())),
+                ("daemon_port", Json::Number(f64::from(DEFAULT_DAEMON_PORT))),
+                ("rdp_port", Json::Number(f64::from(DEFAULT_RDP_PORT))),
+                ("capabilities", Json::Array(slots)),
+            ])
+        );
+        return ExitCode::SUCCESS;
+    }
     println!("OxideFox daemon status");
     println!("----------------------");
     println!("  runtime        : oxidefox {}", env!("CARGO_PKG_VERSION"));

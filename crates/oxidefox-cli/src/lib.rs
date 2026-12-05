@@ -14,6 +14,9 @@
 //! - [`backup`] — automatic and manual profile backups.
 //! - [`update`] — self-update of the portable release.
 //! - [`resilience`] — crash guard (safe mode) and launch-log rotation.
+//! - [`firefox_import`] — copies bookmarks, history, passwords and cookies
+//!   from an existing Firefox profile.
+//! - [`users`] — the separate OxideFox profiles ("Work", "Personal"…).
 
 pub mod backup;
 pub mod browser_host;

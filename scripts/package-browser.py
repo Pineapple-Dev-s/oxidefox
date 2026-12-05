@@ -382,7 +382,7 @@ Personnaliser : bouton « Réglages » de la page de démarrage (thème,
 couleur, moteur de recherche, bloqueur de pubs, DNS chiffré, vie privée…),
 ou en ligne de commande :
   oxidefox config show            oxidefox config set theme light
-  oxidefox doctor                 diagnostic complet
+  oxidefox doctor --fix           diagnostic complet et réparations
   oxidefox shortcuts --desktop    raccourci sur le bureau
   oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
   oxidefox default-browser        devenir le navigateur par défaut

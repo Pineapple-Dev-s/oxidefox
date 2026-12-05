@@ -17,6 +17,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Smaller binaries: the release profile uses LTO and size optimisation (launcher 2.5 MB → 1.9 MB); `launch.log` uses CRLF on Windows.
 - Daemon hardening: idle connections close after 10 minutes (WebSocket clients get a 1001 close frame), each connection is paced to 1000 requests per second, and fuzz/property tests cover the JSON, HTTP and WebSocket parsers.
 - Settings page: fields are checked as you type (addresses, folders, hosts, numbers) with the problem shown under the field, a "Discard changes" button, advanced settings folded by default, a "Preview" badge on pre-releases, and a note that settings apply on restart. New `reduce_motion` setting turns off interface animations.
+- CLI: `doctor --fix` rewrites a broken config, moves a taken daemon port and clears the crash counter; `doctor` also checks free disk space and warns when the engine is more than four weeks old; `--json` on `status`, `version`, `doctor`, `users list`, `backup list` and `cache size`; `users list` shows each profile's size.
+- Settings: an "About OxideFox" row with the release, Gecko, HUD and API versions. New Alt+Shift+D shortcut duplicates the tab; the shortcuts page and help list Ctrl+M (mute), `%` (search open tabs) and Shift+Esc (task manager). The HUD only polls the daemon while an OxideFox window has the focus.
 - Private windows get a purple accent; checkboxes on every internal page use the accent colour; the debugger port moves to the next free one when taken.
 
 ## 0.6.2-preview.1

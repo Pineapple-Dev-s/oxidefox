@@ -14,7 +14,7 @@ version = "0.6.2"
 edition = "2021"
 rust-version = "1.70"
 license = "MPL-2.0"
-repository = "https://github.com/MaxLananas/oxidefox"
+repository = "https://github.com/Pineapple-Dev-s/oxidefox"
 
 # Small binaries for the release archives: whole-program LTO and size
 # optimisation take the launcher from 2.5 MB to 1.9 MB for a few seconds of

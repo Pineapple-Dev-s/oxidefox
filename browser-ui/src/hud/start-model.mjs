@@ -383,6 +383,10 @@ export const KEY_SHEET = Object.freeze({
         ["Ctrl+W", "Fermer l'onglet"],
         ["Ctrl+Tab", "Onglet suivant"],
         ["Ctrl+Maj+P", "Fenêtre privée"],
+        ["Alt+Maj+D", "Dupliquer l'onglet"],
+        ["Ctrl+M", "Couper le son de l'onglet"],
+        ["% + mots", "Chercher dans les onglets ouverts (barre d'adresse)"],
+        ["Maj+Échap", "Gestionnaire de tâches"],
       ],
     },
     {
@@ -432,6 +436,10 @@ export const KEY_SHEET = Object.freeze({
         ["Ctrl+W", "Close tab"],
         ["Ctrl+Tab", "Next tab"],
         ["Ctrl+Shift+P", "Private window"],
+        ["Alt+Shift+D", "Duplicate the tab"],
+        ["Ctrl+M", "Mute the tab"],
+        ["% + words", "Search the open tabs (address bar)"],
+        ["Shift+Esc", "Task manager"],
       ],
     },
     {

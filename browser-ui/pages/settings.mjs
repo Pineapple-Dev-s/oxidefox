@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -648,12 +648,26 @@ async function systemSection() {
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
+  rows.push(await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
   legend.textContent = L.system;
   set.append(legend, ...rows);
   $("form").after(set);
+}
+
+/** "About OxideFox": every version in one line, and the release notes. */
+async function aboutRow() {
+  const [info, health] = await Promise.all(["browser.info", "health.status"].map((m) => rpc(m).catch(() => null)));
+  const hud = api?.runtime?.getManifest?.().version ?? "";
+  const { row, button } = actionRow(L.about, aboutLine({ info, health, hud }), L.releaseNotes, "about-notes");
+  row.dataset.key = "about";
+  button.addEventListener("click", () => {
+    // Release builds carry their tag (v0.7.0-preview.1); dev builds open the list.
+    open(releasePage(info?.version), "_blank", "noopener");
+  });
+  return row;
 }
 
 async function showBackups(lang) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -246,4 +246,13 @@ test("fields are checked as they are typed, with messages in both languages", ()
   assert.match(validateField("homepage", "x", "fr"), /adresse complète/);
   assert.ok(isPreview("0.7.0-preview.1") && isPreview("v0.7.0-rc.2"));
   assert.ok(!isPreview("0.7.0") && !isPreview(null));
+});
+
+test("the about line lists every known version", () => {
+  assert.equal(
+    aboutLine({ info: { version: "v0.7.0-preview.1", engineVersion: "140.0", bundled: true }, health: { api_version: "1.0" }, hud: "0.7.0" }),
+    "OxideFox v0.7.0-preview.1 · Gecko 140.0 · HUD 0.7.0 · API 1.0 · MPL-2.0",
+  );
+  assert.equal(aboutLine({ info: { version: "0.7.0", engineVersion: "141.0", bundled: false } }), "OxideFox 0.7.0 · Gecko 141.0 (Firefox) · MPL-2.0");
+  assert.equal(aboutLine(), "MPL-2.0");
 });

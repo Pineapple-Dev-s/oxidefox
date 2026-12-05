@@ -56,7 +56,8 @@ export const HELP = Object.freeze({
         title: "Raccourcis utiles",
         body: [
           [
-            "Ctrl+T nouvel onglet · Ctrl+W fermer · Ctrl+Maj+T rouvrir l'onglet fermé · Ctrl+Maj+P fenêtre privée",
+            "Ctrl+T nouvel onglet · Ctrl+W fermer · Ctrl+Maj+T rouvrir l'onglet fermé · Ctrl+Maj+P fenêtre privée (teintée de violet)",
+            "Alt+Maj+D dupliquer l'onglet · Ctrl+M couper le son · « % » puis des mots dans la barre d'adresse : chercher parmi les onglets ouverts · Maj+Échap : gestionnaire de tâches",
             "Ctrl+L barre d'adresse · Ctrl+F chercher dans la page · Ctrl+D ajouter aux favoris",
             "Ctrl+Maj+S capture d'écran (page entière possible) · F9 mode lecture · F11 plein écran",
             "Ctrl+Maj+] Picture-in-Picture · Ctrl+molette ou Ctrl+/− zoom (mémorisé par site)",
@@ -193,7 +194,8 @@ export const HELP = Object.freeze({
         title: "Useful shortcuts",
         body: [
           [
-            "Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen closed tab · Ctrl+Shift+P private window",
+            "Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen closed tab · Ctrl+Shift+P private window (tinted purple)",
+            "Alt+Shift+D duplicate the tab · Ctrl+M mute it · \"%\" then words in the address bar: search the open tabs · Shift+Esc: task manager",
             "Ctrl+L address bar · Ctrl+F find in page · Ctrl+D bookmark",
             "Ctrl+Shift+S screenshot (full page possible) · F9 reader view · F11 full screen",
             "Ctrl+Shift+] Picture-in-Picture · Ctrl+wheel or Ctrl+/− zoom (remembered per site)",

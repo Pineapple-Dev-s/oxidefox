@@ -566,6 +566,13 @@ pub fn pick_daemon_port(preferred: u16) -> Option<(u16, bool)> {
         })
 }
 
+/// The Gecko version of an engine (`Version=` in its `application.ini`).
+pub fn engine_version(engine: &Engine) -> Option<String> {
+    let ini = fs::read_to_string(engine.dir()?.join("application.ini")).ok()?;
+    ini.lines()
+        .find_map(|l| l.trim().strip_prefix("Version=").map(str::to_string))
+}
+
 /// The first of `preferred` and the 19 ports after it that is free on
 /// 127.0.0.1, never `avoid` (the daemon's port).
 pub fn pick_free_port(preferred: u16, avoid: u16) -> Option<u16> {
@@ -766,6 +773,10 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                     Json::String(crate::personalize::release_version().into()),
                 ),
                 ("engine", Json::String(engine.path.display().to_string())),
+                (
+                    "engineVersion",
+                    engine_version(&engine).map_or(Json::Null, Json::String),
+                ),
                 ("bundled", Json::Bool(engine.bundled)),
                 ("profile", Json::String(profile_dir.display().to_string())),
                 ("config", Json::String(config_file.display().to_string())),

@@ -49,7 +49,10 @@ l'ajouter au menu Démarrer.
 | Aide intégrée | F1 |
 | Réglages OxideFox | Ctrl+, |
 | Nouvel onglet, fermer, rouvrir le dernier fermé | Ctrl+T, Ctrl+W, Ctrl+Maj+T |
-| Fenêtre privée | Ctrl+Maj+P |
+| Fenêtre privée (teintée de violet) | Ctrl+Maj+P |
+| Dupliquer l'onglet · couper son son | Alt+Maj+D · Ctrl+M |
+| Chercher parmi les onglets ouverts | `%` puis les mots, dans la barre d'adresse |
+| Gestionnaire de tâches (mémoire par onglet) | Maj+Échap |
 | Capture d'écran (page entière possible) | Ctrl+Maj+S |
 | Mode lecture (avec lecture à voix haute) | F9 |
 | Vidéo en petite fenêtre | Ctrl+Maj+] |
@@ -85,14 +88,16 @@ les reporter sur un autre PC.
 
 ## 5. Plusieurs profils
 
-*Réglages > Profils OxideFox* : créez « Travail », « Perso »… Chaque profil a
+*Réglages > Système > Profils OxideFox* : créez « Travail », « Perso »… Chaque profil a
 ses favoris, mots de passe, cookies et réglages, et son raccourci
 « OxideFox (Travail) » dans le menu Démarrer.
 
 ## 6. En cas de problème
 
-1. `oxidefox-cli doctor` vérifie le moteur, le HUD, les réglages, les ports et
-   l'espace disque, et dit quoi faire.
+1. `oxidefox-cli doctor` vérifie le moteur (et son âge), le HUD, les réglages,
+   les ports et l'espace disque, et dit quoi faire ; `oxidefox-cli doctor --fix`
+   répare ce qu'il peut (fichier de réglages abîmé, port pris, compteur de
+   plantages).
 2. `oxidefox-cli logs` affiche la fin du journal de démarrage.
 3. Maintenez **Maj** en lançant OxideFox pour le mode dépannage de Gecko
    (sans extensions).

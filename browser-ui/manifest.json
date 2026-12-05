@@ -77,6 +77,10 @@
     "open-help": {
       "suggested_key": { "default": "F1" },
       "description": "Open the OxideFox help"
+    },
+    "duplicate-tab": {
+      "suggested_key": { "default": "Alt+Shift+D" },
+      "description": "Duplicate the current tab"
     }
   },
   "permissions": [

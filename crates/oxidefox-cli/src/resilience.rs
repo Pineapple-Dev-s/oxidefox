@@ -51,6 +51,11 @@ impl CrashGuard {
         self.failures() >= SAFE_MODE_AFTER
     }
 
+    /// Forget the recorded crashes (`oxidefox doctor --fix`).
+    pub fn reset(&self) {
+        let _ = fs::remove_file(&self.path);
+    }
+
     /// Record how a session ended (`safe_mode`: whether it ran in safe
     /// mode); returns the new count.
     pub fn record(&self, code: i32, ran_for: Duration, safe_mode: bool) -> u32 {

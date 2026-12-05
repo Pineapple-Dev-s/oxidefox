@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **166 faits** (cochés) et **344 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **176 faits** (cochés) et **334 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -20,16 +20,16 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 |---|---|---|
 | Démarrage et installation Windows | 21 | 40 |
 | Mises à jour | 4 | 20 |
-| Mémoire et performances | 14 | 40 |
+| Mémoire et performances | 15 | 40 |
 | Page de démarrage | 3 | 20 |
 | Réglages | 9 | 20 |
-| Onglets et fenêtres | 8 | 20 |
+| Onglets et fenêtres | 12 | 20 |
 | Vie privée et sécurité | 13 | 30 |
 | HUD et outils développeur | 1 | 25 |
 | Démon et API | 9 | 20 |
-| CLI | 9 | 15 |
-| Interface du navigateur (chrome) | 3 | 15 |
-| Langues et accessibilité | 2 | 10 |
+| CLI | 12 | 15 |
+| Interface du navigateur (chrome) | 4 | 15 |
+| Langues et accessibilité | 3 | 10 |
 | Profils | 2 | 10 |
 | Sauvegardes | 5 | 10 |
 | Qualité du code | 1 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **166** | **510** |
+| **Total** | **176** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -136,7 +136,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Mesurer le temps d'ouverture d'un nouvel onglet
 - [ ] Alléger la page de démarrage (moins de JS au premier affichage)
 - [ ] Différer le chargement des modules m11/m13 de la page d'arrière-plan
-- [ ] Ne pas interroger le démon toutes les 15 s quand rien n'est ouvert
+- [x] Ne pas interroger le démon toutes les 15 s quand rien n'est ouvert
 - [ ] Réduire les journaux écrits sur disque
 - [ ] Compresser les sauvegardes de profil
 - [x] Limiter le cache disque à une taille raisonnable (ex. 256 Mo)
@@ -214,22 +214,22 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Groupes d'onglets nommés et colorés
 - [x] Onglets verticaux repliables
 - [x] Aperçu au survol des onglets
-- [ ] Recherche dans les onglets ouverts
+- [x] Recherche dans les onglets ouverts
 - [x] Fermer les onglets en double (clic droit sur un onglet)
 - [x] Rouvrir le dernier onglet fermé visible dans l'interface
 - [ ] Épingler un onglet au démarrage
-- [ ] Couper le son d'un onglet en un clic
+- [x] Couper le son d'un onglet en un clic
 - [ ] Déplacer un onglet vers un autre profil
 - [x] Écran partagé (deux onglets côte à côte)
 - [ ] Sessions nommées enregistrables
 - [ ] Restauration fiable après plantage avec choix des onglets
 - [ ] Limite d'onglets ouverts avec avertissement
-- [ ] Raccourci pour dupliquer un onglet
+- [x] Raccourci pour dupliquer un onglet
 - [x] Indicateur d'onglet en veille
 - [ ] Ne jamais mettre en veille un onglet avec un formulaire rempli
 - [ ] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
 - [x] Fenêtre de navigation privée avec thème distinct
-- [ ] Raccourci clavier vers le gestionnaire de tâches
+- [x] Raccourci clavier vers le gestionnaire de tâches
 - [ ] Barre latérale OxideFox redimensionnable
 
 ## Vie privée et sécurité
@@ -321,14 +321,14 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] `oxidefox-cli` dans le paquet, aide avec le bon nom
 - [x] Complétion de commandes pour PowerShell
 - [x] Complétion pour bash/zsh
-- [ ] `oxidefox-cli doctor --fix` qui répare ce qu'il peut
+- [x] `oxidefox-cli doctor --fix` qui répare ce qu'il peut
 - [x] `oxidefox-cli logs` pour afficher le journal
 - [x] `oxidefox-cli version` : versions du lanceur, du moteur, du HUD et dossiers
-- [ ] Sortie JSON pour toutes les commandes (`--json`)
+- [x] Sortie JSON pour toutes les commandes (`--json`)
 - [ ] Couleurs dans le terminal (désactivables)
 - [ ] Messages du CLI en français sur un système français
 - [x] `oxidefox-cli open <url>` pour ouvrir une page dans l'instance en cours
-- [ ] `oxidefox-cli profile list` avec tailles
+- [x] `oxidefox-cli profile list` avec tailles
 - [x] `oxidefox-cli cache clear`
 - [ ] `oxidefox-cli memory` : mémoire du navigateur en cours
 - [x] Codes de sortie documentés dans l'aide
@@ -339,7 +339,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Thème OxideFox complet (onglets, barre d'adresse) cohérent
 - [ ] Icônes de la barre d'outils personnalisées
 - [ ] Menu « OxideFox » avec les outils
-- [ ] Page « À propos d'OxideFox » avec versions
+- [x] Page « À propos d'OxideFox » avec versions
 - [ ] Masquer les mentions Firefox restantes dans les menus
 - [ ] Page de plantage (about:tabcrashed) aux couleurs d'OxideFox
 - [ ] Page d'erreur réseau traduite et claire
@@ -355,7 +355,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 ## Langues et accessibilité
 
 - [ ] Compléter la traduction allemande, espagnole, italienne… des pages OxideFox
-- [ ] Détecter la langue du système pour les pages OxideFox
+- [x] Détecter la langue du système pour les pages OxideFox
 - [ ] Format de date et nombres localisés
 - [ ] Tests automatiques d'accessibilité (axe) en CI
 - [ ] Navigation clavier testée sur toutes les pages

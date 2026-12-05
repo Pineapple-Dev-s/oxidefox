@@ -103,6 +103,7 @@ export const PLAN = Object.freeze({
   // HUD-only actions (not in the m11 registry).
   "close-duplicate-tabs": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-help": { where: WHERE.BACKGROUND, slot: "m11" },
+  "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
 });
 
@@ -119,6 +120,7 @@ export const KEYBOARD = Object.freeze({
   "zen-mode": "zen-mode",
   "open-settings": "open-settings",
   "open-help": "open-help",
+  "duplicate-tab": "duplicate-tab",
 });
 
 /**

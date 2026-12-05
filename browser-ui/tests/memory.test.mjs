@@ -113,3 +113,17 @@ test("m04 references: any http(s) URL is captured through a background tab", asy
   assert.equal((await bg.captureUrl("javascript:alert(1)")).ok, false);
   assert.equal((await bg.captureUrl("not a url")).ok, false);
 });
+
+test("health checks pause while no OxideFox window has the focus", async () => {
+  const { bg } = fake({ memory: "saver" });
+  assert.equal(await bg.focused(), true, "unknown counts as focused");
+  const browser = {
+    runtime: { id: "x", onMessage: { addListener() {} } },
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+    windows: { getLastFocused: async () => ({ focused: false }) },
+  };
+  const bg2 = createBackground(browser, { timers: { setTimeout: () => 0, clearTimeout() {} }, WebSocketImpl: class { close() {} } });
+  assert.equal(await bg2.focused(), false);
+  browser.windows.getLastFocused = async () => ({ focused: true });
+  assert.equal(await bg2.focused(), true);
+});

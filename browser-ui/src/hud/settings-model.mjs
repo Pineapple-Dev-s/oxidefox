@@ -22,6 +22,22 @@ export function releasePage(tag) {
 }
 
 /**
+ * The "About OxideFox" line of the settings: release, engine, HUD and API
+ * versions, with what is unknown left out.
+ * @param {{ info?: Record<string, any> | null, health?: Record<string, any> | null, hud?: string }} parts
+ * @returns {string}
+ */
+export function aboutLine({ info = null, health = null, hud = "" } = {}) {
+  const parts = [];
+  if (info?.version) parts.push(`OxideFox ${info.version}`);
+  if (info?.engineVersion) parts.push(`Gecko ${info.engineVersion}${info.bundled ? "" : " (Firefox)"}`);
+  if (hud) parts.push(`HUD ${hud}`);
+  if (health?.api_version) parts.push(`API ${health.api_version}`);
+  parts.push("MPL-2.0");
+  return parts.join(" · ");
+}
+
+/**
  * A plain-text report to paste into a bug report: versions, engine, state
  * flags, settings warnings and the settings that differ from the defaults
  * (only their names: values may be personal).
@@ -148,6 +164,8 @@ export const LABELS = Object.freeze({
     },
     save: "Enregistrer",
     discard: "Annuler les modifications",
+    about: "À propos d'OxideFox",
+    releaseNotes: "Notes de version",
     advancedToggle: "Afficher les réglages avancés (ports, préférences Gecko)",
     preview: "Préversion",
     previewTitle: "Version de test : signalez ce qui ne va pas depuis « Copier le diagnostic ».",
@@ -320,6 +338,8 @@ export const LABELS = Object.freeze({
     },
     save: "Save",
     discard: "Discard changes",
+    about: "About OxideFox",
+    releaseNotes: "Release notes",
     advancedToggle: "Show advanced settings (ports, Gecko prefs)",
     preview: "Preview",
     previewTitle: "Test release: report problems with \"Copy diagnostic\".",

@@ -418,3 +418,14 @@ test("close-duplicate-tabs keeps the current, pinned and first tabs of each addr
   assert.deepEqual(duplicateTabIds(tabs).sort(), [2, 3, 5]);
   assert.deepEqual(duplicateTabIds([]), []);
 });
+
+test("Alt+Shift+D duplicates the current tab", async () => {
+  const { browser } = fakeBrowser();
+  const duplicated = [];
+  browser.tabs.duplicate = async (id) => (duplicated.push(id), { id: 100 });
+  const bg = createBackground(browser, offlineDeps());
+  const r = await bg.handleCommand("duplicate-tab");
+  assert.equal(r.ok, true);
+  assert.equal(r.openedTab, 100);
+  assert.deepEqual(duplicated, [7]);
+});

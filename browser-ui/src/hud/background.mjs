@@ -267,6 +267,11 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
         return ok({ command: id, openedTab: created?.id ?? null });
       }
+      case "duplicate-tab": {
+        if (tab?.id == null) return fail("no tab to duplicate");
+        const copy = await browser.tabs.duplicate(tab.id);
+        return ok({ command: id, openedTab: copy?.id ?? null });
+      }
       case "close-duplicate-tabs": {
         const all = await browser.tabs.query(tab?.windowId != null ? { windowId: tab.windowId } : {});
         const closing = duplicateTabIds(all, tab?.id);
@@ -552,7 +557,16 @@ export function createBackground(browser, deps = {}) {
     daemon.start();
     restoreAfterRestart().catch(() => 0);
     const timers = deps.timers ?? globalThis;
-    timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
+    // Health checks only while an OxideFox window has the focus (no wake-ups
+    // in the background); coming back refreshes at once.
+    timers.setInterval?.(() => {
+      focused()
+        .then((yes) => yes && daemon.refreshHealth())
+        .catch(() => {});
+    }, HEALTH_EVERY_MS);
+    browser.windows?.onFocusChanged?.addListener((id) => {
+      if (id !== browser.windows.WINDOW_ID_NONE) daemon.refreshHealth().catch(() => {});
+    });
     const memory = await memorySettings();
     // A refused pattern must never leave pages without the HUD.
     await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
@@ -561,7 +575,14 @@ export function createBackground(browser, deps = {}) {
     if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
   }
 
-  return { daemon, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  /** Whether an OxideFox window has the focus (true when unknown). */
+  async function focused() {
+    if (!browser.windows?.getLastFocused) return true;
+    const win = await browser.windows.getLastFocused().catch(() => null);
+    return win?.focused !== false;
+  }
+
+  return { daemon, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

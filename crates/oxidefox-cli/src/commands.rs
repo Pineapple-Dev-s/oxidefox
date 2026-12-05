@@ -225,18 +225,15 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
 /// `oxidefox doctor` — check everything a launch depends on and explain
 /// what to do about each problem.
 pub fn cmd_doctor(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &[]) {
+    let (flags, _) = match parse_flags(rest, &["--fix", "--json"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
-    let mut problems = 0;
-    let mut report = |ok: bool, label: &str, detail: String| {
-        if !ok {
-            problems += 1;
-        }
-        println!("{} {label:<10} {detail}", if ok { "✓" } else { "✗" });
-    };
-    println!("OxideFox {} — doctor\n", personalize::release_version());
+    let fix = flag(&flags, "--fix").is_some();
+    let mut doc = Doctor::new(flag(&flags, "--json").is_some());
+    if !doc.json {
+        println!("OxideFox {} — doctor\n", personalize::release_version());
+    }
 
     let engine = launch::find_engine(flag(&flags, "--gecko").map(Path::new));
     match &engine {
@@ -249,7 +246,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                         .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
                 })
                 .unwrap_or_else(|| "unknown version".into());
-            report(
+            doc.report(
                 true,
                 "engine",
                 format!(
@@ -263,7 +260,25 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                 ),
             );
         }
-        Err(err) => report(false, "engine", err.clone()),
+        Err(err) => doc.report(false, "engine", err.clone()),
+    }
+    if let Some((days, bundled)) = engine.as_ref().ok().and_then(|e| {
+        let ini = fs::read_to_string(e.dir()?.join("application.ini")).ok()?;
+        Some((engine_age_days(&ini, unix_days_now())?, e.bundled))
+    }) {
+        if days > ENGINE_STALE_DAYS {
+            doc.warn(
+                "engine",
+                format!(
+                    "built {days} days ago: it may miss security fixes ({})",
+                    if bundled {
+                        "oxidefox update"
+                    } else {
+                        "update Firefox"
+                    }
+                ),
+            );
+        }
     }
     match profile::default_extension_dir() {
         Some(dir) => {
@@ -272,7 +287,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             let version = hud_version(&dir);
             let current = env!("CARGO_PKG_VERSION");
             match version {
-                Some(v) if v != current => report(
+                Some(v) if v != current => doc.report(
                     false,
                     "hud",
                     format!(
@@ -280,18 +295,32 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                         dir.display()
                     ),
                 ),
-                _ => report(true, "hud", dir.display().to_string()),
+                _ => doc.report(true, "hud", dir.display().to_string()),
             }
         }
-        None => report(
+        None => doc.report(
             false,
             "hud",
             "browser-ui/ not found next to the executable".into(),
         ),
     }
     let file = config_file(&flags);
-    let loaded = config::load(&file);
-    report(
+    let mut loaded = config::load(&file);
+    if fix && !loaded.warnings.is_empty() {
+        // Saving keeps every readable value, resets the rest to its default
+        // and keeps an unreadable file aside as config.broken.json.
+        match config::save(&file, &loaded.config) {
+            Ok(()) => {
+                doc.fixed(
+                    "config",
+                    format!("rewrote {} with the readable values", file.display()),
+                );
+                loaded.warnings.clear();
+            }
+            Err(err) => doc.report(false, "config", format!("could not rewrite it: {err}")),
+        }
+    }
+    doc.report(
         loaded.warnings.is_empty(),
         "config",
         if loaded.warnings.is_empty() {
@@ -306,7 +335,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
     );
     let profile_dir = launch::default_profile_dir(&env_var);
     let running = launch::profile_locked(&profile_dir);
-    report(
+    doc.report(
         true,
         "profile",
         format!(
@@ -321,7 +350,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
     );
     let data = launch::data_dir(&env_var);
     match data_folder_problem(&data) {
-        None => report(
+        None => doc.report(
             true,
             "data",
             format!(
@@ -334,14 +363,24 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                 }
             ),
         ),
-        Some(problem) => report(false, "data", format!("{}: {problem}", data.display())),
+        Some(problem) => doc.report(false, "data", format!("{}: {problem}", data.display())),
+    }
+    if let Some(free) = free_space(&data) {
+        let human = backup::human_size(free);
+        if free < LOW_DISK_BYTES / 5 {
+            doc.report(false, "disk", format!("only {human} free: the profile and backups need room (empty the cache: oxidefox cache clear)"));
+        } else if free < LOW_DISK_BYTES {
+            doc.warn("disk", format!("{human} free: getting low"));
+        } else {
+            doc.report(true, "disk", format!("{human} free"));
+        }
     }
     if let Some(install) = env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf))
     {
         let warnings = install_path_warnings(&install.to_string_lossy());
-        report(
+        doc.report(
             warnings.is_empty(),
             "install",
             if warnings.is_empty() {
@@ -354,7 +393,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
     let others = launch::list_users(&env_var);
     if !others.is_empty() {
         let clashes = users::port_clashes(&env_var);
-        report(
+        doc.report(
             clashes.is_empty(),
             "profiles",
             if clashes.is_empty() {
@@ -374,12 +413,32 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         );
     }
     let port = loaded.config.daemon_port;
-    if launch::daemon_answers(port) {
-        report(true, "daemon", format!("answering on 127.0.0.1:{port}"));
+    let port_taken =
+        !launch::daemon_answers(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err();
+    let moved = if fix && port_taken {
+        launch::pick_free_port(port, loaded.config.rdp_port).map(|free| {
+            let mut config = loaded.config.clone();
+            config.daemon_port = free;
+            match config::save(&file, &config) {
+                Ok(()) => doc.fixed("daemon", format!("port {port} is taken: moved to {free}")),
+                Err(err) => doc.report(
+                    false,
+                    "daemon",
+                    format!("could not save the new port: {err}"),
+                ),
+            }
+        })
+    } else {
+        None
+    };
+    if moved.is_some() {
+        // Reported by the fix above.
+    } else if launch::daemon_answers(port) {
+        doc.report(true, "daemon", format!("answering on 127.0.0.1:{port}"));
     } else {
         match std::net::TcpListener::bind(("127.0.0.1", port)) {
-            Ok(_) => report(true, "daemon", format!("port {port} is free (started with the browser)")),
-            Err(err) => report(
+            Ok(_) => doc.report(true, "daemon", format!("port {port} is free (started with the browser)")),
+            Err(err) => doc.report(
                 false,
                 "daemon",
                 format!("port {port} is used by another program ({err}); run: oxidefox config set daemon_port {}", port + 10),
@@ -387,8 +446,15 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         }
     }
     let guard = CrashGuard::new(&launch::data_dir(&env_var));
+    if fix && guard.safe_mode() {
+        guard.reset();
+        doc.fixed(
+            "crashes",
+            "cleared the crash counter: the next start is a normal one".into(),
+        );
+    }
     let failures = guard.failures();
-    report(
+    doc.report(
         failures < SAFE_MODE_AFTER,
         "crashes",
         match failures {
@@ -398,7 +464,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         },
     );
     let backups = backup::list(&backup::backups_dir(&launch::data_dir(&env_var)));
-    report(
+    doc.report(
         true,
         "backups",
         match backups.first() {
@@ -412,14 +478,14 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         },
     );
     if let Some(tag) = update::pending(&launch::shared_dir(&launch::data_dir(&env_var))) {
-        report(
+        doc.report(
             true,
             "update",
             format!("{tag} downloaded; installed at the next start"),
         );
     }
     if let Some(is_default) = default_browser::is_default() {
-        report(
+        doc.report(
             true,
             "default",
             if is_default {
@@ -437,7 +503,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                 .and_then(|_| fs::write(&probe, b"ok"))
                 .is_ok();
             let _ = fs::remove_file(&probe);
-            report(
+            doc.report(
                 writable,
                 "policies",
                 if writable {
@@ -449,7 +515,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         }
     }
     if let Some(path) = shortcuts::shortcut_path(Place::Menu, &env_var) {
-        report(
+        doc.report(
             true,
             "shortcut",
             format!(
@@ -463,13 +529,182 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             ),
         );
     }
-    println!();
-    if problems == 0 {
-        println!("All good.");
-        ExitCode::SUCCESS
+    doc.finish(fix)
+}
+
+/// Below this much free space `doctor` warns (and below a fifth of it,
+/// fails).
+const LOW_DISK_BYTES: u64 = 1 << 30;
+
+/// Free bytes on the disk holding `dir`, asked to the system's own tool
+/// (`df` on Unix, `dir` on Windows) since std has no such call.
+fn free_space(dir: &Path) -> Option<u64> {
+    let probe = dir.ancestors().find(|a| a.exists())?.to_path_buf();
+    let output = if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/C", "dir", "/-C"])
+            .arg(&probe)
+            .output()
+            .ok()?
     } else {
-        println!("{problems} problem(s) found.");
-        ExitCode::FAILURE
+        std::process::Command::new("df")
+            .args(["-Pk"])
+            .arg(&probe)
+            .output()
+            .ok()?
+    };
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    if cfg!(windows) {
+        parse_dir_free(&text)
+    } else {
+        parse_df_free(&text)
+    }
+}
+
+/// Free bytes from `df -Pk` (POSIX format: the fourth column, in KiB).
+pub fn parse_df_free(text: &str) -> Option<u64> {
+    let line = text.lines().nth(1)?;
+    let kib: u64 = line.split_whitespace().nth(3)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+/// Free bytes from Windows `dir /-C`: the last number of the last line,
+/// whatever the language ("1 Dir(s) 123 bytes free", "1 Rép(s) 123 octets
+/// libres").
+pub fn parse_dir_free(text: &str) -> Option<u64> {
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    line.split(|c: char| !c.is_ascii_digit())
+        .filter(|t| !t.is_empty())
+        .last()?
+        .parse()
+        .ok()
+}
+
+/// Days after which `doctor` warns that the engine may miss security fixes
+/// (Firefox ships one every four weeks).
+const ENGINE_STALE_DAYS: u64 = 28;
+
+/// Whole days since the Unix epoch.
+fn unix_days_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() / 86_400)
+        .unwrap_or(0)
+}
+
+/// Days from the engine's build (`BuildID=YYYYMMDDhhmmss` in
+/// `application.ini`) to `today` (days since the Unix epoch).
+pub fn engine_age_days(ini: &str, today: u64) -> Option<u64> {
+    let id = ini
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("BuildID="))?;
+    let year: i64 = id.get(0..4)?.parse().ok()?;
+    let month: u32 = id.get(4..6)?.parse().ok()?;
+    let day: u32 = id.get(6..8)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let built = days_from_civil(year, month, day);
+    u64::try_from(today as i64 - built).ok()
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's
+/// algorithm).
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The checks of `oxidefox doctor`, printed as they run (or kept for
+/// `--json`).
+struct Doctor {
+    json: bool,
+    problems: usize,
+    checks: Vec<Json>,
+}
+
+impl Doctor {
+    fn new(json: bool) -> Self {
+        Doctor {
+            json,
+            problems: 0,
+            checks: Vec::new(),
+        }
+    }
+
+    fn line(&mut self, mark: &str, state: &str, label: &str, detail: String) {
+        if !self.json {
+            println!("{mark} {label:<10} {detail}");
+        }
+        self.checks.push(Json::obj(vec![
+            ("name", Json::String(label.into())),
+            ("state", Json::String(state.into())),
+            ("detail", Json::String(detail)),
+        ]));
+    }
+
+    /// A passed (`ok`) or failed check.
+    fn report(&mut self, ok: bool, label: &str, detail: String) {
+        if !ok {
+            self.problems += 1;
+        }
+        self.line(
+            if ok { "✓" } else { "✗" },
+            if ok { "ok" } else { "problem" },
+            label,
+            detail,
+        );
+    }
+
+    /// Worth knowing, but not a failure.
+    fn warn(&mut self, label: &str, detail: String) {
+        self.line("!", "warning", label, detail);
+    }
+
+    /// Something `--fix` repaired.
+    fn fixed(&mut self, label: &str, detail: String) {
+        self.line("⚒", "fixed", label, detail);
+    }
+
+    fn finish(self, fix: bool) -> ExitCode {
+        let ok = self.problems == 0;
+        if self.json {
+            println!(
+                "{}",
+                Json::obj(vec![
+                    (
+                        "version",
+                        Json::String(personalize::release_version().into())
+                    ),
+                    ("ok", Json::Bool(ok)),
+                    ("problems", Json::Number(self.problems as f64)),
+                    ("checks", Json::Array(self.checks)),
+                ])
+            );
+        } else {
+            println!();
+            if ok {
+                println!("All good.");
+            } else {
+                println!("{} problem(s) found.", self.problems);
+                if !fix {
+                    println!("Try: oxidefox doctor --fix (repairs the config file, a taken port and the crash counter).");
+                }
+            }
+        }
+        if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -642,7 +877,7 @@ fn tree_size(path: &Path) -> u64 {
 /// profile weigh, or delete them (the browser must be closed). Bookmarks,
 /// passwords, cookies and history are never touched.
 pub fn cmd_cache(rest: &[String]) -> ExitCode {
-    let (flags, positional) = match parse_flags(rest, &[]) {
+    let (flags, positional) = match parse_flags(rest, &["--json"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -654,6 +889,16 @@ pub fn cmd_cache(rest: &[String]) -> ExitCode {
     let dirs: Vec<PathBuf> = CACHE_DIRS.iter().map(|d| profile_dir.join(d)).collect();
     let total: u64 = dirs.iter().map(|d| tree_size(d)).sum();
     match positional.first().map(String::as_str).unwrap_or("size") {
+        "size" if flag(&flags, "--json").is_some() => {
+            println!(
+                "{}",
+                Json::obj(vec![
+                    ("profile", Json::String(profile_dir.display().to_string())),
+                    ("bytes", Json::Number(total as f64)),
+                ])
+            );
+            ExitCode::SUCCESS
+        }
         "size" => {
             println!(
                 "caches of {}: {}",
@@ -797,7 +1042,7 @@ pub fn cmd_default_browser(rest: &[String]) -> ExitCode {
 /// `oxidefox backup [list | now | restore <name>] [--profile <dir>]` —
 /// profile backups (bookmarks, history, passwords, cookies, session).
 pub fn cmd_backup(rest: &[String]) -> ExitCode {
-    let (flags, positional) = match parse_flags(rest, &[]) {
+    let (flags, positional) = match parse_flags(rest, &["--json"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -807,6 +1052,28 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
     let dir = backup::backups_dir(&launch::data_dir(&env_var));
     let action = positional.first().map(String::as_str).unwrap_or("list");
     match action {
+        "list" if flag(&flags, "--json").is_some() => {
+            let all = backup::list(&dir);
+            let items = all
+                .iter()
+                .map(|b| {
+                    Json::obj(vec![
+                        ("name", Json::String(b.name.clone())),
+                        ("path", Json::String(b.path.display().to_string())),
+                        ("taken", Json::Number(b.taken as f64)),
+                        ("bytes", Json::Number(b.bytes as f64)),
+                    ])
+                })
+                .collect();
+            println!(
+                "{}",
+                Json::obj(vec![
+                    ("folder", Json::String(dir.display().to_string())),
+                    ("backups", Json::Array(items)),
+                ])
+            );
+            ExitCode::SUCCESS
+        }
         "list" => {
             let all = backup::list(&dir);
             if all.is_empty() {
@@ -1017,7 +1284,7 @@ fn desktop_launcher() -> Result<(PathBuf, Option<PathBuf>), String> {
 /// [--delete-data]]` — separate OxideFox profiles (Perso, Travail…), each
 /// with its own settings, bookmarks, passwords, backups and shortcut.
 pub fn cmd_users(rest: &[String]) -> ExitCode {
-    let (flags, positional) = match parse_flags(rest, &["--desktop", "--delete-data"]) {
+    let (flags, positional) = match parse_flags(rest, &["--desktop", "--delete-data", "--json"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -1027,17 +1294,46 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
     let current = launch::current_user(&env_var);
     match (action, name) {
         ("list", None) => {
-            let mark = |me: bool| if me { "*" } else { " " };
-            println!(
-                "{} default    {}",
-                mark(current.is_none()),
-                launch::data_root(&env_var).display()
-            );
+            // The main profile's folder holds the others: count it without them.
+            let root = launch::data_root(&env_var);
+            let users_dir = launch::users_dir(&env_var);
+            let mut rows = vec![(
+                "default".to_string(),
+                root.clone(),
+                tree_size(&root).saturating_sub(tree_size(&users_dir)),
+                current.is_none(),
+            )];
             for user in &users {
+                let dir = users_dir.join(user);
+                let size = tree_size(&dir);
+                rows.push((
+                    user.clone(),
+                    dir,
+                    size,
+                    current.as_deref() == Some(user.as_str()),
+                ));
+            }
+            if flag(&flags, "--json").is_some() {
+                let items = rows
+                    .iter()
+                    .map(|(name, dir, bytes, me)| {
+                        Json::obj(vec![
+                            ("name", Json::String(name.clone())),
+                            ("folder", Json::String(dir.display().to_string())),
+                            ("bytes", Json::Number(*bytes as f64)),
+                            ("current", Json::Bool(*me)),
+                        ])
+                    })
+                    .collect();
+                println!("{}", Json::Array(items));
+                return ExitCode::SUCCESS;
+            }
+            for (name, dir, bytes, me) in &rows {
                 println!(
-                    "{} {user:<10} {}",
-                    mark(current.as_deref() == Some(user.as_str())),
-                    launch::users_dir(&env_var).join(user).display()
+                    "{} {name:<10} {:>9}  {}",
+                    if *me { "*" } else { " " },
+                    backup::human_size(*bytes),
+                    dir.display()
                 );
             }
             if users.is_empty() {
@@ -1174,7 +1470,35 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{data_folder_problem, install_path_warnings, tail_lines};
+    use super::{
+        data_folder_problem, days_from_civil, engine_age_days, install_path_warnings,
+        parse_df_free, parse_dir_free, tail_lines,
+    };
+
+    #[test]
+    fn free_space_is_read_from_df_and_dir_in_any_language() {
+        let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 400 600 40% /\n";
+        assert_eq!(parse_df_free(df), Some(600 * 1024));
+        let en = " Volume in drive C has no label.\r\n               3 File(s)          1234 bytes\r\n               2 Dir(s)  52428800000 bytes free\r\n";
+        assert_eq!(parse_dir_free(en), Some(52_428_800_000));
+        let fr = "               2 Rép(s)  1073741824 octets libres\r\n\r\n";
+        assert_eq!(parse_dir_free(fr), Some(1_073_741_824));
+        assert_eq!(parse_df_free("garbage"), None);
+    }
+
+    #[test]
+    fn the_engine_age_comes_from_its_build_id() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+        let today = days_from_civil(2026, 12, 2) as u64;
+        let ini = "[App]\nVendor=Mozilla\nBuildID=20261104123456\n";
+        assert_eq!(engine_age_days(ini, today), Some(28));
+        assert_eq!(engine_age_days("BuildID=20261202000000", today), Some(0));
+        // A build "from the future" (clock off) or garbage is not an age.
+        assert_eq!(engine_age_days("BuildID=20270101000000", today), None);
+        assert_eq!(engine_age_days("BuildID=nonsense", today), None);
+        assert_eq!(engine_age_days("Version=140.0", today), None);
+    }
 
     #[test]
     fn install_path_pitfalls_are_named() {
@@ -1245,7 +1569,52 @@ pub fn install_path_warnings(path: &str) -> Vec<String> {
 
 /// `oxidefox version`: the launcher, engine and HUD versions and the
 /// folders in use (what a bug report needs).
-pub fn cmd_version() -> ExitCode {
+pub fn cmd_version(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--json"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let engine = launch::find_engine(None).ok().map(|engine| {
+        let version = engine
+            .dir()
+            .and_then(|d| fs::read_to_string(d.join("application.ini")).ok())
+            .and_then(|ini| {
+                ini.lines()
+                    .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
+            })
+            .unwrap_or_else(|| "unknown".into());
+        (version, engine.path)
+    });
+    let hud = profile::default_extension_dir()
+        .map(|dir| (hud_version(&dir).unwrap_or_else(|| "unknown".into()), dir));
+    let data = launch::data_dir(&env_var);
+    if flag(&flags, "--json").is_some() {
+        let pair = |p: &Option<(String, PathBuf)>| match p {
+            Some((version, path)) => Json::obj(vec![
+                ("version", Json::String(version.clone())),
+                ("path", Json::String(path.display().to_string())),
+            ]),
+            None => Json::Null,
+        };
+        println!(
+            "{}",
+            Json::obj(vec![
+                (
+                    "release",
+                    Json::String(personalize::release_version().into())
+                ),
+                ("launcher", Json::String(env!("CARGO_PKG_VERSION").into())),
+                (
+                    "platform",
+                    Json::String(format!("{}-{}", env::consts::OS, env::consts::ARCH))
+                ),
+                ("engine", pair(&engine)),
+                ("hud", pair(&hud)),
+                ("data", Json::String(data.display().to_string())),
+            ])
+        );
+        return ExitCode::SUCCESS;
+    }
     println!("OxideFox {}", personalize::release_version());
     println!(
         "launcher  {} ({}-{})",
@@ -1253,28 +1622,14 @@ pub fn cmd_version() -> ExitCode {
         env::consts::OS,
         env::consts::ARCH
     );
-    match launch::find_engine(None) {
-        Ok(engine) => {
-            let version = engine
-                .dir()
-                .and_then(|d| fs::read_to_string(d.join("application.ini")).ok())
-                .and_then(|ini| {
-                    ini.lines()
-                        .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
-                })
-                .unwrap_or_else(|| "unknown".into());
-            println!("engine    Gecko {version} — {}", engine.path.display());
-        }
-        Err(_) => println!("engine    not found (run `oxidefox doctor`)"),
+    match engine {
+        Some((version, path)) => println!("engine    Gecko {version} — {}", path.display()),
+        None => println!("engine    not found (run `oxidefox doctor`)"),
     }
-    match profile::default_extension_dir() {
-        Some(dir) => println!(
-            "hud       {} — {}",
-            hud_version(&dir).unwrap_or_else(|| "unknown".into()),
-            dir.display()
-        ),
+    match hud {
+        Some((version, dir)) => println!("hud       {version} — {}", dir.display()),
         None => println!("hud       not found"),
     }
-    println!("data      {}", launch::data_dir(&env_var).display());
+    println!("data      {}", data.display());
     ExitCode::SUCCESS
 }

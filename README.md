@@ -170,7 +170,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 
 | Command | What it does |
 |---|---|
-| `oxidefox doctor` | checks the engine, HUD, config, profile, ports, policies, crashes, backups and the default browser, and tells you what to fix |
+| `oxidefox doctor [--fix] [--json]` | checks the engine (and its age), HUD, config, profile, disk space, ports, policies, crashes, backups and the default browser, and tells you what to fix; `--fix` rewrites a broken config, moves a taken port and clears the crash counter |
 | `oxidefox default-browser [--status] [--remove]` | registers OxideFox per user, without admin rights (Windows registry under `HKCU`, `xdg-settings` on Linux); the settings page has the same button |
 | `oxidefox shortcuts [--desktop] [--remove]` | Start-menu / desktop shortcut (also refreshed automatically when the folder moves) |
 | `oxidefox backup [list \| now \| verify [name] \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; every `backup_every` days, `backup_keep` are kept, each with a `SHA256SUMS.txt` that is checked before a restore (a damaged copy is refused), and a restore saves the current state first. The settings page lists them too and queues a backup or a restore for the next restart |

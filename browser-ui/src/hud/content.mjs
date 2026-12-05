@@ -32,7 +32,7 @@ import { installElementStealer } from "../capabilities/m01-element-stealer/index
 import { scanDocument, extract } from "../capabilities/m02-skill-extractor/index.mjs";
 import { installConsolePipe } from "../capabilities/m03-console-error-pipe/index.mjs";
 import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs";
-import { createFrameProfiler } from "../capabilities/m07-webgl-shader-radar/index.mjs";
+import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
 import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { scanPage, audit, watchAudit, reportMarkdown } from "../capabilities/m12-anti-slop-xray/index.mjs";
@@ -321,6 +321,14 @@ export function boot(env = {}) {
         slot: "m07",
         title: "Frame radar",
         body: [h(doc, "p", { class: "hint" }, "Live frame timing of this page against a 120 Hz budget. Shader dumps of the page's own WebGL contexts are in the DevTools panel."), stats],
+        actions: [
+          { label: "Copy report", onClick: () => copyText(JSON.stringify(profiler.snapshot(), null, 2)).then(() => ui.toast("Report copied", "ok")) },
+          {
+            label: "Copy as Markdown",
+            onClick: () =>
+              copyText(profileMarkdown(profiler.snapshot(), { url: win.location.href, date: new Date().toISOString().slice(0, 10) })).then(() => ui.toast("Markdown report copied", "ok")),
+          },
+        ],
         onClose: () => {
           clearInterval(timer);
           profiler.stop();

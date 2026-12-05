@@ -634,6 +634,50 @@ export function createFrameProfiler(win, options = {}) {
 }
 
 /**
+ * A frame profile ({@link profile}) as a Markdown report, for a bug or a PR:
+ * timing, loops, GPU contexts, shaders (without their sources) and warnings.
+ * @param {object} p A profile.
+ * @param {{ url?: string, date?: string }} [meta]
+ * @returns {string}
+ */
+export function profileMarkdown(p, { url = "", date = "" } = {}) {
+  const f = p?.frames;
+  const lines = ["# OxideFox frame report", ""];
+  if (url) lines.push(`- Page: ${url}`);
+  if (date) lines.push(`- Date: ${date}`);
+  lines.push(`- Target: ${p?.refreshRate ?? "?"} Hz (${p?.targetFrameMs ?? "?"} ms per frame, budget ${p?.frameBudgetMs ?? "?"} ms)`);
+  if (p?.throttled) lines.push("- The tab was hidden: the browser throttled its frames.");
+  lines.push("", "## Timing", "");
+  if (f) {
+    lines.push("| fps | p50 | p95 | p99 | max | jitter | dropped | long frames |", "|---|---|---|---|---|---|---|---|");
+    lines.push(`| ${p.fps} | ${f.p50Ms} ms | ${f.p95Ms} ms | ${f.p99Ms} ms | ${f.maxMs} ms | ${f.jitterMs} ms | ${f.dropped} | ${f.longFrameCount} |`);
+    if (f.longFrames?.length) lines.push("", `Longest frames: ${f.longFrames.map((l) => `#${l.frame} ${l.ms} ms`).join(", ")}`);
+  } else {
+    lines.push("No frames recorded (the page drew nothing with requestAnimationFrame).");
+  }
+  const loops = (p?.loops ?? []).filter((l) => l.loop);
+  if (loops.length) {
+    lines.push("", "## Animation loops", "");
+    for (const l of loops) lines.push(`- \`${l.callback}\`: ${l.frames} frames, ${l.calls} calls`);
+    if (p.multiRaf) lines.push("", "Several loops run each frame: merge them into one requestAnimationFrame.");
+  }
+  if (p?.contexts?.length) {
+    lines.push("", "## GPU", "");
+    for (const c of p.contexts) lines.push(`- ${c.label}: ${c.backend}, ${c.shaders} shader${c.shaders === 1 ? "" : "s"}`);
+    for (const d of p.shaderDump ?? []) {
+      const uniforms = (d.uniforms ?? []).map((u) => `${u.name}: ${u.type}`).join(", ");
+      lines.push(`  - ${d.program} ${d.stage} (${d.language}, ${d.lines} lines, #${d.hash})${uniforms ? ` — ${uniforms}` : ""}`);
+    }
+  }
+  if (p?.libraries?.length) lines.push("", `Libraries: ${p.libraries.join(", ")}`);
+  if (p?.warnings?.length) {
+    lines.push("", "## Warnings", "");
+    for (const w of p.warnings) lines.push(`- ${typeof w === "string" ? w : (w?.message ?? JSON.stringify(w))}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
  * Render a shader viewer: one collapsible entry per dumped shader.
  * @param {HTMLElement} container
  * @param {object[]} shaderDump  The `shaderDump` of a profile.

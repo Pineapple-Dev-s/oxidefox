@@ -8,6 +8,7 @@ import m07, {
   glslUniforms,
   percentile,
   profile,
+  profileMarkdown,
   renderShaderViewer,
   stripComments,
   wgslSummary,
@@ -154,4 +155,16 @@ test("m07 live profiler instruments RAF and shaders read-only", () => {
   const container = { ownerDocument: { createElement: el }, append() {} };
   renderShaderViewer(container, out.shaderDump);
   assert.ok(appended.length >= 3);
+});
+
+test("a frame profile exports as a Markdown report without shader sources", () => {
+  const md = profileMarkdown(profile({}), { url: "http://localhost:5173/", date: "2026-12-02" });
+  assert.match(md, /^# OxideFox frame report\n/);
+  assert.match(md, /- Page: http:\/\/localhost:5173\//);
+  assert.match(md, /\| 120 \| 8\.43 ms \|/);
+  assert.match(md, /- `render`: 121 frames/);
+  assert.match(md, /particles fragment \(GLSL ES 3\.00, 8 lines/);
+  assert.doesNotMatch(md, /gl_Position/, "no shader source");
+  const empty = profileMarkdown(profile({ raf: [] }));
+  assert.match(empty, /No frames recorded/);
 });

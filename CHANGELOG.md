@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- m07 frame radar: "Copy report" (JSON) and "Copy as Markdown" (timing table, animation loops, GPU contexts and shaders without their sources, warnings) in the panel.
 - m14 form filler: French pages (`<html lang="fr">`, or `locale: "fr"`) get French labels understood ("Prénom", "Code postal", "Ville", "Date de naissance"…) and French data (names, `06 12 34 56 78` phones, five-digit postcodes, "12 rue Victor Hugo"); English output is unchanged.
 - Updates check the free disk space before downloading (archive plus about three times its size) and say how much is missing, instead of failing half-way.
 - A downloaded update that waits for another open OxideFox profile says so: `browser.update.get` → `waitingFor`, shown in Settings and on the start page's update pill.

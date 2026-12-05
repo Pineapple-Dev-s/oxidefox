@@ -21,6 +21,12 @@
  * the daemon (`browser.config.get`, as the settings page does), and saves
  * PNG screenshots of the start page, the settings page, a web page and the
  * whole browser window.
+ *
+ * With `--memory-bench` (Linux) it skips the tour: it opens the same six
+ * real sites in tabs over Marionette, lets them settle and prints the
+ * proportional memory of the whole process tree. `--memory standard|saver|
+ * extreme` picks the level, so one run per level compares OxideFox with the
+ * stock engine settings (`standard`).
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -42,6 +48,17 @@ const addon = opt("addon", "auto");
 const timeoutMs = Number(opt("timeout", "120")) * 1000;
 const shotsDir = opt("screenshots", null);
 const expectStart = args.includes("--expect-start-page");
+const memoryBench = args.includes("--memory-bench");
+const memoryLevel = opt("memory", null);
+/** The memory benchmark's workload: six everyday sites, one per tab. */
+const BENCH_SITES = [
+  "https://en.wikipedia.org/wiki/Firefox",
+  "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+  "https://github.com/rust-lang/rust",
+  "https://www.rust-lang.org/",
+  "https://news.ycombinator.com/",
+  "https://www.bbc.com/news",
+];
 if (!launcher) {
   console.error("usage: browser-e2e.mjs --launcher <oxidefox> [--gecko <firefox>] [--addon auto|rdp|profile]");
   process.exit(2);
@@ -393,7 +410,7 @@ const health = (port) =>
 const daemonPort = Number(opt("daemon-port", "9477"));
 let rdpPort = await freePort();
 while (rdpPort === daemonPort) rdpPort = await freePort();
-const marionettePort = shotsDir ? await freePort() : null;
+const marionettePort = shotsDir || memoryBench ? await freePort() : null;
 const HUD_ID = "oxidefox@oxidefox.dev";
 const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const profile = mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
@@ -408,6 +425,7 @@ writeFileSync(
     adblock: false,
     shortcuts: false,
     check_updates: false,
+    ...(memoryLevel ? { memory: memoryLevel } : {}),
     prefs: marionettePort
       ? {
           "marionette.port": marionettePort,
@@ -489,7 +507,24 @@ try {
       console.error("browser-e2e: the launcher's settings methods did not answer as expected");
       ok = false;
     }
-    if (ok && marionettePort) {
+    if (ok && memoryBench) {
+      try {
+        const m = await Marionette.open(marionettePort, Date.now() + 60000);
+        await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+        for (const url of BENCH_SITES) {
+          const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+          await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+          await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
+        }
+        await new Promise((r) => setTimeout(r, 15000));
+        const usage = treeMemory(child.pid);
+        m.close();
+        console.log(`browser-e2e: memory-bench ${memoryLevel ?? "saver"} ${BENCH_SITES.length} sites ${JSON.stringify(usage)}`);
+      } catch (err) {
+        console.error(`browser-e2e: memory benchmark failed: ${err.message}`);
+        ok = false;
+      }
+    } else if (ok && marionettePort) {
       try {
         const t = await tour(marionettePort);
         console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);

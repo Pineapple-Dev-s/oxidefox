@@ -135,6 +135,18 @@ jobs:
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
           exit $status
 
+      - name: Memory with six real sites, per memory level (Linux)
+        if: matrix.target == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          for level in standard saver extreme; do
+            node scripts/browser-e2e.mjs --launcher "$stage/oxidefox" --memory-bench --memory $level 2>&1 | tee -a bench.log | grep "memory-bench" || true
+          done
+          summary=$(grep -E "memory-bench|failed" bench.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=memory-bench ${{ matrix.target }}::$summary"
+
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()
         uses: actions/upload-artifact@v4

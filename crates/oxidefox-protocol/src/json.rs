@@ -66,15 +66,11 @@ impl Json {
     /// including for documents nested deeper than [`MAX_DEPTH`] (which would
     /// otherwise exhaust the stack of the thread parsing them).
     pub fn parse(input: &str) -> Result<Json, String> {
-        let mut p = Parser {
-            chars: input.chars().collect(),
-            pos: 0,
-            depth: 0,
-        };
+        let mut p = Parser::new(input);
         p.skip_ws();
         let value = p.parse_value()?;
         p.skip_ws();
-        if p.pos != p.chars.len() {
+        if p.pos != p.bytes.len() {
             return Err(format!("trailing data at index {}", p.pos));
         }
         Ok(value)
@@ -107,53 +103,65 @@ fn write_escaped(s: &str, out: &mut String) {
 /// Deepest array/object nesting [`Json::parse`] accepts.
 pub const MAX_DEPTH: usize = 128;
 
-struct Parser {
-    chars: Vec<char>,
+/// A recursive-descent parser over the input's UTF-8 bytes: no copy of the
+/// document is made (a `Vec<char>` would cost four bytes per character), and
+/// string runs without escapes are copied in one slice.
+struct Parser<'a> {
+    src: &'a str,
+    bytes: &'a [u8],
     pos: usize,
     depth: usize,
 }
 
-impl Parser {
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
+impl<'a> Parser<'a> {
+    fn new(src: &'a str) -> Self {
+        Parser {
+            src,
+            bytes: src.as_bytes(),
+            pos: 0,
+            depth: 0,
+        }
     }
 
-    fn next(&mut self) -> Option<char> {
-        let c = self.peek();
-        if c.is_some() {
-            self.pos += 1;
-        }
-        c
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    /// The (possibly multi-byte) character at the cursor, for messages.
+    fn char_here(&self) -> Option<char> {
+        self.src
+            .get(self.pos..)
+            .and_then(|rest| rest.chars().next())
     }
 
     fn skip_ws(&mut self) {
-        while let Some(c) = self.peek() {
-            if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
-                self.pos += 1;
-            } else {
-                break;
-            }
+        while let Some(b' ' | b'\t' | b'\n' | b'\r') = self.peek() {
+            self.pos += 1;
         }
     }
 
-    fn expect(&mut self, c: char) -> Result<(), String> {
-        match self.next() {
-            Some(got) if got == c => Ok(()),
-            other => Err(format!(
+    fn expect(&mut self, c: u8) -> Result<(), String> {
+        if self.peek() == Some(c) {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(format!(
                 "expected '{}', got {:?} at index {}",
-                c, other, self.pos
-            )),
+                c as char,
+                self.char_here(),
+                self.pos
+            ))
         }
     }
 
     fn parse_value(&mut self) -> Result<Json, String> {
         match self.peek() {
-            Some('{') | Some('[') => {
+            Some(b'{') | Some(b'[') => {
                 if self.depth >= MAX_DEPTH {
                     return Err(format!("nested deeper than {} levels", MAX_DEPTH));
                 }
                 self.depth += 1;
-                let value = if self.peek() == Some('{') {
+                let value = if self.peek() == Some(b'{') {
                     self.parse_object()
                 } else {
                     self.parse_array()
@@ -161,23 +169,24 @@ impl Parser {
                 self.depth -= 1;
                 value
             }
-            Some('"') => Ok(Json::String(self.parse_string()?)),
-            Some('t') | Some('f') => self.parse_bool(),
-            Some('n') => self.parse_null(),
-            Some(c) if c == '-' || c.is_ascii_digit() => self.parse_number(),
-            Some(c) => Err(format!(
+            Some(b'"') => Ok(Json::String(self.parse_string()?)),
+            Some(b't') | Some(b'f') => self.parse_bool(),
+            Some(b'n') => self.parse_null(),
+            Some(c) if c == b'-' || c.is_ascii_digit() => self.parse_number(),
+            Some(_) => Err(format!(
                 "unexpected character '{}' at index {}",
-                c, self.pos
+                self.char_here().unwrap_or('\u{FFFD}'),
+                self.pos
             )),
             None => Err("unexpected end of input".to_string()),
         }
     }
 
     fn parse_object(&mut self) -> Result<Json, String> {
-        self.expect('{')?;
+        self.expect(b'{')?;
         let mut map = BTreeMap::new();
         self.skip_ws();
-        if self.peek() == Some('}') {
+        if self.peek() == Some(b'}') {
             self.pos += 1;
             return Ok(Json::Object(map));
         }
@@ -185,12 +194,14 @@ impl Parser {
             self.skip_ws();
             let key = self.parse_string()?;
             self.skip_ws();
-            self.expect(':')?;
+            self.expect(b':')?;
             self.skip_ws();
             let value = self.parse_value()?;
             map.insert(key, value);
             self.skip_ws();
-            match self.next() {
+            let got = self.char_here();
+            self.pos += got.map_or(0, char::len_utf8);
+            match got {
                 Some(',') => continue,
                 Some('}') => break,
                 other => return Err(format!("expected ',' or '}}', got {:?}", other)),
@@ -200,10 +211,10 @@ impl Parser {
     }
 
     fn parse_array(&mut self) -> Result<Json, String> {
-        self.expect('[')?;
+        self.expect(b'[')?;
         let mut items = Vec::new();
         self.skip_ws();
-        if self.peek() == Some(']') {
+        if self.peek() == Some(b']') {
             self.pos += 1;
             return Ok(Json::Array(items));
         }
@@ -211,7 +222,9 @@ impl Parser {
             self.skip_ws();
             items.push(self.parse_value()?);
             self.skip_ws();
-            match self.next() {
+            let got = self.char_here();
+            self.pos += got.map_or(0, char::len_utf8);
+            match got {
                 Some(',') => continue,
                 Some(']') => break,
                 other => return Err(format!("expected ',' or ']', got {:?}", other)),
@@ -220,14 +233,39 @@ impl Parser {
         Ok(Json::Array(items))
     }
 
+    fn hex4(&mut self) -> Result<u32, String> {
+        let hex = self
+            .src
+            .get(self.pos..self.pos + 4)
+            .ok_or("bad \\u escape")?;
+        let code = u32::from_str_radix(hex, 16).map_err(|_| "bad \\u escape")?;
+        self.pos += 4;
+        Ok(code)
+    }
+
     fn parse_string(&mut self) -> Result<String, String> {
-        self.expect('"')?;
+        self.expect(b'"')?;
         let mut s = String::new();
         loop {
-            match self.next() {
-                Some('"') => break,
-                Some('\\') => {
-                    let esc = self.next().ok_or("unterminated escape")?;
+            // Copy the run up to the next quote or backslash in one go; both
+            // are ASCII, so the slice ends on a character boundary.
+            let run = self.pos;
+            while let Some(b) = self.peek() {
+                if b == b'"' || b == b'\\' {
+                    break;
+                }
+                self.pos += 1;
+            }
+            s.push_str(&self.src[run..self.pos]);
+            match self.peek() {
+                Some(b'"') => {
+                    self.pos += 1;
+                    break;
+                }
+                Some(_) => {
+                    self.pos += 1; // the backslash
+                    let esc = self.char_here().ok_or("unterminated escape")?;
+                    self.pos += esc.len_utf8();
                     s.push(match esc {
                         'n' => '\n',
                         'r' => '\r',
@@ -235,18 +273,34 @@ impl Parser {
                         '0' => '\0',
                         '"' => '"',
                         '\\' => '\\',
+                        '/' => '/',
+                        'b' => '\u{8}',
+                        'f' => '\u{c}',
                         'u' => {
-                            let hex: String = (0..4).filter_map(|_| self.next()).collect();
-                            let code =
-                                u32::from_str_radix(&hex, 16).map_err(|_| "bad \\u escape")?;
-                            char::from_u32(code).unwrap_or('\u{FFFD}')
+                            let code = self.hex4()?;
+                            if (0xD800..0xDC00).contains(&code)
+                                && self.src.get(self.pos..self.pos + 2) == Some("\\u")
+                            {
+                                // A UTF-16 surrogate pair (emoji and the like).
+                                let save = self.pos;
+                                self.pos += 2;
+                                let low = self.hex4()?;
+                                if (0xDC00..0xE000).contains(&low) {
+                                    let joined = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                    char::from_u32(joined).unwrap_or('\u{FFFD}')
+                                } else {
+                                    self.pos = save;
+                                    '\u{FFFD}'
+                                }
+                            } else {
+                                char::from_u32(code).unwrap_or('\u{FFFD}')
+                            }
                         }
                         c => {
                             return Err(format!("unknown escape '\\{}'", c));
                         }
                     });
                 }
-                Some(c) => s.push(c),
                 None => return Err("unterminated string".to_string()),
             }
         }
@@ -272,30 +326,27 @@ impl Parser {
     }
 
     fn consume_lit(&mut self, lit: &str) -> bool {
-        let len = lit.chars().count();
-        if self.pos + len <= self.chars.len() {
-            let candidate: String = self.chars[self.pos..self.pos + len].iter().collect();
-            if candidate == lit {
-                self.pos += len;
-                return true;
-            }
+        if self.bytes[self.pos..].starts_with(lit.as_bytes()) {
+            self.pos += lit.len();
+            true
+        } else {
+            false
         }
-        false
     }
 
     fn parse_number(&mut self) -> Result<Json, String> {
         let start = self.pos;
-        if self.peek() == Some('-') {
+        if self.peek() == Some(b'-') {
             self.pos += 1;
         }
         while let Some(c) = self.peek() {
-            if c.is_ascii_digit() || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-' {
+            if c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-') {
                 self.pos += 1;
             } else {
                 break;
             }
         }
-        let raw: String = self.chars[start..self.pos].iter().collect();
+        let raw = &self.src[start..self.pos];
         raw.parse::<f64>()
             .map(Json::Number)
             .map_err(|_| format!("invalid number '{}'", raw))
@@ -383,6 +434,31 @@ mod tests {
     #[test]
     fn rejects_unterminated_string() {
         assert!(Json::parse("\"abc").is_err());
+    }
+
+    #[test]
+    fn parses_utf8_escapes_and_surrogate_pairs() {
+        let v = Json::parse(r#"{"é":"café ☕ \u00e9\ud83e\udd8a\/","n":[-1.5e3,0]}"#).unwrap();
+        assert_eq!(v["é"], Json::String("café ☕ é🦊/".into()));
+        assert_eq!(
+            v["n"],
+            Json::Array(vec![Json::Number(-1500.0), Json::Number(0.0)])
+        );
+        assert_eq!(
+            Json::parse(r#""\ud800x""#).unwrap(),
+            Json::String("\u{FFFD}x".into())
+        );
+        assert!(Json::parse(r#""\u12""#).is_err());
+        assert!(Json::parse("[1,]").is_err());
+        assert!(Json::parse("{\"a\" 1}").is_err());
+        assert!(Json::parse("\"open").is_err());
+        assert!(Json::parse("é").unwrap_err().contains('é'));
+        // Round trip of everything the writer escapes.
+        let text = Json::String("a\"b\\c\nd\te\u{1}".into()).to_string();
+        assert_eq!(
+            Json::parse(&text).unwrap(),
+            Json::String("a\"b\\c\nd\te\u{1}".into())
+        );
     }
 
     #[test]

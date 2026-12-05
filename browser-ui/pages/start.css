@@ -71,6 +71,23 @@ body {
   background: var(--ox-green);
 }
 
+/* Next to the daemon pill; the update pill stays on the right. */
+.profile {
+  margin-right: auto;
+  color: var(--ox-text);
+  border-color: var(--ox-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.profile::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ox-accent);
+}
+
 .update {
   color: var(--ox-on-accent);
   background: var(--ox-accent);

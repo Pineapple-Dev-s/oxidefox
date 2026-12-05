@@ -548,6 +548,15 @@ async function paintNotice(s) {
   try {
     const reply = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.info" });
     if (!reply?.ok || reply.via !== "daemon") return;
+    // An extra OxideFox profile ("Travail") shows its name, linking to the
+    // profiles row of the settings.
+    const user = reply.result?.user;
+    if (typeof user === "string" && user) {
+      $("profile").textContent = user;
+      $("profile").title = s.profileTitle(user);
+      $("profile").hidden = false;
+      document.title = `${user} · ${document.title}`;
+    }
     const text = reply.result?.safeMode ? s.safeMode : reply.result?.restartNeeded ? s.restartPending : "";
     if (text) {
       $("notice").textContent = text;

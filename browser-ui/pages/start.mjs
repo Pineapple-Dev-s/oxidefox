@@ -151,15 +151,18 @@ async function paintSites(s) {
       input.placeholder = labelText.replace(/\s*:$/, "");
       return input;
     };
-    const url = field(s.askUrl, "https://", "url");
-    url.required = true;
+    // Plain text: our own check accepts "lemonde.fr" and words in French.
+    form.noValidate = true;
+    const url = field(s.askUrl, "https://", "text");
+    url.inputMode = "url";
+    url.spellcheck = false;
     const title = field(s.askTitle, "", "text");
     const error = document.createElement("small");
     error.className = "add-error";
     error.setAttribute("role", "alert");
     const ok = document.createElement("button");
     ok.type = "submit";
-    ok.textContent = s.addSite;
+    ok.textContent = s.add;
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = s.cancelUpdate;

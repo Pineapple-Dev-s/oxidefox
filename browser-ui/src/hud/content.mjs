@@ -21,7 +21,7 @@
  * | `copy-url`, `clear-console` | m11 | Browser conveniences                       |
  */
 
-import { createOverlay, h, copyText, rememberCommand } from "./overlay.mjs";
+import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
 import { MSG } from "./protocol.mjs";
 
 /** `storage.local` key of the command bar's recently run commands. */
@@ -231,14 +231,35 @@ export function boot(env = {}) {
 
     "pipe-console": async () => {
       const installed = ensurePipe();
+      // Filter by level and group by source; the choice survives live updates.
+      const view = { level: "all", bySource: false };
+      const item = (t, withSource) =>
+        h(doc, "li", {}, h(doc, "span", { class: `pill ${t.level === "warn" ? "warn" : "fail"}` }, t.kind ?? t.level), " ", t.message, withSource && t.source ? h(doc, "span", { class: "muted" }, ` — ${t.source}${t.line ? `:${t.line}` : ""}`) : t.line && !withSource ? h(doc, "span", { class: "muted" }, ` — line ${t.line}`) : null);
       const render = () => {
         const pipe = installed;
-        const feed = pipe.feed.slice(-20).reverse();
+        const level = h(doc, "select", { "aria-label": "Level" }, [["all", "All levels"], ["error", "Errors only"], ["warn", "Warnings only"]].map(([v, label]) => h(doc, "option", { value: v }, label)));
+        level.value = view.level;
+        level.addEventListener("change", () => {
+          view.level = level.value;
+          render();
+        });
+        const group = h(doc, "label", { class: "check" }, h(doc, "input", { type: "checkbox" }), " Group by source");
+        const box = group.querySelector("input");
+        box.checked = view.bySource;
+        box.addEventListener("change", () => {
+          view.bySource = box.checked;
+          render();
+        });
+        const sections = pipeSections(pipe.feed, view);
+        const shown = sections.reduce((n, s) => n + s.count, 0);
         handle.setBody(
           h(doc, "p", { class: "hint" }, `${pipe.feed.length} unique error${pipe.feed.length === 1 ? "" : "s"} since the pipe was installed · repeats collapse, secrets are redacted. console.* calls are captured by the DevTools panel.`),
-          feed.length
-            ? h(doc, "ul", { class: "list" }, feed.map((t) => h(doc, "li", {}, h(doc, "span", { class: `pill ${t.level === "warn" ? "warn" : "fail"}` }, t.kind ?? t.level), " ", t.message, t.source ? h(doc, "span", { class: "muted" }, ` — ${t.source}${t.line ? `:${t.line}` : ""}`) : null)))
-            : h(doc, "p", { class: "muted" }, "No errors yet. Uncaught exceptions and unhandled rejections appear here live."),
+          h(doc, "div", { class: "row" }, level, group),
+          shown === 0
+            ? h(doc, "p", { class: "muted" }, pipe.feed.length ? "Nothing at this level." : "No errors yet. Uncaught exceptions and unhandled rejections appear here live.")
+            : view.bySource
+              ? h(doc, "div", {}, sections.map((s) => h(doc, "details", { open: "" }, h(doc, "summary", {}, `${s.source ?? "inline / unknown source"} · ${s.count}`), h(doc, "ul", { class: "list" }, s.traps.map((t) => item(t, false))))))
+              : h(doc, "ul", { class: "list" }, sections[0].traps.map((t) => item(t, true))),
         );
       };
       const handle = ui.panel({

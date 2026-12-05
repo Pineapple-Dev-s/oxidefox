@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **192 faits** (cochés) et **318 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **197 faits** (cochés) et **313 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -21,11 +21,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Démarrage et installation Windows | 21 | 40 |
 | Mises à jour | 8 | 20 |
 | Mémoire et performances | 16 | 40 |
-| Page de démarrage | 3 | 20 |
+| Page de démarrage | 6 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 12 | 20 |
 | Vie privée et sécurité | 13 | 30 |
-| HUD et outils développeur | 3 | 25 |
+| HUD et outils développeur | 5 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 4 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **192** | **510** |
+| **Total** | **197** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -175,15 +175,15 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Choix de la disposition (grille, liste) des sites épinglés
 - [ ] Dossiers de sites épinglés
 - [ ] Mode sombre/clair automatique selon l'heure
-- [ ] Citation ou astuce du jour sur OxideFox
+- [x] Citation ou astuce du jour sur OxideFox
 - [ ] Liste de lecture « à lire plus tard »
-- [ ] Raccourci vers les téléchargements récents
+- [x] Raccourci vers les téléchargements récents
 - [ ] Accessibilité clavier complète de la page de démarrage
 - [ ] Navigation au lecteur d'écran testée (NVDA)
 - [ ] Taille des tuiles réglable
 - [x] Masquer complètement tout sauf la recherche (mode minimal)
 - [ ] Synchroniser la disposition entre profils (export/import)
-- [ ] Afficher l'état du démon de façon discrète
+- [x] Afficher l'état du démon de façon discrète
 - [x] Page « Nouveautés » ouverte une fois après une mise à jour
 
 ## Réglages
@@ -278,8 +278,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Envoyer une capture directement à un agent IA local
 - [ ] Mode « présentation » qui masque le HUD
 - [ ] Panneau DevTools OxideFox documenté
-- [ ] Pipe d'erreurs : filtrer par niveau
-- [ ] Pipe d'erreurs : regrouper par source
+- [x] Pipe d'erreurs : filtrer par niveau
+- [x] Pipe d'erreurs : regrouper par source
 - [ ] Coffre de compétences : édition dans le HUD
 - [ ] Coffre de compétences : export/import
 - [ ] Onion skin : glisser pour comparer

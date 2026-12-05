@@ -21,6 +21,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Settings: an "About OxideFox" row with the release, Gecko, HUD and API versions. New Alt+Shift+D shortcut duplicates the tab; the shortcuts page and help list Ctrl+M (mute), `%` (search open tabs) and Shift+Esc (task manager). The HUD only polls the daemon while an OxideFox window has the focus.
 - A failed backup is remembered and shown on the settings page (and by `doctor`) until a backup succeeds; every daemon error code is checked against `docs/API.md` by a test.
 - Command bar (Alt+K): the five most recently run commands come first, and search ignores accents ("ecran" finds "Écran"), in the UI module and the Rust slot alike.
+- Start page: recent downloads (opened in one click), a tip of the day, and a quiet daemon indicator (just a green dot while all is well).
+- Error pipe panel: filter by level and group by source file.
 - Settings: accent and theme apply at once to the OxideFox pages (start page, settings, open tabs included) and are marked so; the other settings say they wait for a restart.
 - Memory: `oxidefox memory [--json]` and a *Memory in use* row in Settings > System (`browser.memory`): the browser's total (PSS of the engine and its children on Linux, working set via `tasklist` on Windows) and the daemon's.
 - Daemon: read timeouts are set on the socket handle that is actually read; on Windows a cloned handle does not share them, so WebSocket pings never fired there (caught by the Windows CI, whose Rust test failures are now raised as an annotation).

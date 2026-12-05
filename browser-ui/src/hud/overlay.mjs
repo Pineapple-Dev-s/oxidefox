@@ -89,6 +89,28 @@ export function orderByRecent(commands, recent) {
 }
 
 /**
+ * What the error-pipe panel shows: the newest traps first, filtered by
+ * level and optionally grouped by source file (biggest groups first).
+ * @param {Array<{ level?: string, source?: string | null }>} feed
+ * @param {{ level?: "all" | "error" | "warn", bySource?: boolean, limit?: number }} [options]
+ * @returns {Array<{ source: string | null, count: number, traps: any[] }>}
+ */
+export function pipeSections(feed, { level = "all", bySource = false, limit = 20 } = {}) {
+  const wanted = (t) => level === "all" || (level === "warn" ? t?.level === "warn" : t?.level !== "warn");
+  const newest = (Array.isArray(feed) ? feed : []).filter(wanted).reverse();
+  if (!bySource) return [{ source: null, count: newest.length, traps: newest.slice(0, limit) }];
+  const groups = new Map();
+  for (const t of newest) {
+    const key = typeof t?.source === "string" && t.source ? t.source : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([source, traps]) => ({ source: source || null, count: traps.length, traps: traps.slice(0, limit) }));
+}
+
+/**
  * The recent list after running `id`: it moves to the front, at most
  * {@link RECENT_COMMANDS} kept.
  * @param {unknown} recent

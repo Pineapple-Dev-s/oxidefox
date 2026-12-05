@@ -192,6 +192,9 @@ export const STRINGS = Object.freeze({
     notes: "Bloc-notes",
     notesPlaceholder: "Une idée, une liste, un numéro… gardé sur cet ordinateur.",
     recent: "Récemment fermés",
+    downloads: "Téléchargements récents",
+    downloadMissing: "fichier déplacé ou supprimé",
+    tip: "Astuce",
     closedWindow: (n) => `Fenêtre · ${n} onglet${n > 1 ? "s" : ""}`,
     blur: "Flouter la photo",
     dim: "Assombrir la photo",
@@ -253,6 +256,9 @@ export const STRINGS = Object.freeze({
     notes: "Notepad",
     notesPlaceholder: "An idea, a list, a number… kept on this computer.",
     recent: "Recently closed",
+    downloads: "Recent downloads",
+    downloadMissing: "file moved or deleted",
+    tip: "Tip",
     closedWindow: (n) => `Window · ${n} tab${n > 1 ? "s" : ""}`,
     blur: "Blur the photo",
     dim: "Darken the photo",
@@ -746,6 +752,69 @@ export function backgroundCss(look) {
 export function fitWithin(width, height, max = 1920) {
   const scale = Math.min(1, max / Math.max(width, height, 1));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** One OxideFox tip per day, in both languages (same order). */
+export const TIPS = Object.freeze({
+  fr: Object.freeze([
+    "Alt+K ouvre la barre de commandes : tapez « dup » pour dupliquer l'onglet.",
+    "Tapez « !w paris » dans la recherche pour chercher directement sur Wikipédia.",
+    "Alt+Clic sur un élément d'une page copie son HTML et son CSS (voleur d'éléments).",
+    "Réglages > Mémoire et performances : la mise en veille des onglets libère la mémoire des onglets inactifs.",
+    "Glissez un site épinglé pour changer sa place ; le × le retire.",
+    "« oxidefox-cli doctor --fix » répare la plupart des problèmes de démarrage.",
+    "Réglages > Système : un profil « Travail » garde ses favoris et cookies à part.",
+    "Ctrl+Maj+T rouvre le dernier onglet fermé ; la liste est aussi ici, plus bas.",
+    "Le bouton ⚙ en bas à droite change le fond et les sections de cette page.",
+    "Alt+X lance l'audit anti-slop de la page : contrastes, tailles, textes vides.",
+  ]),
+  en: Object.freeze([
+    "Alt+K opens the command bar: type \"dup\" to duplicate the tab.",
+    "Type \"!w paris\" in the search box to search Wikipedia directly.",
+    "Alt+Click an element on a page to copy its HTML and CSS (element stealer).",
+    "Settings > Memory and performance: tab sleep frees the memory of idle tabs.",
+    "Drag a pinned site to move it; its × removes it.",
+    "\"oxidefox-cli doctor --fix\" repairs most start-up problems.",
+    "Settings > System: a \"Work\" profile keeps its bookmarks and cookies apart.",
+    "Ctrl+Shift+T reopens the last closed tab; the list is also here, below.",
+    "The ⚙ button at the bottom right changes this page's background and sections.",
+    "Alt+X runs the page's anti-slop audit: contrast, sizes, empty texts.",
+  ]),
+});
+
+/**
+ * The tip of the day: the same all day, the next one tomorrow.
+ * @param {"fr" | "en"} lang
+ * @param {Date} [now]
+ */
+export function tipOfTheDay(lang, now = new Date()) {
+  const list = TIPS[lang] ?? TIPS.en;
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
+  return list[((day % list.length) + list.length) % list.length];
+}
+
+/**
+ * The last finished downloads worth showing, from `downloads.search()`:
+ * complete ones, newest first, at most `limit`.
+ * @param {unknown} items
+ * @param {number} [limit]
+ * @returns {{ id: number, name: string, host: string, exists: boolean }[]}
+ */
+export function recentDownloads(items, limit = 3) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((d) => d && d.state === "complete" && typeof d.filename === "string" && Number.isInteger(d.id))
+    .sort((a, b) => String(b.endTime ?? b.startTime ?? "").localeCompare(String(a.endTime ?? a.startTime ?? "")))
+    .slice(0, limit)
+    .map((d) => {
+      let host = "";
+      try {
+        host = new URL(String(d.url ?? "")).hostname.replace(/^www\./, "");
+      } catch {
+        host = "";
+      }
+      return { id: d.id, name: d.filename.split(/[\\/]/).pop() || d.filename, host, exists: d.exists !== false };
+    });
 }
 
 /**

@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -38,6 +38,7 @@ function paintStatus(status, s) {
   const up = status?.state === "online";
   $("daemon").dataset.up = String(up);
   $("daemon-text").textContent = up ? s.daemonUp : s.daemonDown;
+  $("daemon").title = up ? s.daemonUp : s.daemonDown;
 }
 
 function paintClock(lang) {
@@ -318,6 +319,9 @@ async function main() {
   await setupLook(s);
   await paintSites(s);
   await paintRecent(s);
+  paintDownloads(s);
+  api?.downloads?.onChanged?.addListener((delta) => delta.state?.current === "complete" && paintDownloads(s));
+  $("tip").textContent = `${s.tip} · ${tipOfTheDay(lang)}`;
   api?.sessions?.onChanged?.addListener(() => paintRecent(s));
   await paintNotice(s);
   await checkUpdate(settings, s);
@@ -411,6 +415,40 @@ async function setupNotes(s) {
 }
 
 /** "Recently closed": one click reopens a tab or a whole window. */
+async function paintDownloads(s) {
+  let items = [];
+  try {
+    items = await api.downloads.search({ orderBy: ["-startTime"], limit: 10 });
+  } catch {
+    return;
+  }
+  const list = $("downloads");
+  list.replaceChildren();
+  $("downloads-title").textContent = s.downloads;
+  const shown = recentDownloads(items, 3);
+  for (const d of shown) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.disabled = !d.exists;
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    icon.textContent = "↓";
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = d.name;
+    const meta = document.createElement("small");
+    meta.textContent = d.exists ? d.host : s.downloadMissing;
+    button.append(icon, title, meta);
+    button.title = d.name;
+    // Opening a file needs the user's click (downloads.open), which this is.
+    button.addEventListener("click", () => api.downloads.open(d.id).catch(() => api.downloads.show(d.id).catch(() => {})));
+    li.append(button);
+    list.append(li);
+  }
+  $("downloads-section").hidden = shown.length === 0;
+}
+
 async function paintRecent(s) {
   let sessions = [];
   try {

@@ -447,3 +447,20 @@ test("command bar search ignores accents", async () => {
   const scored = fuzzyScore("é", "café");
   assert.deepEqual(scored.positions, [3], "positions line up with the original text");
 });
+
+test("error pipe: filter by level and group by source", async () => {
+  const { pipeSections } = await import("../src/hud/overlay.mjs");
+  const feed = [
+    { level: "error", message: "a", source: "app.js" },
+    { level: "warn", message: "b", source: "lib.js" },
+    { level: "error", message: "c", source: "app.js" },
+    { level: "error", message: "d" },
+  ];
+  const all = pipeSections(feed);
+  assert.deepEqual(all[0].traps.map((t) => t.message), ["d", "c", "b", "a"], "newest first");
+  assert.deepEqual(pipeSections(feed, { level: "warn" })[0].traps.map((t) => t.message), ["b"]);
+  assert.equal(pipeSections(feed, { level: "error" })[0].count, 3);
+  const grouped = pipeSections(feed, { bySource: true });
+  assert.deepEqual(grouped.map((g) => [g.source, g.count]), [["app.js", 2], [null, 1], ["lib.js", 1]]);
+  assert.deepEqual(pipeSections(null), [{ source: null, count: 0, traps: [] }]);
+});

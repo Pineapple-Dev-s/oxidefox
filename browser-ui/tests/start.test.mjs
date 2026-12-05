@@ -19,6 +19,9 @@ import {
   newerRelease,
   updateSize,
   withLiveLook,
+  TIPS,
+  tipOfTheDay,
+  recentDownloads,
   LIVE_KEYS,
   downloadText,
   onAccent,
@@ -289,4 +292,27 @@ test("the live look overrides the managed accent and theme, valid values only", 
   assert.deepEqual(withLiveLook(managed, null), managed);
   assert.deepEqual(withLiveLook(null, { theme: "system" }), { theme: "system" });
   assert.deepEqual([...LIVE_KEYS], ["accent", "theme"]);
+});
+
+test("tip of the day: same all day, both languages aligned", () => {
+  assert.equal(TIPS.fr.length, TIPS.en.length);
+  const morning = new Date(2026, 11, 2, 8, 0);
+  const evening = new Date(2026, 11, 2, 22, 0);
+  const tomorrow = new Date(2026, 11, 3, 8, 0);
+  assert.equal(tipOfTheDay("fr", morning), tipOfTheDay("fr", evening));
+  assert.notEqual(tipOfTheDay("fr", morning), tipOfTheDay("fr", tomorrow));
+  assert.equal(TIPS.en.indexOf(tipOfTheDay("en", morning)), TIPS.fr.indexOf(tipOfTheDay("fr", morning)));
+});
+
+test("recent downloads: complete files only, newest first", () => {
+  const items = [
+    { id: 1, state: "complete", filename: "C:\\Users\\a\\Downloads\\old.pdf", url: "https://www.example.com/old.pdf", endTime: "2026-12-01T10:00:00Z" },
+    { id: 2, state: "in_progress", filename: "/home/a/big.iso", url: "https://x.org/big.iso" },
+    { id: 3, state: "complete", filename: "/home/a/new.zip", url: "https://github.com/new.zip", endTime: "2026-12-02T10:00:00Z", exists: false },
+  ];
+  assert.deepEqual(recentDownloads(items), [
+    { id: 3, name: "new.zip", host: "github.com", exists: false },
+    { id: 1, name: "old.pdf", host: "example.com", exists: true },
+  ]);
+  assert.deepEqual(recentDownloads(null), []);
 });

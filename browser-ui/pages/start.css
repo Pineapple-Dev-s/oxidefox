@@ -73,6 +73,18 @@ body {
   background: var(--ox-green);
 }
 
+/* All is well: the daemon pill shrinks to its dot (the text stays as a
+   tooltip); it speaks up only when the daemon is unreachable. */
+.pill[data-up="true"] #daemon-text {
+  display: none;
+}
+
+.pill[data-up="true"] {
+  padding: 5px;
+  border-color: transparent;
+  background: transparent;
+}
+
 /* Next to the daemon pill; the update pill stays on the right. */
 .profile {
   margin-right: auto;
@@ -533,8 +545,13 @@ html:root.on-photo {
 
 /* ---- Recently closed ---- */
 
-:root.no-recent #recent-section {
+:root.no-recent #recent-section,
+:root.no-recent #downloads-section {
   display: none;
+}
+
+.tip {
+  max-width: 60ch;
 }
 
 .recent {

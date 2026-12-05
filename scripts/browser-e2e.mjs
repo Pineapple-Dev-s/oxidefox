@@ -247,7 +247,7 @@ async function tour(port) {
       console.log(`browser-e2e: settings page shows ${rows} settings`);
       await shot("02-settings");
       const extras = await run(
-        'window.scrollTo(0, document.body.scrollHeight); return { backups: !!document.getElementById("backups"), update: !!document.getElementById("update-now"), defaultBrowser: !!document.getElementById("make-default") };',
+        'window.scrollTo(0, document.body.scrollHeight); return { backups: !!document.getElementById("backups"), update: !!document.getElementById("update-now"), defaultBrowser: !!document.getElementById("make-default"), profiles: !!document.getElementById("profile-name"), jump: document.querySelectorAll("#jump a").length > 3 };',
       );
       if (extras) {
         for (const [name, present] of Object.entries(extras)) if (present) results.panels.push(name);

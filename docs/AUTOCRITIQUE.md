@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **235 faits** (cochés) et **275 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **238 faits** (cochés) et **272 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -20,7 +20,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 |---|---|---|
 | Démarrage et installation Windows | 27 | 40 |
 | Mises à jour | 9 | 20 |
-| Mémoire et performances | 18 | 40 |
+| Mémoire et performances | 19 | 40 |
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 14 | 20 |
@@ -39,19 +39,19 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Téléchargements | 3 | 10 |
 | Favoris et historique | 2 | 10 |
 | Lecture, PDF et médias | 6 | 10 |
-| Extensions | 3 | 10 |
+| Extensions | 4 | 10 |
 | Synchronisation | 1 | 5 |
 | Réseau et compatibilité web | 1 | 10 |
 | Entreprise et politiques | 8 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
-| Robustesse | 5 | 15 |
+| Robustesse | 6 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **235** | **510** |
+| **Total** | **238** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -155,7 +155,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Option pour désactiver les animations de l'interface
 - [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
 - [x] Ne pas charger les polices inutiles dans les pages internes
-- [ ] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
+- [x] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
 - [x] Afficher la mémoire utilisée dans les Réglages
 - [ ] Optimiser `Json` (nombres en f64, objets en BTreeMap) pour les grosses réponses
 - [ ] Streaming des grosses réponses du démon
@@ -506,7 +506,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Catalogue d'extensions recommandées (uBlock, Bitwarden…)
 - [ ] Avertir des extensions non maintenues
-- [ ] Mesurer la mémoire de chaque extension
+- [x] Mesurer la mémoire de chaque extension
 - [ ] Désactiver les extensions par profil
 - [x] Installer une extension .xpi par glisser-déposer (Gecko natif) : documenté
 - [ ] Mettre à jour uBlock Origin automatiquement (AMO)
@@ -589,7 +589,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Surveiller l'espace disque du profil
 - [x] Nettoyer les fichiers temporaires au démarrage
 - [x] Ne jamais bloquer le démarrage sur le réseau
-- [ ] Tolérer l'absence du démon (le navigateur fonctionne sans)
+- [x] Tolérer l'absence du démon (le navigateur fonctionne sans)
 - [ ] Gérer l'horloge système fausse (certificats)
 - [ ] Tests de chaos (tuer le démon, le moteur) en CI
 

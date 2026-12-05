@@ -81,6 +81,8 @@ user_pref("gfx.webrender.all", true);
 user_pref("gfx.webrender.compositor", true);
 // -1 follows the display's vsync; 120 pins the refresh driver so the m07
 // frame profiler and the m15 telemetry bar measure against a fixed budget.
+// The `memory` setting (saver, extreme) writes -1 after this file: a
+// software 120 Hz timer on a 60 Hz screen costs CPU and battery for nothing.
 user_pref("layout.frame_rate", 120);
 user_pref("gfx.canvas.accelerated", true);
 user_pref("media.hardware-video-decoding.enabled", true);

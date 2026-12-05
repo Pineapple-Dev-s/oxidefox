@@ -16,6 +16,14 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.6 — le plus léger possible :**
+- **Utilisation de la mémoire** (Réglages > Mémoire et performances) : *Économe* par défaut retire ce qui consomme sans servir (processus de réserve, nouvel onglet préchargé, miniatures, IA locale, données Firefox Suggest, cache arrière/avant réduit) ; *Extrême* garde deux processus de contenu, réserve l'isolation aux sites sensibles et supprime le cache arrière/avant.
+- **Onglets en veille** : après 30 minutes (réglable de 10 minutes à 4 heures, ou jamais), un onglet inutilisé libère sa mémoire et se recharge au clic. Jamais les onglets épinglés, ceux qui jouent du son ou partagent la caméra.
+- Les outils OxideFox ne sont plus chargés dans chaque page : seulement sur les serveurs locaux ou quand vous les utilisez.
+- **Comparaison visuelle** avec n'importe quelle adresse de référence, même d'un autre domaine (panneau latéral > Onion skin > « Capture address »).
+- Pour les agents IA : `traps.push` / `traps.recent` (erreurs des pages, secrets masqués) et `vault.upsert` / `vault.search` (compétences enregistrées) sur le démon.
+- Le démon refuse les requêtes JSON imbriquées à plus de 128 niveaux au lieu de planter, et ses fils de connexion utilisent 4 fois moins de pile.
+
 **Nouveau dans 0.5 :**
 - **Plusieurs profils** (Perso, Travail, Famille…) : Réglages > Système > « Profils OxideFox ». Chaque profil a ses favoris, mots de passe, cookies, réglages et sauvegardes, et son raccourci « OxideFox (Travail) » dans le menu Démarrer et sur le bureau. Ils peuvent être ouverts en même temps ; la page de démarrage affiche le profil en cours.
 - **Onglets conteneurs** (clic droit sur +) et **traduction des pages sur l'ordinateur**, sans rien envoyer en ligne.
@@ -49,6 +57,8 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
 
 macOS: the archive is the launcher package and needs an installed Firefox.
+
+New in 0.6 (lightest possible): a Memory use setting (Saver by default: no spare content process, no preloaded new tab, thumbnails, local AI or Suggest data, a shorter back/forward cache; Extreme: two content processes, isolation for sensitive sites only, no back/forward cache); sleeping tabs after 30 minutes (10 min to 4 h, or never; never pinned, audible or sharing tabs); the HUD loads into pages only on local servers or on use; m04 references from any address, cross-origin included; `traps.push`/`traps.recent` and `vault.upsert`/`vault.search` daemon methods for AI agents; the daemon refuses JSON nested deeper than 128 levels instead of crashing, and its connection threads use a quarter of the default stack.
 
 New in 0.5: separate profiles (Settings > System > OxideFox profiles, or `oxidefox users new Work`), each with its own bookmarks, passwords, settings, backups and an "OxideFox (Work)" shortcut, runnable side by side; container tabs and on-device page translation; autoplay blocking, Picture-in-Picture button and ask-where-to-save downloads; a What's new page after updates and a section bar in Settings; drag-and-drop (or <kbd>Alt</kbd>+arrows) reordering of pinned sites.
 

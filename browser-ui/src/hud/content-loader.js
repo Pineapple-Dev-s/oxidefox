@@ -1,18 +1,76 @@
 /*
- * content-loader.js — the HUD's classic content script.
+ * content-loader.js — the HUD's classic page script (registered by the
+ * background page with `contentScripts.register`, see memory-model.mjs).
  *
- * Content scripts cannot be ES modules, so this tiny loader imports the real
- * HUD (`content.mjs`) from the extension package. It is idempotent: the
- * background page may inject it again into tabs that predate the add-on.
+ * Content scripts cannot be ES modules, so this loader imports the real HUD
+ * (`content.mjs` and its capability modules) from the extension package —
+ * but only when it is needed, to keep every tab light:
+ *
+ * - on local dev servers (localhost, 127.0.0.1, *.localhost, file:) right
+ *   away, so the error pipe and Ctrl/Cmd+K work from the first moment;
+ * - elsewhere on first use: a HUD action from the background (keyboard
+ *   shortcut, menu, command bar), or the Alt key (Alt+Click steals an
+ *   element; an Alt+Click that arrives first is replayed once loaded).
+ *
+ * It is idempotent: the background may inject it again into older tabs.
  */
 (() => {
   "use strict";
-  if (window.__oxidefoxHudLoading) return;
-  window.__oxidefoxHudLoading = true;
-  import(browser.runtime.getURL("src/hud/content.mjs"))
-    .then((hud) => hud.boot())
-    .catch((err) => {
-      window.__oxidefoxHudLoading = false;
-      console.warn("[OxideFox] HUD failed to load:", err);
-    });
+  if (window.__oxidefoxHudLoader) return;
+  const ACTION = "oxidefox:action";
+  let booting = null;
+  const load = () =>
+    (booting ??= import(browser.runtime.getURL("src/hud/content.mjs"))
+      .then((hud) => hud.boot({ listen: false }))
+      .catch((err) => {
+        booting = null;
+        console.warn("[OxideFox] HUD failed to load:", err);
+        throw err;
+      }));
+  window.__oxidefoxHudLoader = { load };
+
+  // The single message listener: every page action goes through the HUD.
+  browser.runtime.onMessage.addListener((message) => {
+    if (!message || message.type !== ACTION) return undefined;
+    return load().then(
+      (hud) => hud.handle(message),
+      (err) => ({ ok: false, error: String(err?.message ?? err) }),
+    );
+  });
+
+  const host = location.hostname.toLowerCase();
+  const local =
+    location.protocol === "file:" ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "[::1]" ||
+    /^127\.\d+\.\d+\.\d+$/.test(host);
+  if (local) {
+    load().catch(() => {});
+    return;
+  }
+
+  const off = () => {
+    removeEventListener("keydown", onKey, true);
+    removeEventListener("click", onClick, true);
+  };
+  const onKey = (event) => {
+    if (event.key !== "Alt") return;
+    off();
+    load().catch(() => {});
+  };
+  // Alt was pressed outside the page (e.g. in the address bar): keep the
+  // site from acting on this click and steal the element once loaded.
+  const onClick = (event) => {
+    if (!event.altKey || !event.isTrusted) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    off();
+    const target = event.target;
+    load()
+      .then((hud) => hud.stealAt?.(target))
+      .catch(() => {});
+  };
+  addEventListener("keydown", onKey, true);
+  addEventListener("click", onClick, true);
 })();

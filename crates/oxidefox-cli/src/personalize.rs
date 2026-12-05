@@ -56,6 +56,71 @@ fn s(v: &str) -> Pref {
     Pref::Str(v.to_string())
 }
 
+/// Gecko prefs for a `memory` level. `standard` keeps Firefox's defaults.
+///
+/// `saver` removes memory that buys little: the spare pre-launched content
+/// process, the preloaded new tab, tab warming, page thumbnails, the local
+/// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache and long
+/// undo lists; tabs unload early when the system runs low, and the refresh
+/// driver follows the display instead of a fixed 120 Hz.
+///
+/// `extreme` adds: two shared content processes, site isolation only for
+/// high-value sites (those with logins), no back/forward page cache, no
+/// background reader-mode parsing, no tab hover thumbnails and a 256 MB
+/// image cache cap.
+pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
+    if level == "standard" {
+        return Vec::new();
+    }
+    let extreme = level == "extreme";
+    let mut out: Vec<(&'static str, Pref)> = vec![
+        ("dom.ipc.processPrelaunch.enabled", Pref::Bool(false)),
+        ("browser.newtab.preload", Pref::Bool(false)),
+        ("browser.tabs.remote.warmup.enabled", Pref::Bool(false)),
+        (
+            "browser.pagethumbnails.capturing_disabled",
+            Pref::Bool(true),
+        ),
+        ("browser.ml.enable", Pref::Bool(false)),
+        ("browser.ml.chat.enabled", Pref::Bool(false)),
+        ("browser.ml.linkPreview.enabled", Pref::Bool(false)),
+        ("browser.tabs.groups.smart.enabled", Pref::Bool(false)),
+        ("browser.urlbar.quicksuggest.enabled", Pref::Bool(false)),
+        ("layout.frame_rate", Pref::Int(-1)),
+        ("browser.tabs.unloadOnLowMemory", Pref::Bool(true)),
+        (
+            "browser.low_commit_space_threshold_mb",
+            Pref::Int(if extreme { 1536 } else { 768 }),
+        ),
+        (
+            "browser.tabs.min_inactive_duration_before_unload",
+            Pref::Int(if extreme { 120_000 } else { 300_000 }),
+        ),
+        (
+            "browser.sessionhistory.max_total_viewers",
+            Pref::Int(if extreme { 0 } else { 2 }),
+        ),
+        (
+            "browser.sessionstore.max_tabs_undo",
+            Pref::Int(if extreme { 5 } else { 10 }),
+        ),
+        ("browser.sessionstore.max_windows_undo", Pref::Int(1)),
+    ];
+    if extreme {
+        out.extend([
+            ("dom.ipc.processCount", Pref::Int(2)),
+            ("fission.webContentIsolationStrategy", Pref::Int(2)),
+            ("reader.parse-on-load.enabled", Pref::Bool(false)),
+            (
+                "browser.tabs.hoverPreview.showThumbnails",
+                Pref::Bool(false),
+            ),
+            ("image.mem.surfacecache.max_size_kb", Pref::Int(262_144)),
+        ]);
+    }
+    out
+}
+
 /// The prefs implied by `config`, in write order.
 pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     let mut out: Vec<(&'static str, Pref)> = Vec::new();
@@ -95,6 +160,7 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "browser.translations.enable",
         Pref::Bool(config.translations),
     ));
+    out.extend(memory_prefs(&config.memory));
     out.push((
         "browser.search.suggest.enabled",
         Pref::Bool(config.search_suggestions),
@@ -345,6 +411,11 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
     map.insert("searchUrl".into(), Json::String(engine.url));
     map.insert("language".into(), Json::String(config.language.clone()));
     map.insert("checkUpdates".into(), Json::Bool(config.check_updates));
+    map.insert("memory".into(), Json::String(config.memory.clone()));
+    map.insert(
+        "tabSleepMinutes".into(),
+        Json::Number(f64::from(config::tab_sleep_minutes(config))),
+    );
     map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
     map.insert("version".into(), Json::String(release_version().into()));
     Json::Object(map)
@@ -458,6 +529,31 @@ mod tests {
 
     fn pref<'a>(list: &'a [(&'static str, Pref)], name: &str) -> Option<&'a Pref> {
         list.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| v)
+    }
+
+    #[test]
+    fn memory_levels_trim_progressively() {
+        let mut c = Config::default();
+        let saver = prefs(&c);
+        assert_eq!(
+            pref(&saver, "dom.ipc.processPrelaunch.enabled"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(pref(&saver, "layout.frame_rate"), Some(&Pref::Int(-1)));
+        assert!(pref(&saver, "fission.webContentIsolationStrategy").is_none());
+        c.memory = "extreme".into();
+        let extreme = prefs(&c);
+        assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
+        assert_eq!(
+            pref(&extreme, "browser.sessionhistory.max_total_viewers"),
+            Some(&Pref::Int(0))
+        );
+        c.memory = "standard".into();
+        assert!(memory_prefs(&c.memory).is_empty());
+        assert!(pref(&prefs(&c), "browser.newtab.preload").is_none());
+        let managed = managed_storage(&Config::default(), 9477);
+        assert_eq!(managed["tabSleepMinutes"], Json::Number(30.0));
+        assert_eq!(managed["memory"], Json::String("saver".into()));
     }
 
     #[test]

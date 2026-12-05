@@ -128,6 +128,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `font_size` · `smooth_scrolling` | page text size 10–32 px · `true` / `false` | `16` · `true` |
 | `autoplay` · `downloads_ask` · `pip_button` | `allow` / `block_audio` / `block_all` · ask where to save · Picture-in-Picture button | `block_audio` · `false` · `true` |
 | `containers` · `translations` | container tabs · on-device page translation | `true` · `true` |
+| `memory` · `tab_sleep` | `standard`, `saver`, `extreme` (see [Memory](ARCHITECTURE.md#memory)) · unload unused background tabs after `off`, `10m`, `30m`, `1h`, `4h` | `saver` · `30m` |
 | `site_theme` | colour scheme sites are asked for: `browser`, `system`, `dark`, `light` | `browser` |
 | `warn_on_close` · `ctrl_tab_recent` | ask before closing several tabs · Ctrl+Tab in recently used order | `true` · `false` |
 | `search_suggestions` | address-bar suggestions from the search engine (sends what you type) | `true` |

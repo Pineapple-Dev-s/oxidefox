@@ -15,6 +15,7 @@ import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
+import { pageScriptMatches, sleepCandidates, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -309,6 +310,8 @@ export function createBackground(browser, deps = {}) {
         return captures().then((list) => ok({ captures: list }));
       case MSG.WORKSPACES:
         return workspaces().catch((err) => fail(err));
+      case MSG.CAPTURE_URL:
+        return captureUrl(message.url).catch((err) => fail(err));
       case MSG.RESTART_BROWSER:
         return restartBrowser().catch((err) => fail(err));
       case MSG.SETTINGS:
@@ -413,6 +416,86 @@ export function createBackground(browser, deps = {}) {
     return true;
   }
 
+  /**
+   * Screenshot any web page — cross-origin pages included, which a page or an
+   * iframe can never read — for m04 references. The page opens in a
+   * background tab of the current window, is captured once loaded, then
+   * closed. An already-open tab on the same URL is captured in place.
+   * @param {unknown} url  An http(s) URL.
+   * @returns {Promise<{ ok: boolean, dataUrl?: string, title?: string, error?: string }>}
+   */
+  async function captureUrl(url) {
+    let target;
+    try {
+      target = new URL(String(url));
+    } catch {
+      return fail("enter a full http(s) address, e.g. https://example.com");
+    }
+    if (!/^https?:$/.test(target.protocol)) return fail("only http(s) pages can be captured");
+    if (!browser.tabs?.captureTab) return fail("this browser cannot capture background tabs");
+    const timers = deps.timers ?? globalThis;
+    const sleep = (ms) => new Promise((r) => timers.setTimeout(r, ms));
+    const open = (await browser.tabs.query({ url: target.href }).catch(() => [])).find((t) => !t.discarded);
+    const tab = open ?? (await browser.tabs.create({ url: target.href, active: false }));
+    try {
+      for (let i = 0; i < 100; i += 1) {
+        const now = await browser.tabs.get(tab.id);
+        if (now.status === "complete") break;
+        await sleep(150);
+      }
+      await sleep(open ? 0 : 400); // let late layout and web fonts settle
+      const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png" });
+      const { title = "" } = await browser.tabs.get(tab.id).catch(() => ({}));
+      return ok({ dataUrl, title, url: target.href });
+    } finally {
+      if (!open) await browser.tabs.remove(tab.id).catch(() => {});
+    }
+  }
+
+  /** The memory settings handed over through `storage.managed`. */
+  async function memorySettings() {
+    try {
+      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes"])) ?? {};
+      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 30 };
+    } catch {
+      return { memory: "saver", tabSleepMinutes: 30 };
+    }
+  }
+
+  let pageScript = null;
+  /**
+   * Register the HUD's page loader for the sites the memory level allows
+   * (every site, or only local dev servers in `extreme`).
+   * @param {unknown} memory
+   * @returns {Promise<string[]>} the match patterns
+   */
+  async function registerPageScript(memory) {
+    const matches = pageScriptMatches(memory);
+    if (!browser.contentScripts?.register) return matches;
+    await pageScript?.unregister?.().catch?.(() => {});
+    pageScript = await browser.contentScripts.register({
+      matches,
+      js: [{ file: "/src/hud/content-loader.js" }],
+      runAt: "document_idle",
+      allFrames: false,
+    });
+    return matches;
+  }
+
+  let sleepAfter = 0;
+  /**
+   * Put the tabs unused for the `tab_sleep` delay to sleep.
+   * @returns {Promise<number[]>} the tabs discarded
+   */
+  async function sleepTabs() {
+    if (!sleepAfter || !browser.tabs?.discard) return [];
+    const now = (deps.now ?? Date.now)();
+    const tabs = await browser.tabs.query({ discarded: false, active: false }).catch(() => []);
+    const ids = sleepCandidates(tabs, { now, minutes: sleepAfter });
+    if (ids.length) await browser.tabs.discard(ids).catch(() => {});
+    return ids;
+  }
+
   /** Wire every listener and start the daemon connection. */
   async function install() {
     browser.runtime.onInstalled?.addListener((details) => {
@@ -433,9 +516,14 @@ export function createBackground(browser, deps = {}) {
     restoreAfterRestart().catch(() => 0);
     const timers = deps.timers ?? globalThis;
     timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
+    const memory = await memorySettings();
+    // A refused pattern must never leave pages without the HUD.
+    await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
+    sleepAfter = sleepMinutes(memory.tabSleepMinutes);
+    if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
   }
 
-  return { daemon, install, maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

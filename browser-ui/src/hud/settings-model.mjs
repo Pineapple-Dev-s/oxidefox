@@ -51,6 +51,7 @@ export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
   { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "drm"] },
   { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "downloads_ask", "containers", "translations"] },
+  { id: "memory", keys: ["memory", "tab_sleep"] },
   { id: "privacy", keys: ["privacy", "https_only", "search_suggestions", "doh", "clear_on_exit", "check_updates"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
@@ -59,7 +60,7 @@ export const GROUPS = Object.freeze([
 export const LABELS = Object.freeze({
   fr: {
     title: "Réglages OxideFox",
-    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", privacy: "Vie privée et sécurité", advanced: "Avancé" },
+    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", memory: "Mémoire et performances", privacy: "Vie privée et sécurité", advanced: "Avancé" },
     keys: {
       theme: "Thème",
       accent: "Couleur d'accent",
@@ -78,6 +79,8 @@ export const LABELS = Object.freeze({
       downloads_ask: "Demander où enregistrer les téléchargements",
       pip_button: "Bouton Picture-in-Picture",
       containers: "Onglets conteneurs",
+      memory: "Utilisation de la mémoire",
+      tab_sleep: "Mettre les onglets en veille",
       translations: "Traduction des pages",
       search_suggestions: "Suggestions de recherche",
       ctrl_tab_recent: "Ctrl+Tab par ordre d'utilisation",
@@ -109,6 +112,8 @@ export const LABELS = Object.freeze({
       autoplay: "Les vidéos qui démarrent seules : autorisées, muettes jusqu'au clic, ou bloquées.",
       downloads_ask: "Sinon, tout va dans le dossier Téléchargements.",
       pip_button: "Regarder une vidéo dans une petite fenêtre qui reste au premier plan.",
+      memory: "Économe : retire ce qui consomme sans servir (processus de réserve, préchargements, IA locale…). Extrême : la plus petite empreinte possible (moins de processus, isolation réservée aux sites sensibles). Standard : réglages de Firefox.",
+      tab_sleep: "Les onglets inutilisés sont déchargés de la mémoire et se rechargent au clic. Jamais pour les onglets épinglés, ceux qui jouent du son ou partagent la caméra.",
       containers: "Séparez travail, achats, banque… : chaque conteneur a ses propres cookies et connexions (clic droit sur +).",
       translations: "Propose de traduire les pages étrangères, sur l'ordinateur : rien n'est envoyé en ligne.",
       search_suggestions: "Propositions du moteur pendant la saisie (ce que vous tapez lui est envoyé).",
@@ -184,6 +189,8 @@ export const LABELS = Object.freeze({
       language: { auto: "Automatique (système)" },
       density: { normal: "Normale", compact: "Compacte", touch: "Tactile" },
       autoplay: { allow: "Autoriser", block_audio: "Muettes jusqu'au clic", block_all: "Bloquer" },
+      memory: { standard: "Standard", saver: "Économe (recommandé)", extreme: "Extrême" },
+      tab_sleep: { off: "Jamais", "10m": "Après 10 minutes", "30m": "Après 30 minutes", "1h": "Après 1 heure", "4h": "Après 4 heures" },
       site_theme: { browser: "Comme OxideFox", system: "Comme le système", dark: "Sombre", light: "Clair" },
       bookmarks_bar: { always: "Toujours", newtab: "Sur les nouveaux onglets", never: "Jamais" },
       clear_on_exit: { none: "Rien", cookies: "Cookies et données de sites", history: "Historique et session", all: "Tout" },
@@ -191,7 +198,7 @@ export const LABELS = Object.freeze({
   },
   en: {
     title: "OxideFox settings",
-    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", privacy: "Privacy & security", advanced: "Advanced" },
+    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", memory: "Memory and performance", privacy: "Privacy & security", advanced: "Advanced" },
     keys: {
       theme: "Theme",
       accent: "Accent colour",
@@ -210,6 +217,8 @@ export const LABELS = Object.freeze({
       downloads_ask: "Ask where to save downloads",
       pip_button: "Picture-in-Picture button",
       containers: "Container tabs",
+      memory: "Memory use",
+      tab_sleep: "Put tabs to sleep",
       translations: "Page translation",
       search_suggestions: "Search suggestions",
       ctrl_tab_recent: "Ctrl+Tab in recently used order",
@@ -241,6 +250,8 @@ export const LABELS = Object.freeze({
       autoplay: "Videos that start by themselves: allowed, silent until clicked, or blocked.",
       downloads_ask: "Otherwise everything goes to the Downloads folder.",
       pip_button: "Watch a video in a small window that stays on top.",
+      memory: "Saver: removes what costs memory for nothing (spare processes, preloading, local AI…). Extreme: the smallest footprint (fewer processes, isolation for sensitive sites only). Standard: Firefox's defaults.",
+      tab_sleep: "Unused tabs are unloaded from memory and reload when clicked. Never pinned tabs, tabs playing sound or sharing the camera.",
       containers: "Keep work, shopping, banking… apart: each container has its own cookies and logins (right-click +).",
       translations: "Offers to translate foreign pages, on the computer: nothing is sent online.",
       search_suggestions: "Engine suggestions as you type (what you type is sent to it).",

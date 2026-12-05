@@ -34,7 +34,7 @@ const manifest = JSON.parse(await readFile(join(UI, "manifest.json"), "utf8"));
 test("manifest references only files that exist", async () => {
   const refs = [
     manifest.background.page,
-    ...manifest.content_scripts.flatMap((c) => c.js),
+    "src/hud/content-loader.js",
     manifest.devtools_page,
     manifest.sidebar_action.default_panel,
     manifest.sidebar_action.default_icon,
@@ -61,7 +61,7 @@ test("manifest is a clean Firefox MV2 manifest", () => {
   assert.equal(manifest.manifest_version, 2);
   assert.equal(manifest.applications, undefined, "use browser_specific_settings only");
   assert.equal(manifest.browser_specific_settings.gecko.id, "oxidefox@oxidefox.dev");
-  assert.ok(manifest.content_scripts.every((c) => c.js.every((f) => f.endsWith(".js"))), "content scripts must be classic scripts");
+  assert.equal(manifest.content_scripts, undefined, "the page loader is registered at run time (memory levels)");
   assert.ok(manifest.web_accessible_resources.includes("src/*"), "content.mjs must be importable from the loader");
   assert.match(manifest.content_security_policy, /connect-src[^;]*ws:\/\/127\.0\.0\.1:\*/);
   assert.match(manifest.content_security_policy, /script-src 'self'/);
@@ -213,7 +213,7 @@ function fakeBrowser() {
       sendMessage: async () => {},
       getURL: (p) => `moz-extension://uuid/${p}`,
       openOptionsPage: async () => {},
-      getManifest: () => ({ version: "0.5.0" }),
+      getManifest: () => ({ version: "0.6.0" }),
       onMessage: { addListener: (f) => listeners.message.push(f) },
     },
     storage: {
@@ -394,8 +394,8 @@ test("background shows what's new once per feature update, never for patches", a
   const { browser, created } = fakeBrowser();
   const bg = createBackground(browser, offlineDeps());
   assert.equal(await bg.maybeWhatsNew({ reason: "install" }), false);
-  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.5.0" }), false, "same feature release");
+  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.6.0" }), false, "same feature release");
   assert.equal(await bg.maybeWhatsNew({ reason: "browser_update", previousVersion: "0.3.0" }), false);
-  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.4.0" }), true);
-  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/whats-new.html?from=0.4.0");
+  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.5.0" }), true);
+  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/whats-new.html?from=0.5.0");
 });

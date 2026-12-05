@@ -495,6 +495,18 @@ fn options(key: &str) -> Option<Json> {
                     .map(|(id, _)| (id.to_string(), id.to_string())),
             )
             .collect(),
+        "memory" => vec![
+            ("standard".into(), "Standard".into()),
+            ("saver".into(), "Saver".into()),
+            ("extreme".into(), "Extreme".into()),
+        ],
+        "tab_sleep" => vec![
+            ("off".into(), "Never".into()),
+            ("10m".into(), "After 10 minutes".into()),
+            ("30m".into(), "After 30 minutes".into()),
+            ("1h".into(), "After 1 hour".into()),
+            ("4h".into(), "After 4 hours".into()),
+        ],
         "autoplay" => vec![
             ("allow".into(), "Allow".into()),
             ("block_audio".into(), "Silent until clicked".into()),

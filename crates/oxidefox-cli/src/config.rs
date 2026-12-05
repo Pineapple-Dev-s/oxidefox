@@ -88,6 +88,14 @@ pub struct Config {
     /// Media autoplay: `"allow"`, `"block_audio"` (sound only after a
     /// click) or `"block_all"`.
     pub autoplay: String,
+    /// Memory use: `"standard"` (Firefox's defaults), `"saver"` (trims what
+    /// costs RAM without being noticed) or `"extreme"` (the smallest
+    /// footprint: fewer content processes, isolation for sensitive sites
+    /// only, no back/forward page cache).
+    pub memory: String,
+    /// Put tabs to sleep (unload them, they reload on click) after this long
+    /// in the background: `"off"`, `"10m"`, `"30m"`, `"1h"` or `"4h"`.
+    pub tab_sleep: String,
     /// Ask where to save each download instead of using the Downloads
     /// folder.
     pub downloads_ask: bool,
@@ -144,6 +152,8 @@ impl Default for Config {
             font_size: 16,
             smooth_scrolling: true,
             autoplay: "block_audio".into(),
+            memory: "saver".into(),
+            tab_sleep: "30m".into(),
             downloads_ask: false,
             pip_button: true,
             containers: true,
@@ -219,6 +229,26 @@ pub const SEARCH_ENGINES: &[SearchEngine] = &[
 /// Search engines Firefox always ships under these exact names; the others
 /// are added through the `SearchEngines` policy.
 pub const BUILT_IN_ENGINES: &[&str] = &["duckduckgo", "google", "bing"];
+
+/// Accepted `memory` values.
+pub const MEMORY: &[&str] = &["standard", "saver", "extreme"];
+
+/// Accepted `tab_sleep` values, with their length in minutes (0: never).
+pub const TAB_SLEEP: &[(&str, u32)] = &[
+    ("off", 0),
+    ("10m", 10),
+    ("30m", 30),
+    ("1h", 60),
+    ("4h", 240),
+];
+
+/// Minutes in the background before a tab sleeps (0: never).
+pub fn tab_sleep_minutes(config: &Config) -> u32 {
+    TAB_SLEEP
+        .iter()
+        .find(|(name, _)| *name == config.tab_sleep)
+        .map_or(30, |(_, minutes)| *minutes)
+}
 
 /// Accepted `autoplay` values.
 pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
@@ -339,6 +369,16 @@ pub const KEYS: &[KeyDoc] = &[
         key: "smooth_scrolling",
         values: "true | false",
         help: "animate scrolling with the wheel and the keyboard",
+    },
+    KeyDoc {
+        key: "memory",
+        values: "standard | saver | extreme",
+        help: "memory use: Firefox defaults, trimmed (default), or the smallest footprint",
+    },
+    KeyDoc {
+        key: "tab_sleep",
+        values: "off | 10m | 30m | 1h | 4h",
+        help: "unload background tabs after this long; they reload when clicked",
     },
     KeyDoc {
         key: "autoplay",
@@ -601,6 +641,11 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "smooth_scrolling" => config.smooth_scrolling = want_bool(value)?,
         "warn_on_close" => config.warn_on_close = want_bool(value)?,
         "autoplay" => config.autoplay = want_choice(value, AUTOPLAY)?,
+        "memory" => config.memory = want_choice(value, MEMORY)?,
+        "tab_sleep" => {
+            let names: Vec<&str> = TAB_SLEEP.iter().map(|(name, _)| *name).collect();
+            config.tab_sleep = want_choice(value, &names)?;
+        }
         "downloads_ask" => config.downloads_ask = want_bool(value)?,
         "pip_button" => config.pip_button = want_bool(value)?,
         "containers" => config.containers = want_bool(value)?,
@@ -728,6 +773,8 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "density"
                         | "site_theme"
                         | "autoplay"
+                        | "memory"
+                        | "tab_sleep"
                         | "bookmarks_bar"
                 ) =>
             {
@@ -761,6 +808,8 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
         "warn_on_close" => Json::Bool(config.warn_on_close),
         "autoplay" => Json::String(config.autoplay.clone()),
+        "memory" => Json::String(config.memory.clone()),
+        "tab_sleep" => Json::String(config.tab_sleep.clone()),
         "downloads_ask" => Json::Bool(config.downloads_ask),
         "pip_button" => Json::Bool(config.pip_button),
         "containers" => Json::Bool(config.containers),
@@ -1147,6 +1196,12 @@ mod tests {
         apply(&mut c, "autoplay", &value_from_cli("autoplay", "block_all")).unwrap();
         assert_eq!(c.autoplay, "block_all");
         assert!(apply(&mut c, "autoplay", &Json::String("sometimes".into())).is_err());
+        assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("saver", 30));
+        apply(&mut c, "memory", &value_from_cli("memory", "extreme")).unwrap();
+        apply(&mut c, "tab_sleep", &value_from_cli("tab_sleep", "10m")).unwrap();
+        assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("extreme", 10));
+        assert!(apply(&mut c, "memory", &Json::String("huge".into())).is_err());
+        assert!(apply(&mut c, "tab_sleep", &Json::String("5m".into())).is_err());
         apply(
             &mut c,
             "downloads_ask",

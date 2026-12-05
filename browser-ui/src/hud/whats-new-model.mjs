@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.6",
+    fr: [
+      "Moins de mémoire : le réglage « Utilisation de la mémoire » est sur Économe (processus de réserve, préchargements et IA locale retirés). Extrême réduit encore l'empreinte.",
+      "Onglets en veille : les onglets inutilisés depuis 30 minutes libèrent leur mémoire et se rechargent au clic (jamais les épinglés, ni ceux qui jouent du son).",
+      "Les outils OxideFox ne se chargent plus dans chaque page : seulement quand vous les utilisez.",
+      "Comparaison visuelle (m04) avec n'importe quel site de référence, même d'un autre domaine.",
+      "Les erreurs des pages et les compétences enregistrées sont partagées avec vos agents IA par le démon.",
+    ],
+    en: [
+      "Less memory: the \"Memory use\" setting is on Saver (spare processes, preloading and local AI removed). Extreme goes further.",
+      "Sleeping tabs: tabs unused for 30 minutes free their memory and reload when clicked (never pinned ones, nor those playing sound).",
+      "OxideFox's tools no longer load into every page: only when you use them.",
+      "Visual comparison (m04) against any reference site, even on another domain.",
+      "Page errors and saved skills are shared with your AI agents through the daemon.",
+    ],
+  },
+  {
     version: "0.5",
     fr: [
       "Plusieurs profils (Perso, Travail…) : Réglages > Système > Profils OxideFox. Chacun a ses favoris, mots de passe et réglages, et son raccourci.",

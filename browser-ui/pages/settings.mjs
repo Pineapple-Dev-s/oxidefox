@@ -149,6 +149,9 @@ function applyFilter() {
     set.hidden = !(whole || visible > 0 || own);
     if (!set.hidden) shown += 1;
   }
+  for (const chip of document.querySelectorAll("#jump a")) {
+    chip.hidden = Boolean(document.getElementById(chip.hash.slice(1))?.hidden);
+  }
   $("no-match").textContent = query ? L.noMatch(query) : "";
   $("no-match").hidden = shown > 0 || !query;
 }
@@ -159,6 +162,7 @@ function render(lang) {
   fields = [];
   for (const group of buildForm(snapshot, lang)) {
     const set = document.createElement("fieldset");
+    set.id = `group-${group.id}`;
     const legend = document.createElement("legend");
     legend.textContent = group.title;
     set.append(legend);
@@ -425,6 +429,48 @@ function backupsSection(initial, lang) {
   return set;
 }
 
+/**
+ * One chip per section, to jump around the (long) page; the section in view
+ * is highlighted.
+ */
+function paintJump() {
+  const nav = $("jump");
+  const sets = [...document.querySelectorAll("main.settings fieldset[id]")];
+  const chips = sets.map((set) => {
+    const a = document.createElement("a");
+    a.href = `#${set.id}`;
+    a.textContent = set.querySelector("legend")?.textContent ?? set.id;
+    a.addEventListener("click", (event) => {
+      event.preventDefault();
+      set.scrollIntoView({ behavior: "smooth", block: "start" });
+      history.replaceState(null, "", `#${set.id}`);
+    });
+    return a;
+  });
+  nav.replaceChildren(...chips);
+  // The current section: the last one whose top has passed under the bar,
+  // or the last one when the page is scrolled to the end.
+  let queued = false;
+  const spy = () => {
+    queued = false;
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    let current = sets[0];
+    for (const set of sets) if (set.getBoundingClientRect().top <= 120) current = set;
+    if (atEnd) current = sets.at(-1);
+    for (const a of chips) a.classList.toggle("current", a.hash === `#${current?.id}`);
+  };
+  addEventListener("scroll", () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(spy);
+    }
+  }, { passive: true });
+  spy();
+  // Opened with a #section (e.g. from the start page): go there.
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target) target.scrollIntoView({ block: "start" });
+}
+
 async function systemSection() {
   const [defaults, update] = await Promise.all(
     ["browser.default.get", "browser.update.get"].map((m) => rpc(m).catch(() => null)),
@@ -435,6 +481,7 @@ async function systemSection() {
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
   const set = document.createElement("fieldset");
+  set.id = "system";
   const legend = document.createElement("legend");
   legend.textContent = L.system;
   set.append(legend, ...rows);
@@ -514,6 +561,7 @@ async function main() {
   }
   await systemSection();
   await showBackups(lang);
+  paintJump();
   rpc("browser.info")
     .then((info) => info?.safeMode && banner(L.safeMode, "error"))
     .catch(() => {});

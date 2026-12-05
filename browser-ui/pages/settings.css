@@ -330,3 +330,42 @@ button.inline:disabled {
 .row small a {
   color: var(--ox-accent);
 }
+
+/* ---- Section jump bar ---- */
+
+.jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0;
+  margin: 8px 0 12px;
+  background: color-mix(in srgb, var(--ox-obsidian) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.jump:empty {
+  display: none;
+}
+
+.jump a {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.jump a:hover,
+.jump a.current {
+  color: var(--ox-titanium);
+  border-color: var(--ox-accent);
+}
+
+fieldset[id] {
+  scroll-margin-top: 64px;
+}

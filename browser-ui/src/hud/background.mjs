@@ -16,7 +16,7 @@ import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLab
 import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl } from "./start-model.mjs";
-import { pageScriptMatches, sleepCandidates, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
+import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -534,14 +534,23 @@ export function createBackground(browser, deps = {}) {
   let sleepAfter = 0;
   let sleepExceptions = [];
   /**
-   * Put the tabs unused for the `tab_sleep` delay to sleep.
+   * Put the tabs unused for the `tab_sleep` delay to sleep, except those
+   * holding unsent text (a page that cannot be probed is treated as clean).
    * @returns {Promise<number[]>} the tabs discarded
    */
   async function sleepTabs() {
     if (!sleepAfter || !browser.tabs?.discard) return [];
     const now = (deps.now ?? Date.now)();
     const tabs = await browser.tabs.query({ discarded: false, active: false }).catch(() => []);
-    const ids = sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions });
+    const candidates = sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions });
+    const unsent = await Promise.all(
+      candidates.map((id) =>
+        Promise.resolve()
+          .then(() => browser.tabs.executeScript(id, { code: UNSENT_INPUT_PROBE }))
+          .then((results) => results?.[0] === true, () => false),
+      ),
+    );
+    const ids = candidates.filter((_, i) => !unsent[i]);
     if (ids.length) await browser.tabs.discard(ids).catch(() => {});
     return ids;
   }

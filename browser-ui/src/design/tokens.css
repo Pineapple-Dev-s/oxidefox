@@ -13,7 +13,8 @@
   --ox-green: #10b981;
 
   /* Typography */
-  --ox-font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  /* The system interface font: no web font is ever downloaded. */
+  --ox-font-sans: system-ui, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
   --ox-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Radii & elevation */

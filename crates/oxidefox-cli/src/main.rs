@@ -38,7 +38,28 @@ use oxidefox_protocol::Json;
 
 use profile::{ProfileOptions, DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT};
 
+/// `oxidefox help | head` closes stdout early; `println!` then panics. A
+/// closed pipe is not an error for a command-line tool: leave quietly.
+fn quiet_on_closed_pipe() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| info.payload().downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        // EPIPE on Unix, ERROR_NO_DATA ("the pipe is being closed") on Windows.
+        let closed = message.contains("(os error 32)") || message.contains("(os error 232)");
+        if message.starts_with("failed printing to std") && closed {
+            std::process::exit(0);
+        }
+        default(info);
+    }));
+}
+
 fn main() -> ExitCode {
+    quiet_on_closed_pipe();
     let mut args: Vec<String> = std::env::args().collect();
     // A global `--user <name>` selects an extra OxideFox profile for any
     // command (launch, config, backup, doctor, …).
@@ -661,6 +682,11 @@ fn cmd_serve(rest: &[String]) -> ExitCode {
     }
 }
 
+/// Delay between two connection attempts to a daemon that is starting.
+const CONNECT_RETRY: Duration = Duration::from_millis(100);
+/// How long a single JSON-RPC call may take (a capability can be slow).
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// Send one line-protocol request to `127.0.0.1:port`, retrying the connect
 /// until `wait` has elapsed.
 fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<Json, String> {
@@ -671,10 +697,10 @@ fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<
             Err(err) if start.elapsed() >= wait => {
                 return Err(format!("no daemon on 127.0.0.1:{port}: {err}"))
             }
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => std::thread::sleep(CONNECT_RETRY),
         }
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_read_timeout(Some(CALL_TIMEOUT));
     let request = Json::obj(vec![
         ("jsonrpc", Json::String("2.0".into())),
         ("id", Json::Number(1.0)),

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { LOCAL_MATCHES, pageScriptMatches, sleepCandidates, sleepMinutes } from "../src/hud/memory-model.mjs";
+import { LOCAL_MATCHES, pageScriptMatches, sleepCandidates, sleepMinutes, UNSENT_INPUT_PROBE } from "../src/hud/memory-model.mjs";
 import { createBackground } from "../src/hud/background.mjs";
 
 const MIN = 60 * 1000;
@@ -48,7 +48,7 @@ test("only idle background web tabs go to sleep", () => {
   assert.deepEqual(sleepCandidates(mail, { now, minutes: 30, exceptions: ["mail.example.org"] }), [22], "exceptions and their subdomains stay awake");
 });
 
-function fake(managed) {
+function fake(managed, unsent = []) {
   const registered = [];
   const discarded = [];
   const intervals = [];
@@ -65,6 +65,11 @@ function fake(managed) {
         { id: 2, url: "https://b.example/", lastAccessed: now - MIN },
       ],
       discard: async (ids) => discarded.push(...ids),
+      executeScript: async (id, { code }) => {
+        assert.match(code, /defaultValue/);
+        if (id === 3) throw new Error("privileged page");
+        return [unsent.includes(id)];
+      },
     },
   };
   const timers = { setInterval: (f, ms) => intervals.push({ f, ms }), setTimeout: () => 0, clearTimeout() {} };
@@ -82,6 +87,27 @@ test("the background registers the loader and puts idle tabs to sleep", async ()
   bg.setSleepMinutes(30);
   assert.deepEqual(await bg.sleepTabs(), [1]);
   assert.deepEqual(discarded, [1]);
+});
+
+test("a tab with unsent text stays awake", async () => {
+  const { bg, discarded } = fake({ memory: "saver", tabSleepMinutes: 30, sleepExceptions: [] }, [1]);
+  bg.setSleepMinutes(30);
+  assert.deepEqual(await bg.sleepTabs(), []);
+  assert.deepEqual(discarded, []);
+});
+
+test("the unsent-text probe reads typed fields and ignores autofill", () => {
+  const page = (fields, active = null) => {
+    const document = { querySelectorAll: () => fields, activeElement: active };
+    return new Function("document", `return ${UNSENT_INPUT_PROBE};`)(document);
+  };
+  const field = (value, defaultValue = "", autofill = false) => ({ value, defaultValue, matches: () => autofill });
+  assert.equal(page([]), false);
+  assert.equal(page([field("Bonjour")]), true);
+  assert.equal(page([field("prefilled", "prefilled")]), false, "the page's own value");
+  assert.equal(page([field("ana@example.org", "", true)]), false, "auto-filled");
+  assert.equal(page([field("   ")]), false);
+  assert.equal(page([], { isContentEditable: true, textContent: "Draft" }), true);
 });
 
 test("without managed settings the defaults are saver and 30 minutes", async () => {

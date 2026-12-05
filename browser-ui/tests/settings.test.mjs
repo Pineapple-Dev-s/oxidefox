@@ -270,3 +270,12 @@ test("every extension permission is justified in SECURITY.md", async () => {
   const security = await readFile(new URL("../../SECURITY.md", import.meta.url), "utf8");
   for (const permission of manifest.permissions) assert.ok(security.includes(`| \`${permission}\` |`), `${permission} is not explained in SECURITY.md`);
 });
+
+test("every choice has a French and an English label", () => {
+  const keysOf = (lang) =>
+    Object.entries(LABELS[lang].options)
+      .flatMap(([key, values]) => Object.keys(values).map((value) => `${key}=${value}`))
+      .sort();
+  assert.deepEqual(keysOf("en"), keysOf("fr"));
+  assert.ok(keysOf("en").length > 30);
+});

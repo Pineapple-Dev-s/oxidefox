@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **214 faits** (cochés) et **296 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **220 faits** (cochés) et **290 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,21 +18,21 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 26 | 40 |
+| Démarrage et installation Windows | 27 | 40 |
 | Mises à jour | 9 | 20 |
-| Mémoire et performances | 16 | 40 |
-| Page de démarrage | 6 | 20 |
+| Mémoire et performances | 17 | 40 |
+| Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
-| Onglets et fenêtres | 12 | 20 |
+| Onglets et fenêtres | 13 | 20 |
 | Vie privée et sécurité | 14 | 30 |
 | HUD et outils développeur | 5 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
-| Interface du navigateur (chrome) | 4 | 15 |
+| Interface du navigateur (chrome) | 5 | 15 |
 | Langues et accessibilité | 3 | 10 |
 | Profils | 6 | 10 |
 | Sauvegardes | 6 | 10 |
-| Qualité du code | 2 | 15 |
+| Qualité du code | 3 | 15 |
 | Tests et CI | 4 | 20 |
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **214** | **510** |
+| **Total** | **220** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -93,7 +93,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Proposer « Ouvrir le journal » aussi quand le démarrage réussit mais que le HUD ne se connecte pas
 - [ ] Tester un vrai double-clic sur une machine Windows propre avant chaque release
 - [x] Fournir une version portable (profil à côté de l'exécutable) via un fichier `portable.txt`
-- [ ] Gérer le premier lancement hors ligne sans délai (pas d'attente réseau)
+- [x] Gérer le premier lancement hors ligne sans délai (pas d'attente réseau)
 - [x] Ne pas créer de raccourci bureau sans le demander
 - [ ] Proposer d'épingler OxideFox à la barre des tâches au premier lancement
 
@@ -154,7 +154,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Prérégler uBlock sur des listes légères en mode extrême
 - [x] Option pour désactiver les animations de l'interface
 - [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
-- [ ] Ne pas charger les polices inutiles dans les pages internes
+- [x] Ne pas charger les polices inutiles dans les pages internes
 - [ ] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
 - [x] Afficher la mémoire utilisée dans les Réglages
 - [ ] Optimiser `Json` (nombres en f64, objets en BTreeMap) pour les grosses réponses
@@ -171,7 +171,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Import des favoris d'un autre navigateur depuis la page de démarrage
 - [ ] Suggestions de recherche dans la barre de la page de démarrage
 - [ ] Barre de recherche : historique local des recherches (désactivable)
-- [ ] Fonds animés désactivables pour économiser la batterie
+- [x] Fonds animés désactivables pour économiser la batterie
 - [ ] Choix de la disposition (grille, liste) des sites épinglés
 - [ ] Dossiers de sites épinglés
 - [ ] Mode sombre/clair automatique selon l'heure
@@ -226,7 +226,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Limite d'onglets ouverts avec avertissement
 - [x] Raccourci pour dupliquer un onglet
 - [x] Indicateur d'onglet en veille
-- [ ] Ne jamais mettre en veille un onglet avec un formulaire rempli
+- [x] Ne jamais mettre en veille un onglet avec un formulaire rempli
 - [ ] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
 - [x] Fenêtre de navigation privée avec thème distinct
 - [x] Raccourci clavier vers le gestionnaire de tâches
@@ -348,7 +348,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Mode compact réel
 - [x] Animations réduites si le système le demande
 - [x] Contraste élevé respecté
-- [ ] Police d'interface système
+- [x] Police d'interface système
 - [ ] Curseur et focus visibles partout
 - [ ] Tooltips traduits
 
@@ -405,7 +405,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Lint JS minimal sans dépendance (règles maison)
 - [x] Vérifier les liens morts dans la documentation
 - [ ] Vérifier l'orthographe de la documentation
-- [ ] Nommer les constantes magiques (ports, délais)
+- [x] Nommer les constantes magiques (ports, délais)
 - [ ] Centraliser les chaînes traduites
 - [ ] Réduire la duplication entre Rust et JS (parité générée)
 

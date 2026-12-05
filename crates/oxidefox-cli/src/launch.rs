@@ -503,15 +503,29 @@ pub fn gecko_args(profile_dir: &Path, rdp_port: Option<u16>, extra: &[String]) -
     args
 }
 
+/// How long a local daemon may take to accept a connection, and to answer
+/// a ping, before it is considered absent.
+pub const DAEMON_CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
+/// See [`DAEMON_CONNECT_TIMEOUT`].
+pub const DAEMON_PING_TIMEOUT: Duration = Duration::from_secs(2);
+/// Polling step, and number of steps (10 s in all), when waiting for an old
+/// daemon to stop or for Gecko to release the profile lock.
+const RELEASE_POLL: Duration = Duration::from_millis(200);
+/// See [`RELEASE_POLL`].
+const RELEASE_POLLS: u32 = 50;
+/// How long Gecko may take to open its debugger port so that the HUD can be
+/// installed over it (a cold start on a slow disk).
+const RDP_START_TIMEOUT: Duration = Duration::from_secs(45);
+
 /// Ping a daemon on `127.0.0.1:port` with the line protocol.
 pub fn daemon_answers(port: u16) -> bool {
     use std::io::{BufRead, BufReader, Write};
     let Ok(stream) =
-        TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300))
+        TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), DAEMON_CONNECT_TIMEOUT)
     else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_read_timeout(Some(DAEMON_PING_TIMEOUT));
     let Ok(mut writer) = stream.try_clone() else {
         return false;
     };
@@ -740,11 +754,11 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     // Started by a launcher that just updated itself: wait until the old
     // process (and its daemon) is gone instead of reusing its daemon.
     if env::var_os(AFTER_UPDATE_ENV).is_some() {
-        for _ in 0..50 {
+        for _ in 0..RELEASE_POLLS {
             if !daemon_answers(preferred_port) {
                 break;
             }
-            thread::sleep(Duration::from_millis(200));
+            thread::sleep(RELEASE_POLL);
         }
     }
 
@@ -895,11 +909,11 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         overrides = next_overrides;
         host.set_applied(config.clone());
         // The browser is gone; wait until Gecko released the profile lock.
-        for _ in 0..50 {
+        for _ in 0..RELEASE_POLLS {
             if !profile_locked(&profile_dir) {
                 break;
             }
-            thread::sleep(Duration::from_millis(200));
+            thread::sleep(RELEASE_POLL);
         }
     }
 }
@@ -970,7 +984,7 @@ fn run_engine_once(
 
     if install_over_rdp {
         let addr = format!("127.0.0.1:{rdp_port}");
-        match rdp::connect_with_retry(&addr, Duration::from_secs(45))
+        match rdp::connect_with_retry(&addr, RDP_START_TIMEOUT)
             .and_then(|mut client| client.install_temporary_addon(extension))
         {
             Ok(id) => log(&format!("hud: installed {id} over the debugger protocol")),

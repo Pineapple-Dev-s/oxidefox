@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Tab sleep: a background tab where you typed something not yet sent (a text field, a draft in a rich editor; auto-filled fields do not count) is never put to sleep.
+- Polish: the pages use the system interface font (no web font is downloaded); every setting choice has an English label too; `oxidefox-cli help | more` no longer prints a "Broken pipe" panic when the pager closes early; the launcher's timeouts are named constants.
 - Installation: `oxidefox-cli install [--desktop]` (or the new *Installer OxideFox.cmd* in the Windows zip) copies OxideFox to `%LOCALAPPDATA%\Programs\OxideFox` without admin rights, with a Start-menu shortcut and an *Installed apps* entry; `oxidefox-cli uninstall [--delete-data] [--yes]` (the entry's *Uninstall* button) removes shortcuts, default-browser registration, the entry and the program, and the profiles only on request.
 - Settings: downloads folder, close a tab by double-click, separate search bar, interface text size (100–200 %), sites whose tabs never sleep, backup frequency and number kept, and an update channel (`stable` skips pre-releases); a new Backups section on the settings page.
 - Backups: every backup carries a `SHA256SUMS.txt`; a damaged backup is refused before a restore; `oxidefox-cli backup verify [name]`; `backup list` shows the total size.

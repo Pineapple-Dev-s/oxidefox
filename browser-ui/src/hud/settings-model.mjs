@@ -451,7 +451,21 @@ export const LABELS = Object.freeze({
     updateReady: (v) => `OxideFox ${v} is ready: it installs at the next restart.`,
     restartNow: "Restart now",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): the advanced prefs are left out for this session. Fix them below, then restart.",
-    options: {},
+    options: {
+      theme: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Same as the system" },
+      privacy: { balanced: "Balanced", strict: "Strict" },
+      doh: { off: "Off" },
+      language: { auto: "Automatic (system)" },
+      density: { normal: "Normal", compact: "Compact", touch: "Touch" },
+      autoplay: { allow: "Allow", block_audio: "Muted until clicked", block_all: "Block" },
+      memory: { standard: "Standard", saver: "Saver (recommended)", extreme: "Extreme" },
+      tab_sleep: { off: "Never", "10m": "After 10 minutes", "30m": "After 30 minutes", "1h": "After 1 hour", "4h": "After 4 hours" },
+      site_theme: { browser: "Same as OxideFox", system: "Same as the system", dark: "Dark", light: "Light" },
+      bookmarks_bar: { always: "Always", newtab: "On new tabs", never: "Never" },
+      notifications: { ask: "Sites may ask", block: "Block requests" },
+      update_channel: { preview: "All (pre-releases included)", stable: "Stable only" },
+      clear_on_exit: { none: "Nothing", cookies: "Cookies and site data", history: "History and session", all: "Everything" },
+    },
   },
 });
 

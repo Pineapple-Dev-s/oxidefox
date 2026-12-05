@@ -5,12 +5,31 @@
  *
  * - **Sleeping tabs**: background tabs unused for `tab_sleep` minutes are
  *   discarded (`tabs.discard`): their page leaves memory and reloads on
- *   click, with its scroll position and form data restored by Gecko.
+ *   click, with its scroll position and form data restored by Gecko. A tab
+ *   where something was typed and not sent (see {@link UNSENT_INPUT_PROBE})
+ *   stays awake: rich editors and script-built forms are not restored.
  * - **Where the page script runs**: the HUD's tiny loader is registered for
  *   every site, except in the `extreme` memory level where it only runs on
  *   local dev servers (elsewhere the HUD is injected on demand, by its
  *   keyboard shortcuts and menu entries).
  */
+
+/**
+ * Code run in a sleep candidate (`tabs.executeScript`): `true` when the page
+ * holds text the user typed and has not sent — a text field whose value
+ * differs from the page's own, ignoring what the browser auto-filled, or a
+ * focused rich-text editor with content.
+ */
+export const UNSENT_INPUT_PROBE = `(() => {
+  const fields = document.querySelectorAll("textarea, input:not([type]), input[type=text], input[type=email], input[type=search], input[type=url], input[type=tel], input[type=number]");
+  for (const el of fields) {
+    let filled = false;
+    try { filled = el.matches(":autofill"); } catch {}
+    if (!filled && el.value.trim() && el.value !== el.defaultValue) return true;
+  }
+  const active = document.activeElement;
+  return Boolean(active && active.isContentEditable && active.textContent.trim());
+})()`;
 
 /** Match patterns of local dev servers (ports are ignored by patterns). */
 export const LOCAL_MATCHES = Object.freeze([

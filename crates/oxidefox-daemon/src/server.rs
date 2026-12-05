@@ -591,8 +591,9 @@ fn resident_memory_mb() -> f64 {
 
 fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
-    let mut reader = BufReader::new(stream.try_clone()?);
+    let reader_handle = stream.try_clone()?;
+    let _ = reader_handle.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+    let mut reader = BufReader::new(reader_handle);
 
     let mut first = String::new();
     if read_line_limited(&mut reader, &mut first, ws::MAX_MESSAGE)? == 0 {
@@ -603,7 +604,9 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     }
 
     // Line protocol: agents may keep the connection open between calls.
-    let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
+    // Timeouts go on the handle that is read: on Windows a cloned socket
+    // handle does not share them.
+    let _ = reader.get_ref().set_read_timeout(Some(IDLE_TIMEOUT));
     Stats::bump(&server.stats.line);
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
@@ -743,7 +746,8 @@ fn websocket_loop(
     loop {
         // Wait for the next frame without consuming anything, so a quiet
         // spell never cuts a frame in half.
-        let _ = stream.set_read_timeout(Some(ping_every));
+        // On the handle that is read (Windows clones do not share timeouts).
+        let _ = reader.get_ref().set_read_timeout(Some(ping_every));
         match reader.fill_buf() {
             Ok([]) => break,
             Ok(_) => {}
@@ -767,7 +771,7 @@ fn websocket_loop(
             Err(_) => break,
         }
         // A frame has started: it must arrive in full promptly.
-        let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+        let _ = reader.get_ref().set_read_timeout(Some(HANDSHAKE_TIMEOUT));
         let message = ws::read_message(&mut reader);
         if message.is_ok() {
             unanswered = 0;

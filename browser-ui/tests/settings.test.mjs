@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine, memoryLine } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -255,4 +255,11 @@ test("the about line lists every known version", () => {
   );
   assert.equal(aboutLine({ info: { version: "0.7.0", engineVersion: "141.0", bundled: false } }), "OxideFox 0.7.0 · Gecko 141.0 (Firefox) · MPL-2.0");
   assert.equal(aboutLine(), "MPL-2.0");
+});
+
+test("memory line: browser total, processes and the daemon", () => {
+  assert.equal(memoryLine({ running: true, processes: 9, bytes: 1288490188, measure: "PSS" }, { memory_mb: 5 }, "fr"), "1,2 Go · 9 processus (PSS) · démon 5 Mo");
+  assert.equal(memoryLine({ running: true, processes: 1, bytes: 1048576, measure: "working set" }, null, "en"), "1.0 MB · 1 process (working set)");
+  assert.equal(memoryLine({ running: false }, { memory_mb: 4 }, "en"), "not measurable · daemon 4 MB");
+  assert.equal(memoryLine(null, null, "fr"), "mesure indisponible");
 });

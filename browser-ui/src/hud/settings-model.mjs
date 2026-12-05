@@ -38,6 +38,26 @@ export function aboutLine({ info = null, health = null, hud = "" } = {}) {
 }
 
 /**
+ * The "Memory in use" line: browser total and processes, plus the daemon.
+ * @param {{ running?: boolean, processes?: number, bytes?: number, measure?: string } | null} usage `browser.memory`
+ * @param {{ memory_mb?: number } | null} health `health.status`
+ * @param {"fr" | "en"} lang
+ */
+export function memoryLine(usage, health, lang) {
+  const fr = lang === "fr";
+  const parts = [];
+  if (usage?.running && Number.isFinite(usage.bytes)) {
+    const n = usage.processes ?? 0;
+    const what = usage.measure === "working set" ? (fr ? "mémoire de travail" : "working set") : usage.measure;
+    parts.push(`${humanSize(usage.bytes, lang)} · ${n} ${fr ? "processus" : n === 1 ? "process" : "processes"}${what ? ` (${what})` : ""}`);
+  } else {
+    parts.push(fr ? "mesure indisponible" : "not measurable");
+  }
+  if (Number.isFinite(health?.memory_mb)) parts.push(`${fr ? "démon" : "daemon"} ${health.memory_mb} ${fr ? "Mo" : "MB"}`);
+  return parts.join(" · ");
+}
+
+/**
  * A plain-text report to paste into a bug report: versions, engine, state
  * flags, settings warnings and the settings that differ from the defaults
  * (only their names: values may be personal).
@@ -166,6 +186,8 @@ export const LABELS = Object.freeze({
     discard: "Annuler les modifications",
     about: "À propos d'OxideFox",
     releaseNotes: "Notes de version",
+    memoryInUse: "Mémoire utilisée",
+    refresh: "Actualiser",
     advancedToggle: "Afficher les réglages avancés (ports, préférences Gecko)",
     preview: "Préversion",
     previewTitle: "Version de test : signalez ce qui ne va pas depuis « Copier le diagnostic ».",
@@ -347,6 +369,8 @@ export const LABELS = Object.freeze({
     discard: "Discard changes",
     about: "About OxideFox",
     releaseNotes: "Release notes",
+    memoryInUse: "Memory in use",
+    refresh: "Refresh",
     advancedToggle: "Show advanced settings (ports, Gecko prefs)",
     preview: "Preview",
     previewTitle: "Test release: report problems with \"Copy diagnostic\".",

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **189 faits** (cochés) et **321 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **191 faits** (cochés) et **319 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -20,14 +20,14 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 |---|---|---|
 | Démarrage et installation Windows | 21 | 40 |
 | Mises à jour | 8 | 20 |
-| Mémoire et performances | 15 | 40 |
+| Mémoire et performances | 16 | 40 |
 | Page de démarrage | 3 | 20 |
 | Réglages | 10 | 20 |
 | Onglets et fenêtres | 12 | 20 |
 | Vie privée et sécurité | 13 | 30 |
 | HUD et outils développeur | 3 | 25 |
 | Démon et API | 11 | 20 |
-| CLI | 13 | 15 |
+| CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 4 | 15 |
 | Langues et accessibilité | 3 | 10 |
 | Profils | 4 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **189** | **510** |
+| **Total** | **191** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -156,7 +156,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
 - [ ] Ne pas charger les polices inutiles dans les pages internes
 - [ ] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
-- [ ] Afficher la mémoire utilisée dans les Réglages
+- [x] Afficher la mémoire utilisée dans les Réglages
 - [ ] Optimiser `Json` (nombres en f64, objets en BTreeMap) pour les grosses réponses
 - [ ] Streaming des grosses réponses du démon
 - [ ] Éviter les copies de chaînes dans le dispatch du démon
@@ -330,7 +330,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] `oxidefox-cli open <url>` pour ouvrir une page dans l'instance en cours
 - [x] `oxidefox-cli profile list` avec tailles
 - [x] `oxidefox-cli cache clear`
-- [ ] `oxidefox-cli memory` : mémoire du navigateur en cours
+- [x] `oxidefox-cli memory` : mémoire du navigateur en cours
 - [x] Codes de sortie documentés dans l'aide
 - [x] Aide par commande (`oxidefox-cli help config`)
 

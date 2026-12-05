@@ -75,6 +75,7 @@ fn main() -> ExitCode {
         "version" => commands::cmd_version(&args[2..]),
         "open" => commands::cmd_open(&args[2..]),
         "cache" => commands::cmd_cache(&args[2..]),
+        "memory" => commands::cmd_memory(&args[2..]),
         "import-firefox" => commands::cmd_import_firefox(&args[2..]),
         "completions" => cmd_completions(&args[2..]),
         "help" => match args.get(2) {
@@ -118,6 +119,7 @@ const COMMANDS: &[&str] = &[
     "open",
     "logs",
     "cache",
+    "memory",
     "import-firefox",
     "shortcuts",
     "default-browser",
@@ -331,6 +333,7 @@ const USAGE: &[&str] = &[
     "  oxidefox default-browser [--status] [--remove]",
     "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
     "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
+    "  oxidefox memory [--json]             memory used by the running browser",
     "  (status, version, doctor, users list, backup list and cache size take --json)",
     "  oxidefox import-firefox [--list] [--from <profile dir>]",
     "                                       bookmarks, history, passwords, cookies from Firefox",

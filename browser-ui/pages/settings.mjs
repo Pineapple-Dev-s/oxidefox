@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -691,13 +691,28 @@ async function systemSection() {
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
-  rows.push(await aboutRow());
+  rows.push(await memoryRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
   legend.textContent = L.system;
   set.append(legend, ...rows);
   $("form").after(set);
+}
+
+/** "Memory in use": the browser's processes and the daemon, refreshable. */
+async function memoryRow() {
+  const read = () => Promise.all(["browser.memory", "health.status"].map((m) => rpc(m).catch(() => null)));
+  const [usage, health] = await read();
+  const { row, small, button } = actionRow(L.memoryInUse, memoryLine(usage, health, document.documentElement.lang === "fr" ? "fr" : "en"), L.refresh, "memory-refresh");
+  row.dataset.key = "memory";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    const [u, h] = await read();
+    small.textContent = memoryLine(u, h, document.documentElement.lang === "fr" ? "fr" : "en");
+    button.disabled = false;
+  });
+  return row;
 }
 
 /** "About OxideFox": every version in one line, and the release notes. */

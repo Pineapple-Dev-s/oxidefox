@@ -887,6 +887,54 @@ fn tree_size(path: &Path) -> u64 {
 /// `oxidefox cache [size | clear]` — how much the rebuildable caches of the
 /// profile weigh, or delete them (the browser must be closed). Bookmarks,
 /// passwords, cookies and history are never touched.
+/// `oxidefox memory [--json]`: the memory of the running browser.
+pub fn cmd_memory(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--json"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let profile_dir = flag(&flags, "--profile")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| launch::default_profile_dir(&env_var));
+    let engine = launch::find_engine(flag(&flags, "--gecko").map(Path::new)).ok();
+    let usage = oxidefox_cli::memory::browser_usage(
+        &profile_dir,
+        engine.as_ref().map(|e| e.path.as_path()),
+    );
+    if flag(&flags, "--json").is_some() {
+        let body = match &usage {
+            Some(u) => Json::obj(vec![
+                ("running", Json::Bool(true)),
+                ("processes", Json::Number(u.processes as f64)),
+                ("bytes", Json::Number(u.bytes as f64)),
+                ("measure", Json::String(u.measure.into())),
+            ]),
+            None => Json::obj(vec![("running", Json::Bool(false))]),
+        };
+        println!("{body}");
+        return ExitCode::SUCCESS;
+    }
+    match usage {
+        Some(u) => {
+            println!(
+                "{} in {} process{} ({})",
+                backup::human_size(u.bytes),
+                u.processes,
+                if u.processes == 1 { "" } else { "es" },
+                u.measure
+            );
+            if u.measure == "working set" {
+                println!("  (every process of this engine binary is counted, including another browser using it)");
+            }
+            ExitCode::SUCCESS
+        }
+        None => {
+            println!("OxideFox is not running on {}", profile_dir.display());
+            ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn cmd_cache(rest: &[String]) -> ExitCode {
     let (flags, positional) = match parse_flags(rest, &["--json"]) {
         Ok(parsed) => parsed,

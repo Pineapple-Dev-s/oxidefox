@@ -17,6 +17,7 @@
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
 //! | `browser.update.cancel`| —                                   | `{ cancelled }` (resumable)  |
+//! | `browser.memory`       | —                                   | `{ running, processes, bytes, measure }` |
 //! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
 //! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
 //! | `browser.users.open`   | `{ name }` (`"default"`: the main profile) | `{ opened }`            |
@@ -427,6 +428,25 @@ impl BrowserHost {
         Ok(Json::obj(vec![("state", Json::String("checking".into()))]))
     }
 
+    /// The memory of the running browser (see [`crate::memory`]).
+    fn memory(&self) -> Json {
+        let text = |key: &str| match &self.info[key] {
+            Json::String(s) => Some(PathBuf::from(s)),
+            _ => None,
+        };
+        let profile = text("profile").unwrap_or_else(|| self.data_dir().join("profile"));
+        let engine = text("engine");
+        match crate::memory::browser_usage(&profile, engine.as_deref()) {
+            Some(u) => Json::obj(vec![
+                ("running", Json::Bool(true)),
+                ("processes", Json::Number(u.processes as f64)),
+                ("bytes", Json::Number(u.bytes as f64)),
+                ("measure", Json::String(u.measure.into())),
+            ]),
+            None => Json::obj(vec![("running", Json::Bool(false))]),
+        }
+    }
+
     /// Stop the download in progress (the partial archive stays, so the
     /// next `browser.update.start` resumes it).
     fn update_cancel(&self) -> Json {
@@ -692,6 +712,7 @@ impl HostMethods for BrowserHost {
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             "browser.update.cancel" => Ok(self.update_cancel()),
+            "browser.memory" => Ok(self.memory()),
             "browser.users.get" => Ok(self.users_get()),
             "browser.users.create" => self.users_create(params),
             "browser.users.open" => self.users_open(params),

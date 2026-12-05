@@ -160,6 +160,19 @@ Methods: `ping`, `health.status`, `capability.list`, `capability.describe`,
 `capability.ping`, `capability.execute`. Error codes follow JSON-RPC 2.0
 (`-32700` parse error, `-32601` method not found, `-32602` invalid params).
 
+#### Shared daemon state
+
+Two slot features keep state in the daemon (`DaemonState` in `lib.rs`),
+shared by every connection and lost when the daemon stops:
+
+| Method | Params | Result |
+|---|---|---|
+| `traps.push` | `{ traps: [trap, …] }` or `{ trap }`, optional `pageOrigin` | `{ stored, collapsed, dropped, seq }` — the HUD's m03 pipe forwards each new error; the m03 pipeline redacts secrets and collapses repeats against what is already stored |
+| `traps.recent` | `{ after?, limit? }` (default 50) | `{ traps: [{ …, seq }], seq, evicted }` — agents poll with `after` set to the last `seq` they saw; the log is a 256-entry ring buffer |
+| `vault.upsert` | `{ entry }` (an m02 `{ vaultEntry }` is accepted) | `{ name, count, warnings }` — adds or replaces an m09 entry; the HUD's "Save to vault" also lands here |
+| `vault.remove` | `{ name }` (case-insensitive) | `{ removed, count }` |
+| `vault.search` | `{ query, kind?, limit?, pinned?, recent? }` | the m09 search result (fuzzy-ranked built-in and saved entries) |
+
 #### Host methods (launcher only)
 
 An embedding program can add methods through `Server::with_host_methods`.
@@ -188,6 +201,55 @@ they extend the wire contract but never change it. The OxideFox launcher
 
 `-32010` means the settings file could not be written. A daemon started with
 `oxidefox serve` has no host methods and answers `-32601`.
+
+### The m01 selector algorithm
+
+`selectorFromPath` (`browser-ui/src/core/dom-distiller.mjs`) and its Rust
+twin (`m01_element_stealer.rs`) give the same selector for the same capture,
+which the parity test checks. The walk starts at the stolen element and goes
+up at most six levels, stopping at `body`:
+
+1. A **stable id** anchors the selector and ends the walk. An id is stable
+   when it is at most 64 characters long, has no `:` (React `useId`), does
+   not start with a digit and has no run of four or more digits.
+2. Otherwise the level uses up to **two stable classes**, skipping `ox-*`
+   (the HUD's own), CSS-in-JS hashes (`css-`, `sc-`, `jsx-`, `emotion-`,
+   `svelte-`, `astro-` followed by a token with a digit) and CSS-module
+   suffixes (`Card__3xk9P`).
+3. With no stable class, a **test hook** pins the level: `data-testid`,
+   `data-test`, `data-cy`, `data-qa`, then `data-id`.
+4. Without a test hook, `:nth-of-type(n)` is added when the parent has
+   several children with the same tag.
+
+The levels are joined with `>`. Inside shadow DOM the selector is computed
+within the shadow root and prefixed with the host's own selector and `>>>`
+(`deepSelector`), so agents know where to pierce.
+
+## Memory
+
+OxideFox is tuned to use less memory than a stock Firefox, without
+breaking sites. The `memory` setting (`standard`, `saver` by default,
+`extreme`) writes Gecko prefs through `personalize::memory_prefs`:
+
+- **saver** — no spare pre-launched content process, no preloaded new tab,
+  no tab warming, no page thumbnails, no local AI engine or Firefox Suggest
+  data, a back/forward cache of two pages, shorter undo lists, the refresh
+  driver at the display's rate, and tabs unloaded early when the system runs
+  low on memory.
+- **extreme** — also two shared content processes, site isolation only for
+  high-value sites (those you log in to, as on Android), no back/forward
+  page cache, no background reader-mode parsing and a 256 MB image cache.
+
+`tab_sleep` (`off`, `10m`, `30m` by default, `1h`, `4h`) makes the HUD
+discard background tabs that have not been used for that long — never the
+pinned ones, those playing sound or those sharing the camera, microphone or
+screen. They reload on click.
+
+The HUD itself costs almost nothing per tab: the background page registers a
+small loader (`content-loader.js`) that imports the HUD modules only on
+local dev servers or on first use (a shortcut, a menu, the Alt key), and in
+`extreme` only on local dev servers. The daemon is a single std-only process
+whose threads use small stacks; `health.status` reports its resident memory.
 
 ## Layer 4 — AI Coding Agents
 

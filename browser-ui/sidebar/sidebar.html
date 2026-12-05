@@ -34,7 +34,11 @@
 
       <section id="panel-m04" aria-labelledby="h-m04" class="panel">
         <h2 id="h-m04">m04 · Onion skin</h2>
-        <p class="hint">Capture a reference of the visible tab, change your code (or switch to the reference tab), then compare. Orange = changed, green = match.</p>
+        <p class="hint">Capture a reference — the visible tab, or any address (cross-origin sites too) — change your code, then compare. Orange = changed, green = match.</p>
+        <div class="row">
+          <input id="m04-url" type="url" placeholder="https://reference.example" aria-label="Reference address" />
+          <button id="m04-ref-url" type="button">Capture address</button>
+        </div>
         <div class="row">
           <button id="m04-ref" type="button">Capture reference</button>
           <button id="m04-cmp" type="button" class="primary" disabled>Compare with now</button>

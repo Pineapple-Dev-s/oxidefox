@@ -189,8 +189,8 @@ async function paintSlots() {
 
 let reference = null;
 
-async function captureImageData() {
-  const url = await browser.tabs.captureVisibleTab(undefined, { format: "png" });
+async function captureImageData(dataUrl) {
+  const url = dataUrl ?? (await browser.tabs.captureVisibleTab(undefined, { format: "png" }));
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -209,6 +209,23 @@ $("#m04-ref").addEventListener("click", async () => {
     reference = await captureImageData();
     $("#m04-cmp").disabled = false;
     $("#m04-summary").textContent = `Reference captured (${reference.width}×${reference.height}).`;
+  } catch (err) {
+    $("#m04-summary").textContent = `Capture failed: ${err.message ?? err}`;
+  }
+});
+
+$("#m04-ref-url").addEventListener("click", async () => {
+  const address = $("#m04-url").value.trim();
+  $("#m04-summary").textContent = `Capturing ${address}…`;
+  const reply = await send({ type: MSG.CAPTURE_URL, url: address });
+  if (!reply?.ok) {
+    $("#m04-summary").textContent = `Capture failed: ${reply?.error ?? "no answer"}`;
+    return;
+  }
+  try {
+    reference = await captureImageData(reply.dataUrl);
+    $("#m04-cmp").disabled = false;
+    $("#m04-summary").textContent = `Reference captured from ${reply.title || reply.url} (${reference.width}×${reference.height}). Now open your build and compare.`;
   } catch (err) {
     $("#m04-summary").textContent = `Capture failed: ${err.message ?? err}`;
   }

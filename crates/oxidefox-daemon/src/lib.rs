@@ -18,6 +18,7 @@ pub mod server;
 pub mod ws;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::ring::RingBuffer;
@@ -131,17 +132,71 @@ impl Default for CapabilityRegistry {
 /// burst of console traps or network records can never grow memory unbounded.
 pub type SharedRing<T> = Arc<Mutex<RingBuffer<T>>>;
 
-/// Shared daemon state handed to every handler.
-#[derive(Clone, Default)]
+/// How many console traps the daemon keeps for agents (`traps.recent`).
+pub const TRAP_CAPACITY: usize = 256;
+
+/// Shared daemon state: the bounded trap log (m03) and the persistent prompt
+/// vault (m09). Cloning is cheap; every clone shares the same storage.
+#[derive(Clone)]
 pub struct DaemonState {
+    /// Console traps, oldest first; each carries a `seq` number.
     pub events: SharedRing<Json>,
+    /// The m09 vault: built-in entries plus everything saved through
+    /// `vault.upsert` (m02 skills included) since the daemon started.
+    pub vault: capabilities::m09_skills_prompt_vault::SharedVault,
+    seq: Arc<AtomicU64>,
+}
+
+impl Default for DaemonState {
+    fn default() -> Self {
+        DaemonState::with_capacity(TRAP_CAPACITY)
+    }
 }
 
 impl DaemonState {
+    /// State with a trap log of `capacity` entries and the built-in vault.
     pub fn with_capacity(capacity: usize) -> Self {
+        use capabilities::m09_skills_prompt_vault::{builtin_entries, SharedVault, Vault};
         DaemonState {
             events: Arc::new(Mutex::new(RingBuffer::new(capacity))),
+            vault: SharedVault::new(Vault::new(builtin_entries())),
+            seq: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    /// Store a trap with the next sequence number (an object gets a `seq`
+    /// field) and return that number.
+    pub fn push_trap(&self, mut trap: Json) -> u64 {
+        let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Json::Object(map) = &mut trap {
+            map.insert("seq".into(), Json::Number(seq as f64));
+        }
+        self.push_event(trap);
+        seq
+    }
+
+    /// Traps stored after sequence number `after`, at most `limit`, oldest
+    /// first; with the latest sequence number and how many were evicted.
+    pub fn traps_after(&self, after: u64, limit: usize) -> (Vec<Json>, u64, u64) {
+        let (all, dropped) = self
+            .events
+            .lock()
+            .map(|r| (r.to_vec(), r.dropped()))
+            .unwrap_or_default();
+        let newer: Vec<Json> = all
+            .into_iter()
+            .filter(|t| {
+                t.get("seq")
+                    .and_then(Json::as_number)
+                    .map_or(false, |s| s as u64 > after)
+            })
+            .collect();
+        let skip = newer.len().saturating_sub(limit);
+        (
+            newer.into_iter().skip(skip).collect(),
+            self.seq.load(Ordering::SeqCst),
+            dropped,
+        )
     }
 
     /// Push an event, dropping the oldest entry if the buffer is full.

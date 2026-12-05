@@ -62,11 +62,14 @@ impl Json {
         }
     }
 
-    /// Parse a compact JSON document. Returns an error string on failure.
+    /// Parse a compact JSON document. Returns an error string on failure,
+    /// including for documents nested deeper than [`MAX_DEPTH`] (which would
+    /// otherwise exhaust the stack of the thread parsing them).
     pub fn parse(input: &str) -> Result<Json, String> {
         let mut p = Parser {
             chars: input.chars().collect(),
             pos: 0,
+            depth: 0,
         };
         p.skip_ws();
         let value = p.parse_value()?;
@@ -101,9 +104,13 @@ fn write_escaped(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// Deepest array/object nesting [`Json::parse`] accepts.
+pub const MAX_DEPTH: usize = 128;
+
 struct Parser {
     chars: Vec<char>,
     pos: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -141,8 +148,19 @@ impl Parser {
 
     fn parse_value(&mut self) -> Result<Json, String> {
         match self.peek() {
-            Some('{') => self.parse_object(),
-            Some('[') => self.parse_array(),
+            Some('{') | Some('[') => {
+                if self.depth >= MAX_DEPTH {
+                    return Err(format!("nested deeper than {} levels", MAX_DEPTH));
+                }
+                self.depth += 1;
+                let value = if self.peek() == Some('{') {
+                    self.parse_object()
+                } else {
+                    self.parse_array()
+                };
+                self.depth -= 1;
+                value
+            }
             Some('"') => Ok(Json::String(self.parse_string()?)),
             Some('t') | Some('f') => self.parse_bool(),
             Some('n') => self.parse_null(),
@@ -365,6 +383,16 @@ mod tests {
     #[test]
     fn rejects_unterminated_string() {
         assert!(Json::parse("\"abc").is_err());
+    }
+
+    #[test]
+    fn rejects_documents_nested_too_deep() {
+        let ok = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+        assert!(Json::parse(&ok).is_ok());
+        let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
+        assert!(Json::parse(&deep).unwrap_err().contains("nested deeper"));
+        // A hostile request must fail cleanly, not overflow the stack.
+        assert!(Json::parse(&"[{\"a\":".repeat(100_000)).is_err());
     }
 
     #[test]

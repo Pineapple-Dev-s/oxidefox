@@ -43,7 +43,9 @@ export function isLocalOrigin(loc) {
 
 /**
  * Boot the HUD in `win` (idempotent per window).
- * @param {{ win?: Window, browser?: any }} [env]
+ * @param {{ win?: Window, browser?: any, listen?: boolean }} [env]  `listen:
+ *   false` when the loader routes page actions itself (through `handle`).
+ * @returns {{ actions: object, ui: object, local: boolean, handle: (message: object) => Promise<object> | undefined, stealAt: (element: Element) => object | null }}
  */
 export function boot(env = {}) {
   const win = env.win ?? globalThis.window;
@@ -58,11 +60,36 @@ export function boot(env = {}) {
     if (!reply?.ok) throw new Error(reply?.error ?? "daemon call failed");
     return reply;
   };
-  let lastEditable = null;
+  // The HUD may load after the user focused a field (lazy loading).
+  const focused = doc.activeElement;
+  let lastEditable = focused && (focused.isContentEditable || /^(INPUT|TEXTAREA)$/.test(focused.tagName ?? "")) ? focused : null;
   let lastCaptureSelector = null;
   let pipe = null;
   let pipeView = null;
-  const ensurePipe = () => (pipe ??= installConsolePipe({ target: win, onTrap: () => pipeView?.() }));
+  // New traps also go to the daemon's bounded log (`traps.push`), batched,
+  // so agents can poll them with `traps.recent`.
+  let outbox = [];
+  let flushTimer = null;
+  const flushTraps = () => {
+    flushTimer = null;
+    // Backpressure: at most the 64 newest traps per flush.
+    const traps = outbox.slice(-64);
+    outbox = [];
+    if (traps.length) rpc("traps.push", { traps, pageOrigin: win.location.origin }).catch(() => {});
+  };
+  const forwardTrap = (trap) => {
+    if (!trap || typeof trap !== "object") return;
+    outbox.push(trap);
+    flushTimer ??= setTimeout(flushTraps, 500);
+  };
+  const ensurePipe = () =>
+    (pipe ??= installConsolePipe({
+      target: win,
+      onTrap: (trap, forwarded) => {
+        if (forwarded) forwardTrap(trap);
+        pipeView?.();
+      },
+    }));
   let tweaker = null;
   let watcher = null;
 
@@ -181,9 +208,12 @@ export function boot(env = {}) {
           {
             label: "Save to vault (m09)",
             onClick: async () => {
+              const entry = skillEntry(result, win.location.href);
               const vault = await openVault(browser.storage);
-              const r = vault.add(skillEntry(result, win.location.href));
-              ui.toast(r.ok ? `Saved “${r.entry.name}” to the vault` : `Not saved: ${r.reason}`, r.ok ? "ok" : "warn");
+              const r = vault.add(entry);
+              // The daemon's vault too, where agents search it (`vault.search`).
+              const shared = await rpc("vault.upsert", { entry }).then(() => true, () => false);
+              ui.toast(r.ok ? `Saved “${r.entry.name}” to the vault${shared ? " (and the daemon)" : ""}` : `Not saved: ${r.reason}`, r.ok ? "ok" : "warn");
             },
           },
         ],
@@ -433,7 +463,7 @@ export function boot(env = {}) {
       return { ok: false, error: String(err?.message ?? err) };
     });
   };
-  browser.runtime.onMessage.addListener(onMessage);
+  if (env.listen !== false) browser.runtime.onMessage.addListener(onMessage);
 
   // On local dev servers, Ctrl/Cmd+K opens the bar in-page too (elsewhere it
   // would shadow the site's own shortcut; use Alt+K there).
@@ -453,7 +483,8 @@ export function boot(env = {}) {
     ensurePipe();
   }
 
-  const api = { actions, ui, local };
+  const stealAt = (element) => (element && element.nodeType === 1 ? showCapture(distillElement(element)) : null);
+  const api = { actions, ui, local, handle: onMessage, stealAt };
   win.__oxidefoxHudBooted = api;
   return api;
 }

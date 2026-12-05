@@ -26,7 +26,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -265,6 +265,20 @@ async function tour(port) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/whats-new.html?from=0.3.0") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 1000));
       const news = await run('return document.querySelectorAll("#notes .news li").length;');
+      // m01 profile: the capture path (distillElement) inside a 120 Hz
+      // requestAnimationFrame loop, in the real engine. One capture per
+      // frame on a synthetic page of 400 elements; the budget is 8.3 ms.
+      try {
+        const { value } = await m.send("WebDriver:ExecuteAsyncScript", {
+          script: RAF_PROFILE,
+          args: [],
+          scriptTimeout: 30000,
+        });
+        results.rafCapture = value;
+        console.log(`browser-e2e: m01 capture under a RAF loop ${JSON.stringify(value)}`);
+      } catch (err) {
+        console.log(`browser-e2e: m01 RAF profile unavailable (${err.message.trim()})`);
+      }
       console.log(`browser-e2e: what's new page lists ${news} items`);
       if (news > 0) results.panels.push("whatsNew");
       await shot("08-whats-new");
@@ -286,6 +300,74 @@ async function tour(port) {
     m.close();
   }
   return results;
+}
+
+/** Async page script for the m01 RAF profile (runs in an extension page). */
+const RAF_PROFILE = `
+const done = arguments[arguments.length - 1];
+(async () => {
+  const { distillElement, captureToPrompt } = await import(browser.runtime.getURL("src/core/dom-distiller.mjs"));
+  const host = document.createElement("section");
+  host.style.cssText = "position:fixed;inset:0;opacity:0;pointer-events:none";
+  for (let i = 0; i < 100; i += 1) {
+    const card = document.createElement("article");
+    card.className = "card hero-" + (i % 7) + " css-1x2y" + i;
+    card.dataset.testid = "card-" + i;
+    card.style.transition = "transform 200ms ease";
+    card.innerHTML = '<h3 class="title">Card ' + i + '</h3><p class="body">Text <a href="#a' + i + '">link</a></p><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+    host.appendChild(card);
+  }
+  document.body.appendChild(host);
+  const targets = [...host.querySelectorAll("article, h3, a, circle")];
+  const times = [];
+  const gaps = [];
+  let last = 0;
+  let frame = 0;
+  await new Promise((resolve) => {
+    const tick = (t) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      const start = performance.now();
+      captureToPrompt(distillElement(targets[frame % targets.length]));
+      times.push(performance.now() - start);
+      frame += 1;
+      if (frame < 240) requestAnimationFrame(tick);
+      else resolve();
+    };
+    requestAnimationFrame(tick);
+  });
+  host.remove();
+  const pct = (list, p) => { const s = [...list].sort((a, b) => a - b); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(3); };
+  done({ frames: frame, elements: targets.length, captureP50Ms: pct(times, 0.5), captureP95Ms: pct(times, 0.95), captureMaxMs: +Math.max(...times).toFixed(3), frameP95Ms: pct(gaps, 0.95), withinBudget: pct(times, 0.95) < 8.3 });
+})().catch((err) => done({ error: String(err) }));
+`;
+
+/**
+ * Memory of the browser's process tree (Linux): the processes of the
+ * launcher's process group, with their proportional set size (shared pages
+ * split between the processes that map them, so the sum is honest).
+ * @param {number} pgid
+ * @returns {{ processes: number, pssMb: number, rssMb: number } | null}
+ */
+function treeMemory(pgid) {
+  if (process.platform !== "linux") return null;
+  let processes = 0;
+  let pss = 0;
+  let rss = 0;
+  for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (Number(fields[2]) !== pgid) continue;
+      const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
+      pss += Number(/^Pss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
+      rss += Number(/^Rss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
+      processes += 1;
+    } catch {
+      /* the process exited, or is not ours */
+    }
+  }
+  return { processes, pssMb: Math.round(pss / 1024), rssMb: Math.round(rss / 1024) };
 }
 
 const health = (port) =>
@@ -390,6 +472,19 @@ try {
     const snapshot = await rpc(daemonPort, "browser.config.get");
     const accent = snapshot?.result?.config?.accent;
     console.log(`browser-e2e: browser.config.get → accent ${accent}, ${snapshot?.result?.keys?.length ?? 0} keys`);
+    // Idle memory once the start-up work has settled (memory: saver).
+    await new Promise((r) => setTimeout(r, 3000));
+    const memory = treeMemory(child.pid);
+    if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
+    // The shared daemon state: an error trap goes in, an agent reads it back.
+    await rpc(daemonPort, "traps.push", { trap: { level: "error", message: "e2e probe token=sk_live_0123456789ab" } });
+    const traps = await rpc(daemonPort, "traps.recent", {});
+    const probe = traps?.result?.traps?.at?.(-1)?.message ?? "";
+    console.log(`browser-e2e: traps.recent → ${JSON.stringify(probe)}`);
+    if (!probe.includes("[REDACTED]")) {
+      console.error("browser-e2e: the daemon's trap log did not redact or return the probe");
+      ok = false;
+    }
     if (accent !== "#10b981") {
       console.error("browser-e2e: the launcher's settings methods did not answer as expected");
       ok = false;
@@ -401,6 +496,9 @@ try {
         if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
         if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");
         console.log(`browser-e2e: panels ${t.panels.join(", ") || "(none)"}`);
+        if (t.rafCapture?.withinBudget === false) console.error("browser-e2e: m01 captures exceed the 120 Hz frame budget (p95 ≥ 8.3 ms)");
+        const after = treeMemory(child.pid);
+        if (after) console.log(`browser-e2e: memory after the tour ${JSON.stringify(after)}`);
         // Through the launcher, the settings page must offer the backups.
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");

@@ -47,6 +47,11 @@ export const MSG = Object.freeze({
   WORKSPACES: "oxidefox:workspaces",
   /** sidebar → background: settings `{ daemonPort? }` (read when omitted). */
   SETTINGS: "oxidefox:settings",
+  /**
+   * sidebar → background: screenshot any URL, cross-origin included (m04
+   * references). `{ url }` → `{ dataUrl, width?, title }`
+   */
+  CAPTURE_URL: "oxidefox:capture-url",
   /** settings page → background: restart the browser through the launcher. */
   RESTART_BROWSER: "oxidefox:restart-browser",
 });

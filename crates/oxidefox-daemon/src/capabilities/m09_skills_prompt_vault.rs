@@ -511,8 +511,8 @@ impl Trie {
 /// An indexed vault.
 ///
 /// The mutation API (`upsert`, `remove`) and [`SharedVault`] are the
-/// daemon-side storage. Wiring a persistent vault into the server state is a
-/// shared-core change (`lib.rs`), so until then only the tests exercise them.
+/// daemon-side storage: the server keeps one [`SharedVault`] in its state
+/// (`vault.upsert`, `vault.remove`, `vault.search`).
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, Default)]
 pub struct Vault {
@@ -572,11 +572,9 @@ impl Vault {
 /// A vault shared across daemon threads. Reads run concurrently; writes take
 /// the lock exclusively and re-index before releasing it, so readers never
 /// observe a half-built trie.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, Default)]
 pub struct SharedVault(Arc<RwLock<Vault>>);
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl SharedVault {
     /// Wrap a vault.
     pub fn new(vault: Vault) -> Self {

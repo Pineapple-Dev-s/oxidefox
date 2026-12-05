@@ -23,8 +23,11 @@ use std::time::Instant;
 
 use oxidefox_protocol::{Json, RpcRequest, RpcResponse};
 
+use crate::capabilities::m03_console_error_pipe as m03;
+use crate::capabilities::m09_skills_prompt_vault as m09;
+use crate::params::Args;
 use crate::ws::{self, Message, UpgradeError};
-use crate::CapabilityRegistry;
+use crate::{CapabilityRegistry, DaemonState};
 
 /// Error codes (JSON-RPC 2.0 subset).
 pub const ERR_PARSE_ERROR: i64 = -32700;
@@ -94,6 +97,7 @@ pub struct Server {
     stats: Arc<Stats>,
     started: Instant,
     host: Option<Arc<dyn HostMethods>>,
+    state: DaemonState,
 }
 
 impl Server {
@@ -110,7 +114,118 @@ impl Server {
             stats: Arc::new(Stats::default()),
             started: Instant::now(),
             host: None,
+            state: DaemonState::default(),
         }
+    }
+
+    /// The shared state (trap log, vault) behind `traps.*` and `vault.*`.
+    pub fn state(&self) -> &DaemonState {
+        &self.state
+    }
+
+    /// `traps.push { traps: [...] }` (or `{ trap }`): redact and deduplicate
+    /// through m03 against the traps already stored, then keep the new ones.
+    fn traps_push(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let a = Args::new(params);
+        let mut raw: Vec<Json> = a.array("traps").cloned().unwrap_or_default();
+        if let Some(t) = a.get("trap") {
+            raw.push(t.clone());
+        }
+        if raw.is_empty() || raw.iter().any(|t| !matches!(t, Json::Object(_))) {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "traps must be a non-empty array of objects".into(),
+            ));
+        }
+        let (stored, _, _) = self.state.traps_after(0, crate::TRAP_CAPACITY);
+        let seen: Vec<String> = stored
+            .iter()
+            .filter_map(|t| t.get("fingerprint").and_then(Json::as_string).cloned())
+            .collect();
+        let mut input = vec![("traps", Json::Array(raw)), ("seen", Json::strings(seen))];
+        if let Some(origin) = a.str("pageOrigin") {
+            input.push(("pageOrigin", Json::String(origin.into())));
+        }
+        let out = m03::pipe(&Json::obj(input));
+        let mut seq = 0;
+        let feed = out
+            .get("feed")
+            .and_then(Json::as_array)
+            .cloned()
+            .unwrap_or_default();
+        for trap in &feed {
+            seq = self.state.push_trap(trap.clone());
+        }
+        Ok(Json::obj(vec![
+            ("stored", Json::Number(feed.len() as f64)),
+            (
+                "collapsed",
+                out.get("collapsed").cloned().unwrap_or(Json::Number(0.0)),
+            ),
+            (
+                "dropped",
+                out.get("dropped").cloned().unwrap_or(Json::Number(0.0)),
+            ),
+            ("seq", Json::Number(seq as f64)),
+        ]))
+    }
+
+    /// `traps.recent { after?, limit? }`: traps newer than `after`.
+    fn traps_recent(&self, params: &Json) -> Json {
+        let a = Args::new(params);
+        let after = a.num("after").unwrap_or(0.0).max(0.0) as u64;
+        let limit = a
+            .num("limit")
+            .map_or(50, |n| n.clamp(1.0, crate::TRAP_CAPACITY as f64) as usize);
+        let (traps, seq, evicted) = self.state.traps_after(after, limit);
+        Json::obj(vec![
+            ("traps", Json::Array(traps)),
+            ("seq", Json::Number(seq as f64)),
+            ("evicted", Json::Number(evicted as f64)),
+        ])
+    }
+
+    /// `vault.upsert { entry }`: add or replace a vault entry (an m02
+    /// skill's `vaultEntry` works as is).
+    fn vault_upsert(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let raw = Args::new(params)
+            .get("entry")
+            .ok_or((ERR_INVALID_PARAMS, "entry is required".to_string()))?;
+        let (entry, warnings) = m09::Entry::from_json(raw).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+        let name = entry.name.clone();
+        self.state.vault.upsert(entry);
+        Ok(Json::obj(vec![
+            ("name", Json::String(name)),
+            ("count", Json::Number(self.state.vault.len() as f64)),
+            ("warnings", Json::strings(warnings)),
+        ]))
+    }
+
+    /// `vault.remove { name }`.
+    fn vault_remove(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Args::new(params)
+            .str("name")
+            .ok_or((ERR_INVALID_PARAMS, "name is required".to_string()))?;
+        let removed = self.state.vault.remove(name);
+        Ok(Json::obj(vec![
+            ("removed", Json::Bool(removed)),
+            ("count", Json::Number(self.state.vault.len() as f64)),
+        ]))
+    }
+
+    /// `vault.search { query, kind?, limit? }` over the persistent vault.
+    fn vault_search(&self, params: &Json) -> Json {
+        let a = Args::new(params);
+        self.state.vault.search(&m09::Query {
+            text: a.str("query").unwrap_or_default().to_string(),
+            kind: a.str("kind").map(str::to_string),
+            limit: a
+                .num("limit")
+                .map_or(m09::DEFAULT_LIMIT, |n| n.max(1.0) as usize),
+            pinned: a.strings("pinned").unwrap_or_default(),
+            unpinned: Vec::new(),
+            recent: a.strings("recent").unwrap_or_default(),
+        })
     }
 
     /// Add host-provided methods (see [`HostMethods`]).
@@ -193,6 +308,20 @@ impl Server {
                     None => RpcResponse::err(request.id, ERR_METHOD_NOT_FOUND, "slot not found"),
                 }
             }
+            "traps.push" => match self.traps_push(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "traps.recent" => RpcResponse::ok(id, self.traps_recent(&request.params)),
+            "vault.upsert" => match self.vault_upsert(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "vault.remove" => match self.vault_remove(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "vault.search" => RpcResponse::ok(id, self.vault_search(&request.params)),
             other => match self
                 .host
                 .as_ref()
@@ -220,18 +349,29 @@ impl Server {
     }
 
     /// Serve requests on `listener` until the socket is closed. Each
-    /// connection is handled on its own thread.
+    /// connection is handled on its own thread, with a
+    /// [`CONNECTION_STACK`]-byte stack.
     pub fn serve(&self, listener: TcpListener) -> io::Result<()> {
         for stream in listener.incoming() {
             let stream = stream?;
             let server = self.clone();
-            thread::spawn(move || {
-                let _ = handle_connection(stream, &server);
-            });
+            let spawned = thread::Builder::new()
+                .name("oxidefox-conn".into())
+                .stack_size(CONNECTION_STACK)
+                .spawn(move || {
+                    let _ = handle_connection(stream, &server);
+                });
+            // Out of threads: drop this connection, keep serving the others.
+            drop(spawned);
         }
         Ok(())
     }
 }
+
+/// Stack size of a connection thread. Rust's default is 2 MiB; requests are
+/// bounded (`Json::parse` refuses more than 128 levels of nesting), so a
+/// quarter of that is plenty and keeps many idle connections cheap.
+pub const CONNECTION_STACK: usize = 512 * 1024;
 
 fn id_of(request: &RpcRequest) -> u64 {
     request.id
@@ -483,6 +623,118 @@ mod tests {
 
     fn server() -> Server {
         Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+    }
+
+    fn call(server: &Server, method: &str, params: &str) -> Json {
+        let params = Json::parse(params).unwrap();
+        server
+            .dispatch(&RpcRequest::new(1, method, params))
+            .to_json()
+    }
+
+    #[test]
+    fn traps_are_redacted_deduplicated_and_polled_by_sequence() {
+        let s = server();
+        let pushed = call(
+            &s,
+            "traps.push",
+            r#"{"traps":[{"level":"error","message":"boom token=sk_live_abcdef123456"},{"level":"error","message":"boom token=sk_live_abcdef123456"}]}"#,
+        );
+        assert_eq!(pushed["result"]["stored"], Json::Number(1.0));
+        assert_eq!(pushed["result"]["seq"], Json::Number(1.0));
+        // The same error again is collapsed against the stored log.
+        let again = call(
+            &s,
+            "traps.push",
+            r#"{"trap":{"level":"error","message":"boom token=sk_live_zz9988776655"}}"#,
+        );
+        assert_eq!(again["result"]["stored"], Json::Number(0.0));
+        call(
+            &s,
+            "traps.push",
+            r#"{"trap":{"level":"warn","message":"other"}}"#,
+        );
+        let all = call(&s, "traps.recent", "{}");
+        let traps = all["result"]["traps"].as_array().unwrap().clone();
+        assert_eq!(traps.len(), 2);
+        assert!(traps[0]["message"]
+            .as_string()
+            .unwrap()
+            .contains("[REDACTED]"));
+        let newer = call(&s, "traps.recent", r#"{"after":1}"#);
+        assert_eq!(newer["result"]["traps"].as_array().unwrap().len(), 1);
+        assert_eq!(newer["result"]["seq"], Json::Number(2.0));
+        let bad = call(&s, "traps.push", r#"{"traps":[1]}"#);
+        assert_eq!(
+            bad["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
+    }
+
+    #[test]
+    fn connection_stacks_survive_the_deepest_requests() {
+        // Every method, with params nested as deep as the parser allows, on
+        // a thread with the connection stack size (debug frames are bigger
+        // than release ones, so this is the worst case).
+        let s = server();
+        let depth = oxidefox_protocol::json::MAX_DEPTH - 4;
+        let nested = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        let worker = thread::Builder::new()
+            .stack_size(CONNECTION_STACK)
+            .spawn(move || {
+                let mut methods: Vec<String> = [
+                    "traps.push",
+                    "traps.recent",
+                    "vault.upsert",
+                    "vault.search",
+                    "health.status",
+                ]
+                .iter()
+                .map(|m| m.to_string())
+                .collect();
+                for id in crate::SLOT_IDS {
+                    let params = format!(
+                        r#"{{"id":"{id}","params":{{"element":{nested},"x":{nested}}}}}"#
+                    );
+                    let line = format!(
+                        r#"{{"jsonrpc":"2.0","id":1,"method":"capability.execute","params":{params}}}"#
+                    );
+                    assert!(s.handle_text(&line).contains("\"id\":1"));
+                }
+                for m in methods.drain(..) {
+                    let line = format!(
+                        r#"{{"jsonrpc":"2.0","id":2,"method":"{m}","params":{{"traps":{nested},"entry":{nested},"query":{nested}}}}}"#
+                    );
+                    assert!(s.handle_text(&line).contains("\"id\":2"));
+                }
+            })
+            .unwrap();
+        worker
+            .join()
+            .expect("a request overflowed the connection stack");
+    }
+
+    #[test]
+    fn the_vault_persists_between_calls() {
+        let s = server();
+        let before = s.state().vault.len();
+        let saved = call(
+            &s,
+            "vault.upsert",
+            r##"{"entry":{"vaultEntry":{"name":"Acme design skill","kind":"skill","body":"# Acme\nUse #ff4f00 for calls to action.","tags":["acme"]}}}"##,
+        );
+        assert_eq!(saved["result"]["count"], Json::Number((before + 1) as f64));
+        let found = call(&s, "vault.search", r#"{"query":"acme"}"#);
+        let text = found["result"].to_string();
+        assert!(text.contains("Acme design skill"), "{text}");
+        let removed = call(&s, "vault.remove", r#"{"name":"acme design skill"}"#);
+        assert_eq!(removed["result"]["removed"], Json::Bool(true));
+        assert_eq!(s.state().vault.len(), before);
+        let bad = call(&s, "vault.upsert", "{}");
+        assert_eq!(
+            bad["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
     }
 
     #[test]

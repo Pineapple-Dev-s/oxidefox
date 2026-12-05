@@ -153,13 +153,12 @@ pub fn unregister() {
 /// has exited by then) and removes the folder.
 pub fn remove_program_folder(dir: &Path) -> io::Result<()> {
     if cfg!(windows) {
+        let script = format!(
+            "/d /c \"ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"\"",
+            dir.display()
+        );
         let mut command = std::process::Command::new("cmd");
         command
-            .arg("/c")
-            .arg(format!(
-                "ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"",
-                dir.display()
-            ))
             // A folder that is some process's working directory cannot go.
             .current_dir(std::env::temp_dir())
             .stdin(std::process::Stdio::null())
@@ -168,10 +167,14 @@ pub fn remove_program_folder(dir: &Path) -> io::Result<()> {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
+            // cmd.exe has its own quoting: hand it the line untouched.
+            command.raw_arg(&script);
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             const DETACHED_PROCESS: u32 = 0x0000_0008;
             command.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
         }
+        #[cfg(not(windows))]
+        let _ = script;
         command.spawn().map(|_| ())
     } else {
         fs::remove_dir_all(dir)

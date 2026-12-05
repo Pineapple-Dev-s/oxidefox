@@ -81,9 +81,30 @@ fn main() -> ExitCode {
     }
 }
 
+/// A French explanation for the launcher's most common start errors (the
+/// errors themselves are English, like the log).
+fn french_reason(err: &str) -> Option<&'static str> {
+    const REASONS: &[(&str, &str)] = &[
+        ("inside the .zip", "OxideFox a été ouvert depuis l'intérieur du fichier .zip. Extrayez d'abord TOUTE l'archive (clic droit sur le .zip > Extraire tout…), puis lancez OxideFox.exe depuis le dossier extrait."),
+        ("is incomplete", "Le moteur d'OxideFox est incomplet : l'archive n'a pas été entièrement extraite."),
+        ("no browser engine found", "Le moteur d'OxideFox (dossier gecko) est introuvable à côté d'OxideFox.exe."),
+        ("browser-ui/) was not found", "Le panneau OxideFox (dossier browser-ui) est introuvable à côté d'OxideFox.exe."),
+        ("is used by another program", "Un port réseau d'OxideFox est déjà utilisé par un autre programme."),
+        ("Access is denied", "Windows refuse l'accès à un fichier : le dossier est peut-être protégé ou un antivirus bloque OxideFox."),
+    ];
+    REASONS
+        .iter()
+        .find(|(needle, _)| err.contains(needle))
+        .map(|(_, reason)| *reason)
+}
+
 /// The start-failure message, in French or English, with what to try.
 fn failure_text(french: bool, err: &str, log: &str) -> String {
     if french {
+        let err = match french_reason(err) {
+            Some(reason) => format!("{reason}\n\n(Détail : {err})"),
+            None => err.to_string(),
+        };
         format!(
             "OxideFox n'a pas pu démarrer :\n\n{err}\n\nÀ essayer :\n\
              • extraire à nouveau TOUT le fichier .zip, dans un dossier à vous (Documents) ;\n\
@@ -144,6 +165,12 @@ mod tests {
         let fr = failure_text(true, "moteur introuvable", "C:\\x\\launch.log");
         assert!(fr.contains("moteur introuvable") && fr.contains("C:\\x\\launch.log"));
         assert!(fr.contains("TOUT le fichier .zip"));
+        let zip = failure_text(
+            true,
+            "OxideFox was opened from inside the .zip file. Extract…",
+            "x",
+        );
+        assert!(zip.contains("Extraire tout") && zip.contains("Détail"));
         let en = failure_text(false, "no engine", "/tmp/launch.log");
         assert!(en.contains("no engine") && en.ends_with("Open the log?"));
     }

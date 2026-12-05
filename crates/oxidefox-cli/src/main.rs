@@ -71,6 +71,8 @@ fn main() -> ExitCode {
         "backup" => commands::cmd_backup(&args[2..]),
         "update" => commands::cmd_update(&args[2..]),
         "users" => commands::cmd_users(&args[2..]),
+        "logs" => commands::cmd_logs(&args[2..]),
+        "open" => commands::cmd_open(&args[2..]),
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -165,6 +167,8 @@ const USAGE: &[&str] = &[
     "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]",
     "  oxidefox config [show | path | keys | get <key> | set <key> <value> | export [file] | import <file> | reset]",
     "  oxidefox doctor                      check the engine, HUD, config, ports",
+    "  oxidefox open <url>...               open pages (in the running window if any)",
+    "  oxidefox logs [--lines <n>] [--path] show the end of the launch log",
     "  oxidefox shortcuts [--desktop] [--remove]",
     "  oxidefox default-browser [--status] [--remove]",
     "  oxidefox backup [list | now | restore <name>]   profile backups",

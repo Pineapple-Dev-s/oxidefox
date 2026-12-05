@@ -125,6 +125,12 @@ pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
             "browser.urlbar.speculativeConnect.enabled",
             Pref::Bool(false),
         ),
+        // A fixed 256 MB disk cache instead of "smart" sizing (up to 1 GB),
+        // and session saves every 30 s instead of 15 s (fewer disk writes
+        // and wake-ups on battery).
+        ("browser.cache.disk.smart_size.enabled", Pref::Bool(false)),
+        ("browser.cache.disk.capacity", Pref::Int(262_144)),
+        ("browser.sessionstore.interval", Pref::Int(30_000)),
     ];
     if extreme {
         out.extend([

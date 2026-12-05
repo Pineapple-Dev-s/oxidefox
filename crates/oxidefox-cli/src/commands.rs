@@ -319,6 +319,26 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             }
         ),
     );
+    let data = launch::data_dir(&env_var);
+    match data_folder_problem(&data) {
+        None => report(true, "data", format!("{} (writable)", data.display())),
+        Some(problem) => report(false, "data", format!("{}: {problem}", data.display())),
+    }
+    if let Some(install) = env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
+        let warnings = install_path_warnings(&install.to_string_lossy());
+        report(
+            warnings.is_empty(),
+            "install",
+            if warnings.is_empty() {
+                install.display().to_string()
+            } else {
+                format!("{}: {}", install.display(), warnings.join("; "))
+            },
+        );
+    }
     let others = launch::list_users(&env_var);
     if !others.is_empty() {
         let clashes = users::port_clashes(&env_var);
@@ -892,4 +912,129 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             "usage: oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
         ),
     }
+}
+
+/// The last `count` lines of `text`.
+pub fn tail_lines(text: &str, count: usize) -> Vec<&str> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(count)..].to_vec()
+}
+
+/// `oxidefox logs [--lines <n>] [--path]`: print the end of the browser's
+/// launch log (`launch.log` in the data folder), the first thing to read
+/// when OxideFox does not start.
+pub fn cmd_logs(rest: &[String]) -> ExitCode {
+    let (flags, _) = match parse_flags(rest, &["--path"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let log = launch::data_dir(&env_var).join("launch.log");
+    if flag(&flags, "--path").is_some() {
+        println!("{}", log.display());
+        return ExitCode::SUCCESS;
+    }
+    let count = match flag(&flags, "--lines").map(|n| n.parse::<usize>()) {
+        None => 40,
+        Some(Ok(n)) => n,
+        Some(Err(_)) => return usage_error("--lines needs a number"),
+    };
+    match fs::read(&log) {
+        Ok(bytes) => {
+            let text = String::from_utf8_lossy(&bytes);
+            println!("== {} ==", log.display());
+            for line in tail_lines(&text, count) {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(_) => {
+            println!(
+                "no launch log yet at {} (OxideFox has not been started by OxideFox.exe on this account)",
+                log.display()
+            );
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+/// `oxidefox open <url>...`: open pages in OxideFox, in the running window
+/// when it is already open (same as `launch -- <url>`).
+pub fn cmd_open(rest: &[String]) -> ExitCode {
+    if rest.is_empty() || rest.iter().any(|a| a.starts_with('-')) {
+        return usage_error("open needs one or more URLs (or file paths)");
+    }
+    let mut args = vec!["--".to_string()];
+    args.extend(rest.iter().cloned());
+    cmd_launch(&args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{data_folder_problem, install_path_warnings, tail_lines};
+
+    #[test]
+    fn install_path_pitfalls_are_named() {
+        assert!(install_path_warnings("C:\\OxideFox").is_empty());
+        let onedrive = install_path_warnings("C:\\Users\\Zoé\\OneDrive\\Bureau\\OxideFox");
+        assert_eq!(onedrive.len(), 1);
+        let zip = install_path_warnings(
+            "C:\\Users\\a\\AppData\\Local\\Temp\\Temp1_OxideFox.zip\\OxideFox",
+        );
+        assert!(zip.iter().any(|w| w.contains(".zip")));
+        assert!(install_path_warnings(&"x".repeat(200))[0].contains("200 characters"));
+    }
+
+    #[test]
+    fn data_folder_must_be_writable() {
+        let dir = std::env::temp_dir().join(format!("ox-data-{}", std::process::id()));
+        assert_eq!(data_folder_problem(&dir), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tail_keeps_the_last_lines() {
+        assert_eq!(tail_lines("a\nb\nc\n", 2), vec!["b", "c"]);
+        assert_eq!(tail_lines("a", 10), vec!["a"]);
+        assert!(tail_lines("", 3).is_empty());
+    }
+}
+
+/// Why the data folder cannot hold OxideFox's profile, if it cannot: it
+/// must exist (or be creatable) and accept a new file.
+pub fn data_folder_problem(dir: &Path) -> Option<String> {
+    if let Err(err) = fs::create_dir_all(dir) {
+        return Some(format!("cannot create it ({err})"));
+    }
+    let probe = dir.join(format!(".oxidefox-write-test-{}", std::process::id()));
+    match fs::write(&probe, b"ok") {
+        Ok(()) => {
+            let _ = fs::remove_file(&probe);
+            None
+        }
+        Err(err) => Some(format!(
+            "not writable ({err}); check its permissions or your antivirus"
+        )),
+    }
+}
+
+/// Install-folder pitfalls on Windows: very long paths (the engine nests
+/// folders several levels deep, and some Windows tools still stop at 260
+/// characters), OneDrive-synchronised folders (files on demand break the
+/// engine), and the temporary folder Explorer uses for zip contents.
+pub fn install_path_warnings(path: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let lower = path.to_ascii_lowercase();
+    if path.chars().count() > 150 {
+        out.push(format!(
+            "the folder path is {} characters long; move OxideFox to a shorter one (for example C:\\OxideFox)",
+            path.chars().count()
+        ));
+    }
+    if lower.contains("onedrive") {
+        out.push("the folder is synchronised by OneDrive; move OxideFox out of it".into());
+    }
+    if lower.contains("\\temp\\") && lower.contains(".zip") {
+        out.push("OxideFox runs from inside a .zip; extract the whole archive first".into());
+    }
+    out
 }

@@ -9,7 +9,7 @@
 </div>
 
 <div align="center">
-  <img alt="CI Status" src="https://img.shields.io/badge/CI-passing-10B981?style=flat-square" />
+  <a href="https://github.com/Pineapple-Dev-s/oxidefox/actions/workflows/ci.yml"><img alt="CI Status" src="https://github.com/Pineapple-Dev-s/oxidefox/actions/workflows/ci.yml/badge.svg" /></a>
   <img alt="License" src="https://img.shields.io/badge/License-MPL--2.0-FF4F00?style=flat-square" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-std%20only-FFB000?style=flat-square" />
   <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-zero-27272A?style=flat-square" />
@@ -110,7 +110,18 @@ cargo run -q -p oxidefox-cli --offline -- launch -- https://example.org   # engi
 4. Loads the HUD from the profile (unbranded engine) or installs it over RDP (branded Firefox).
 5. Waits for the browser to exit, and starts it again when the settings page asked for a restart.
 
-A second launch while OxideFox runs opens a new window in the running browser (links from other apps included).
+A second launch while OxideFox runs opens a new window in the running browser (links from other apps included). `oxidefox-cli open <url>` does the same from a terminal, and `oxidefox-cli logs` prints the end of the launch log.
+
+### Troubleshooting (Windows)
+
+| Symptom | Cause and fix |
+|---|---|
+| A black window opens and closes at once (0.6.0) | `OxideFox.exe` had been overwritten by the command-line tool: Windows file names ignore case, and 0.6.0 shipped `oxidefox.exe` next to it. Fixed in 0.6.1, where the tool is `oxidefox-cli.exe`. Delete the old folder, extract the new archive, double-click `OxideFox.exe`. |
+| "opened from inside the .zip file" | Explorer runs programs from a zip without the files next to them. Right-click the zip > **Extract All…**, then run `OxideFox.exe` from the extracted folder. |
+| "the engine is incomplete" | The archive was only partly extracted (or an antivirus quarantined a file in `gecko\`). Extract it again into a fresh folder. |
+| "Windows protected your PC" (SmartScreen) | The preview builds are not code-signed yet. Click **More info** > **Run anyway**. |
+| Nothing happens | Read `%LOCALAPPDATA%\OxideFox\launch.log` (or run `oxidefox-cli logs`), then `oxidefox-cli doctor`. |
+| Where are my data? | `%LOCALAPPDATA%\OxideFox`: `profile\`, `config.json`, `backups\`, `launch.log`. Deleting the program folder keeps them. |
 
 ### Personalise it
 

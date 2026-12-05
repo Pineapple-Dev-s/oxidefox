@@ -40,6 +40,31 @@ pub const DEFAULT_PORT: u16 = 9477;
 /// Most header lines accepted in one HTTP request head.
 const MAX_HEADER_LINES: usize = 64;
 
+/// Longest HTTP request or header line accepted, in bytes.
+const MAX_HEADER_LINE: usize = 8 * 1024;
+
+/// How long a new connection may take to send its first line and headers
+/// (an idle half-open socket must not hold a thread forever).
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// `read_line` that refuses lines longer than `limit` bytes instead of
+/// buffering whatever the peer sends (a newline-free stream would otherwise
+/// grow without bound).
+fn read_line_limited<R: BufRead>(
+    reader: &mut R,
+    buf: &mut String,
+    limit: usize,
+) -> io::Result<usize> {
+    let n = reader.by_ref().take(limit as u64 + 1).read_line(buf)?;
+    if n > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("line longer than {limit} bytes"),
+        ));
+    }
+    Ok(n)
+}
+
 /// Static server configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServerConfig {
@@ -393,16 +418,19 @@ fn resident_memory_mb() -> f64 {
 
 fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
     let mut reader = BufReader::new(stream.try_clone()?);
 
     let mut first = String::new();
-    if reader.read_line(&mut first)? == 0 {
+    if read_line_limited(&mut reader, &mut first, ws::MAX_MESSAGE)? == 0 {
         return Ok(());
     }
     if ws::is_http_request_line(&first) {
         return handle_http(&first, reader, stream, server);
     }
 
+    // Line protocol: agents may keep the connection open between calls.
+    let _ = stream.set_read_timeout(None);
     Stats::bump(&server.stats.line);
     let mut line = first;
     loop {
@@ -413,7 +441,7 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
             stream.flush()?;
         }
         line.clear();
-        if reader.read_line(&mut line)? == 0 {
+        if read_line_limited(&mut reader, &mut line, ws::MAX_MESSAGE)? == 0 {
             break;
         }
     }
@@ -429,7 +457,7 @@ fn handle_http(
     let mut header_lines = Vec::new();
     loop {
         let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 {
+        if read_line_limited(&mut reader, &mut line, MAX_HEADER_LINE)? == 0 {
             return Ok(());
         }
         let line = line.trim_end_matches(['\r', '\n']).to_string();
@@ -480,6 +508,8 @@ fn handle_http(
         if from_extension {
             Stats::bump(&server.stats.extension);
         }
+        // The HUD's socket stays open for the whole session.
+        let _ = stream.set_read_timeout(None);
         return websocket_loop(reader, stream, server);
     }
 
@@ -735,6 +765,18 @@ mod tests {
             bad["error"]["code"],
             Json::Number(ERR_INVALID_PARAMS as f64)
         );
+    }
+
+    #[test]
+    fn overlong_lines_are_refused_without_buffering_them() {
+        let mut ok = io::Cursor::new(b"short\nnext".to_vec());
+        let mut buf = String::new();
+        assert_eq!(read_line_limited(&mut ok, &mut buf, 16).unwrap(), 6);
+        let mut endless = io::Cursor::new(vec![b'a'; 100_000]);
+        let mut big = String::new();
+        let err = read_line_limited(&mut endless, &mut big, 1024).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(big.len() <= 1025, "read at most limit + 1 bytes");
     }
 
     #[test]

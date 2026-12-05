@@ -208,6 +208,7 @@ pub fn find_engine(explicit: Option<&Path>) -> Result<Engine, String> {
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf));
     if let Some(dir) = &exe_dir {
+        check_not_in_zip(dir)?;
         check_bundle(dir)?;
     }
     engine_candidates(exe_dir.as_deref(), &|name| env::var(name).ok())
@@ -219,6 +220,25 @@ pub fn find_engine(explicit: Option<&Path>) -> Result<Engine, String> {
              or install Firefox (Developer Edition recommended), or pass --gecko <path>"
                 .to_string()
         })
+}
+
+/// Refuse to run from inside a `.zip` opened in Windows Explorer: Explorer
+/// copies only the clicked program to `%TEMP%\Temp1_<archive>.zip\…`,
+/// without the engine next to it.
+pub fn check_not_in_zip(exe_dir: &Path) -> Result<(), String> {
+    let inside_zip = exe_dir.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy().to_ascii_lowercase();
+        name.ends_with(".zip") && name.starts_with("temp")
+    });
+    if inside_zip && !exe_dir.join("gecko").is_dir() {
+        Err(
+            "OxideFox was opened from inside the .zip file. Extract the WHOLE archive first \
+             (right-click the .zip > Extract All…), then run OxideFox.exe from the extracted folder"
+                .to_string(),
+        )
+    } else {
+        Ok(())
+    }
 }
 
 /// Refuse a half-extracted release: a `gecko/` folder without its engine (or
@@ -552,6 +572,15 @@ pub fn load_settings(
 /// Returns Gecko's exit code.
 pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, String> {
     let env_var = |name: &str| env::var(name).ok();
+    log(&format!(
+        "oxidefox {} on {}-{}{}",
+        env!("CARGO_PKG_VERSION"),
+        env::consts::OS,
+        env::consts::ARCH,
+        env::current_exe()
+            .map(|exe| format!(", from {}", exe.display()))
+            .unwrap_or_default()
+    ));
     let engine = find_engine(options.gecko.as_deref())?;
     let extension = match &options.extension {
         Some(dir) => dir.clone(),
@@ -988,6 +1017,22 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn running_from_inside_a_zip_is_explained() {
+        let base = env::temp_dir().join(format!("ox-zip-{}", std::process::id()));
+        let inside = base
+            .join("Temp1_OxideFox-v0.6.1-windows-x64.zip")
+            .join("OxideFox-v0.6.1-windows-x64");
+        fs::create_dir_all(&inside).unwrap();
+        let err = check_not_in_zip(&inside).unwrap_err();
+        assert!(err.contains("inside the .zip"));
+        // Extracted next to its engine, even under such a name: fine.
+        fs::create_dir_all(inside.join("gecko")).unwrap();
+        assert!(check_not_in_zip(&inside).is_ok());
+        assert!(check_not_in_zip(&base).is_ok());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

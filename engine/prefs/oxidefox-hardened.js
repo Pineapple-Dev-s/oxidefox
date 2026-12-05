@@ -127,6 +127,11 @@ user_pref("network.dns.disablePrefetch", true);
 user_pref("network.http.speculative-parallel-limit", 0);
 user_pref("browser.urlbar.speculativeConnect.enabled", false);
 user_pref("browser.send_pings", false);
+// Strip known tracking parameters (fbclid, gclid, …) from visited links and
+// offer "Copy Clean Link" in the context menu.
+user_pref("privacy.query_stripping.enabled", true);
+user_pref("privacy.query_stripping.enabled.pbmode", true);
+user_pref("privacy.query_stripping.strip_on_share.enabled", true);
 user_pref("media.peerconnection.ice.default_address_only", true);
 user_pref("signon.rememberSignons", false);
 // RAM-only cache: nothing is written to disk, the memory cache stays on.
@@ -153,6 +158,8 @@ user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.tabs.closeWindowAfterLastTab", false);
 user_pref("browser.tabs.insertAfterCurrent", true);
 user_pref("ui.key.menuAccessKeyFocuses", false);
+// Middle-click autoscroll on every system (Linux defaults to off).
+user_pref("general.autoScroll", true);
 
 /* =============================================================================
  * 8. HUD EXTENSION — oxidefox@oxidefox.dev

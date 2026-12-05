@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **254 faits** (cochés) et **256 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **256 faits** (cochés) et **254 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -20,10 +20,10 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 |---|---|---|
 | Démarrage et installation Windows | 28 | 40 |
 | Mises à jour | 11 | 20 |
-| Mémoire et performances | 19 | 40 |
+| Mémoire et performances | 20 | 40 |
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
-| Onglets et fenêtres | 14 | 20 |
+| Onglets et fenêtres | 15 | 20 |
 | Vie privée et sécurité | 16 | 30 |
 | HUD et outils développeur | 12 | 25 |
 | Démon et API | 11 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **254** | **510** |
+| **Total** | **256** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -128,7 +128,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Banc de mesure mémoire en CI sur de vrais sites
 - [ ] Mesurer la mémoire après un deuxième lancement (listes uBlock déjà compilées)
 - [ ] Laisser Firefox rendre la mémoire après la mise en veille (heap-minimize) et le mesurer
-- [ ] Mettre en veille les onglets en arrière-plan quand la mémoire système baisse, sans attendre le délai
+- [x] Mettre en veille les onglets en arrière-plan quand la mémoire système baisse, sans attendre le délai
 - [x] Liste d'exceptions pour la veille des onglets (sites jamais mis en veille)
 - [x] Indiquer visuellement les onglets en veille
 - [ ] Comparer en CI avec Chrome et Brave sur les mêmes sites
@@ -223,7 +223,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Écran partagé (deux onglets côte à côte)
 - [ ] Sessions nommées enregistrables
 - [x] Restauration fiable après plantage avec choix des onglets
-- [ ] Limite d'onglets ouverts avec avertissement
+- [x] Limite d'onglets ouverts avec avertissement
 - [x] Raccourci pour dupliquer un onglet
 - [x] Indicateur d'onglet en veille
 - [x] Ne jamais mettre en veille un onglet avec un formulaire rempli

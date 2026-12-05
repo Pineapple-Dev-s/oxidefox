@@ -68,6 +68,24 @@ const fail = (error, fields = {}) => ({ ok: false, error: String(error?.message 
  * @param {any} browser  The WebExtension `browser` namespace (or a fake).
  * @param {{ WebSocketImpl?: typeof WebSocket, fetch?: typeof fetch, timers?: object, now?: () => number }} [deps]
  */
+/** Open tabs from which OxideFox warns once (memory and attention). */
+export const TAB_WARN_AT = 60;
+/** The warning comes back only after dropping below this many tabs. */
+export const TAB_REARM_BELOW = 45;
+
+/**
+ * Whether opening a tab crosses the open-tab warning, and the new
+ * "already warned" state (one warning until the count drops well below).
+ * @param {number} count Open tabs, every window.
+ * @param {boolean} warned
+ * @returns {{ notify: boolean, warned: boolean }}
+ */
+export function tabLimit(count, warned) {
+  if (count < TAB_REARM_BELOW) return { notify: false, warned: false };
+  if (count >= TAB_WARN_AT && !warned) return { notify: true, warned: true };
+  return { notify: false, warned };
+}
+
 /** Length of a Zen-mode focus period (a Pomodoro), in minutes. */
 export const FOCUS_MINUTES = 25;
 /** Length of the break after it, in minutes. */
@@ -627,6 +645,26 @@ export function createBackground(browser, deps = {}) {
     browser.notifications?.onClicked?.addListener((id) => {
       if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
     });
+    // Many open tabs: one notification pointing at tab sleep and the task
+    // manager, then silence until the count drops well below.
+    let tabsWarned = false;
+    const countTabs = async (opened) => {
+      const tabs = await browser.tabs.query({});
+      const next = tabLimit(tabs.length, tabsWarned);
+      tabsWarned = next.warned;
+      if (!next.notify || !opened || !browser.notifications) return;
+      const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+      await browser.notifications.create("tabs:many", {
+        type: "basic",
+        title: "OxideFox",
+        message: fr
+          ? `${tabs.length} onglets ouverts. Les onglets inactifs se mettent en veille seuls (Réglages > Mémoire) ; Maj+Échap montre ceux qui consomment le plus.`
+          : `${tabs.length} open tabs. Idle tabs go to sleep on their own (Settings > Memory); Shift+Esc shows which ones use the most.`,
+        iconUrl: browser.runtime.getURL("icons/icon.svg"),
+      });
+    };
+    browser.tabs?.onCreated?.addListener(() => countTabs(true).catch(() => {}));
+    browser.tabs?.onRemoved?.addListener(() => countTabs(false).catch(() => {}));
     const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
     daemon.url = daemonUrl(s.daemonPort);
     daemon.status = { ...daemon.status, url: daemon.url };

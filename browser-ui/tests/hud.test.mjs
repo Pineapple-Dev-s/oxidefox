@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 import { MSG, PLAN, KEYBOARD, MENUS, WHERE, planCommand, isHudMessage, isScriptableUrl, daemonUrl } from "../src/hud/protocol.mjs";
 import { HudDaemon, localDispatch, BACKOFF_MS } from "../src/hud/daemon-client.mjs";
-import { createBackground, MAX_CAPTURES, KEYS } from "../src/hud/background.mjs";
+import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW } from "../src/hud/background.mjs";
 import { storageShim, skillEntry, VAULT_KEY } from "../src/hud/vault-store.mjs";
 import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
 import { isLocalOrigin } from "../src/hud/content.mjs";
@@ -534,4 +534,19 @@ test("the port radar names the framework that actually answers", async () => {
       [8080, "HTTP alternate", false],
     ],
   );
+});
+
+test("many open tabs warn once, then again only after dropping well below", () => {
+  let warned = false;
+  const step = (n) => {
+    const r = tabLimit(n, warned);
+    warned = r.warned;
+    return r.notify;
+  };
+  assert.equal(step(TAB_WARN_AT - 1), false);
+  assert.equal(step(TAB_WARN_AT), true);
+  assert.equal(step(TAB_WARN_AT + 5), false, "only once");
+  assert.equal(step(TAB_REARM_BELOW), false, "still warned");
+  assert.equal(step(TAB_REARM_BELOW - 1), false);
+  assert.equal(step(TAB_WARN_AT), true, "re-armed");
 });

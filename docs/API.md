@@ -43,7 +43,12 @@ Ready-made clients: [`examples/python`](../examples/python),
 - At most 256 connections at once (the next ones get `503`); the first
   request line and headers must arrive within 10 seconds.
 - WebSocket pings are answered with pongs; binary frames close the
-  connection with code 1003.
+  connection with code 1003. A WebSocket silent for 30 seconds gets a ping
+  (browsers answer by themselves); after two unanswered pings it is closed
+  with code 1001.
+- A plain TCP (line) connection that sends nothing for 10 minutes is
+  closed. Each connection may send up to 1000 requests per second; beyond
+  that its requests are slowed down, never refused.
 
 Any program running as the same user can reach the daemon: it is a local
 service with the same trust level as the user's own files.
@@ -110,7 +115,7 @@ and specified in [`docs/specs`](specs).
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
 | `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
 | `browser.update.get` / `browser.update.start` | — | update state (`idle`, `downloading`, `ready`, `uptodate`, `error`) / start a check and download |
-| `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending}` |
+| `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| …}` | `{opened, path}` |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |

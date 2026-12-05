@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **176 faits** (cochés) et **334 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **180 faits** (cochés) et **330 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -22,16 +22,16 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Mises à jour | 4 | 20 |
 | Mémoire et performances | 15 | 40 |
 | Page de démarrage | 3 | 20 |
-| Réglages | 9 | 20 |
+| Réglages | 10 | 20 |
 | Onglets et fenêtres | 12 | 20 |
 | Vie privée et sécurité | 13 | 30 |
 | HUD et outils développeur | 1 | 25 |
-| Démon et API | 9 | 20 |
+| Démon et API | 11 | 20 |
 | CLI | 12 | 15 |
 | Interface du navigateur (chrome) | 4 | 15 |
 | Langues et accessibilité | 3 | 10 |
 | Profils | 2 | 10 |
-| Sauvegardes | 5 | 10 |
+| Sauvegardes | 6 | 10 |
 | Qualité du code | 1 | 15 |
 | Tests et CI | 4 | 20 |
 | Documentation | 11 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **176** | **510** |
+| **Total** | **180** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -190,7 +190,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Rechercher aussi dans les descriptions des réglages
 - [x] Bouton « Annuler les modifications » avant d'enregistrer
-- [ ] Indiquer quels réglages demandent un redémarrage
+- [x] Indiquer quels réglages demandent un redémarrage
 - [ ] Appliquer sans redémarrer ce qui le permet (thème, accent)
 - [ ] Réglages par site (zoom, autorisations) accessibles
 - [ ] Gestion des mots de passe intégrée dans les Réglages OxideFox
@@ -306,7 +306,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Client Python minimal d'exemple
 - [x] Client Node minimal d'exemple
 - [x] Limite de taille des messages WebSocket
-- [ ] Ping/pong WebSocket pour détecter les connexions mortes
+- [x] Ping/pong WebSocket pour détecter les connexions mortes
 - [x] Statistiques par méthode dans health.status
 - [ ] Arrêt propre du démon (drain des connexions)
 - [ ] Redémarrage automatique du démon s'il plante
@@ -314,7 +314,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Fuzzing du parseur JSON
 - [x] Fuzzing du parseur HTTP/WebSocket
 - [ ] Messages d'erreur RPC homogènes
-- [ ] Codes d'erreur documentés pour chaque méthode
+- [x] Codes d'erreur documentés pour chaque méthode
 
 ## CLI
 
@@ -385,7 +385,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Vérifier l'intégrité d'une sauvegarde
 - [ ] Restaurer seulement les favoris
 - [x] Exporter les favoris en HTML automatiquement
-- [ ] Avertir quand la sauvegarde échoue
+- [x] Avertir quand la sauvegarde échoue
 - [x] Taille totale des sauvegardes affichée
 - [x] Nombre de sauvegardes conservées réglable
 - [ ] Sauvegarde avant chaque mise à jour (déjà) : test Windows

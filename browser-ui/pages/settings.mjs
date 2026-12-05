@@ -543,6 +543,11 @@ function backupsSection(initial, lang) {
   hint.textContent = L.backupsHint;
   const list = document.createElement("ul");
   list.className = "backups";
+  const failure = document.createElement("p");
+  failure.className = "banner";
+  failure.dataset.kind = "error";
+  failure.setAttribute("role", "alert");
+  failure.hidden = true;
   const { row: nowRow, small: nowStatus, button: nowButton } = actionRow("", "", L.backupNow, "backup-now");
   nowRow.querySelector("label").remove();
   nowRow.prepend(nowStatus);
@@ -584,12 +589,14 @@ function backupsSection(initial, lang) {
       list.append(li);
     }
     const backupQueued = state?.pending?.action === "backup";
+    failure.textContent = state?.lastError ? L.backupFailed(state.lastError) : "";
+    failure.hidden = !state?.lastError;
     nowStatus.textContent = backupQueued ? L.backupQueued : "";
     nowButton.textContent = backupQueued ? L.cancel : L.backupNow;
     nowButton.onclick = () => ask(backupQueued ? { action: "cancel" } : { action: "backup" }, backupQueued ? null : L.backupQueued);
   };
   paint(initial);
-  set.append(legend, hint, list, nowRow);
+  set.append(legend, hint, failure, list, nowRow);
   return set;
 }
 

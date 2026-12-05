@@ -568,9 +568,7 @@ pub fn pick_daemon_port(preferred: u16) -> Option<(u16, bool)> {
 
 /// The Gecko version of an engine (`Version=` in its `application.ini`).
 pub fn engine_version(engine: &Engine) -> Option<String> {
-    let ini = fs::read_to_string(engine.dir()?.join("application.ini")).ok()?;
-    ini.lines()
-        .find_map(|l| l.trim().strip_prefix("Version=").map(str::to_string))
+    engine.dir().and_then(crate::backup::engine_version)
 }
 
 /// The first of `preferred` and the 19 ports after it that is free on
@@ -1047,12 +1045,18 @@ fn auto_backup(engine: &Engine, profile_dir: &Path, data: &Path, log: &mut dyn F
         _ => return,
     };
     match backup::create_keeping(profile_dir, &dir, &label, keep) {
-        Ok(done) => log(&format!(
-            "backup: {} ({})",
-            done.path.display(),
-            backup::human_size(done.bytes)
-        )),
-        Err(err) => log(&format!("warning: profile backup failed ({err})")),
+        Ok(done) => {
+            backup::record_outcome(&dir, None);
+            log(&format!(
+                "backup: {} ({})",
+                done.path.display(),
+                backup::human_size(done.bytes)
+            ))
+        }
+        Err(err) => {
+            backup::record_outcome(&dir, Some(&err.to_string()));
+            log(&format!("warning: profile backup failed ({err})"))
+        }
     }
 }
 

@@ -12,7 +12,7 @@
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
 //! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported }` |
-//! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending }` |
+//! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending, lastError }` |
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
@@ -231,7 +231,14 @@ impl BrowserHost {
                 ("name", Json::String(name)),
             ]),
         };
-        Json::obj(vec![("backups", Json::Array(list)), ("pending", pending)])
+        Json::obj(vec![
+            ("backups", Json::Array(list)),
+            ("pending", pending),
+            (
+                "lastError",
+                backup::last_error(&dir).map_or(Json::Null, Json::String),
+            ),
+        ])
     }
 
     fn backup_request(&self, params: &Json) -> Result<Json, (i64, String)> {
@@ -624,6 +631,12 @@ fn open_with_system(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_save_error_code_is_documented() {
+        let api = include_str!("../../../docs/API.md");
+        assert!(api.contains(&format!("| `{ERR_SAVE_FAILED}` |")));
+    }
 
     fn host(tag: &str) -> (BrowserHost, PathBuf) {
         let dir = std::env::temp_dir().join(format!("oxidefox-host-{tag}-{}", std::process::id()));

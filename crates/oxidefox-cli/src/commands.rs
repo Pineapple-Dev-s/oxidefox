@@ -463,7 +463,11 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             n => format!("{n} start-up crashes in a row: the next start uses safe mode (no extra prefs, no user-overrides.js)"),
         },
     );
-    let backups = backup::list(&backup::backups_dir(&launch::data_dir(&env_var)));
+    let backups_dir = backup::backups_dir(&launch::data_dir(&env_var));
+    if let Some(err) = backup::last_error(&backups_dir) {
+        doc.warn("backups", format!("the last backup failed: {err}"));
+    }
+    let backups = backup::list(&backups_dir);
     doc.report(
         true,
         "backups",

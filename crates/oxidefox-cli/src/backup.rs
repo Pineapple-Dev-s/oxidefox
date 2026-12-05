@@ -380,6 +380,31 @@ pub fn request(dir: &Path, action: &Pending) -> io::Result<()> {
     fs::write(dir.join(PENDING), text)
 }
 
+/// Where the last failed backup is recorded until one succeeds.
+const LAST_ERROR: &str = "last-error.txt";
+
+/// Remember how the last backup ended: `Some(error)` is shown on the
+/// settings page until a later backup succeeds (`None`).
+pub fn record_outcome(dir: &Path, error: Option<&str>) {
+    match error {
+        Some(err) => {
+            let _ = fs::create_dir_all(dir);
+            let stamp = crate::resilience::now_stamp();
+            let _ = fs::write(dir.join(LAST_ERROR), format!("{stamp} {err}\n"));
+        }
+        None => {
+            let _ = fs::remove_file(dir.join(LAST_ERROR));
+        }
+    }
+}
+
+/// The last backup failure (`"<when> <why>"`), if no backup succeeded since.
+pub fn last_error(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join(LAST_ERROR)).ok()?;
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| line.to_string())
+}
+
 /// The queued action, if any.
 pub fn pending(dir: &Path) -> Option<Pending> {
     let text = fs::read_to_string(dir.join(PENDING)).ok()?;
@@ -404,9 +429,13 @@ pub fn run_pending(profile: &Path, dir: &Path) -> Option<Result<String, String>>
     let action = pending(dir);
     cancel(dir);
     let outcome = match action? {
-        Pending::Backup => create(profile, dir, "manual")
-            .map(|b| format!("backup: {} ({})", b.path.display(), human_size(b.bytes)))
-            .map_err(|e| format!("backup failed ({e})")),
+        Pending::Backup => {
+            let made = create(profile, dir, "manual");
+            let error = made.as_ref().err().map(ToString::to_string);
+            record_outcome(dir, error.as_deref());
+            made.map(|b| format!("backup: {} ({})", b.path.display(), human_size(b.bytes)))
+                .map_err(|e| format!("backup failed ({e})"))
+        }
         Pending::Restore(name) => {
             let source = dir.join(&name);
             let safety = if has_user_data(profile) {
@@ -479,6 +508,18 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_failed_backup_is_remembered_until_one_succeeds() {
+        let dir = temp_dir("last-error");
+        assert_eq!(last_error(&dir), None);
+        record_outcome(&dir, Some("disk full"));
+        let shown = last_error(&dir).unwrap();
+        assert!(shown.ends_with(" disk full"), "{shown}");
+        record_outcome(&dir, None);
+        assert_eq!(last_error(&dir), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

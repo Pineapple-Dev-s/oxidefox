@@ -48,10 +48,18 @@ const MAX_HEADER_LINE: usize = 8 * 1024;
 /// (an idle half-open socket must not hold a thread forever).
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// An open connection that sends nothing for this long is closed. The HUD
-/// pings every 15 seconds and reconnects by itself; a dead peer (a laptop
-/// that slept, a killed agent) no longer holds a thread forever.
+/// A line-protocol (TCP) connection that sends nothing for this long is
+/// closed, so a dead peer (a laptop that slept, a killed agent) never holds
+/// a thread forever. WebSockets use pings instead ([`PING_EVERY`]).
 pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// A WebSocket that sends nothing for this long gets a ping; browsers
+/// answer by themselves, so a live HUD stays connected even when idle.
+pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Pings in a row a WebSocket peer may leave unanswered before it is
+/// considered dead (a laptop that slept, a killed tab) and closed.
+pub const MAX_UNANSWERED_PINGS: u32 = 2;
 
 /// Requests one connection may send per second before it is slowed down.
 /// Far above what the HUD or an agent needs; a runaway loop gets
@@ -675,10 +683,9 @@ fn handle_http(
         if from_extension {
             Stats::bump(&server.stats.extension);
         }
-        // The HUD's socket stays open for the whole session (it pings
-        // every 15 s); a silent peer is dropped after IDLE_TIMEOUT.
-        let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
-        return websocket_loop(reader, stream, server);
+        // The HUD's socket stays open for the whole session; the loop
+        // pings a silent peer and drops it when the pings go unanswered.
+        return websocket_loop(reader, stream, server, PING_EVERY);
     }
 
     // Plain HTTP: same Host/Origin guard as WebSocket upgrades.
@@ -729,10 +736,43 @@ fn websocket_loop(
     mut reader: BufReader<TcpStream>,
     mut stream: TcpStream,
     server: &Server,
+    ping_every: std::time::Duration,
 ) -> io::Result<()> {
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
+    let mut unanswered = 0u32;
     loop {
-        match ws::read_message(&mut reader) {
+        // Wait for the next frame without consuming anything, so a quiet
+        // spell never cuts a frame in half.
+        let _ = stream.set_read_timeout(Some(ping_every));
+        match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(_) => {}
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                if unanswered >= MAX_UNANSWERED_PINGS {
+                    // 1001: going away (the peer stopped answering).
+                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    break;
+                }
+                unanswered += 1;
+                stream.write_all(&ws::encode_frame(0x9, b"oxidefox"))?;
+                stream.flush()?;
+                continue;
+            }
+            Err(_) => break,
+        }
+        // A frame has started: it must arrive in full promptly.
+        let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+        let message = ws::read_message(&mut reader);
+        if message.is_ok() {
+            unanswered = 0;
+        }
+        match message {
             Ok(Message::Text(text)) => {
                 pacer.pace();
                 let out = server.handle_text(&text);
@@ -752,16 +792,7 @@ fn websocket_loop(
                 let _ = stream.write_all(&ws::encode_frame(0x8, &1000u16.to_be_bytes()));
                 break;
             }
-            Err(err) => {
-                if matches!(
-                    err.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) {
-                    // 1001: going away (idle for too long).
-                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
-                }
-                break;
-            }
+            Err(_) => break,
         }
     }
     Ok(())
@@ -1128,6 +1159,65 @@ mod tests {
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
         assert!(line.contains("\"pong\""), "{line}");
+    }
+
+    #[test]
+    fn every_error_code_is_documented_in_the_api_reference() {
+        let api = include_str!("../../../docs/API.md");
+        for code in [ERR_PARSE_ERROR, ERR_METHOD_NOT_FOUND, ERR_INVALID_PARAMS] {
+            assert!(
+                api.contains(&format!("| `{code}` |")),
+                "{code} missing from docs/API.md"
+            );
+        }
+    }
+
+    #[test]
+    fn a_silent_websocket_peer_is_pinged_then_dropped() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = TcpStream::connect(addr).unwrap();
+        let (served, _) = listener.accept().unwrap();
+        let srv = Server::with_config(
+            Arc::new(CapabilityRegistry::with_builtin_slots()),
+            ServerConfig::default(),
+        );
+        let ping_every = std::time::Duration::from_millis(80);
+        let loop_thread = thread::spawn(move || {
+            let reader = BufReader::new(served.try_clone().unwrap());
+            websocket_loop(reader, served, &srv, ping_every)
+        });
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(client.try_clone().unwrap());
+        let mut writer = client;
+        let frame = |reader: &mut BufReader<TcpStream>| {
+            let mut head = [0u8; 2];
+            reader.read_exact(&mut head).unwrap();
+            let mut body = vec![0u8; (head[1] & 0x7f) as usize];
+            reader.read_exact(&mut body).unwrap();
+            (head[0], body)
+        };
+        // A live peer answers the ping with a pong and stays connected.
+        assert_eq!(frame(&mut reader), (0x89, b"oxidefox".to_vec()));
+        writer
+            .write_all(&ws::encode_client_frame(
+                0xA,
+                true,
+                b"oxidefox",
+                [1, 2, 3, 4],
+            ))
+            .unwrap();
+        assert_eq!(
+            frame(&mut reader).0,
+            0x89,
+            "pinged again after a quiet spell"
+        );
+        // Then it falls silent: one more ping, then a 1001 close.
+        assert_eq!(frame(&mut reader).0, 0x89);
+        assert_eq!(frame(&mut reader), (0x88, 1001u16.to_be_bytes().to_vec()));
+        assert!(loop_thread.join().unwrap().is_ok());
     }
 
     #[test]

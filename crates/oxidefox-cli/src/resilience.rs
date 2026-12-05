@@ -7,6 +7,9 @@
 //!   breaks Gecko. One healthy normal session resets the count; a healthy
 //!   safe-mode session proves nothing about the left-out prefs, so the next
 //!   start-up crash goes straight back to safe mode.
+//! - [`is_engine_crash`] and [`allow_crash_restart`]: an engine that
+//!   crashes mid-session is started again (session restore reopens the
+//!   tabs), at most [`CRASH_RESTARTS`] times in [`CRASH_RESTART_WINDOW`].
 //! - [`rotate_logs`] and [`timestamp`]: the GUI launcher keeps the last few
 //!   `launch.log` files, with a time on every line, for bug reports.
 
@@ -22,6 +25,42 @@ pub const QUICK_CRASH: Duration = Duration::from_secs(30);
 /// Whether an engine exit looks like a start-up crash.
 pub fn is_quick_crash(code: i32, ran_for: Duration) -> bool {
     code != 0 && ran_for < QUICK_CRASH
+}
+
+/// Exit codes of an engine that crashed (rather than closed or was ended):
+/// Windows exception codes, and 128 + a crash signal elsewhere.
+const CRASH_CODES: &[u32] = &[
+    0xC000_0005, // access violation
+    0xC000_0409, // stack buffer overrun / fail-fast
+    0xC000_00FD, // stack overflow
+    0xC000_001D, // illegal instruction
+    0xC000_0374, // heap corruption
+    0x8000_0003, // breakpoint (MOZ_CRASH)
+];
+
+/// Crash signals: SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV.
+pub const CRASH_SIGNALS: &[i32] = &[4, 6, 7, 8, 11];
+
+/// Whether an engine exit code means it crashed (worth restarting).
+/// Unix signals arrive as `128 + signal` (see `launch.rs`).
+pub fn is_engine_crash(code: i32) -> bool {
+    CRASH_CODES.contains(&(code as u32)) || CRASH_SIGNALS.iter().any(|s| code == 128 + s)
+}
+
+/// At most this many automatic restarts after a crash…
+pub const CRASH_RESTARTS: usize = 2;
+/// …within this window; beyond, the launcher stops and logs why.
+pub const CRASH_RESTART_WINDOW: Duration = Duration::from_secs(600);
+
+/// Whether another automatic restart is allowed at `now`, given the times of
+/// the previous ones (kept and updated in `history`).
+pub fn allow_crash_restart(history: &mut Vec<std::time::Instant>, now: std::time::Instant) -> bool {
+    history.retain(|t| now.duration_since(*t) < CRASH_RESTART_WINDOW);
+    if history.len() >= CRASH_RESTARTS {
+        return false;
+    }
+    history.push(now);
+    true
 }
 
 /// Persistent start-up crash counter (`crash-guard.txt` in the data folder).
@@ -197,6 +236,33 @@ pub fn parse_dir_free(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crashes_are_told_apart_from_normal_exits_and_restarts_are_capped() {
+        assert!(is_engine_crash(0xC000_0005_u32 as i32));
+        assert!(is_engine_crash(128 + 11));
+        assert!(is_engine_crash(128 + 6));
+        // Closed normally, ended from the task manager, or SIGTERM/SIGKILL.
+        for code in [0, 1, 128 + 15, 128 + 9] {
+            assert!(!is_engine_crash(code), "{code}");
+        }
+        let start = std::time::Instant::now();
+        let mut history = Vec::new();
+        assert!(allow_crash_restart(&mut history, start));
+        assert!(allow_crash_restart(
+            &mut history,
+            start + Duration::from_secs(60)
+        ));
+        assert!(!allow_crash_restart(
+            &mut history,
+            start + Duration::from_secs(120)
+        ));
+        // Ten minutes after the first one, a restart is allowed again.
+        assert!(allow_crash_restart(
+            &mut history,
+            start + Duration::from_secs(601)
+        ));
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =

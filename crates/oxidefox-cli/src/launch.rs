@@ -965,6 +965,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     // Safe mode on request: Shift held while OxideFox starts (Windows), or
     // `OXIDEFOX_SAFE_MODE=1`; it covers the first session only.
     let mut asked_safe_mode = safe_mode_requested(&env_var);
+    let mut crash_restarts = Vec::new();
     timed("profile backup", log, |log| {
         auto_backup(&engine, &profile_dir, &data_dir(&env_var), log)
     });
@@ -1014,7 +1015,34 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         if failures > 0 {
             log(&format!("warning: start-up crash {failures} in a row"));
         }
-        if !host.take_restart() {
+        // A crash in the middle of a session: start the engine again (Gecko
+        // offers to restore the tabs), a limited number of times.
+        let mid_session_crash = !crate::resilience::is_quick_crash(code, started.elapsed())
+            && crate::resilience::is_engine_crash(code);
+        let restart = host.take_restart();
+        if mid_session_crash && !restart {
+            if !crate::resilience::allow_crash_restart(&mut crash_restarts, Instant::now()) {
+                log("warning: the browser crashed again soon after an automatic restart; not restarting it (see launch.log, and try safe mode: hold Shift while starting OxideFox)");
+                return Ok(code);
+            }
+            let ran = started.elapsed().as_secs();
+            let ran = if ran < 120 {
+                format!("{ran} s")
+            } else {
+                format!("{} min", ran / 60)
+            };
+            log(&format!(
+                "browser: crashed after {ran} (code {code}); starting it again, your tabs can be restored"
+            ));
+            for _ in 0..RELEASE_POLLS {
+                if !profile_locked(&profile_dir) {
+                    break;
+                }
+                thread::sleep(RELEASE_POLL);
+            }
+            continue;
+        }
+        if !restart {
             return Ok(code);
         }
         if install_pending_update(&engine, log) {
@@ -1119,13 +1147,31 @@ fn run_engine_once(
     let status = child
         .wait()
         .map_err(|err| format!("waiting for the browser: {err}"))?;
-    match status.code() {
-        Some(0) | None => log("browser: exited"),
-        Some(code) => log(&format!(
+    let code = exit_code(&status);
+    match code {
+        0 => log("browser: exited"),
+        code => log(&format!(
             "warning: the browser exited with code {code}; your tabs are restored at the next start"
         )),
     }
-    Ok(status.code().unwrap_or(0))
+    Ok(code)
+}
+
+/// The engine's exit code; on Unix a crash signal becomes `128 + signal`
+/// (other signals, such as a log-out's SIGTERM, count as a normal exit).
+fn exit_code(status: &std::process::ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return if crate::resilience::CRASH_SIGNALS.contains(&signal) {
+                128 + signal
+            } else {
+                0
+            };
+        }
+    }
+    status.code().unwrap_or(0)
 }
 
 /// Set in the environment of a launcher started by [`install_pending_update`].

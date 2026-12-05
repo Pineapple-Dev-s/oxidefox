@@ -17,6 +17,7 @@
 //! - [`firefox_import`] — copies bookmarks, history, passwords and cookies
 //!   from an existing Firefox profile.
 //! - [`users`] — the separate OxideFox profiles ("Work", "Personal"…).
+//! - [`term`] — terminal colours (`NO_COLOR` turns them off).
 
 pub mod backup;
 pub mod browser_host;
@@ -29,5 +30,6 @@ pub mod profile;
 pub mod rdp;
 pub mod resilience;
 pub mod shortcuts;
+pub mod term;
 pub mod update;
 pub mod users;

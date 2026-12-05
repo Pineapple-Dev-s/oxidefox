@@ -181,6 +181,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox profile-reset` | moves the profile aside and starts fresh |
 | `oxidefox users [list \| new <name> [--desktop] \| remove <name> [--delete-data]]` | separate OxideFox profiles (Perso, Travail…): each has its own settings, bookmarks, passwords, backups, ports, accent colour and an `OxideFox (name)` shortcut; a new profile takes the main one's language, look and search engine. Settings > System creates and opens them too |
 | portable mode | an empty `portable.txt` next to `OxideFox.exe` keeps the profile, settings, backups and logs in a `data` folder beside it (USB stick); `OXIDEFOX_HOME=<folder>` does the same for any folder |
+| colours | `doctor` marks are coloured in a terminal; `NO_COLOR=1` (or a pipe, or `TERM=dumb`) keeps the output plain |
 | `oxidefox --user <name> <command>` | runs any command (`launch`, `config`, `backup`…) for that profile; `OxideFox --user <name>` starts it |
 
 If the engine crashes at start-up twice in a row, the next start uses **safe mode**: it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.

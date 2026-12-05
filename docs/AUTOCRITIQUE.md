@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **188 faits** (cochés) et **322 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **189 faits** (cochés) et **321 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -27,7 +27,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vie privée et sécurité | 13 | 30 |
 | HUD et outils développeur | 3 | 25 |
 | Démon et API | 11 | 20 |
-| CLI | 12 | 15 |
+| CLI | 13 | 15 |
 | Interface du navigateur (chrome) | 4 | 15 |
 | Langues et accessibilité | 3 | 10 |
 | Profils | 4 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **188** | **510** |
+| **Total** | **189** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -325,7 +325,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] `oxidefox-cli logs` pour afficher le journal
 - [x] `oxidefox-cli version` : versions du lanceur, du moteur, du HUD et dossiers
 - [x] Sortie JSON pour toutes les commandes (`--json`)
-- [ ] Couleurs dans le terminal (désactivables)
+- [x] Couleurs dans le terminal (désactivables)
 - [ ] Messages du CLI en français sur un système français
 - [x] `oxidefox-cli open <url>` pour ouvrir une page dans l'instance en cours
 - [x] `oxidefox-cli profile list` avec tailles

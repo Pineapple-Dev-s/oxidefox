@@ -21,6 +21,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Settings: an "About OxideFox" row with the release, Gecko, HUD and API versions. New Alt+Shift+D shortcut duplicates the tab; the shortcuts page and help list Ctrl+M (mute), `%` (search open tabs) and Shift+Esc (task manager). The HUD only polls the daemon while an OxideFox window has the focus.
 - A failed backup is remembered and shown on the settings page (and by `doctor`) until a backup succeeds; every daemon error code is checked against `docs/API.md` by a test.
 - Command bar (Alt+K): the five most recently run commands come first, and search ignores accents ("ecran" finds "Écran"), in the UI module and the Rust slot alike.
+- CLI: `doctor` marks are coloured in a terminal (off with `NO_COLOR`, in pipes and with `TERM=dumb`; the Windows console's ANSI mode is switched on).
 - Updates: the start-page pill shows the download size, then the progress in percent, with a *Cancel* button; an interrupted or cancelled download resumes where it stopped (`browser.update.cancel`, `progress` in `browser.update.get`).
 - Profiles: *Duplicate* and *Remove* buttons in Settings > System (also `oxidefox users copy <from> <name>`); a removed profile's shortcuts go and its data moves to `removed-profiles/` instead of being erased (`--delete-data` erases it).
 - Private windows get a purple accent; checkboxes on every internal page use the accent colour; the debugger port moves to the next free one when taken.

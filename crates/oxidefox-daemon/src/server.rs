@@ -1183,21 +1183,36 @@ mod tests {
             ServerConfig::default(),
         );
         let ping_every = std::time::Duration::from_millis(80);
+        let loop_thread_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = Arc::clone(&loop_thread_done);
         let loop_thread = thread::spawn(move || {
             let reader = BufReader::new(served.try_clone().unwrap());
-            websocket_loop(reader, served, &srv, ping_every)
+            let result = websocket_loop(reader, served, &srv, ping_every);
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+            eprintln!("server loop ended: {result:?}");
+            result
         });
         client
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
         let mut reader = BufReader::new(client.try_clone().unwrap());
         let mut writer = client;
+        let started = std::time::Instant::now();
         let frame = |reader: &mut BufReader<TcpStream>| {
-            let mut head = [0u8; 2];
-            reader.read_exact(&mut head).unwrap();
-            let mut body = vec![0u8; (head[1] & 0x7f) as usize];
-            reader.read_exact(&mut body).unwrap();
-            (head[0], body)
+            let mut read = || -> io::Result<(u8, Vec<u8>)> {
+                let mut head = [0u8; 2];
+                reader.read_exact(&mut head)?;
+                let mut body = vec![0u8; (head[1] & 0x7f) as usize];
+                reader.read_exact(&mut body)?;
+                Ok((head[0], body))
+            };
+            read().unwrap_or_else(|err| {
+                panic!(
+                    "no frame after {:?} (server loop finished: {}): {err}",
+                    started.elapsed(),
+                    loop_thread_done.load(std::sync::atomic::Ordering::SeqCst)
+                )
+            })
         };
         // A live peer answers the ping with a pong and stays connected.
         assert_eq!(frame(&mut reader), (0x89, b"oxidefox".to_vec()));

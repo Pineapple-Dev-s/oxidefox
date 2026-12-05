@@ -646,7 +646,14 @@ impl Doctor {
 
     fn line(&mut self, mark: &str, state: &str, label: &str, detail: String) {
         if !self.json {
-            println!("{mark} {label:<10} {detail}");
+            use oxidefox_cli::term::{paint, Color};
+            let color = match state {
+                "ok" => Color::Green,
+                "problem" => Color::Red,
+                "warning" => Color::Yellow,
+                _ => Color::Cyan,
+            };
+            println!("{} {label:<10} {detail}", paint(mark, color));
         }
         self.checks.push(Json::obj(vec![
             ("name", Json::String(label.into())),

@@ -49,7 +49,10 @@ function control(field) {
         option.selected = o.value === field.value;
         select.append(option);
       }
-      if (!field.options.some((o) => o.value === CUSTOM)) return { el: select, read: () => select.value };
+      const pick = (v) => {
+        select.value = String(v);
+      };
+      if (!field.options.some((o) => o.value === CUSTOM)) return { el: select, read: () => select.value, write: pick };
       // "Other…": a text field for a custom value (e.g. a search URL).
       const wrap = document.createElement("div");
       wrap.className = "stack";
@@ -62,7 +65,14 @@ function control(field) {
         if (!text.hidden) text.focus();
       });
       wrap.append(select, text);
-      return { el: wrap, read: () => (select.value === CUSTOM ? text.value : select.value) };
+      return {
+        el: wrap,
+        read: () => (select.value === CUSTOM ? text.value : select.value),
+        write: (v) => {
+          pick(v);
+          text.hidden = select.value !== CUSTOM;
+        },
+      };
     }
     case "toggle": {
       const box = document.createElement("input");
@@ -70,7 +80,13 @@ function control(field) {
       box.className = "switch";
       box.id = id;
       box.checked = Boolean(field.value);
-      return { el: box, read: () => box.checked };
+      return {
+        el: box,
+        read: () => box.checked,
+        write: (v) => {
+          box.checked = Boolean(v);
+        },
+      };
     }
     case "color": {
       const wrap = document.createElement("div");
@@ -94,7 +110,14 @@ function control(field) {
         }
       });
       wrap.append(picker, text);
-      return { el: wrap, read: () => text.value };
+      return {
+        el: wrap,
+        read: () => text.value,
+        write: (v) => {
+          text.value = picker.value = String(v);
+          preview(text.value);
+        },
+      };
     }
     case "number": {
       const input = document.createElement("input");
@@ -104,20 +127,38 @@ function control(field) {
       input.min = small ? "10" : "1024";
       input.max = small ? "32" : "65535";
       input.value = String(field.value);
-      return { el: input, read: () => input.value };
+      return {
+        el: input,
+        read: () => input.value,
+        write: (v) => {
+          input.value = String(v);
+        },
+      };
     }
     case "json": {
       const area = document.createElement("textarea");
       area.id = id;
       area.value = JSON.stringify(field.value, null, 2);
-      return { el: area, read: () => area.value };
+      return {
+        el: area,
+        read: () => area.value,
+        write: (v) => {
+          area.value = JSON.stringify(v, null, 2);
+        },
+      };
     }
     default: {
       const input = document.createElement("input");
       input.type = "text";
       input.id = id;
       input.value = String(field.value ?? "");
-      return { el: input, read: () => input.value };
+      return {
+        el: input,
+        read: () => input.value,
+        write: (v) => {
+          input.value = String(v ?? "");
+        },
+      };
     }
   }
 }
@@ -188,6 +229,24 @@ function render(lang) {
             : `${field.help} — ${field.hint}`;
       if (small.textContent) label.append(small);
       const c = control(field);
+      // A changed setting shows its default and a one-click reset.
+      if (!field.isDefault && field.defaultLabel) {
+        const dflt = document.createElement("small");
+        dflt.className = "default";
+        dflt.textContent = `${L.defaultIs(field.defaultLabel)} · `;
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "link";
+        reset.textContent = L.resetOne;
+        reset.title = L.resetOneTitle;
+        reset.addEventListener("click", () => {
+          c.write(field.defaultValue);
+          dflt.hidden = true;
+          c.el.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        dflt.append(reset);
+        label.append(dflt);
+      }
       row.append(label, c.el);
       set.append(row);
       fields.push({ ...field, row, read: c.read });

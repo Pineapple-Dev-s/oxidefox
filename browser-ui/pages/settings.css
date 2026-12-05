@@ -390,3 +390,23 @@ fieldset[id] {
 .row.profiles .buttons input {
   width: 15em;
 }
+
+/* A changed setting: its default and a one-click reset. */
+.row small.default {
+  color: var(--ox-muted);
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ox-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.link:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 2px;
+}

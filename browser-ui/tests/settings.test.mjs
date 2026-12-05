@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -37,6 +37,24 @@ test("form: groups, controls, translated options, custom values kept, unknown ke
   assert.equal(fields.theme.label, LABELS.fr.keys.theme);
   assert.equal(buildForm(SNAPSHOT, "en")[0].title, "Appearance");
   assert.deepEqual(buildForm(null, "en"), []);
+});
+
+test("form: a changed setting shows its default; an unchanged one does not", () => {
+  const snap = structuredClone(SNAPSHOT);
+  snap.keys[0].default = "light";
+  snap.keys[2].default = true;
+  snap.keys[5].default = {};
+  const fields = Object.fromEntries(buildForm(snap, "fr").flatMap((g) => g.fields).map((f) => [f.key, f]));
+  assert.equal(fields.theme.isDefault, false);
+  assert.equal(fields.theme.defaultValue, "light");
+  assert.equal(fields.theme.defaultLabel, "Paper (clair)");
+  assert.equal(fields.vertical_tabs.isDefault, true);
+  assert.equal(fields.prefs.isDefault, true, "objects compare by content");
+  assert.equal(fields.accent.isDefault, true, "no default known: nothing to show");
+  assert.equal(displayValue(false, undefined, "fr"), "Désactivé");
+  assert.equal(displayValue(true, undefined, "en"), "On");
+  assert.ok(sameValue({ a: 1 }, { a: 1 }) && !sameValue(1, 2));
+  assert.equal(typeof LABELS.fr.defaultIs("x"), "string");
 });
 
 test("labels exist for every grouped key in both languages", () => {

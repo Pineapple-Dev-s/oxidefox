@@ -129,6 +129,9 @@ export const LABELS = Object.freeze({
     },
     save: "Enregistrer",
     saveRestart: "Enregistrer et redémarrer",
+    defaultIs: (v) => `Par défaut : ${v}`,
+    resetOne: "Rétablir",
+    resetOneTitle: "Remettre ce réglage à sa valeur par défaut (pensez à enregistrer)",
     reset: "Valeurs par défaut",
     saved: "Enregistré. Redémarrez OxideFox pour appliquer.",
     restarting: "Redémarrage d'OxideFox… vos onglets seront restaurés.",
@@ -274,6 +277,9 @@ export const LABELS = Object.freeze({
     },
     save: "Save",
     saveRestart: "Save and restart",
+    defaultIs: (v) => `Default: ${v}`,
+    resetOne: "Reset",
+    resetOneTitle: "Put this setting back to its default (then save)",
     reset: "Defaults",
     saved: "Saved. Restart OxideFox to apply.",
     restarting: "Restarting OxideFox… your tabs will be restored.",
@@ -357,7 +363,7 @@ export function controlKind(key, value, options) {
  * Field descriptions for the page, grouped, from a `browser.config.get`
  * snapshot. Keys the snapshot does not know are skipped; keys the groups do
  * not list are appended to "advanced".
- * @param {{ config: Record<string, unknown>, keys: Array<{ key: string, help: string, values: string, options?: Array<{value: string, label: string}> }> }} snapshot
+ * @param {{ config: Record<string, unknown>, keys: Array<{ key: string, help: string, values: string, default?: unknown, options?: Array<{value: string, label: string}> }> }} snapshot
  * @param {"fr" | "en"} lang
  */
 export function buildForm(snapshot, lang) {
@@ -379,9 +385,49 @@ export function buildForm(snapshot, lang) {
           options = [...options, { value, label: value }];
         }
         if (key === "search" && Array.isArray(options)) options = [...options, { value: CUSTOM, label: labels.customSearch }];
-        return { key, label: labels.keys[key] ?? key, help: doc.help, hint: doc.values, description: labels.descriptions?.[key] ?? "", kind: controlKind(key, value, options), value, options };
+        const kind = controlKind(key, value, options);
+        // Ports are per profile: resetting them would make profiles clash.
+        const hasDefault = "default" in doc && !MACHINE_KEYS.includes(key);
+        return {
+          key,
+          label: labels.keys[key] ?? key,
+          help: doc.help,
+          hint: doc.values,
+          description: labels.descriptions?.[key] ?? "",
+          kind,
+          value,
+          options,
+          defaultValue: hasDefault ? doc.default : undefined,
+          defaultLabel: hasDefault ? displayValue(doc.default, options, lang) : "",
+          isDefault: !hasDefault || sameValue(value, doc.default),
+        };
       }),
   })).filter((g) => g.fields.length > 0);
+}
+
+/**
+ * Whether two setting values are equal (objects compared by content).
+ * @param {unknown} a
+ * @param {unknown} b
+ */
+export function sameValue(a, b) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * A setting value as shown to the user: the option label for a choice,
+ * Oui/Non (Yes/No) for a switch, `{}` for an empty object.
+ * @param {unknown} value
+ * @param {Array<{value: string, label: string}> | undefined} options
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function displayValue(value, options, lang) {
+  const option = Array.isArray(options) ? options.find((o) => o.value === value) : undefined;
+  if (option) return option.label;
+  if (typeof value === "boolean") return lang === "fr" ? (value ? "Activé" : "Désactivé") : value ? "On" : "Off";
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
+  return String(value ?? "");
 }
 
 /**

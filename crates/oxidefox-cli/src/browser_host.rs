@@ -413,6 +413,7 @@ impl BrowserHost {
             .iter()
             .filter_map(|doc| config::get(&loaded.config, doc.key).map(|v| (doc.key, v)))
             .collect();
+        let defaults = config::Config::default();
         let keys = KEYS
             .iter()
             .map(|doc| {
@@ -421,6 +422,9 @@ impl BrowserHost {
                     ("values", Json::String(doc.values.into())),
                     ("help", Json::String(doc.help.into())),
                 ];
+                if let Some(default) = config::get(&defaults, doc.key) {
+                    entry.push(("default", default));
+                }
                 if let Some(options) = options(doc.key) {
                     entry.push(("options", options));
                 }
@@ -527,6 +531,10 @@ fn options(key: &str) -> Option<Json> {
             ("always".into(), "Always".into()),
             ("newtab".into(), "On new tabs".into()),
             ("never".into(), "Never".into()),
+        ],
+        "notifications" => vec![
+            ("ask".into(), "Sites may ask".into()),
+            ("block".into(), "Block the requests".into()),
         ],
         "clear_on_exit" => vec![
             ("none".into(), "Nothing".into()),
@@ -637,6 +645,7 @@ mod tests {
         assert_eq!(snap["config"]["theme"], Json::String("dark".into()));
         assert_eq!(snap["restartNeeded"], Json::Bool(false));
         assert!(snap["keys"].to_string().contains("\"options\""));
+        assert!(snap["keys"].to_string().contains("\"default\":\"saver\""));
 
         let after = host
             .call(

@@ -39,38 +39,51 @@
   });
 
   const host = location.hostname.toLowerCase();
-  const local =
-    location.protocol === "file:" ||
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "[::1]" ||
-    /^127\.\d+\.\d+\.\d+$/.test(host);
-  if (local) {
-    load().catch(() => {});
-    return;
-  }
+  // Sites where the user turned the HUD off (context menu): only explicit
+  // actions (shortcuts, menus, command bar) load it.
+  browser.storage.local.get("oxidefox:hud:off").then(
+    (stored) => {
+      const off = stored?.["oxidefox:hud:off"];
+      if (!(Array.isArray(off) && off.includes(host))) passive();
+    },
+    () => passive(),
+  );
 
-  const off = () => {
-    removeEventListener("keydown", onKey, true);
-    removeEventListener("click", onClick, true);
-  };
-  const onKey = (event) => {
-    if (event.key !== "Alt") return;
-    off();
-    load().catch(() => {});
-  };
-  // Alt was pressed outside the page (e.g. in the address bar): keep the
-  // site from acting on this click and steal the element once loaded.
-  const onClick = (event) => {
-    if (!event.altKey || !event.isTrusted) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    off();
-    const target = event.target;
-    load()
-      .then((hud) => hud.stealAt?.(target))
-      .catch(() => {});
-  };
-  addEventListener("keydown", onKey, true);
-  addEventListener("click", onClick, true);
+  /** Load on the Alt key, or at once on local dev servers. */
+  function passive() {
+    const local =
+      location.protocol === "file:" ||
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "[::1]" ||
+      /^127\.\d+\.\d+\.\d+$/.test(host);
+    if (local) {
+      load().catch(() => {});
+      return;
+    }
+
+    const off = () => {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("click", onClick, true);
+    };
+    const onKey = (event) => {
+      if (event.key !== "Alt") return;
+      off();
+      load().catch(() => {});
+    };
+    // Alt was pressed outside the page (e.g. in the address bar): keep the
+    // site from acting on this click and steal the element once loaded.
+    const onClick = (event) => {
+      if (!event.altKey || !event.isTrusted) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      off();
+      const target = event.target;
+      load()
+        .then((hud) => hud.stealAt?.(target))
+        .catch(() => {});
+    };
+    addEventListener("keydown", onKey, true);
+    addEventListener("click", onClick, true);
+  }
 })();

@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- The HUD can be turned off per site (page context menu): it then loads there only from a shortcut, a menu or the command bar, never on the Alt key or by itself; the same entry turns it back on.
 - Linux: updating a release older than 0.6.1 turns its stale `oxidefox` CLI into a link to `oxidefox-cli`, so scripts calling `oxidefox` keep working with the new version.
 - Update history: checks, downloads, installs and failures are recorded (`<data>/update/history.txt`, last 40) and the last 10 are shown under Settings > System > Updates (`browser.update.get` → `history`).
 - m01 captures in the sidebar show when they were taken and can be deleted one by one or all at once.

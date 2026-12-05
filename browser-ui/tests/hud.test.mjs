@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 import { MSG, PLAN, KEYBOARD, MENUS, WHERE, planCommand, isHudMessage, isScriptableUrl, daemonUrl } from "../src/hud/protocol.mjs";
 import { HudDaemon, localDispatch, BACKOFF_MS } from "../src/hud/daemon-client.mjs";
-import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW } from "../src/hud/background.mjs";
+import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW, toggleHudSite, HUD_SITE_MENU } from "../src/hud/background.mjs";
 import { storageShim, skillEntry, VAULT_KEY } from "../src/hud/vault-store.mjs";
 import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
 import { isLocalOrigin } from "../src/hud/content.mjs";
@@ -564,4 +564,17 @@ test("captures can be deleted one by one or all at once", async () => {
   const none = await bg.handleMessage({ type: MSG.CAPTURES, clear: true });
   assert.deepEqual(none.captures, []);
   assert.deepEqual((await bg.handleMessage({ type: MSG.CAPTURES })).captures, []);
+});
+
+test("the HUD can be turned off and back on per site", async () => {
+  assert.deepEqual(toggleHudSite(undefined, "Example.COM"), { list: ["example.com"], off: true });
+  assert.deepEqual(toggleHudSite(["a.test", "example.com"], "example.com"), { list: ["a.test"], off: false });
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const off = await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "https://news.example/a" });
+  assert.deepEqual([off.ok, off.off, off.host], [true, true, "news.example"]);
+  assert.deepEqual((await browser.storage.local.get(KEYS.hudOff))[KEYS.hudOff], ["news.example"]);
+  const on = await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "https://news.example/b" });
+  assert.equal(on.off, false);
+  assert.equal((await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "about:blank" })).ok, false);
 });

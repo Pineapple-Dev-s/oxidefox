@@ -142,6 +142,7 @@ export const HELP = Object.freeze({
         body: [
           "Le démon OxideFox écoute sur 127.0.0.1:9477 (JSON-RPC 2.0 par WebSocket, HTTP POST /rpc ou ligne par ligne). La documentation est dans docs/API.md ; un serveur MCP est fourni dans examples/mcp.",
           "Le panneau OxideFox (Alt+Maj+H) et la barre de commandes (Alt+K) donnent accès aux 15 outils : voler un élément, extraire une charte, comparer visuellement, X-Ray accessibilité…",
+          "Un site réagit mal à la touche Alt ? Clic droit sur la page > « OxideFox: turn the HUD off or on for this site » : le HUD n'y charge plus que sur un raccourci ou un menu.",
         ],
       },
       {
@@ -298,6 +299,7 @@ export const HELP = Object.freeze({
         body: [
           "The OxideFox daemon listens on 127.0.0.1:9477 (JSON-RPC 2.0 over WebSocket, HTTP POST /rpc or line by line). See docs/API.md; an MCP server ships in examples/mcp.",
           "The OxideFox panel (Alt+Shift+H) and command bar (Alt+K) reach the 15 tools: steal an element, extract a design skill, visual diff, accessibility X-Ray…",
+          "A site misbehaves with the Alt key? Right-click the page > \"OxideFox: turn the HUD off or on for this site\": the HUD then loads there only from a shortcut or a menu.",
         ],
       },
       {

@@ -28,7 +28,25 @@ export const KEYS = Object.freeze({
   panel: "oxidefox:panel",
   restore: "oxidefox:restore-windows",
   welcomed: "oxidefox:welcomed",
+  /** Sites (host names) where the HUD only loads on an explicit action. */
+  hudOff: "oxidefox:hud:off",
 });
+
+/** Context-menu entry that turns the HUD off (or back on) for a site. */
+export const HUD_SITE_MENU = "hud-site-toggle";
+
+/**
+ * Turn the HUD off for `host` or, if already off, back on.
+ * @param {unknown} list Stored host names.
+ * @param {string} host
+ * @returns {{ list: string[], off: boolean }}
+ */
+export function toggleHudSite(list, host) {
+  const hosts = Array.isArray(list) ? list.filter((h) => typeof h === "string") : [];
+  const h = String(host).toLowerCase();
+  if (hosts.includes(h)) return { list: hosts.filter((x) => x !== h), off: false };
+  return { list: [...hosts, h].sort(), off: true };
+}
 
 /** How long after a settings restart the extra windows are reopened. */
 export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
@@ -499,7 +517,37 @@ export function createBackground(browser, deps = {}) {
         .then(() => ({ ok: true }), (err) => fail(String(err?.message ?? err)));
     }
     if (String(info.menuItemId).startsWith(SEARCH_WITH_PREFIX)) return Promise.resolve(fail("nothing selected"));
+    if (info.menuItemId === HUD_SITE_MENU) return toggleHudOn(tab);
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
+  }
+
+  /**
+   * The HUD menu entry: on sites where it is off, the HUD no longer loads on
+   * the Alt key (nor by itself on local servers); shortcuts, menus and the
+   * command bar still load it. Applies to pages opened afterwards.
+   * @param {{ url?: string } | undefined} tab
+   */
+  async function toggleHudOn(tab) {
+    let host = "";
+    try {
+      host = new URL(String(tab?.url ?? "")).hostname;
+    } catch {
+      host = "";
+    }
+    if (!host) return fail("this page has no site");
+    const stored = await browser.storage.local.get(KEYS.hudOff).catch(() => ({}));
+    const next = toggleHudSite(stored?.[KEYS.hudOff], host);
+    await browser.storage.local.set({ [KEYS.hudOff]: next.list });
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const message = next.off
+      ? fr
+        ? `HUD OxideFox désactivé sur ${host} (raccourcis et menus restent disponibles). Rechargez la page.`
+        : `OxideFox HUD turned off on ${host} (shortcuts and menus still work). Reload the page.`
+      : fr
+        ? `HUD OxideFox réactivé sur ${host}.`
+        : `OxideFox HUD back on for ${host}.`;
+    browser.notifications?.create?.(`hud-site:${host}`, { type: "basic", title: "OxideFox", message, iconUrl: browser.runtime.getURL("icons/icon.svg") })?.catch?.(() => {});
+    return ok({ host, off: next.off });
   }
 
   /**
@@ -638,6 +686,7 @@ export function createBackground(browser, deps = {}) {
       for (const key of SEARCH_WITH) {
         browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
       }
+      browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());

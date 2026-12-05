@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.7.0-preview.1
+
 - The launcher starts the engine again when it crashes mid-session (access violation, SIGSEGV…; not a normal close or a task-manager kill), at most twice in ten minutes; Gecko then offers to restore the tabs. On Unix, crash signals now show up as exit code 128 + signal.
 - Start page: a wrong system clock (before 2026, or 12 hours off GitHub's clock during the release check) gets a notice explaining the coming certificate errors and how to fix the time.
 - Settings > Skills vault: *SKILL.md* saves one folder per entry with its `SKILL.md` (YAML front matter `name`/`description`) in `Downloads/oxidefox-skills`; rows with many buttons keep room for their label.

@@ -18,6 +18,15 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.7 — plus solide, plus personnalisable :**
+- **Robustesse** : le moteur est relancé tout seul s'il plante en cours de route (deux fois au plus en dix minutes) ; sauvegardes à l'épreuve des coupures de courant ; mises à jour qui vérifient la place libre et disent ce qui manque ; **`oxidefox-cli repair`** retélécharge et réinstalle la version en cours ; `oxidefox-cli doctor` vérifie aussi que les raccourcis ouvrent bien ce dossier (`--fix` les recrée).
+- **Mises à jour automatiques** en option (Réglages > Vie privée > « Mettre à jour automatiquement »), **historique des mises à jour** et **historique des réglages** dans les Réglages.
+- **Installation** : `Installer OxideFox.cmd` (ou `oxidefox-cli install`) copie OxideFox dans vos programmes avec un raccourci ; `oxidefox-cli uninstall` ; mode portable (`portable.txt`) ; **session invité** ; import depuis Firefox (`oxidefox-cli import-firefox`).
+- **Page de démarrage** : vos 20 dernières recherches proposées (désactivable), taille des sites ou liste, clair le jour et sombre la nuit, alerte si le disque est presque plein ou si l'horloge de l'ordinateur est fausse, lien « Que faire ? » si le démon ne répond pas.
+- **Réglages** : aperçu du thème avant d'enregistrer, boîtes de dialogue intégrées, **Exporter les favoris (HTML)**, coffre de compétences exportable (JSON ou un `SKILL.md` par entrée).
+- **Outils** : HUD désactivable par site, **mode présentation** qui le masque partout, rapports m07/m12 en Markdown, requêtes rejouées en `curl` ou `fetch` (m08), remplissage de formulaires en français (m14), Pomodoro du mode Zen, radar de ports qui reconnaît les serveurs.
+- Notification pour un programme téléchargé (`.exe`, `.msi`, `.ps1`…), avertissement à 60 onglets ouverts, chargement des onglets plus visible, états lisibles sans les couleurs.
+
 **Nouveau dans 0.6.2 :**
 - Si OxideFox est lancé depuis l'intérieur du `.zip` (sans l'extraire), un message clair explique quoi faire ; les erreurs de démarrage les plus courantes sont expliquées en français.
 - Réglages > Vie privée : **Protection contre les sites dangereux** (activée), **Notifications des sites** (demander ou bloquer les demandes), **Afficher l'adresse complète**.
@@ -69,6 +78,8 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
 
 macOS: the archive is the launcher package and needs an installed Firefox.
+
+New in 0.7 (sturdier, more personal): the engine restarts by itself after a mid-session crash (at most twice in ten minutes); power-cut-proof backups; updates check the free space first; `oxidefox-cli repair` reinstalls the current version; `doctor` checks that shortcuts open this folder (`--fix` recreates them); optional automatic updates, an update history and a settings history; `Installer OxideFox.cmd` / `oxidefox-cli install` and `uninstall`, portable mode, guest sessions and `import-firefox`; on the start page, past-search suggestions, site size or list view, light by day and dark at night, low-disk and wrong-clock notices; in Settings, theme preview, in-page dialogs, bookmarks HTML export and the skills vault as JSON or one `SKILL.md` per entry; the HUD can be turned off per site or hidden everywhere (presentation mode); m07/m12 Markdown reports, m08 `curl`/`fetch` replay, French form filling (m14), a Zen-mode Pomodoro; a notification for downloaded programs, a warning at 60 open tabs, a more visible tab loading state and colour-independent status marks.
 
 New in 0.6 (lightest possible): a Memory use setting (Saver by default: no spare content process, no preloaded new tab, thumbnails, local AI or Suggest data, a shorter back/forward cache; Extreme: two content processes, isolation for sensitive sites only, no back/forward cache); sleeping tabs after 30 minutes (10 min to 4 h, or never; never pinned, audible or sharing tabs); the HUD loads into pages only on local servers or on use; m04 references from any address, cross-origin included; `traps.push`/`traps.recent` and `vault.upsert`/`vault.search` daemon methods for AI agents; the daemon refuses JSON nested deeper than 128 levels instead of crashing, and its connection threads use a quarter of the default stack.
 

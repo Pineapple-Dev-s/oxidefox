@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.7",
+    fr: [
+      "Plus solide : le moteur est relancé tout seul s'il plante, les sauvegardes résistent aux coupures de courant, les mises à jour vérifient la place libre, et « oxidefox-cli repair » réinstalle la version abîmée.",
+      "Mises à jour automatiques en option (Réglages > Vie privée), avec un historique des mises à jour et un historique de vos réglages.",
+      "Page de démarrage : vos recherches passées, taille des sites ou affichage en liste, clair le jour et sombre la nuit, alerte si l'horloge de l'ordinateur est fausse.",
+      "Session invité, installation dans le menu Démarrer (Installer OxideFox.cmd), import depuis Firefox, mode portable et export des favoris en HTML.",
+      "Outils : HUD désactivable par site ou partout (mode présentation), coffre exportable en SKILL.md, rapports en Markdown, requêtes rejouées en curl ou fetch, Pomodoro du mode Zen.",
+    ],
+    en: [
+      "Sturdier: the engine restarts by itself after a crash, backups survive power cuts, updates check the free space, and \"oxidefox-cli repair\" reinstalls a damaged copy.",
+      "Optional automatic updates (Settings > Privacy), with an update history and a history of your settings.",
+      "Start page: your past searches, site size or a list view, light by day and dark at night, a warning when the computer's clock is wrong.",
+      "Guest sessions, Start-menu installation (Installer OxideFox.cmd), import from Firefox, portable mode and bookmarks exported as HTML.",
+      "Tools: the HUD can be turned off per site or everywhere (presentation mode), the vault exports as SKILL.md, reports copy as Markdown, requests replay as curl or fetch, Zen mode runs a Pomodoro.",
+    ],
+  },
+  {
     version: "0.6",
     fr: [
       "Moins de mémoire : le réglage « Utilisation de la mémoire » est sur Économe (processus de réserve, préchargements et IA locale retirés). Extrême réduit encore l'empreinte.",

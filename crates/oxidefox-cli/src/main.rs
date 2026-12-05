@@ -72,6 +72,7 @@ fn main() -> ExitCode {
         "update" => commands::cmd_update(&args[2..]),
         "users" => commands::cmd_users(&args[2..]),
         "logs" => commands::cmd_logs(&args[2..]),
+        "version" => commands::cmd_version(),
         "open" => commands::cmd_open(&args[2..]),
         "--help" | "-h" => {
             print_usage();
@@ -176,6 +177,9 @@ const USAGE: &[&str] = &[
     "  oxidefox profile-reset               move the profile aside, start fresh",
     "  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
     "                                       separate OxideFox profiles (Perso, Travail…)",
+    "  oxidefox version                     launcher, engine and HUD versions, folders",
+    "",
+    "Exit codes: 0 success, 1 failure, 2 wrong usage (launch returns the engine's code).",
 ];
 
 /// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.

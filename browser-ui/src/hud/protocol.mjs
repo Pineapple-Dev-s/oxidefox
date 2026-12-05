@@ -101,6 +101,7 @@ export const PLAN = Object.freeze({
   screenshot: { where: WHERE.BACKGROUND, slot: "m11" },
   "open-settings": { where: WHERE.BACKGROUND, slot: "m11" },
   // HUD-only actions (not in the m11 registry).
+  "close-duplicate-tabs": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
 });
 
@@ -127,6 +128,7 @@ export const MENUS = Object.freeze([
   { id: "extract-skill", title: "OxideFox: extract the design skill (m02)", contexts: ["page"] },
   { id: "slop-xray", title: "OxideFox: X-Ray this page (m12)", contexts: ["page"] },
   { id: "pilot-tabs", title: "OxideFox: accessibility tree for an agent (m10)", contexts: ["page"] },
+  { id: "close-duplicate-tabs", title: "OxideFox: close duplicate tabs", contexts: ["tab"] },
 ]);
 
 /**

@@ -399,3 +399,19 @@ test("background shows what's new once per feature update, never for patches", a
   assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.5.0" }), true);
   assert.equal(created.at(-1).url, "moz-extension://uuid/pages/whats-new.html?from=0.5.0");
 });
+
+test("close-duplicate-tabs keeps the current, pinned and first tabs of each address", async () => {
+  const { duplicateTabIds } = await import("../src/hud/background.mjs");
+  const tabs = [
+    { id: 1, url: "https://a.example/" },
+    { id: 2, url: "https://b.example/" },
+    { id: 3, url: "https://a.example/#top" },
+    { id: 4, url: "https://b.example/", pinned: true },
+    { id: 5, url: "https://a.example/" },
+    { id: 6, url: "about:blank" },
+    { id: 7, url: "about:blank" },
+  ];
+  assert.deepEqual(duplicateTabIds(tabs, 5).sort(), [1, 2, 3]);
+  assert.deepEqual(duplicateTabIds(tabs).sort(), [2, 3, 5]);
+  assert.deepEqual(duplicateTabIds([]), []);
+});

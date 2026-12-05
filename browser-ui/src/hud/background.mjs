@@ -35,6 +35,30 @@ export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
 /** Health refresh period while online, in milliseconds. */
 export const HEALTH_EVERY_MS = 15000;
 
+/**
+ * The tabs to close so each address stays open once: pinned tabs and the
+ * active tab are always kept, otherwise the first tab of each address.
+ * Addresses compare without their `#fragment`.
+ * @param {Array<{ id: number, url?: string, pinned?: boolean, active?: boolean }>} tabs
+ * @param {number} [keepId]  a tab to keep in any case (the current one)
+ * @returns {number[]}
+ */
+export function duplicateTabIds(tabs, keepId) {
+  const key = (url) => String(url ?? "").replace(/#.*$/, "");
+  const keepers = new Map();
+  // Preferred survivors first: the current tab, pinned tabs, the active tab.
+  const rank = (t) => (t.id === keepId ? 0 : t.pinned ? 1 : t.active ? 2 : 3);
+  const ordered = [...tabs].map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i);
+  const closing = [];
+  for (const { t } of ordered) {
+    const k = key(t.url);
+    if (!k || k === "about:blank" || k === "about:newtab") continue;
+    if (!keepers.has(k)) keepers.set(k, t.id);
+    else if (!t.pinned && t.id !== keepId) closing.push(t.id);
+  }
+  return closing;
+}
+
 const ok = (fields = {}) => ({ ok: true, ...fields });
 const fail = (error, fields = {}) => ({ ok: false, error: String(error?.message ?? error), ...fields });
 
@@ -239,6 +263,13 @@ export function createBackground(browser, deps = {}) {
       case "open-settings":
         await browser.runtime.openOptionsPage();
         return ok({ command: id });
+      case "close-duplicate-tabs": {
+        const all = await browser.tabs.query(tab?.windowId != null ? { windowId: tab.windowId } : {});
+        const closing = duplicateTabIds(all, tab?.id);
+        if (closing.length > 0) await browser.tabs.remove(closing);
+        return ok({ command: id, closed: closing.length });
+      }
+
       default:
         return fail(`no background handler for '${id}'`);
     }

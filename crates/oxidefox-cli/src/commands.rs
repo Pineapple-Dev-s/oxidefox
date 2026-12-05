@@ -1038,3 +1038,39 @@ pub fn install_path_warnings(path: &str) -> Vec<String> {
     }
     out
 }
+
+/// `oxidefox version`: the launcher, engine and HUD versions and the
+/// folders in use (what a bug report needs).
+pub fn cmd_version() -> ExitCode {
+    println!("OxideFox {}", personalize::release_version());
+    println!(
+        "launcher  {} ({}-{})",
+        env!("CARGO_PKG_VERSION"),
+        env::consts::OS,
+        env::consts::ARCH
+    );
+    match launch::find_engine(None) {
+        Ok(engine) => {
+            let version = engine
+                .dir()
+                .and_then(|d| fs::read_to_string(d.join("application.ini")).ok())
+                .and_then(|ini| {
+                    ini.lines()
+                        .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
+                })
+                .unwrap_or_else(|| "unknown".into());
+            println!("engine    Gecko {version} — {}", engine.path.display());
+        }
+        Err(_) => println!("engine    not found (run `oxidefox doctor`)"),
+    }
+    match profile::default_extension_dir() {
+        Some(dir) => println!(
+            "hud       {} — {}",
+            hud_version(&dir).unwrap_or_else(|| "unknown".into()),
+            dir.display()
+        ),
+        None => println!("hud       not found"),
+    }
+    println!("data      {}", launch::data_dir(&env_var).display());
+    ExitCode::SUCCESS
+}

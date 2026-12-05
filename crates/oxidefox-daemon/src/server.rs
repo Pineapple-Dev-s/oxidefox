@@ -16,7 +16,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
@@ -377,19 +377,66 @@ impl Server {
     /// connection is handled on its own thread, with a
     /// [`CONNECTION_STACK`]-byte stack.
     pub fn serve(&self, listener: TcpListener) -> io::Result<()> {
+        let open = Arc::new(AtomicUsize::new(0));
         for stream in listener.incoming() {
-            let stream = stream?;
+            let stream = match stream {
+                Ok(stream) => stream,
+                // A failed accept (out of file handles, a connection reset
+                // before it was accepted) must not stop the daemon.
+                Err(_) => {
+                    thread::sleep(std::time::Duration::from_millis(50));
+                    continue;
+                }
+            };
+            if !ConnectionSlot::available(&open) {
+                // Too many connections at once: refuse this one politely.
+                let mut stream = stream;
+                let _ = stream.write_all(
+                    ws::http_response(
+                        "503 Service Unavailable",
+                        "text/plain",
+                        "too many connections",
+                    )
+                    .as_bytes(),
+                );
+                continue;
+            }
+            let slot = ConnectionSlot::take(&open);
             let server = self.clone();
             let spawned = thread::Builder::new()
                 .name("oxidefox-conn".into())
                 .stack_size(CONNECTION_STACK)
                 .spawn(move || {
+                    let _slot = slot;
                     let _ = handle_connection(stream, &server);
                 });
             // Out of threads: drop this connection, keep serving the others.
             drop(spawned);
         }
         Ok(())
+    }
+}
+
+/// Most connections served at once (the HUD needs one or two, agents a few).
+pub const MAX_CONNECTIONS: usize = 256;
+
+/// One open connection, counted until it is dropped.
+struct ConnectionSlot(Arc<AtomicUsize>);
+
+impl ConnectionSlot {
+    fn available(open: &Arc<AtomicUsize>) -> bool {
+        open.load(Ordering::Relaxed) < MAX_CONNECTIONS
+    }
+
+    fn take(open: &Arc<AtomicUsize>) -> Self {
+        open.fetch_add(1, Ordering::Relaxed);
+        ConnectionSlot(Arc::clone(open))
+    }
+}
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -777,6 +824,16 @@ mod tests {
         let err = read_line_limited(&mut endless, &mut big, 1024).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(big.len() <= 1025, "read at most limit + 1 bytes");
+    }
+
+    #[test]
+    fn connection_slots_are_counted_and_released() {
+        let open = Arc::new(AtomicUsize::new(MAX_CONNECTIONS - 1));
+        assert!(ConnectionSlot::available(&open));
+        let slot = ConnectionSlot::take(&open);
+        assert!(!ConnectionSlot::available(&open), "full at the limit");
+        drop(slot);
+        assert!(ConnectionSlot::available(&open));
     }
 
     #[test]

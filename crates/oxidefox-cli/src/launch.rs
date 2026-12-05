@@ -1132,6 +1132,22 @@ fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
 
 #[cfg(test)]
 mod tests {
+    /// Start-up never waits on the network: the launcher only talks to
+    /// loopback, and updates are checked by the start page afterwards.
+    #[test]
+    fn start_up_does_not_touch_the_network() {
+        let source = include_str!("launch.rs");
+        let code = &source[..source.find("#[cfg(test)]").unwrap()];
+        for call in [
+            "update::check(",
+            "update::fetch(",
+            "update::download(",
+            "\"curl\"",
+        ] {
+            assert!(!code.contains(call), "launch.rs calls {call}");
+        }
+    }
+
     #[test]
     fn safe_mode_on_request() {
         let env = |value: &'static str| {

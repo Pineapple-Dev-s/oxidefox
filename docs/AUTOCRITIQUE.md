@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **207 faits** (cochés) et **303 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **211 faits** (cochés) et **299 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,7 +18,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 21 | 40 |
+| Démarrage et installation Windows | 23 | 40 |
 | Mises à jour | 9 | 20 |
 | Mémoire et performances | 16 | 40 |
 | Page de démarrage | 6 | 20 |
@@ -39,19 +39,19 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Téléchargements | 3 | 10 |
 | Favoris et historique | 0 | 10 |
 | Lecture, PDF et médias | 6 | 10 |
-| Extensions | 1 | 10 |
+| Extensions | 2 | 10 |
 | Synchronisation | 1 | 5 |
 | Réseau et compatibilité web | 1 | 10 |
 | Entreprise et politiques | 7 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
-| Robustesse | 3 | 15 |
+| Robustesse | 4 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **207** | **510** |
+| **Total** | **211** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -72,8 +72,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Inscrire OxideFox dans « Applications installées » pour une désinstallation propre
 - [ ] Fournir un désinstalleur qui retire raccourcis, association et données (au choix)
 - [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen
-- [ ] Ajouter les métadonnées de version (VERSIONINFO) aux .exe : éditeur, description, version
-- [ ] Intégrer l'icône OxideFox dans `oxidefox-cli.exe` aussi
+- [x] Ajouter les métadonnées de version (VERSIONINFO) aux .exe : éditeur, description, version
+- [x] Intégrer l'icône OxideFox dans `oxidefox-cli.exe` aussi
 - [ ] Proposer un .msi ou un .exe d'installation en plus du .zip
 - [ ] Détecter un antivirus qui bloque Gecko et le dire
 - [x] Détecter un chemin d'installation trop long (MAX_PATH) et prévenir
@@ -504,7 +504,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## Extensions
 
-- [ ] Catalogue d'extensions recommandées (uBlock, Bitwarden…)
+- [x] Catalogue d'extensions recommandées (uBlock, Bitwarden…)
 - [ ] Avertir des extensions non maintenues
 - [ ] Mesurer la mémoire de chaque extension
 - [ ] Désactiver les extensions par profil
@@ -588,7 +588,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Détecter les DLL injectées connues pour faire planter Gecko
 - [ ] Surveiller l'espace disque du profil
 - [ ] Nettoyer les fichiers temporaires au démarrage
-- [ ] Ne jamais bloquer le démarrage sur le réseau
+- [x] Ne jamais bloquer le démarrage sur le réseau
 - [ ] Tolérer l'absence du démon (le navigateur fonctionne sans)
 - [ ] Gérer l'horloge système fausse (certificats)
 - [ ] Tests de chaos (tuer le démon, le moteur) en CI

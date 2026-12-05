@@ -96,6 +96,20 @@ export const HELP = Object.freeze({
         ],
       },
       {
+        id: "extensions",
+        title: "Extensions recommandées",
+        body: [
+          "Toutes les extensions Firefox fonctionnent (addons.mozilla.org). Chacune consomme de la mémoire : gardez celles qui servent.",
+          [
+            "uBlock Origin — publicités et pisteurs bloqués ; installé d'office (Réglages > Navigation > Bloqueur de publicités).",
+            "Bitwarden — gestionnaire de mots de passe libre, synchronisé entre vos appareils (addons.mozilla.org/firefox/addon/bitwarden-password-manager).",
+            "Dark Reader — thème sombre sur tous les sites (addons.mozilla.org/firefox/addon/darkreader) ; Réglages > Thème des sites suffit souvent.",
+            "SponsorBlock — saute les passages sponsorisés des vidéos YouTube (addons.mozilla.org/firefox/addon/sponsorblock).",
+            "Firefox Multi-Account Containers — travail et perso séparés dans le même profil (addons.mozilla.org/firefox/addon/multi-account-containers).",
+          ],
+        ],
+      },
+      {
         id: "data",
         title: "Où sont mes données ?",
         body: [
@@ -114,7 +128,7 @@ export const HELP = Object.freeze({
             "« Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même (les préversions ne sont pas encore signées).",
             "OxideFox ne démarre pas : ouvrez un terminal dans le dossier et lancez « oxidefox-cli doctor », puis « oxidefox-cli logs ».",
             "Un site ne marche pas : essayez le bouclier de la barre d'adresse (protection renforcée) ou uBlock Origin (désactiver pour ce site).",
-            "Démarrage en mode dépannage (sans extensions) : maintenez Maj en lançant OxideFox, ou « oxidefox-cli launch -- --safe-mode ».",
+            "Mode sans échec : maintenez Maj en lançant OxideFox (préférences avancées mises de côté, et Gecko propose son mode dépannage sans extensions), ou « oxidefox-cli launch -- --safe-mode » pour le seul mode dépannage de Gecko.",
           ],
         ],
       },
@@ -234,6 +248,20 @@ export const HELP = Object.freeze({
         ],
       },
       {
+        id: "extensions",
+        title: "Recommended extensions",
+        body: [
+          "Every Firefox extension works (addons.mozilla.org). Each one uses memory: keep the ones you need.",
+          [
+            "uBlock Origin — ads and trackers blocked; installed by default (Settings > Browsing > Ad blocker).",
+            "Bitwarden — free password manager, synced across your devices (addons.mozilla.org/firefox/addon/bitwarden-password-manager).",
+            "Dark Reader — a dark theme on every site (addons.mozilla.org/firefox/addon/darkreader); Settings > Website theme is often enough.",
+            "SponsorBlock — skips sponsored segments in YouTube videos (addons.mozilla.org/firefox/addon/sponsorblock).",
+            "Firefox Multi-Account Containers — work and personal kept apart in one profile (addons.mozilla.org/firefox/addon/multi-account-containers).",
+          ],
+        ],
+      },
+      {
         id: "data",
         title: "Where is my data?",
         body: [
@@ -252,7 +280,7 @@ export const HELP = Object.freeze({
             "\"Windows protected your PC\": More info > Run anyway (previews are not code-signed yet).",
             "OxideFox does not start: open a terminal in the folder and run \"oxidefox-cli doctor\", then \"oxidefox-cli logs\".",
             "A site breaks: try the shield in the address bar (enhanced protection) or uBlock Origin (disable for this site).",
-            "Troubleshoot mode (no extensions): hold Shift while starting OxideFox, or \"oxidefox-cli launch -- --safe-mode\".",
+            "Safe mode: hold Shift while starting OxideFox (advanced prefs left out, and Gecko offers its troubleshoot mode without extensions), or \"oxidefox-cli launch -- --safe-mode\" for Gecko's troubleshoot mode alone.",
           ],
         ],
       },

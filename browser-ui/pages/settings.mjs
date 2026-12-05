@@ -347,9 +347,30 @@ function render(lang) {
     form.append(set);
   }
   $("path").textContent = `${L.file} : ${snapshot.path}`;
+  paintConfigHistory(snapshot.history);
   if (snapshot.restartNeeded) banner(L.pending);
   if ($("filter").value) applyFilter();
   refreshState();
+}
+
+/**
+ * The settings history kept by the launcher (`config-history.txt`): each
+ * saved change as "date key: old -> new", newest first.
+ * @param {unknown} lines
+ */
+function paintConfigHistory(lines) {
+  const box = $("config-history");
+  const list = Array.isArray(lines) ? lines.filter((l) => typeof l === "string") : [];
+  box.hidden = list.length === 0;
+  const summary = document.createElement("summary");
+  summary.textContent = L.configHistory;
+  const ul = document.createElement("ul");
+  for (const line of list) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    ul.append(li);
+  }
+  box.replaceChildren(summary, ul);
 }
 
 /** Show each field's problem as it is typed; enable "Discard" when dirty. */

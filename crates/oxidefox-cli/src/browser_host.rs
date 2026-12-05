@@ -623,6 +623,16 @@ impl BrowserHost {
             ),
             ("keys", Json::Array(keys)),
             ("restartNeeded", Json::Bool(restart_needed)),
+            (
+                "history",
+                Json::Array(
+                    config::history(&self.config_file)
+                        .into_iter()
+                        .take(15)
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
         ])
     }
 

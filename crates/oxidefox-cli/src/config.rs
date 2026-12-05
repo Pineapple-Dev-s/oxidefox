@@ -1235,9 +1235,75 @@ pub fn save(path: &Path, config: &Config) -> Result<(), String> {
             let _ = fs::copy(path, broken_copy(path));
         }
     }
+    let before = path.is_file().then(|| load(path).config);
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, to_document(config)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+    fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(before) = before {
+        record_changes(path, &changes(&before, config));
+    }
+    Ok(())
+}
+
+/// Lines kept in the settings history ([`history`]).
+const HISTORY_LINES: usize = 60;
+
+/// Longest value shown in a history line, in characters.
+const HISTORY_VALUE_CHARS: usize = 40;
+
+/// Where [`save`] notes what changed: `config-history.txt` beside the file.
+pub fn history_path(path: &Path) -> PathBuf {
+    path.with_file_name("config-history.txt")
+}
+
+/// The documented keys whose value differs, as `key: old -> new`.
+pub fn changes(before: &Config, after: &Config) -> Vec<String> {
+    let show = |v: Option<Json>| {
+        let text = v.map(|v| v.to_string()).unwrap_or_else(|| "-".into());
+        if text.chars().count() > HISTORY_VALUE_CHARS {
+            let cut: String = text.chars().take(HISTORY_VALUE_CHARS - 1).collect();
+            format!("{cut}…")
+        } else {
+            text
+        }
+    };
+    KEYS.iter()
+        .filter_map(|doc| {
+            let (old, new) = (get(before, doc.key), get(after, doc.key));
+            (old != new).then(|| format!("{}: {} -> {}", doc.key, show(old), show(new)))
+        })
+        .collect()
+}
+
+/// Append `lines`, with the time, to the settings history of the config
+/// file at `path`; the oldest lines go beyond [`HISTORY_LINES`]. Best effort.
+pub fn record_changes(path: &Path, lines: &[String]) {
+    if lines.is_empty() {
+        return;
+    }
+    let file = history_path(path);
+    let mut kept: Vec<String> = fs::read_to_string(&file)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let stamp = crate::resilience::timestamp(now);
+    kept.extend(
+        lines
+            .iter()
+            .map(|l| format!("{stamp} {}", l.replace(['\r', '\n'], " "))),
+    );
+    let skip = kept.len().saturating_sub(HISTORY_LINES);
+    let _ = fs::write(&file, kept[skip..].join("\n") + "\n");
+}
+
+/// The settings history of the config file at `path`, newest first.
+pub fn history(path: &Path) -> Vec<String> {
+    let text = fs::read_to_string(history_path(path)).unwrap_or_default();
+    text.lines().rev().map(str::to_string).collect()
 }
 
 /// Where [`save`] keeps an unreadable config file (`config.broken.json`).
@@ -1248,6 +1314,39 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_notes_each_changed_setting_in_the_history() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-cfg-history-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("config.json");
+        // A first save (no file yet) has nothing to compare with.
+        save(&file, &Config::default()).unwrap();
+        assert!(history(&file).is_empty());
+        let mut next = Config::default();
+        next.theme = Theme::Light;
+        next.font_size = 18;
+        save(&file, &next).unwrap();
+        // Saving the same values again adds nothing.
+        save(&file, &next).unwrap();
+        let lines = history(&file);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.ends_with(" theme: \"dark\" -> \"light\"")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.ends_with(" font_size: 16 -> 18")),
+            "{lines:?}"
+        );
+        for _ in 0..HISTORY_LINES {
+            record_changes(&file, &["x".into()]);
+        }
+        assert_eq!(history(&file).len(), HISTORY_LINES);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn saving_over_a_broken_file_keeps_a_copy() {

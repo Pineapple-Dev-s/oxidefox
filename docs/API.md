@@ -109,7 +109,7 @@ and specified in [`docs/specs`](specs).
 | Method | Params | Result |
 |---|---|---|
 | `browser.info` | — | versions, engine (`engineAgeDays`: days since its build), folders, `safeMode`, `restartNeeded` |
-| `browser.config.get` | — | `{config, keys, warnings, restartNeeded, …}`: every setting with its documentation, default and options |
+| `browser.config.get` | — | `{config, keys, warnings, restartNeeded, history, …}`: every setting with its documentation, default and options; `history` lists the 15 latest saved changes (`"<UTC time> key: old -> new"`, newest first, from `config-history.txt` beside `config.json`) |
 | `browser.config.set` | `{key: value, …}` | the new snapshot; invalid values are refused with `-32602` |
 | `browser.config.reset` | — | the default snapshot |
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |

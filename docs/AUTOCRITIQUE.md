@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **267 faits** (cochés) et **243 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **268 faits** (cochés) et **242 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -22,7 +22,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Mises à jour | 13 | 20 |
 | Mémoire et performances | 20 | 40 |
 | Page de démarrage | 11 | 20 |
-| Réglages | 12 | 20 |
+| Réglages | 13 | 20 |
 | Onglets et fenêtres | 15 | 20 |
 | Vie privée et sécurité | 16 | 30 |
 | HUD et outils développeur | 15 | 25 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **267** | **510** |
+| **Total** | **268** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -206,7 +206,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Validation en direct des URL saisies
 - [ ] Messages d'erreur traduits dans toutes les langues proposées
 - [ ] Sauvegarder les réglages dans le cloud de l'utilisateur (fichier)
-- [ ] Historique des modifications de réglages
+- [x] Historique des modifications de réglages
 - [ ] Verrouiller des réglages pour un profil « Famille »
 
 ## Onglets et fenêtres

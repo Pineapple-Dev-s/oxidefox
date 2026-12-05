@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Port radar (`scan-ports`): each open port is named after the framework that actually answers (Vite, Next.js, Astro, SvelteKit, Angular…, read from its headers and page), and falls back to the port's usual owner.
 - Zen mode (Alt+Shift+Z) runs a Pomodoro: a notification after 25 minutes of focus and another when the 5-minute break is over; leaving Zen mode stops it. The help page describes Zen mode and what reader view keeps.
 - DevTools > OxideFox (m08): every captured request also replays as a `curl` command and a `fetch` call; headers the browser sets are left out and redacted ones (tokens, cookies) are listed for you to add.
 - Anti-slop X-Ray (m12): "Copy as Markdown" puts a ready-to-paste report (score, checks table, the first elements to fix, slop tells) on the clipboard for an issue or a pull request.

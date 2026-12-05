@@ -13,7 +13,7 @@
 import { HudDaemon } from "./daemon-client.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
+import { fingerprint, group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
@@ -254,7 +254,14 @@ export function createBackground(browser, deps = {}) {
       case "scan-ports": {
         const plan = planPortScan(params?.ports);
         const probes = await probePorts({ fetch: fetchImpl, ports: plan.ports, timeoutMs: 400 });
-        const open = probes.filter((p) => p.open).map((p) => ({ port: p.port, service: serviceLabel(p.port), status: p.status }));
+        // The framework actually answering (headers and page), not only the
+        // port's usual owner.
+        const open = probes
+          .filter((p) => p.open)
+          .map((p) => {
+            const seen = fingerprint(p.headers, p.body ?? "");
+            return { port: p.port, service: seen === "http" ? serviceLabel(p.port) : seen, detected: seen !== "http", status: p.status };
+          });
         return ok({ command: id, host: "127.0.0.1", scanned: plan.ports, open, closed: plan.ports.length - open.length, rejected: plan.rejected, truncated: plan.truncated });
       }
       case "toggle-theme": {

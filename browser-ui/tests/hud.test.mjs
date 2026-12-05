@@ -517,3 +517,21 @@ test("Zen mode runs a Pomodoro: focus, then a break, cancelled on leaving", asyn
   await bg.runCommand("zen-mode");
   assert.equal([...pending.values()].filter((t) => t.ms >= FOCUS_MINUTES * 60_000).length, 0, "cancelled on leaving");
 });
+
+test("the port radar names the framework that actually answers", async () => {
+  const { browser } = fakeBrowser();
+  const fetch = async (url) => {
+    if (url.includes(":3000/")) return { type: "basic", status: 200, headers: new Map([["content-type", "text/html"]]), text: async () => '<script type="module" src="/@vite/client"></script>' };
+    if (url.includes(":8080/")) return { type: "basic", status: 200, headers: new Map(), text: async () => "<p>hello</p>" };
+    throw new Error("refused");
+  };
+  const bg = createBackground(browser, { ...offlineDeps(), fetch });
+  const r = await bg.runCommand("scan-ports", { params: { ports: [3000, 8080, 9999] } });
+  assert.deepEqual(
+    r.open.map((p) => [p.port, p.service, p.detected]),
+    [
+      [3000, "Vite", true],
+      [8080, "HTTP alternate", false],
+    ],
+  );
+});

@@ -30,7 +30,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -342,4 +342,16 @@ test("the start page warns when the profile's disk is nearly full", () => {
   assert.equal(diskNotice(null, STRINGS.fr), "");
   assert.match(diskNotice({ freeBytes: 600 * 1048576, low: true, critical: false }, STRINGS.fr), /presque plein \(600 MB libres\)/);
   assert.match(diskNotice({ freeBytes: 80 * 1048576, low: true, critical: true }, STRINGS.en), /^Disk full \(80 MB free\)/);
+});
+
+test("start-page searches are remembered newest first, without duplicates", () => {
+  assert.deepEqual(rememberSearch(undefined, "  rust book "), ["rust book"]);
+  assert.deepEqual(rememberSearch(["rust book", "météo"], "Météo"), ["Météo", "rust book"]);
+  assert.deepEqual(rememberSearch(["a", 3, "", "b"], ""), ["a", "b"]);
+  const many = Array.from({ length: 40 }, (_, i) => `q${i}`);
+  const kept = rememberSearch(many, "new");
+  assert.equal(kept.length, MAX_SEARCHES);
+  assert.equal(kept[0], "new");
+  assert.equal(normalizeLook({}).searchHistory, true);
+  assert.equal(normalizeLook({ searchHistory: false }).searchHistory, false);
 });

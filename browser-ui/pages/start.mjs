@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -319,10 +319,16 @@ async function main() {
   });
 
   $("search").placeholder = s.search(settings.searchName);
-  $("search-form").addEventListener("submit", (event) => {
+  $("search-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const target = resolveInput($("search").value, settings.searchUrl);
-    if (target) location.href = target;
+    const query = $("search").value;
+    const target = resolveInput(query, settings.searchUrl);
+    if (!target) return;
+    if (rememberSearches) {
+      const list = rememberSearch(await readStore(START_KEYS.searches, []), query);
+      await api.storage.local.set({ [START_KEYS.searches]: list }).catch(() => {});
+    }
+    location.href = target;
   });
   $("search").addEventListener("input", () => {
     const site = bangTarget($("search").value);
@@ -428,6 +434,29 @@ function paintLook(look) {
   $("tools-section").hidden = !look.showTools;
   document.documentElement.classList.toggle("no-recent", !look.showRecent);
   $("notes-section").hidden = !look.showNotes;
+  rememberSearches = look.searchHistory;
+  paintSearchHistory().catch(() => {});
+}
+
+/** Whether searches typed on the start page are remembered (Customize). */
+let rememberSearches = false;
+
+/** Fill the search box suggestions; turned off, the history is erased. */
+async function paintSearchHistory() {
+  const list = $("search-history");
+  if (!rememberSearches) {
+    list.replaceChildren();
+    await api?.storage?.local?.remove?.(START_KEYS.searches);
+    return;
+  }
+  const searches = rememberSearch(await readStore(START_KEYS.searches, []), "");
+  list.replaceChildren(
+    ...searches.map((q) => {
+      const option = document.createElement("option");
+      option.value = q;
+      return option;
+    }),
+  );
 }
 
 /**
@@ -604,6 +633,8 @@ async function setupLook(s) {
   $("look-tools-text").textContent = s.showTools;
   $("look-recent-text").textContent = s.showRecent;
   $("look-notes-text").textContent = s.showNotes;
+  $("look-searches-text").textContent = s.searchHistory;
+  $("look-searches").parentElement.title = s.searchHistoryHint;
   $("look-reset").textContent = s.resetLook;
   $("look-done").textContent = s.done;
 
@@ -642,6 +673,7 @@ async function setupLook(s) {
     $("look-tools").checked = look.showTools;
     $("look-recent").checked = look.showRecent;
     $("look-notes").checked = look.showNotes;
+    $("look-searches").checked = look.searchHistory;
   }
   paintPanel();
 
@@ -668,6 +700,7 @@ async function setupLook(s) {
     ["look-tools", "showTools"],
     ["look-recent", "showRecent"],
     ["look-notes", "showNotes"],
+    ["look-searches", "searchHistory"],
   ]) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }

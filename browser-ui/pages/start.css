@@ -607,6 +607,7 @@ html:root.on-photo {
 }
 
 .look .check input {
+  flex: none;
   accent-color: var(--ox-accent);
   width: 16px;
   height: 16px;

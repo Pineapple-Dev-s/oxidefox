@@ -23,7 +23,8 @@
       <img class="logo" src="../icons/icon.svg" alt="" width="72" height="72" />
       <h1 id="hello"><span id="greeting"></span><span class="clock" id="clock"></span></h1>
       <form id="search-form" role="search">
-        <input id="search" type="search" autocomplete="off" spellcheck="false" autofocus />
+        <input id="search" type="search" autocomplete="off" spellcheck="false" autofocus list="search-history" />
+        <datalist id="search-history"></datalist>
         <span id="bang-hint" class="bang-hint" role="status" hidden></span>
         <button type="submit" aria-label="Go">↵</button>
       </form>
@@ -76,6 +77,7 @@
         <label class="check"><input type="checkbox" id="look-recent" /> <span id="look-recent-text"></span></label>
         <label class="check"><input type="checkbox" id="look-tools" /> <span id="look-tools-text"></span></label>
         <label class="check"><input type="checkbox" id="look-notes" /> <span id="look-notes-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-searches" /> <span id="look-searches-text"></span></label>
         <footer>
           <button type="button" id="look-reset" class="link"></button>
           <button type="submit" id="look-done" class="primary"></button>

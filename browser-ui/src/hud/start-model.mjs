@@ -218,6 +218,8 @@ export const STRINGS = Object.freeze({
     showTools: "Outils",
     showRecent: "Récemment fermés",
     showNotes: "Bloc-notes",
+    searchHistory: "Suggérer mes recherches passées",
+    searchHistoryHint: "Les 20 dernières, gardées sur cet ordinateur seulement ; décocher les efface.",
     notes: "Bloc-notes",
     notesPlaceholder: "Une idée, une liste, un numéro… gardé sur cet ordinateur.",
     recent: "Récemment fermés",
@@ -291,6 +293,8 @@ export const STRINGS = Object.freeze({
     showTools: "Tools",
     showRecent: "Recently closed",
     showNotes: "Notepad",
+    searchHistory: "Suggest my past searches",
+    searchHistoryHint: "The last 20, kept on this computer only; unticking erases them.",
     notes: "Notepad",
     notesPlaceholder: "An idea, a list, a number… kept on this computer.",
     recent: "Recently closed",
@@ -633,7 +637,26 @@ export const START_KEYS = Object.freeze({
   hidden: "oxidefox:start:hidden",
   look: "oxidefox:start:look",
   notes: "oxidefox:start:notes",
+  searches: "oxidefox:start:searches",
 });
+
+/** Searches remembered for the start page's search box suggestions. */
+export const MAX_SEARCHES = 20;
+
+/**
+ * Add `query` to the remembered searches: newest first, no duplicates
+ * (whatever the case), at most {@link MAX_SEARCHES}, blanks ignored.
+ * @param {unknown} list
+ * @param {string} query
+ * @returns {string[]}
+ */
+export function rememberSearch(list, query) {
+  const q = String(query ?? "").trim().slice(0, 200);
+  const old = Array.isArray(list) ? list.filter((x) => typeof x === "string" && x.trim()) : [];
+  if (!q) return old.slice(0, MAX_SEARCHES);
+  const key = q.toLowerCase();
+  return [q, ...old.filter((x) => x.toLowerCase() !== key)].slice(0, MAX_SEARCHES);
+}
 
 /** Longest start-page note kept, in characters. */
 export const MAX_NOTE_CHARS = 5000;
@@ -750,6 +773,7 @@ export const LOOK_DEFAULTS = Object.freeze({
   showTools: true,
   showRecent: true,
   showNotes: false,
+  searchHistory: true,
 });
 
 /** Largest stored photo (data URL length, about 3 MB of JPEG). */
@@ -780,6 +804,7 @@ export function normalizeLook(raw) {
     showTools: bool("showTools"),
     showRecent: bool("showRecent"),
     showNotes: bool("showNotes"),
+    searchHistory: bool("searchHistory"),
   };
 }
 

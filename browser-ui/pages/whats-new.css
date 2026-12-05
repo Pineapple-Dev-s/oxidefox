@@ -1,0 +1,33 @@
+/* OxideFox "What's new" page (builds on start.css and welcome.css). */
+
+.news {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.news li::marker {
+  color: var(--ox-accent);
+}
+
+.welcome-actions .buttons {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.welcome-actions #settings {
+  font: inherit;
+  font-size: 14px;
+  padding: 10px 16px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.welcome-actions #settings:hover {
+  border-color: var(--ox-accent);
+}

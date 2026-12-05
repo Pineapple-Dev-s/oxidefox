@@ -1,0 +1,56 @@
+// OxideFox "What's new": opened once by the background after an update to a
+// new feature release (`?from=<previous version>`).
+
+import { RELEASE_NOTES, WHATS_NEW_STRINGS, notesSince } from "../src/hud/whats-new-model.mjs";
+import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+
+const api = globalThis.browser;
+const $ = (id) => document.getElementById(id);
+
+async function main() {
+  let managed = {};
+  try {
+    managed = (await api?.storage?.managed?.get(null)) ?? {};
+  } catch {
+    // No policy (an installed Firefox): defaults.
+  }
+  const current = api?.runtime?.getManifest?.().version ?? "";
+  const settings = normalizeSettings(managed, current);
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.style.setProperty("--ox-accent", settings.accent);
+  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
+  const w = WHATS_NEW_STRINGS[lang];
+  root.lang = lang;
+  document.title = w.title;
+  $("title").textContent = w.title;
+  $("subtitle").textContent = w.subtitle(current);
+  $("all").textContent = w.all;
+  $("settings").textContent = w.settings;
+  $("close").textContent = w.close;
+
+  const from = new URLSearchParams(location.search).get("from") ?? "";
+  const notes = from ? notesSince(from, current) : RELEASE_NOTES.slice(0, 1);
+  for (const note of notes.length > 0 ? notes : RELEASE_NOTES.slice(0, 1)) {
+    const card = document.createElement("section");
+    card.className = "card";
+    const h2 = document.createElement("h2");
+    h2.textContent = w.heading(note.version);
+    const list = document.createElement("ul");
+    list.className = "news";
+    for (const line of note[lang] ?? note.en) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      list.append(li);
+    }
+    card.append(h2, list);
+    $("notes").append(card);
+  }
+  $("settings").addEventListener("click", () => api?.runtime?.openOptionsPage?.());
+  $("close").addEventListener("click", () => {
+    location.href = api?.runtime?.getURL?.("pages/start.html") ?? "start.html";
+  });
+}
+
+main();

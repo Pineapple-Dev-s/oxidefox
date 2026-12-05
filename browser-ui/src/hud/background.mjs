@@ -14,6 +14,7 @@ import { HudDaemon } from "./daemon-client.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
+import { notesSince } from "./whats-new-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -397,9 +398,27 @@ export function createBackground(browser, deps = {}) {
     return true;
   }
 
+  /**
+   * Update to a new feature release: show what changed, once (Firefox fires
+   * `onInstalled` with reason "update" a single time per version change).
+   * @param {{ reason?: string, previousVersion?: string }} details
+   * @returns {Promise<boolean>} whether the page was opened
+   */
+  async function maybeWhatsNew(details) {
+    if (details?.reason !== "update") return false;
+    const current = browser.runtime.getManifest?.().version;
+    if (notesSince(details.previousVersion, current).length === 0) return false;
+    const from = encodeURIComponent(String(details.previousVersion));
+    await browser.tabs.create({ url: browser.runtime.getURL(`pages/whats-new.html?from=${from}`) });
+    return true;
+  }
+
   /** Wire every listener and start the daemon connection. */
   async function install() {
-    browser.runtime.onInstalled?.addListener((details) => maybeWelcome(details).catch(() => false));
+    browser.runtime.onInstalled?.addListener((details) => {
+      maybeWelcome(details).catch(() => false);
+      maybeWhatsNew(details).catch(() => false);
+    });
     browser.runtime.onMessage.addListener(handleMessage);
     browser.commands?.onCommand.addListener(handleCommand);
     if (browser.menus) {
@@ -416,7 +435,7 @@ export function createBackground(browser, deps = {}) {
     timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS);
   }
 
-  return { daemon, install, maybeWelcome, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, install, maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

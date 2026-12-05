@@ -261,6 +261,13 @@ async function tour(port) {
       console.log(`browser-e2e: welcome page ${JSON.stringify(welcome)}`);
       if (welcome?.look && welcome.engines > 0) results.panels.push("welcome");
       await shot("07-welcome");
+      // The page shown once after an update to a new feature release.
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/whats-new.html?from=0.3.0") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1000));
+      const news = await run('return document.querySelectorAll("#notes .news li").length;');
+      console.log(`browser-e2e: what's new page lists ${news} items`);
+      if (news > 0) results.panels.push("whatsNew");
+      await shot("08-whats-new");
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 1500));
       const strayInSettings = await run(strayHidden);

@@ -1,0 +1,76 @@
+// What's new in each OxideFox feature release, shown once after an update
+// (`runtime.onInstalled`, reason "update") by `pages/whats-new.html`.
+
+/**
+ * Release highlights, newest first. `version` is a feature version
+ * (`major.minor`); patch releases add nothing here.
+ */
+export const RELEASE_NOTES = Object.freeze([
+  {
+    version: "0.4",
+    fr: [
+      "Réglages dans le navigateur : thème, couleur, thème des sites, densité, langue, moteur de recherche, vie privée, lecture automatique, téléchargements… avec une recherche, l'export et l'import.",
+      "Page de démarrage à votre goût (bouton ⚙) : fonds ou votre photo, sites épinglés, « Récemment fermés », bloc-notes.",
+      "Recherche rapide : « !w Guadeloupe » cherche sur Wikipédia, !yt sur YouTube, !gh sur GitHub. Touche ? : tous les raccourcis.",
+      "Mises à jour intégrées, vérifiées (SHA-256) et annulées automatiquement en cas de problème.",
+      "Sauvegardes du profil chaque semaine et à la demande, mode sans échec après deux plantages au démarrage.",
+      "Navigateur par défaut en un clic, « Copier le diagnostic » pour signaler un problème.",
+    ],
+    en: [
+      "In-browser settings: theme, accent, website theme, density, language, search engine, privacy, autoplay, downloads… with search, export and import.",
+      "A start page made yours (⚙ button): backgrounds or your photo, pinned sites, Recently closed, a notepad.",
+      "Quick search: “!we Guadeloupe” searches Wikipedia, !yt YouTube, !gh GitHub. Press ? for every shortcut.",
+      "Built-in updates, verified (SHA-256) and rolled back automatically if something goes wrong.",
+      "Weekly and on-demand profile backups, safe mode after two start-up crashes.",
+      "Default browser in one click, Copy diagnostic for bug reports.",
+    ],
+  },
+]);
+
+/** Page strings. */
+export const WHATS_NEW_STRINGS = Object.freeze({
+  fr: {
+    title: "OxideFox est à jour",
+    subtitle: (version) => `Vous utilisez maintenant OxideFox ${version}. Voici les nouveautés.`,
+    heading: (version) => `Nouveau dans ${version}`,
+    settings: "Ouvrir les Réglages",
+    close: "Continuer",
+    all: "Toutes les notes de version",
+  },
+  en: {
+    title: "OxideFox is up to date",
+    subtitle: (version) => `You are now using OxideFox ${version}. Here is what's new.`,
+    heading: (version) => `New in ${version}`,
+    settings: "Open Settings",
+    close: "Continue",
+    all: "All release notes",
+  },
+});
+
+/**
+ * The feature version (`major.minor`) of a version string.
+ * @param {unknown} version e.g. `"0.4.2"`, `"v0.4.0-preview.1"`
+ * @returns {[number, number] | null}
+ */
+export function featureVersion(version) {
+  const match = /^v?(\d+)\.(\d+)/.exec(String(version ?? ""));
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+/**
+ * Notes for the feature releases after `previous`, up to `current`
+ * (newest first). Empty for a patch update, a downgrade or unknown versions.
+ * @param {unknown} previous version before the update
+ * @param {unknown} current version now installed
+ * @returns {typeof RELEASE_NOTES[number][]}
+ */
+export function notesSince(previous, current) {
+  const from = featureVersion(previous);
+  const to = featureVersion(current);
+  if (!from || !to) return [];
+  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1];
+  return RELEASE_NOTES.filter((note) => {
+    const v = featureVersion(note.version);
+    return v && cmp(v, from) > 0 && cmp(v, to) <= 0;
+  });
+}

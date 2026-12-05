@@ -1,0 +1,664 @@
+# Autocritique d'OxideFox — 0.6.2
+
+Revue critique du navigateur, point par point : **510 points**, dont **87 faits** (cochés) et **423 encore ouverts**.
+
+Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
+
+**Fait pendant cette revue (0.6.1 et 0.6.2) :**
+
+- Démarrage sous Windows : le correctif du double-clic, le message « ouvert depuis le .zip », les erreurs de démarrage expliquées en français.
+- Ligne de commande : `oxidefox-cli open`, `logs` et `version` ; les contrôles disque de `doctor`.
+- Démon durci : lignes bornées, délai de connexion, connexions plafonnées, erreurs d'acceptation tolérées.
+- Nouveaux réglages : « Protection contre les sites dangereux », « Notifications des sites », « Afficher l'adresse complète ».
+- Page des réglages : la valeur par défaut et le bouton « Rétablir » de chaque réglage ; Ctrl+, pour l'ouvrir.
+- Navigation : fermeture des onglets en double, liens nettoyés des paramètres de pistage, défilement au clic du milieu.
+- Interface du navigateur : onglets en veille estompés, anneaux de focus, animations réduites et contraste élevé respectés.
+- Mémoire : cache disque borné en mode économe.
+- Documentation : tableau de dépannage du README, CHANGELOG, badge CI réel.
+
+| Domaine | Faits | Total |
+|---|---|---|
+| Démarrage et installation Windows | 17 | 40 |
+| Mises à jour | 2 | 20 |
+| Mémoire et performances | 10 | 40 |
+| Page de démarrage | 3 | 20 |
+| Réglages | 5 | 20 |
+| Onglets et fenêtres | 4 | 20 |
+| Vie privée et sécurité | 10 | 30 |
+| HUD et outils développeur | 1 | 25 |
+| Démon et API | 2 | 20 |
+| CLI | 5 | 15 |
+| Interface du navigateur (chrome) | 2 | 15 |
+| Langues et accessibilité | 0 | 10 |
+| Profils | 1 | 10 |
+| Sauvegardes | 0 | 10 |
+| Qualité du code | 0 | 15 |
+| Tests et CI | 2 | 20 |
+| Documentation | 6 | 15 |
+| Site web | 0 | 10 |
+| Téléchargements | 0 | 10 |
+| Favoris et historique | 0 | 10 |
+| Lecture, PDF et médias | 0 | 10 |
+| Extensions | 0 | 10 |
+| Synchronisation | 0 | 5 |
+| Réseau et compatibilité web | 0 | 10 |
+| Entreprise et politiques | 0 | 10 |
+| Linux et macOS | 0 | 10 |
+| Image de marque | 0 | 10 |
+| Robustesse | 2 | 15 |
+| Agents IA | 0 | 10 |
+| Communication et suivi | 1 | 10 |
+| Vérifications de cette version | 5 | 10 |
+| Détails d'ergonomie | 4 | 20 |
+| Trouvé pendant cette revue | 5 | 5 |
+| **Total** | **87** | **510** |
+
+
+## Démarrage et installation Windows
+
+- [x] Le CLI `oxidefox.exe` écrasait `OxideFox.exe` (noms identiques pour Windows) : renommer en `oxidefox-cli.exe`
+- [x] Refuser à l'empaquetage deux noms qui ne diffèrent que par la casse
+- [x] Vérifier à l'empaquetage que `OxideFox.exe` est un programme graphique (sous-système PE 2)
+- [x] La CI doit lancer `OxideFox.exe` exactement comme un double-clic (sans sous-commande, dossier de données par défaut)
+- [x] La release doit aussi tester le double-clic avant publication
+- [x] Un double-clic sur le CLI doit démarrer le navigateur au lieu d'afficher l'aide et se fermer
+- [x] Garder la fenêtre ouverte quand le CLI échoue après un double-clic
+- [x] Détecter le lancement depuis l'intérieur du .zip et l'expliquer clairement
+- [x] Traduire en français les erreurs de démarrage les plus courantes dans la boîte de dialogue
+- [x] L'aide du CLI doit afficher le vrai nom du programme
+- [x] Expliquer le bug et la marche à suivre dans les notes de version
+- [ ] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
+- [ ] Installer optionnellement dans `%LOCALAPPDATA%\Programs\OxideFox` (installeur sans droits administrateur)
+- [ ] Inscrire OxideFox dans « Applications installées » pour une désinstallation propre
+- [ ] Fournir un désinstalleur qui retire raccourcis, association et données (au choix)
+- [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen
+- [ ] Ajouter les métadonnées de version (VERSIONINFO) aux .exe : éditeur, description, version
+- [ ] Intégrer l'icône OxideFox dans `oxidefox-cli.exe` aussi
+- [ ] Proposer un .msi ou un .exe d'installation en plus du .zip
+- [ ] Détecter un antivirus qui bloque Gecko et le dire
+- [x] Détecter un chemin d'installation trop long (MAX_PATH) et prévenir
+- [x] Détecter un dossier de données non inscriptible (`doctor`)
+- [x] Détecter OneDrive « fichiers à la demande » sur le dossier du profil
+- [ ] Gérer un nom d'utilisateur Windows avec accents ou espaces dans tous les chemins
+- [x] Ne pas relancer deux fois le moteur sur un double-clic répété (nouvelle fenêtre à la place)
+- [ ] Afficher une notification si le démarrage prend plus de 20 secondes
+- [ ] Proposer « Réparer OxideFox » quand le moteur est incomplet
+- [ ] Vérifier au démarrage l'intégrité de `gecko/` (sommes SHA-256 de l'archive)
+- [ ] Prendre en charge Windows ARM64
+- [ ] Prendre en charge Windows 10 LTSC sans PowerShell
+- [ ] Ne pas dépendre de PowerShell pour les raccourcis (API COM IShellLink)
+- [ ] Choisir automatiquement des ports libres si 9477/9478 sont pris au premier lancement
+- [x] Journaliser la version d'OxideFox, le système, l'architecture et le chemin du programme dans launch.log
+- [ ] Garder launch.log lisible dans le Bloc-notes (CRLF)
+- [ ] Proposer « Ouvrir le journal » aussi quand le démarrage réussit mais que le HUD ne se connecte pas
+- [ ] Tester un vrai double-clic sur une machine Windows propre avant chaque release
+- [ ] Fournir une version portable (profil à côté de l'exécutable) via un fichier `portable.txt`
+- [ ] Gérer le premier lancement hors ligne sans délai (pas d'attente réseau)
+- [x] Ne pas créer de raccourci bureau sans le demander
+- [ ] Proposer d'épingler OxideFox à la barre des tâches au premier lancement
+
+## Mises à jour
+
+- [ ] Montrer la progression du téléchargement en pourcentage
+- [ ] Reprendre un téléchargement interrompu
+- [ ] Vérifier une signature (pas seulement SHA-256) des archives
+- [ ] Proposer de revenir à la version précédente depuis les Réglages
+- [ ] Afficher la taille de la mise à jour avant de la télécharger
+- [ ] Ne pas proposer les pré-versions à qui veut le canal stable
+- [ ] Canal de mises à jour au choix : stable, préversion
+- [ ] Vérifier les mises à jour en arrière-plan une fois par jour au plus
+- [ ] Mettre à jour le moteur Gecko séparément du lanceur (deltas)
+- [x] Nettoyer les anciennes sauvegardes de mise à jour `.old-update`
+- [ ] Gérer un disque plein pendant la mise à jour
+- [ ] Prévenir si une mise à jour attend que tous les profils soient fermés
+- [x] Notes de version lisibles dans le navigateur avant l'installation
+- [ ] Tester la mise à jour de bout en bout sur Windows en CI
+- [ ] Migrer les anciennes installations qui ont `oxidefox` (Linux) vers `oxidefox-cli`
+- [ ] Limiter la bande passante du téléchargement en arrière-plan
+- [ ] Mise à jour automatique silencieuse optionnelle
+- [ ] Gérer un proxy d'entreprise pour les mises à jour
+- [ ] Journal des mises à jour consultable dans les Réglages
+- [ ] Annuler une mise à jour en cours de téléchargement
+
+## Mémoire et performances
+
+- [x] Réglage « Utilisation de la mémoire » (standard, économe, extrême)
+- [x] Onglets en veille après inactivité
+- [x] Charger le HUD seulement quand il sert
+- [x] Banc de mesure mémoire en CI sur de vrais sites
+- [ ] Mesurer la mémoire après un deuxième lancement (listes uBlock déjà compilées)
+- [ ] Laisser Firefox rendre la mémoire après la mise en veille (heap-minimize) et le mesurer
+- [ ] Mettre en veille les onglets en arrière-plan quand la mémoire système baisse, sans attendre le délai
+- [ ] Liste d'exceptions pour la veille des onglets (sites jamais mis en veille)
+- [x] Indiquer visuellement les onglets en veille
+- [ ] Comparer en CI avec Chrome et Brave sur les mêmes sites
+- [ ] Mesurer le temps de démarrage à froid et à chaud en CI
+- [ ] Mesurer le temps d'ouverture d'un nouvel onglet
+- [ ] Alléger la page de démarrage (moins de JS au premier affichage)
+- [ ] Différer le chargement des modules m11/m13 de la page d'arrière-plan
+- [ ] Ne pas interroger le démon toutes les 15 s quand rien n'est ouvert
+- [ ] Réduire les journaux écrits sur disque
+- [ ] Compresser les sauvegardes de profil
+- [x] Limiter le cache disque à une taille raisonnable (ex. 256 Mo)
+- [x] Désactiver la télémétrie restante côté Gecko (déjà en grande partie)
+- [x] Désactiver les tâches de fond inutiles (rapports de plantage envoyés, études)
+- [ ] Profil mémoire du démon sous charge (1000 requêtes)
+- [ ] Réutiliser les buffers de lecture du démon
+- [ ] Fermer les connexions WebSocket inactives du démon
+- [x] Limiter le nombre de connexions simultanées au démon
+- [ ] Mesurer la consommation CPU au repos en CI
+- [ ] Réduire les réveils de timers en arrière-plan (économie de batterie)
+- [ ] Mode économie de batterie (30 Hz pour les onglets en arrière-plan)
+- [ ] Mettre en pause les vidéos des onglets en arrière-plan en mode extrême
+- [x] Bloquer les scripts de minage et de pistage lourds (uBlock déjà)
+- [ ] Prérégler uBlock sur des listes légères en mode extrême
+- [ ] Option pour désactiver les animations de l'interface
+- [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
+- [ ] Ne pas charger les polices inutiles dans les pages internes
+- [ ] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
+- [ ] Afficher la mémoire utilisée dans les Réglages
+- [ ] Optimiser `Json` (nombres en f64, objets en BTreeMap) pour les grosses réponses
+- [ ] Streaming des grosses réponses du démon
+- [ ] Éviter les copies de chaînes dans le dispatch du démon
+- [ ] Réduire la taille du binaire (LTO, opt-level s, strip)
+- [ ] Réduire la taille de l'archive (compression plus forte du moteur)
+
+## Page de démarrage
+
+- [ ] Météo locale optionnelle (sans traçage)
+- [x] Horloge et date au format local
+- [ ] Raccourcis de sites avec icônes nettes (favicons haute résolution)
+- [ ] Import des favoris d'un autre navigateur depuis la page de démarrage
+- [ ] Suggestions de recherche dans la barre de la page de démarrage
+- [ ] Barre de recherche : historique local des recherches (désactivable)
+- [ ] Fonds animés désactivables pour économiser la batterie
+- [ ] Choix de la disposition (grille, liste) des sites épinglés
+- [ ] Dossiers de sites épinglés
+- [ ] Mode sombre/clair automatique selon l'heure
+- [ ] Citation ou astuce du jour sur OxideFox
+- [ ] Liste de lecture « à lire plus tard »
+- [ ] Raccourci vers les téléchargements récents
+- [ ] Accessibilité clavier complète de la page de démarrage
+- [ ] Navigation au lecteur d'écran testée (NVDA)
+- [ ] Taille des tuiles réglable
+- [x] Masquer complètement tout sauf la recherche (mode minimal)
+- [ ] Synchroniser la disposition entre profils (export/import)
+- [ ] Afficher l'état du démon de façon discrète
+- [x] Page « Nouveautés » ouverte une fois après une mise à jour
+
+## Réglages
+
+- [x] Rechercher aussi dans les descriptions des réglages
+- [ ] Bouton « Annuler les modifications » avant d'enregistrer
+- [ ] Indiquer quels réglages demandent un redémarrage
+- [ ] Appliquer sans redémarrer ce qui le permet (thème, accent)
+- [ ] Réglages par site (zoom, autorisations) accessibles
+- [ ] Gestion des mots de passe intégrée dans les Réglages OxideFox
+- [ ] Choix du dossier de téléchargement
+- [x] Gestion des moteurs de recherche personnalisés multiples
+- [ ] Raccourcis clavier personnalisables
+- [x] Exporter les réglages avec un nom de fichier daté
+- [x] Réinitialiser un seul réglage
+- [x] Afficher la valeur par défaut de chaque réglage
+- [ ] Mode avancé caché par défaut
+- [ ] Explication de chaque niveau de mémoire avec les gains mesurés
+- [ ] Prévisualisation du thème avant d'enregistrer
+- [ ] Validation en direct des URL saisies
+- [ ] Messages d'erreur traduits dans toutes les langues proposées
+- [ ] Sauvegarder les réglages dans le cloud de l'utilisateur (fichier)
+- [ ] Historique des modifications de réglages
+- [ ] Verrouiller des réglages pour un profil « Famille »
+
+## Onglets et fenêtres
+
+- [ ] Groupes d'onglets nommés et colorés
+- [x] Onglets verticaux repliables
+- [ ] Aperçu au survol des onglets
+- [ ] Recherche dans les onglets ouverts
+- [x] Fermer les onglets en double (clic droit sur un onglet)
+- [x] Rouvrir le dernier onglet fermé visible dans l'interface
+- [ ] Épingler un onglet au démarrage
+- [ ] Couper le son d'un onglet en un clic
+- [ ] Déplacer un onglet vers un autre profil
+- [ ] Écran partagé (deux onglets côte à côte)
+- [ ] Sessions nommées enregistrables
+- [ ] Restauration fiable après plantage avec choix des onglets
+- [ ] Limite d'onglets ouverts avec avertissement
+- [ ] Raccourci pour dupliquer un onglet
+- [x] Indicateur d'onglet en veille
+- [ ] Ne jamais mettre en veille un onglet avec un formulaire rempli
+- [ ] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
+- [ ] Fenêtre de navigation privée avec thème distinct
+- [ ] Raccourci clavier vers le gestionnaire de tâches
+- [ ] Barre latérale OxideFox redimensionnable
+
+## Vie privée et sécurité
+
+- [x] Bloquer les pisteurs tiers par défaut (déjà) et le montrer
+- [ ] Tableau de bord des pisteurs bloqués
+- [ ] Effacement des cookies par site à la fermeture
+- [x] Isolation stricte des cookies (Total Cookie Protection) affichée
+- [ ] Avertir des sites HTTP non chiffrés
+- [ ] DNS chiffré activé par défaut (actuellement désactivé)
+- [x] Désactiver WebRTC qui révèle l'IP locale (option)
+- [x] Résistance au pistage par empreinte en mode strict (déjà) avec explication
+- [ ] Gestion des autorisations caméra/micro centralisée
+- [x] Réglage « Notifications des sites » : demander ou bloquer les demandes
+- [x] Bloquer les fenêtres surgissantes (déjà Gecko)
+- [ ] Vérifier les mots de passe compromis (hors ligne)
+- [ ] Générateur de mots de passe visible
+- [ ] Verrouillage du profil par mot de passe principal
+- [ ] Audit de sécurité du démon (origines, hôtes)
+- [x] Le démon refuse les JSON trop imbriqués (plantage évité)
+- [x] Limiter la taille des lignes et des en-têtes reçus par le démon
+- [ ] Limiter le débit de requêtes du démon par connexion
+- [ ] Journal d'audit des appels RPC sensibles
+- [x] Ne jamais exposer le démon hors de la boucle locale (déjà) : test de non-régression
+- [ ] Politique CSP stricte sur toutes les pages internes (déjà) : test
+- [ ] Revue des permissions de l'extension (<all_urls> justifié)
+- [ ] Mises à jour de sécurité Gecko suivies automatiquement
+- [ ] Avertir quand le moteur Gecko a plus de 4 semaines
+- [x] Protection contre les sites dangereux (Safe Browsing local) : réglage explicite, activé par défaut
+- [ ] Mode HTTPS uniquement (déjà) : exceptions gérables
+- [ ] Vider le presse-papiers des mots de passe après 30 s
+- [ ] Bac à sable : vérifier que les processus de contenu sont isolés sous Windows
+- [ ] Signature des sauvegardes pour détecter leur altération
+- [ ] Chiffrer les sauvegardes de profil (option)
+
+## HUD et outils développeur
+
+- [ ] Aide intégrée pour chaque outil du HUD
+- [x] Raccourcis du HUD affichés dans une feuille d'aide (touche ? sur la page de démarrage)
+- [ ] Le HUD ne doit jamais casser la mise en page d'un site
+- [ ] Désactiver le HUD par site
+- [ ] Thème du HUD aligné sur le thème du navigateur
+- [ ] Copier une capture d'élément en Tailwind
+- [ ] Exporter un rapport anti-slop en Markdown
+- [ ] Historique des captures consultable et effaçable
+- [ ] Envoyer une capture directement à un agent IA local
+- [ ] Mode « présentation » qui masque le HUD
+- [ ] Panneau DevTools OxideFox documenté
+- [ ] Pipe d'erreurs : filtrer par niveau
+- [ ] Pipe d'erreurs : regrouper par source
+- [ ] Coffre de compétences : édition dans le HUD
+- [ ] Coffre de compétences : export/import
+- [ ] Onion skin : glisser pour comparer
+- [ ] Onion skin : mémoriser la référence par projet
+- [ ] Barre de commandes : commandes récentes en premier
+- [ ] Barre de commandes : recherche floue tolérante aux accents
+- [ ] Radar de ports : noms des frameworks détectés
+- [ ] Remplissage de formulaires : jeux de données français
+- [ ] Audit de performance (m07) exportable
+- [ ] Réseau → code (m08) : générer fetch et curl
+- [ ] Mode Zen : minuteur Pomodoro
+- [ ] Tous les outils accessibles au clavier
+
+## Démon et API
+
+- [x] Journal d'erreurs partagé avec les agents (traps.push/recent)
+- [x] Coffre partagé dans le démon (vault.*)
+- [ ] Persister le coffre du démon sur disque
+- [ ] Persister le journal d'erreurs entre redémarrages (option)
+- [ ] Documentation OpenRPC générée automatiquement
+- [ ] Versionner l'API JSON-RPC (champ version)
+- [ ] Notifications serveur → client (événements poussés)
+- [ ] Authentification par jeton pour les clients non navigateur
+- [ ] Client Python minimal d'exemple
+- [ ] Client Node minimal d'exemple
+- [ ] Limite de taille des messages WebSocket
+- [ ] Ping/pong WebSocket pour détecter les connexions mortes
+- [ ] Statistiques par méthode dans health.status
+- [ ] Arrêt propre du démon (drain des connexions)
+- [ ] Redémarrage automatique du démon s'il plante
+- [ ] Test de charge du démon en CI
+- [ ] Fuzzing du parseur JSON
+- [ ] Fuzzing du parseur HTTP/WebSocket
+- [ ] Messages d'erreur RPC homogènes
+- [ ] Codes d'erreur documentés pour chaque méthode
+
+## CLI
+
+- [x] `oxidefox-cli` dans le paquet, aide avec le bon nom
+- [ ] Complétion de commandes pour PowerShell
+- [ ] Complétion pour bash/zsh
+- [ ] `oxidefox-cli doctor --fix` qui répare ce qu'il peut
+- [x] `oxidefox-cli logs` pour afficher le journal
+- [x] `oxidefox-cli version` : versions du lanceur, du moteur, du HUD et dossiers
+- [ ] Sortie JSON pour toutes les commandes (`--json`)
+- [ ] Couleurs dans le terminal (désactivables)
+- [ ] Messages du CLI en français sur un système français
+- [x] `oxidefox-cli open <url>` pour ouvrir une page dans l'instance en cours
+- [ ] `oxidefox-cli profile list` avec tailles
+- [ ] `oxidefox-cli cache clear`
+- [ ] `oxidefox-cli memory` : mémoire du navigateur en cours
+- [x] Codes de sortie documentés dans l'aide
+- [ ] Aide par commande (`oxidefox-cli help config`)
+
+## Interface du navigateur (chrome)
+
+- [ ] Thème OxideFox complet (onglets, barre d'adresse) cohérent
+- [ ] Icônes de la barre d'outils personnalisées
+- [ ] Menu « OxideFox » avec les outils
+- [ ] Page « À propos d'OxideFox » avec versions
+- [ ] Masquer les mentions Firefox restantes dans les menus
+- [ ] Page de plantage (about:tabcrashed) aux couleurs d'OxideFox
+- [ ] Page d'erreur réseau traduite et claire
+- [ ] Barre d'adresse : actions rapides (/ commandes)
+- [ ] Barre d'adresse : suggestions d'onglets ouverts
+- [ ] Mode compact réel
+- [x] Animations réduites si le système le demande
+- [x] Contraste élevé respecté
+- [ ] Police d'interface système
+- [ ] Curseur et focus visibles partout
+- [ ] Tooltips traduits
+
+## Langues et accessibilité
+
+- [ ] Compléter la traduction allemande, espagnole, italienne… des pages OxideFox
+- [ ] Détecter la langue du système pour les pages OxideFox
+- [ ] Format de date et nombres localisés
+- [ ] Tests automatiques d'accessibilité (axe) en CI
+- [ ] Navigation clavier testée sur toutes les pages
+- [ ] Rôles ARIA vérifiés
+- [ ] Taille de texte de l'interface réglable
+- [ ] Mode daltonien pour les couleurs d'état
+- [ ] Sous-titres pour les vidéos d'aide
+- [ ] Lecture vocale des pages (Gecko natif, à exposer)
+
+## Profils
+
+- [x] Plusieurs profils avec raccourcis
+- [ ] Changer de profil depuis la page de démarrage
+- [ ] Avatar et couleur par profil visibles dans la barre de titre
+- [ ] Protéger un profil par mot de passe
+- [ ] Dupliquer un profil
+- [ ] Exporter un profil complet
+- [ ] Importer un profil Firefox existant
+- [ ] Importer depuis Chrome/Edge (favoris, mots de passe)
+- [ ] Profil invité éphémère
+- [ ] Supprimer un profil depuis les Réglages
+
+## Sauvegardes
+
+- [ ] Choisir la fréquence des sauvegardes
+- [ ] Choisir le dossier des sauvegardes (disque externe)
+- [ ] Vérifier l'intégrité d'une sauvegarde
+- [ ] Restaurer seulement les favoris
+- [ ] Exporter les favoris en HTML automatiquement
+- [ ] Avertir quand la sauvegarde échoue
+- [ ] Taille totale des sauvegardes affichée
+- [ ] Nombre de sauvegardes conservées réglable
+- [ ] Sauvegarde avant chaque mise à jour (déjà) : test Windows
+- [ ] Sauvegarde chiffrée
+
+## Qualité du code
+
+- [ ] Découper `content.mjs` (plus de 450 lignes) en modules par action
+- [ ] Découper `launch.rs` (plus de 1000 lignes)
+- [ ] Découper `server.rs`
+- [ ] Types JSDoc complets vérifiés (tsc --checkJs sans dépendance installée)
+- [ ] Supprimer le code mort
+- [ ] Uniformiser la gestion des erreurs Rust (types d'erreurs)
+- [ ] Tests de propriétés pour le parseur JSON
+- [ ] Couverture de code mesurée
+- [ ] Clippy en CI avec zéro avertissement
+- [ ] Lint JS minimal sans dépendance (règles maison)
+- [ ] Vérifier les liens morts dans la documentation
+- [ ] Vérifier l'orthographe de la documentation
+- [ ] Nommer les constantes magiques (ports, délais)
+- [ ] Centraliser les chaînes traduites
+- [ ] Réduire la duplication entre Rust et JS (parité générée)
+
+## Tests et CI
+
+- [x] Test du double-clic réel en CI
+- [ ] Test Windows de la création des raccourcis
+- [ ] Test Windows de l'association navigateur par défaut
+- [ ] Test Windows de la mise à jour automatique
+- [ ] Test multi-profils sous Windows
+- [ ] Captures d'écran Windows comparées à une référence
+- [ ] Tests de régression visuelle des pages internes
+- [ ] Test de démarrage hors ligne
+- [ ] Test avec un nom d'utilisateur accentué
+- [ ] Test avec un chemin contenant des espaces
+- [ ] Test de démarrage avec ports occupés
+- [ ] Test de récupération après plantage
+- [ ] Test de la veille des onglets dans le vrai navigateur
+- [ ] Test du niveau extrême sur des sites à connexion
+- [ ] Durée de la CI réduite (cache)
+- [ ] Publication automatique des mesures de mémoire dans les notes de version
+- [ ] Matrice Windows 10 et Windows 11
+- [ ] Test sur machine sans GPU
+- [ ] Test avec antivirus Windows Defender actif
+- [x] Badge CI dans le README
+
+## Documentation
+
+- [ ] Guide de démarrage illustré en français
+- [x] FAQ : « une fenêtre noire s'ouvre et se ferme »
+- [x] FAQ : SmartScreen
+- [x] FAQ : où sont mes données
+- [ ] Guide de migration depuis Chrome/Firefox
+- [x] Documentation des niveaux de mémoire avec chiffres
+- [ ] Documentation de l'API pour les agents IA
+- [ ] Exemples d'agents utilisant le démon
+- [x] Changelog complet par version
+- [ ] Captures d'écran à jour dans le README
+- [ ] Vidéo de démonstration
+- [ ] Guide de contribution en français
+- [x] Politique de sécurité (SECURITY.md)
+- [ ] Feuille de route publique
+- [ ] Licence des composants tiers listée
+
+## Site web
+
+- [ ] Page de téléchargement qui détecte le système
+- [ ] Bouton de téléchargement direct de la dernière version
+- [ ] Mesures de mémoire publiées sur le site
+- [ ] Comparatif honnête avec les autres navigateurs
+- [ ] Page d'aide en français
+- [ ] Page « Nouveautés » par version
+- [ ] Optimisation du site (taille, images)
+- [ ] Accessibilité du site
+- [ ] Mode sombre du site
+- [ ] Statut des builds visible
+
+## Téléchargements
+
+- [ ] Panneau des téléchargements aux couleurs d'OxideFox
+- [ ] Reprise des téléchargements interrompus visible
+- [ ] Analyse antivirus Windows après téléchargement (Gecko : à vérifier activé)
+- [ ] Avertir des fichiers exécutables téléchargés
+- [ ] Ouvrir le dossier du téléchargement en un clic
+- [ ] Trier automatiquement les téléchargements par type
+- [ ] Limiter les téléchargements simultanés
+- [ ] Historique des téléchargements effaçable par période
+- [ ] Glisser un téléchargement vers le bureau
+- [ ] Notification système à la fin d'un téléchargement
+
+## Favoris et historique
+
+- [ ] Import automatique des favoris au premier lancement (proposé)
+- [ ] Barre de favoris avec dossiers stylés
+- [ ] Recherche plein texte dans l'historique
+- [ ] Effacer l'historique d'un site en un clic
+- [ ] Favoris : détection des liens morts
+- [ ] Favoris : doublons détectés
+- [ ] Export HTML des favoris depuis les Réglages
+- [ ] Historique : vue chronologique par jour
+- [ ] Historique : limite de durée de conservation réglable
+- [ ] Favoris intelligents (les plus visités)
+
+## Lecture, PDF et médias
+
+- [ ] Mode lecture amélioré (police, largeur)
+- [ ] Lecteur PDF : annotations et signature (Gecko natif) mises en avant
+- [ ] Picture-in-Picture (déjà) : raccourci clavier documenté
+- [ ] Contrôles média globaux (touches multimédia)
+- [ ] Bloquer la lecture automatique (déjà) : exceptions par site
+- [ ] Capture d'écran de page entière intégrée
+- [ ] Traduction des pages (déjà) : langue par défaut réglable
+- [ ] Lecture à voix haute du mode lecture
+- [ ] Zoom par site mémorisé
+- [ ] Mode « focus » qui masque les distractions d'une page
+
+## Extensions
+
+- [ ] Catalogue d'extensions recommandées (uBlock, Bitwarden…)
+- [ ] Avertir des extensions non maintenues
+- [ ] Mesurer la mémoire de chaque extension
+- [ ] Désactiver les extensions par profil
+- [ ] Installer une extension .xpi par glisser-déposer (Gecko natif) : documenté
+- [ ] Mettre à jour uBlock Origin automatiquement (AMO)
+- [ ] Embarquer uBlock dans l'archive pour un premier lancement hors ligne
+- [ ] Liste de filtres français (uBlock) activée pour un système français
+- [ ] Réglage de l'agressivité du bloqueur
+- [ ] Exceptions du bloqueur par site depuis la page
+
+## Synchronisation
+
+- [ ] Synchronisation des favoris via un fichier (OneDrive, Dropbox)
+- [ ] Synchronisation chiffrée de bout en bout (serveur auto-hébergeable)
+- [ ] Envoyer un onglet vers un autre appareil
+- [ ] Firefox Sync : compatibilité explicite ou désactivation claire
+- [ ] Export/import complet du profil entre PC
+
+## Réseau et compatibilité web
+
+- [ ] Tester les 100 sites les plus visités en France en CI (rendu sans erreur)
+- [ ] User-agent compatible (sites qui refusent Gecko)
+- [ ] Prise en charge des proxys système
+- [ ] Mode hors ligne explicite
+- [ ] Gestion des certificats d'entreprise (racines Windows)
+- [ ] HTTP/3 activé et mesuré
+- [ ] Préconnexion désactivée en mode économe (fait) : mesurer l'impact sur la vitesse
+- [ ] Diagnostic réseau dans les Réglages
+- [ ] Avertir des certificats expirés clairement
+- [ ] Compatibilité WebAuthn / clés de sécurité sous Windows
+
+## Entreprise et politiques
+
+- [ ] Modèle ADMX pour les politiques Windows
+- [ ] Déploiement silencieux (`/S`)
+- [ ] Verrouillage de réglages par l'administrateur
+- [ ] Page d'accueil imposée par politique
+- [ ] Liste blanche/noire de sites par politique
+- [ ] Désactiver les outils développeur par politique
+- [ ] Journal d'audit pour l'entreprise
+- [ ] Proxy imposé par politique
+- [ ] Certificats imposés par politique
+- [ ] Documentation entreprise
+
+## Linux et macOS
+
+- [ ] Paquet .deb et .rpm
+- [ ] Flatpak
+- [ ] AppImage
+- [ ] Entrée de menu .desktop créée au premier lancement (à vérifier)
+- [ ] Navigateur autonome macOS (moteur inclus) au lieu du lanceur
+- [ ] Signature et notarisation macOS
+- [ ] Icône macOS (.icns)
+- [ ] Prise en charge Wayland vérifiée
+- [ ] Thème GTK respecté
+- [ ] Intégration MPRIS sous Linux
+
+## Image de marque
+
+- [ ] Remplacer toutes les icônes Firefox restantes (fenêtres, fichiers)
+- [ ] Logo OxideFox vectoriel décliné en toutes tailles
+- [ ] Écran « À propos » sans marque Mozilla mais avec crédit
+- [ ] Nom OxideFox dans le Gestionnaire des tâches Windows
+- [ ] Identifiant d'application Windows (AppUserModelID) distinct de Firefox
+- [ ] Icône de barre des tâches non regroupée avec Firefox
+- [ ] Associations de fichiers (.html, .pdf) avec l'icône OxideFox
+- [ ] Son de notification propre
+- [ ] Fond d'écran OxideFox téléchargeable
+- [ ] Charte graphique documentée
+
+## Robustesse
+
+- [x] Écrire config.json de façon atomique (fichier temporaire + renommage)
+- [x] Récupérer un config.json corrompu (déjà mis de côté) : notification visible
+- [ ] Gérer la perte de courant pendant une sauvegarde
+- [ ] Détecter un profil verrouillé par un processus fantôme et le libérer
+- [ ] Délai maximal pour chaque étape du démarrage avec message clair
+- [ ] Redémarrer Gecko automatiquement après un plantage du processus principal
+- [ ] Rapport de plantage local (sans envoi) consultable
+- [ ] Mode sans échec accessible par raccourci (Maj au démarrage)
+- [ ] Détecter les DLL injectées connues pour faire planter Gecko
+- [ ] Surveiller l'espace disque du profil
+- [ ] Nettoyer les fichiers temporaires au démarrage
+- [ ] Ne jamais bloquer le démarrage sur le réseau
+- [ ] Tolérer l'absence du démon (le navigateur fonctionne sans)
+- [ ] Gérer l'horloge système fausse (certificats)
+- [ ] Tests de chaos (tuer le démon, le moteur) en CI
+
+## Agents IA
+
+- [ ] Exemple d'intégration avec un agent de code local
+- [ ] Serveur MCP (Model Context Protocol) qui expose le démon
+- [ ] Permissions explicites avant qu'un agent lise une page
+- [ ] Journal de ce que les agents ont lu
+- [ ] Mode « agent » qui ouvre un onglet dédié
+- [ ] Capture de page en Markdown pour les agents
+- [ ] Limiter le débit des agents
+- [ ] Documentation des prompts générés
+- [ ] Évaluer la qualité des prompts m01 sur des sites réels
+- [ ] Exporter le coffre de compétences au format SKILL.md multiple
+
+## Communication et suivi
+
+- [ ] Formulaire de retour intégré (sans données personnelles)
+- [ ] Indiquer clairement les limites connues
+- [ ] Publier les mesures de mémoire à chaque version
+- [ ] Répondre aux problèmes signalés dans les notes de version
+- [x] Numérotation de version cohérente partout (0.6.x)
+- [ ] Changelog visible depuis le navigateur
+- [ ] Badge « préversion » dans l'interface tant que non stable
+- [ ] Sondage d'usage optionnel et anonyme désactivé par défaut
+- [ ] Remerciements aux projets utilisés (Gecko, uBlock)
+- [ ] Page de statut des services (aucun serveur requis, le dire)
+
+## Vérifications de cette version
+
+- [x] Corriger le lancement Windows avant toute autre tâche
+- [x] Publier une version corrigée (0.6.1)
+- [x] Vérifier les captures d'écran Windows de la CI après le correctif
+- [x] Vérifier le journal du double-clic Windows en CI
+- [ ] Relire les messages d'erreur en français
+- [ ] Vérifier que l'ancien dossier n'interfère pas (doublon de profils)
+- [ ] Vérifier que les raccourcis existants pointent vers OxideFox.exe
+- [ ] Vérifier que le menu Démarrer n'a pas de raccourci cassé
+- [x] Vérifier la taille de l'archive 0.6.1
+- [ ] Vérifier les sommes SHA256SUMS d'une archive téléchargée sur Windows
+
+## Détails d'ergonomie
+
+- [ ] Raccourci Ctrl+Maj+T restauré visible dans le menu
+- [ ] Clic du milieu sur un lien : nouvel onglet en arrière-plan (Gecko) documenté
+- [ ] Fermer un onglet par double-clic (option)
+- [x] Défilement automatique au clic du milieu sous Windows (Gecko : activer)
+- [ ] Barre de recherche séparée optionnelle
+- [ ] Glisser une image vers la barre d'adresse pour la rechercher
+- [x] Copier l'URL nettoyée des paramètres de pistage
+- [x] Afficher les URL complètes (https://) en option
+- [ ] Ouvrir les liens externes dans OxideFox quand il est par défaut (vérifier sous Windows)
+- [ ] Clic droit « Rechercher avec » plusieurs moteurs
+- [ ] Confirmation avant de quitter avec des téléchargements en cours
+- [ ] Taille de fenêtre mémorisée par profil
+- [ ] Plein écran sans barres (F11) documenté
+- [ ] Indicateur de chargement plus visible
+- [ ] Retour haptique / sonore désactivé par défaut
+- [ ] Couleur d'accent appliquée aux cases à cocher des pages internes
+- [ ] Texte des boutons cohérent (verbe d'action)
+- [ ] Messages de confirmation non bloquants (toasts)
+- [x] Raccourci pour ouvrir les Réglages OxideFox (Ctrl+,)
+- [ ] Page d'aide accessible par F1
+
+## Trouvé pendant cette revue
+
+- [x] Une erreur d'acceptation de connexion (plus de descripteurs, connexion réinitialisée) arrêtait tout le démon : elle est maintenant ignorée
+- [x] Une connexion muette ne bloque plus un thread indéfiniment (10 s pour envoyer sa requête)
+- [x] Une ligne sans fin de ligne ne fait plus grossir la mémoire du démon sans limite
+- [x] Le bouton « Rétablir » n'est pas proposé pour les ports (propres à chaque profil)
+- [x] `doctor` signale un lancement depuis le dossier temporaire d'un .zip

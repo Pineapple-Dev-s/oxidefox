@@ -3,17 +3,21 @@
 All notable changes to OxideFox. Versions are preview releases; the download
 for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases).
 
-## Unreleased
+## 0.6.2-preview.1
 
 - Windows: a clear message (in French on French systems) when OxideFox is run from inside the `.zip` instead of an extracted folder; the most common start errors are explained in French in the error dialog.
 - CLI: `oxidefox-cli open <url>…` opens pages in the running window; `oxidefox-cli logs [--lines n] [--path]` prints the end of the launch log.
-- Daemon: request and header lines are bounded (no unbounded buffering of a newline-free stream) and a new connection must finish its handshake within 10 seconds.
+- Daemon: request and header lines are bounded (no unbounded buffering of a newline-free stream), a new connection must finish its handshake within 10 seconds, at most 256 connections are served at once, and a failed accept no longer stops it.
+- Settings: "Dangerous site protection" (Safe Browsing with local lists, on), "Website notifications" (ask or block the requests) and "Show the full address"; every changed setting shows its default with a Reset button; Ctrl+, opens the settings.
+- Tab context menu: close duplicate tabs.
+- CLI: `oxidefox-cli version` and documented exit codes.
 - Privacy: tracking parameters (`fbclid`, `gclid`, …) are stripped from links, with "Copy Clean Link" in the context menu.
 - Memory saver: a fixed 256 MB disk cache and session saves every 30 seconds.
 - Middle-click autoscroll on every system.
+- Browser chrome: sleeping tabs are dimmed; visible keyboard focus rings; reduced motion and Windows high-contrast themes are honoured.
 - The launch log starts with the OxideFox version, the system and the program path.
 - README: a Windows troubleshooting table; live CI badge.
-- `docs/AUTOCRITIQUE.md`: a 500-point self-review of the browser, with what is done and what is open.
+- `docs/AUTOCRITIQUE.md`: a 510-point self-review of the browser, with what is done and what is open.
 
 ## 0.6.1-preview.1
 

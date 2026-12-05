@@ -18,6 +18,16 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.6.2 :**
+- Si OxideFox est lancé depuis l'intérieur du `.zip` (sans l'extraire), un message clair explique quoi faire ; les erreurs de démarrage les plus courantes sont expliquées en français.
+- Réglages > Vie privée : **Protection contre les sites dangereux** (activée), **Notifications des sites** (demander ou bloquer les demandes), **Afficher l'adresse complète**.
+- Chaque réglage modifié affiche sa valeur par défaut, avec un bouton **Rétablir**. **Ctrl+,** ouvre les Réglages.
+- Clic droit sur un onglet > **Fermer les onglets en double**.
+- Les liens sont nettoyés des paramètres de pistage (`fbclid`, `gclid`…), avec « Copier le lien nettoyé » dans le menu contextuel ; défilement au clic du milieu ; onglets en veille estompés ; focus clavier visible ; animations réduites et contraste élevé de Windows respectés.
+- `oxidefox-cli open <adresse>`, `oxidefox-cli logs`, `oxidefox-cli version` ; `oxidefox-cli doctor` vérifie le dossier de données, la longueur du chemin et OneDrive.
+- Démon plus robuste : lignes et en-têtes bornés, délai de connexion, 256 connexions au plus, et une erreur d'acceptation ne l'arrête plus.
+- L'autocritique en 510 points (`docs/AUTOCRITIQUE.md`) dit ce qui est fait et ce qui reste à faire.
+
 **Nouveau dans 0.6 — le plus léger possible :**
 - **Utilisation de la mémoire** (Réglages > Mémoire et performances) : *Économe* par défaut retire ce qui consomme sans servir (processus de réserve, nouvel onglet préchargé, miniatures, IA locale, données Firefox Suggest, cache arrière/avant réduit) ; *Extrême* garde deux processus de contenu, réserve l'isolation aux sites sensibles et supprime le cache arrière/avant.
 - **Onglets en veille** : après 30 minutes (réglable de 10 minutes à 4 heures, ou jamais), un onglet inutilisé libère sa mémoire et se recharge au clic. Jamais les onglets épinglés, ceux qui jouent du son ou partagent la caméra.

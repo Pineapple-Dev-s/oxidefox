@@ -46,6 +46,11 @@ fn main() -> ExitCode {
         return usage_error(&err);
     }
     if args.len() < 2 {
+        // Double-clicked in Explorer: Windows opened a console just for us,
+        // which would print the help and vanish. Start the browser instead.
+        if launched_from_explorer() {
+            return double_click_launch();
+        }
         print_usage();
         return ExitCode::from(1);
     }
@@ -82,34 +87,92 @@ fn main() -> ExitCode {
     }
 }
 
-fn print_usage() {
-    println!("oxidefox — hardened, AI-native browser control plane");
-    println!();
-    println!("Usage:");
-    println!("  oxidefox status");
-    println!("  oxidefox capabilities");
-    println!("  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension] [--config <config.json>]");
-    println!("                         [--daemon-port <n>] [--rdp-port <n>]");
-    println!("  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]...");
-    println!("  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]");
-    println!("  oxidefox install-addon [extension-dir] [--rdp-port <n>] [--wait <secs>]");
-    println!("  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON");
-    println!("  oxidefox launch [--gecko <firefox>] [--profile <dir>] [--extension <dir>] [--config <file>]");
-    println!("                  [--daemon-port <n>] [--rdp-port <n>] [--addon auto|rdp|profile]");
-    println!(
-        "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]"
-    );
-    println!("  oxidefox config [show | path | keys | get <key> | set <key> <value> | export [file] | import <file> | reset]");
-    println!("  oxidefox doctor                      check the engine, HUD, config, ports");
-    println!("  oxidefox shortcuts [--desktop] [--remove]");
-    println!("  oxidefox default-browser [--status] [--remove]");
-    println!("  oxidefox backup [list | now | restore <name>]   profile backups");
-    println!("  oxidefox update [--check]            download and install the newest release");
-    println!("  oxidefox profile-reset               move the profile aside, start fresh");
-    println!("  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]");
-    println!("                                       separate OxideFox profiles (Perso, Travail…)");
-    println!("  oxidefox --user <name> <command>     run any command for that profile");
+/// Start the browser for a double-click on the CLI. On failure the window
+/// stays open until Enter, so the error can be read.
+fn double_click_launch() -> ExitCode {
+    let options = oxidefox_cli::launch::LaunchOptions::default();
+    match oxidefox_cli::launch::run(&options, &mut |line| eprintln!("==> {line}")) {
+        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Err(err) => {
+            eprintln!("\nOxideFox n'a pas pu démarrer / could not start: {err}");
+            eprintln!("Appuyez sur Entrée pour fermer / Press Enter to close.");
+            let _ = std::io::stdin().read_line(&mut String::new());
+            ExitCode::FAILURE
+        }
+    }
 }
+
+/// Whether this console program was started by a double-click (Windows
+/// created a console for this process alone) rather than from a terminal.
+#[cfg(windows)]
+fn launched_from_explorer() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    }
+    let mut ids = [0u32; 4];
+    // SAFETY: the buffer holds `ids.len()` entries; the call writes at most
+    // that many and returns the number of attached processes.
+    let attached = unsafe { GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) };
+    attached == 1
+}
+
+/// Whether this console program was started by a double-click (never
+/// outside Windows: a terminal is always there).
+#[cfg(not(windows))]
+fn launched_from_explorer() -> bool {
+    false
+}
+
+/// The program's name as the user invoked it (`oxidefox-cli` in the
+/// release package, `oxidefox` in a source build).
+fn prog() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "oxidefox".into())
+}
+
+fn print_usage() {
+    let p = prog();
+    for (i, line) in USAGE.iter().enumerate() {
+        // The title keeps the product name; commands use the invoked name.
+        if i == 0 {
+            println!("{line}");
+        } else {
+            println!("{}", line.replace("oxidefox ", &format!("{p} ")));
+        }
+    }
+}
+
+/// The usage text, line by line (`oxidefox` is replaced by the invoked
+/// program name).
+const USAGE: &[&str] = &[
+    "oxidefox — hardened, AI-native browser control plane",
+    "",
+    "Usage:",
+    "  oxidefox status",
+    "  oxidefox capabilities",
+    "  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension] [--config <config.json>]",
+    "                         [--daemon-port <n>] [--rdp-port <n>]",
+    "  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]...",
+    "  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]",
+    "  oxidefox install-addon [extension-dir] [--rdp-port <n>] [--wait <secs>]",
+    "  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON",
+    "  oxidefox launch [--gecko <firefox>] [--profile <dir>] [--extension <dir>] [--config <file>]",
+    "                  [--daemon-port <n>] [--rdp-port <n>] [--addon auto|rdp|profile]",
+    "                  [--no-daemon] [--dry-run] [-- <engine args, e.g. a URL or --headless>]",
+    "  oxidefox config [show | path | keys | get <key> | set <key> <value> | export [file] | import <file> | reset]",
+    "  oxidefox doctor                      check the engine, HUD, config, ports",
+    "  oxidefox shortcuts [--desktop] [--remove]",
+    "  oxidefox default-browser [--status] [--remove]",
+    "  oxidefox backup [list | now | restore <name>]   profile backups",
+    "  oxidefox update [--check]            download and install the newest release",
+    "  oxidefox profile-reset               move the profile aside, start fresh",
+    "  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
+    "                                       separate OxideFox profiles (Perso, Travail…)",
+];
 
 /// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.
 /// Flags listed in `switches` take no value.

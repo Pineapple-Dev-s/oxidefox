@@ -84,10 +84,12 @@ The [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases) hosts 
 
 ```
 OxideFox(.exe)    desktop entry point (oxidefox-browser): engine + profile + daemon + HUD
-oxidefox(.exe)    CLI and daemon (`oxidefox launch` is the same as OxideFox.exe, with flags)
+oxidefox-cli(.exe) CLI and daemon (`oxidefox-cli launch` is the same as OxideFox.exe, with flags)
 gecko/            Mozilla's official unbranded Gecko build, rebranded OxideFox, with policies
 browser-ui/       the HUD extension
 ```
+
+The CLI is `oxidefox-cli` in the package (`oxidefox` in a source build): Windows file names ignore case, and an `oxidefox.exe` next to `OxideFox.exe` overwrote it in 0.6.0 and earlier, so a double-click opened the CLI, which printed its help and closed. The packager now refuses names that differ only by case and checks that `OxideFox.exe` is a GUI program, and CI starts `OxideFox.exe` exactly as a double-click does (`browser-e2e.mjs --gui`).
 
 `scripts/package-browser.py` assembles the archive. It fetches the latest unbranded "add-on-devel" release build from Mozilla's Taskcluster index; that build accepts unsigned add-ons, so the HUD loads straight from the profile. The script then renames the brand strings in `browser/omni.ja`, writes `gecko/distribution/policies.json` and the `oxidefox-engine.json` marker, and archives the result. The macOS archive still runs on an installed Firefox.
 

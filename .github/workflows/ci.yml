@@ -124,15 +124,29 @@ jobs:
         shell: bash
         run: |
           stage=dist/OxideFox-ci-${{ matrix.target }}
-          "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
+          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt
           set +e
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}" \
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}" \
             --screenshots screenshots-${{ matrix.target }} --expect-start-page 2>&1 | tee e2e.log
           status=${PIPESTATUS[0]}
           # Surface the summary as an annotation (readable without the logs).
           summary=$(grep -E "browser-e2e|warning|error" e2e.log | tail -30 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
+          exit $status
+
+      - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          # The package must hold two distinct programs: the GUI entry point
+          # and the CLI (Windows names ignore case; they once collided).
+          test -f "$stage/OxideFox${{ matrix.exe }}" && test -f "$stage/oxidefox-cli${{ matrix.exe }}"
+          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=double-click ${{ matrix.target }}::$summary"
           exit $status
 
       - name: Memory with six real sites, per memory level (Linux)
@@ -142,7 +156,7 @@ jobs:
         run: |
           stage=dist/OxideFox-ci-${{ matrix.target }}
           # Stock engine settings without a blocker, then OxideFox as shipped.
-          run() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
+          run() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
           run --memory standard --adblock off
           run --memory saver --adblock off
           run --memory saver --adblock on

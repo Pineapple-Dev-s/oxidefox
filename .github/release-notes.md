@@ -9,6 +9,8 @@
 
 **Windows :** extrayez **tout** le `.zip`, puis double-cliquez sur **`OxideFox.exe`**. C'est tout, pas besoin d'installer Firefox.
 
+> **Corrigé dans 0.6.1 :** jusqu'à la 0.6.0, une fenêtre noire (cmd) s'ouvrait puis se fermait au lieu du navigateur. L'outil en ligne de commande `oxidefox.exe` portait le même nom que `OxideFox.exe` pour Windows (qui ignore les majuscules) et l'écrasait. Il s'appelle maintenant `oxidefox-cli.exe`. Supprimez l'ancien dossier et extrayez la nouvelle archive.
+
 L'archive contient le navigateur entier :
 - le moteur **Gecko**, l'édition officielle *non marquée* de Mozilla, renommée OxideFox ;
 - le daemon Rust, qui tourne dans le même processus ;
@@ -30,7 +32,7 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 - **Onglets, médias et téléchargements** : bloquer la lecture automatique (son ou tout), bouton Picture-in-Picture, demander où enregistrer chaque téléchargement.
 - **Page « Nouveautés »** après chaque mise à jour, et une **barre de sections** en haut des Réglages.
 - **Page de démarrage** : réordonnez les sites épinglés par glisser-déposer ou <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>.
-- En ligne de commande : `oxidefox users new Travail`, et `--user <nom>` pour toute commande.
+- En ligne de commande : `oxidefox-cli users new Travail`, et `--user <nom>` pour toute commande.
 
 **Nouveau dans 0.4 :**
 - **Page d'accueil au premier lancement** : thème, couleur, moteur de recherche, fond de la page de démarrage et navigateur par défaut, sur un seul écran.
@@ -39,7 +41,7 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 - **Mises à jour intégrées** : OxideFox télécharge la nouvelle version, vérifie son empreinte SHA-256 et l'installe au redémarrage suivant (retour arrière automatique en cas d'échec).
 - **Robustesse** : sauvegardes du profil (chaque semaine, avant chaque mise à jour, ou à la demande depuis les Réglages, avec restauration), mode sans échec après deux plantages au démarrage, réglages illisibles mis de côté (`config.broken.json`) au lieu de bloquer le démarrage, port de secours si 9477 est pris, journaux conservés, bouton « Ouvrir le dossier / Voir le journal ».
 - **Navigateur par défaut** en un clic, raccourci dans le menu Démarrer, icône OxideFox.
-- **En ligne de commande** : `oxidefox config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset`, et `profile-build --config` pour préparer un profil avec vos réglages.
+- **En ligne de commande** : `oxidefox-cli config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset`, et `profile-build --config` pour préparer un profil avec vos réglages.
 
 **Raccourcis :**
 - <kbd>Alt</kbd>+<kbd>K</kbd> : barre de commandes
@@ -60,7 +62,7 @@ macOS: the archive is the launcher package and needs an installed Firefox.
 
 New in 0.6 (lightest possible): a Memory use setting (Saver by default: no spare content process, no preloaded new tab, thumbnails, local AI or Suggest data, a shorter back/forward cache; Extreme: two content processes, isolation for sensitive sites only, no back/forward cache); sleeping tabs after 30 minutes (10 min to 4 h, or never; never pinned, audible or sharing tabs); the HUD loads into pages only on local servers or on use; m04 references from any address, cross-origin included; `traps.push`/`traps.recent` and `vault.upsert`/`vault.search` daemon methods for AI agents; the daemon refuses JSON nested deeper than 128 levels instead of crashing, and its connection threads use a quarter of the default stack.
 
-New in 0.5: separate profiles (Settings > System > OxideFox profiles, or `oxidefox users new Work`), each with its own bookmarks, passwords, settings, backups and an "OxideFox (Work)" shortcut, runnable side by side; container tabs and on-device page translation; autoplay blocking, Picture-in-Picture button and ask-where-to-save downloads; a What's new page after updates and a section bar in Settings; drag-and-drop (or <kbd>Alt</kbd>+arrows) reordering of pinned sites.
+New in 0.5: separate profiles (Settings > System > OxideFox profiles, or `oxidefox-cli users new Work`), each with its own bookmarks, passwords, settings, backups and an "OxideFox (Work)" shortcut, runnable side by side; container tabs and on-device page translation; autoplay blocking, Picture-in-Picture button and ask-where-to-save downloads; a What's new page after updates and a section bar in Settings; drag-and-drop (or <kbd>Alt</kbd>+arrows) reordering of pinned sites.
 
 New in 0.4: a first-run welcome page (theme, accent, search engine, start background, default browser); in-browser settings with search, export/import and one-click restart (theme, accent, density, vertical tabs, bookmarks bar, font size, 9 languages, search engine or your own, suggestions, ad blocker, DoH, HTTPS-Only, clear on exit, close warning, recent-order Ctrl+Tab, strict privacy); a customisable start page (7 backgrounds or your photo, pinned sites, Recently closed, `!w`/`!yt`/`!gh` quick search, a <kbd>?</kbd> shortcuts sheet); built-in self-update with SHA-256 verification and rollback; profile backups and restore from the settings; safe mode after repeated start-up crashes; unreadable settings set aside instead of blocking the start; default-browser registration, Start-menu shortcut and icon; and the `config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset` and `profile-build --config` commands.
 

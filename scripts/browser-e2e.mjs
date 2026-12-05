@@ -416,8 +416,15 @@ while (rdpPort === daemonPort) rdpPort = await freePort();
 const marionettePort = shotsDir || memoryBench ? await freePort() : null;
 const HUD_ID = "oxidefox@oxidefox.dev";
 const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
-const profile = mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
-const configFile = join(profile + "-config.json");
+// --gui: start the double-click entry point (OxideFox.exe) exactly as a
+// user does — no subcommand, no flags but the engine's — on a throwaway
+// data folder (LOCALAPPDATA / XDG_DATA_HOME), with the ports in config.json.
+const gui = args.includes("--gui");
+const dataHome = gui ? mkdtempSync(join(tmpdir(), "oxidefox-home-")) : null;
+const dataRoot = gui ? join(dataHome, process.platform === "win32" ? "OxideFox" : "oxidefox") : null;
+if (gui) mkdirSync(dataRoot, { recursive: true });
+const profile = gui ? join(dataRoot, "profile") : mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
+const configFile = gui ? join(dataRoot, "config.json") : join(profile + "-config.json");
 // A config exercising the personalisation path; Marionette's "recommended
 // prefs" are turned off so the test sees the profile exactly as users do.
 writeFileSync(
@@ -428,6 +435,7 @@ writeFileSync(
     adblock: memoryBench && benchAdblock,
     shortcuts: false,
     check_updates: false,
+    ...(gui ? { daemon_port: daemonPort, rdp_port: rdpPort } : {}),
     ...(memoryLevel ? { memory: memoryLevel } : {}),
     prefs: marionettePort
       ? {
@@ -441,9 +449,9 @@ writeFileSync(
   }),
 );
 
-const launchArgs = ["launch", "--profile", profile, "--config", configFile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
-if (gecko) launchArgs.push("--gecko", gecko);
-launchArgs.push("--", "--headless");
+const launchArgs = gui ? [] : ["launch", "--profile", profile, "--config", configFile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
+if (gecko && !gui) launchArgs.push("--gecko", gecko);
+launchArgs.push(...(gui ? [] : ["--"]), "--headless");
 // Gecko 138+ also wants --remote-allow-system-access for chrome-context
 // scripts; older engines ignore the unknown flag.
 if (marionettePort) launchArgs.push("--marionette", "--remote-allow-system-access");
@@ -455,7 +463,7 @@ const child = spawn(launcher, launchArgs, {
   detached: process.platform !== "win32",
   // Gecko 138+: Marionette needs system access for chrome-context scripts
   // and for privileged (moz-extension://) pages.
-  env: { ...process.env, MOZ_HEADLESS: "1", ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), MOZ_HEADLESS: "1", ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));
@@ -579,7 +587,15 @@ try {
   stop();
   await new Promise((r) => setTimeout(r, 1500));
   try {
-    rmSync(profile, { recursive: true, force: true });
+    if (gui && !ok) {
+      // The entry point logs to the data folder, not to the console.
+      try {
+        console.error(`browser-e2e: launch.log\n${readFileSync(join(dataRoot, "launch.log"), "utf8")}`);
+      } catch {
+        console.error("browser-e2e: no launch.log was written");
+      }
+    }
+    rmSync(gui ? dataHome : profile, { recursive: true, force: true });
     rmSync(configFile, { force: true });
   } catch {
     /* Windows may keep files locked briefly */

@@ -78,8 +78,11 @@ jobs:
             --cli target/release/oxidefox${{ matrix.exe }} \
             --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
           stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
-          "$stage/oxidefox${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox${{ matrix.exe }}"
+          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}"
+          # What users double-click: OxideFox(.exe), no subcommand.
+          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui
 
       - name: Stage (launcher package)
         if: ${{ !matrix.standalone }}

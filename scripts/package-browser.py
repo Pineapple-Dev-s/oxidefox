@@ -10,7 +10,8 @@ Produces ``dist/OxideFox-<version>-<target>/`` and an archive next to it
 (``.zip`` on Windows, ``.tar.gz`` on Linux):
 
     OxideFox(.exe)        double-click entry point (oxidefox-browser)
-    oxidefox(.exe)        CLI and daemon
+    oxidefox-cli(.exe)    CLI and daemon (not "oxidefox.exe": Windows file
+                          names ignore case, so it would overwrite OxideFox.exe)
     gecko/                the engine: Mozilla's official *unbranded* release
                           build, renamed OxideFox, with policies in
                           gecko/distribution/ and the oxidefox-engine.json marker
@@ -64,6 +65,41 @@ ARCHIVE_PLATFORM = {"windows-x64": "win64", "linux-x64": "linux-x86_64"}
 BRANDING = ROOT / "engine" / "branding"
 HUD_RUNTIME = ["manifest.json", "background", "sidebar", "devtools", "pages", "icons", "src"]
 BRAND = "OxideFox"
+
+# The CLI's name in the package. It must differ from "OxideFox" by more than
+# letter case: Windows file names are case-insensitive, and an
+# "oxidefox.exe" once silently replaced the double-click "OxideFox.exe".
+CLI_NAME = "oxidefox-cli"
+
+
+def check_case_collisions(root: Path) -> None:
+    """Fail when two entries of a folder differ only by letter case."""
+    for folder in [root, *(p for p in root.rglob("*") if p.is_dir())]:
+        seen = {}
+        for entry in folder.iterdir():
+            key = entry.name.casefold()
+            if key in seen:
+                raise SystemExit(f"package-browser: {seen[key]} and {entry.name} collide on Windows (case-insensitive names) in {folder}")
+            seen[key] = entry.name
+
+
+def pe_subsystem(path: Path) -> int:
+    """The PE optional header's Subsystem field (2: GUI, 3: console)."""
+    data = path.read_bytes()[:4096]
+    if data[:2] != b"MZ":
+        raise SystemExit(f"package-browser: {path} is not a Windows executable")
+    pe = int.from_bytes(data[0x3C:0x40], "little")
+    if data[pe : pe + 4] != b"PE\0\0":
+        raise SystemExit(f"package-browser: {path} has no PE header")
+    return int.from_bytes(data[pe + 24 + 68 : pe + 24 + 70], "little")
+
+
+def check_gui_subsystem(path: Path) -> None:
+    """The double-click entry point must be a GUI program (no console)."""
+    subsystem = pe_subsystem(path)
+    if subsystem != 2:
+        raise SystemExit(f"package-browser: {path.name} is not a GUI program (PE subsystem {subsystem}); was the CLI copied over it?")
+    log(f"entry point: {path.name} is a GUI program (no console window)")
 
 
 def log(message: str) -> None:
@@ -289,9 +325,11 @@ def main() -> int:
 
     # Executables, HUD, docs.
     shutil.copy(args.browser, stage / f"OxideFox{exe}")
-    shutil.copy(args.cli, stage / f"oxidefox{exe}")
+    shutil.copy(args.cli, stage / f"{CLI_NAME}{exe}")
+    if windows:
+        check_gui_subsystem(stage / f"OxideFox{exe}")
     if not windows:
-        for f in (stage / "OxideFox", stage / "oxidefox"):
+        for f in (stage / "OxideFox", stage / CLI_NAME):
             f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     for entry in HUD_RUNTIME:
         src = ROOT / "browser-ui" / entry
@@ -402,7 +440,10 @@ after two start-up crashes, and pinned sites on the start page.
 Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
 Mozilla Public License 2.0, like OxideFox.
 """
+    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users)\b)", f"{CLI_NAME} ", readme)
     (stage / "LISEZ-MOI.txt").write_text(readme.replace("\n", "\r\n") if windows else readme, encoding="utf-8", newline="")
+
+    check_case_collisions(stage)
 
     # Archive.
     if windows:

@@ -28,8 +28,11 @@ use crate::personalize::RELEASES_API;
 /// Top-level entries of a release folder that an update replaces.
 pub const ENTRIES: &[&str] = &[
     "OxideFox.exe",
-    "oxidefox.exe",
+    "oxidefox-cli.exe",
     "OxideFox",
+    "oxidefox-cli",
+    // The CLI's name before 0.6.1 (Linux; on Windows it collided with
+    // OxideFox.exe, which is listed above).
     "oxidefox",
     "gecko",
     "browser-ui",

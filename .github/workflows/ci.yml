@@ -48,7 +48,17 @@ jobs:
           node-version: 22
 
       - name: Rust tests
-        run: cargo test --workspace --offline
+        shell: bash
+        run: |
+          # Failures are also raised as one annotation, readable from the
+          # checks API without downloading the job log.
+          if ! cargo test --workspace --offline --no-fail-fast > "$RUNNER_TEMP/rust-tests.log" 2>&1; then
+            cat "$RUNNER_TEMP/rust-tests.log"
+            summary=$(grep -E -A6 "^---- |panicked at|^error(\[|:)" "$RUNNER_TEMP/rust-tests.log" | head -80 | sed -e 's/%/%25/g' -e 's/\r//' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Rust tests failed on Windows::${summary}"
+            exit 1
+          fi
+          tail -n 3 "$RUNNER_TEMP/rust-tests.log"
 
       - name: JS / UI tests
         shell: bash

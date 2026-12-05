@@ -7,6 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
+import { VAULT_KEY, entriesToImport, exportVault, openVault, userEntries } from "../src/hud/vault-store.mjs";
 import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
@@ -715,7 +716,7 @@ async function systemSection() {
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
-  rows.push(await memoryRow(), await aboutRow());
+  rows.push(await memoryRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -736,6 +737,52 @@ async function memoryRow() {
     small.textContent = memoryLine(u, h, document.documentElement.lang === "fr" ? "fr" : "en");
     button.disabled = false;
   });
+  return row;
+}
+
+/** The HUD's skills vault: export to a file, import from one. */
+async function vaultRow() {
+  const read = async () => (await api.storage.local.get(VAULT_KEY).catch(() => ({})))?.[VAULT_KEY];
+  const { row, small, button } = actionRow(L.vault, L.vaultCount(userEntries(await read()).length), L.exportSettings, "vault-export");
+  row.dataset.key = "vault";
+  button.addEventListener("click", async () => {
+    const text = `${JSON.stringify(exportVault(await read()), null, 2)}\n`;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    link.download = `oxidefox-vault-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  });
+  const label = document.createElement("label");
+  label.className = "vault-import";
+  label.textContent = L.importSettings;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  label.append(input);
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    let entries;
+    try {
+      entries = entriesToImport(await file.text());
+    } catch {
+      return banner(L.vaultUnreadable, "error");
+    }
+    const vault = await openVault(api.storage);
+    const added = entries.filter((e) => vault.add(e).ok).length;
+    // The daemon's copy too, where agents search it (best effort).
+    await Promise.all(entries.map((entry) => rpc("vault.upsert", { entry }).catch(() => null)));
+    banner(L.vaultImported(added, entries.length - added), added ? "ok" : "error");
+    setTimeout(async () => (small.textContent = L.vaultCount(userEntries(await read()).length)), 300);
+  });
+  const buttons = document.createElement("div");
+  buttons.className = "buttons";
+  button.replaceWith(buttons);
+  buttons.append(button, label);
   return row;
 }
 

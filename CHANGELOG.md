@@ -5,8 +5,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Skills vault: Settings > System exports your own entries to a JSON file and imports one (an exported vault, an array of entries or a single entry; invalid entries are counted and skipped), into the HUD and the daemon.
 - Help (F1): the task manager (Shift+Esc: memory per tab and extension), where to find the history by day, "Forget About This Site", the tab list after repeated crashes, and that uBlock Origin turns on the French list by itself in French.
-- Start page: "Add a site" opens an inline form (address, optional name, error shown in place) instead of blocking dialog boxes; settings buttons all start with a verb ("Read the release notes", "Reset all to defaults").
+- Start page: "Add a site" opens an inline form (address, optional name, error shown in place) instead of blocking dialog boxes; settings buttons all start with a verb ("Read the release notes", "Reset all").
 - Robustness: guest-session folders left behind by a crash or a power cut are deleted at the next start (never one in use); a single `launch.log` stops at 1 MB; `oxidefox-cli /S` installs silently and `uninstall /S` removes silently, for deployment tools.
 - Backups: a new `backup_dir` setting (Settings > Backups) sends them to another folder, e.g. an external drive; each profile gets its own `OxideFox backups - <name>` folder there. It is not exported with the other settings.
 - Settings > System warns when the Gecko engine is more than four weeks old (it may miss security fixes), like `oxidefox-cli doctor`; `browser.info` gains `engineAgeDays`.

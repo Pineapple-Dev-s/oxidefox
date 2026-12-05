@@ -56,3 +56,44 @@ export function skillEntry(result, origin) {
   }
   return { name: `Design skill — ${host}`, kind: "skill", tags: ["design", "m02", host], body: String(result?.markup ?? "") };
 }
+
+/** The `format` tag of an exported vault file. */
+export const VAULT_FORMAT = "oxidefox-vault";
+
+/**
+ * The user's own vault entries (built-in ones excluded), from the stored
+ * `VAULT_KEY` value.
+ * @param {unknown} stored  the raw `storage.local` value (a JSON string)
+ * @returns {object[]}
+ */
+export function userEntries(stored) {
+  try {
+    const saved = typeof stored === "string" ? JSON.parse(stored) : null;
+    return Array.isArray(saved?.entries) ? saved.entries.filter((e) => e && typeof e === "object") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The document "Export" saves: the user's entries, tagged and dated.
+ * @param {unknown} stored  the raw `storage.local` value
+ * @param {Date} [now]
+ */
+export function exportVault(stored, now = new Date()) {
+  return { format: VAULT_FORMAT, version: 1, exported: now.toISOString(), entries: userEntries(stored) };
+}
+
+/**
+ * The entries in an imported file: an exported vault, a bare array of
+ * entries, or a single entry. Throws on a file that is none of these.
+ * @param {string} text
+ * @returns {object[]}
+ */
+export function entriesToImport(text) {
+  const doc = JSON.parse(text);
+  if (Array.isArray(doc)) return doc;
+  if (doc && typeof doc === "object" && Array.isArray(doc.entries)) return doc.entries;
+  if (doc && typeof doc === "object" && typeof doc.name === "string") return [doc];
+  throw new Error("not a vault file");
+}

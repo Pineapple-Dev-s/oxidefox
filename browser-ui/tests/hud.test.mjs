@@ -464,3 +464,19 @@ test("error pipe: filter by level and group by source", async () => {
   assert.deepEqual(grouped.map((g) => [g.source, g.count]), [["app.js", 2], [null, 1], ["lib.js", 1]]);
   assert.deepEqual(pipeSections(null), [{ source: null, count: 0, traps: [] }]);
 });
+
+test("the skills vault exports the user's entries and imports several file shapes", async () => {
+  const { exportVault, entriesToImport, userEntries, VAULT_FORMAT } = await import("../src/hud/vault-store.mjs");
+  const stored = JSON.stringify({ entries: [{ name: "Ton", kind: "rule", tags: [], body: "Tutoie." }], pinned: [] });
+  const doc = exportVault(stored, new Date("2026-12-02T00:00:00Z"));
+  assert.equal(doc.format, VAULT_FORMAT);
+  assert.equal(doc.exported, "2026-12-02T00:00:00.000Z");
+  assert.deepEqual(doc.entries.map((e) => e.name), ["Ton"]);
+  assert.deepEqual(userEntries(undefined), []);
+  assert.deepEqual(userEntries("{broken"), []);
+  assert.equal(entriesToImport(JSON.stringify(doc)).length, 1);
+  assert.equal(entriesToImport(JSON.stringify([{ name: "a" }, { name: "b" }])).length, 2);
+  assert.equal(entriesToImport(JSON.stringify({ name: "seul", kind: "snippet" })).length, 1);
+  assert.throws(() => entriesToImport("42"));
+  assert.throws(() => entriesToImport("not json"));
+});

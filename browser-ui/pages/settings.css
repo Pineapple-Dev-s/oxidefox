@@ -354,6 +354,28 @@ button.inline:disabled {
   white-space: nowrap;
 }
 
+.row .vault-import {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+/* Visually hidden but still reachable with the keyboard. */
+.row .vault-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.row .vault-import:hover,
+.row .vault-import:focus-within {
+  border-color: var(--ox-accent);
+}
+
 .row .buttons button.inline {
   justify-self: auto;
 }

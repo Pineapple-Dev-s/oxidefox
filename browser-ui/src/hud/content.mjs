@@ -21,8 +21,11 @@
  * | `copy-url`, `clear-console` | m11 | Browser conveniences                       |
  */
 
-import { createOverlay, h, copyText } from "./overlay.mjs";
+import { createOverlay, h, copyText, rememberCommand } from "./overlay.mjs";
 import { MSG } from "./protocol.mjs";
+
+/** `storage.local` key of the command bar's recently run commands. */
+const RECENT_KEY = "oxidefox.recentCommands";
 import { openVault, skillEntry } from "./vault-store.mjs";
 import { distillElement } from "../core/dom-distiller.mjs";
 import { installElementStealer } from "../capabilities/m01-element-stealer/index.mjs";
@@ -172,8 +175,13 @@ export function boot(env = {}) {
   // --- page actions ---------------------------------------------------------------
   const actions = {
     "command-bar": async () => {
+      const store = browser.storage?.local;
+      const saved = await store?.get(RECENT_KEY).catch(() => null);
+      const recent = saved?.[RECENT_KEY] ?? [];
       ui.commandBar({
+        recent,
         onRun: (command) => {
+          store?.set({ [RECENT_KEY]: rememberCommand(recent, command) }).catch(() => {});
           send({ type: MSG.RUN, command }).then((reply) => {
             if (reply && reply.ok === false && reply.error !== "cancelled") ui.toast(reply.error, "warn", 5000);
             else if (reply?.hint) ui.toast(reply.hint, "info", 5000);

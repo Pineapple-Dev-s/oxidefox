@@ -172,9 +172,30 @@ fn chars_match(q: char, c: char) -> bool {
     q == c || (q == ' ' && is_separator(c))
 }
 
-/// Lowercase a string into a vector of Unicode scalar values.
+/// Lowercase a string into a vector of Unicode scalar values, accented
+/// Latin letters folded to their base letter ("Écran" matches "ecran") one
+/// for one, so match positions still line up with the original.
 fn fold(text: &str) -> Vec<char> {
-    text.chars().flat_map(char::to_lowercase).collect()
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(base_letter)
+        .collect()
+}
+
+/// The base letter of an accented lowercase Latin letter (same table as
+/// the UI module).
+fn base_letter(c: char) -> char {
+    match c {
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' | 'ø' => 'o',
+        'ù'..='ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        _ => c,
+    }
 }
 
 /// Score `query` as a case-insensitive subsequence of `candidate`.
@@ -922,6 +943,14 @@ impl_handler!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accents_are_ignored_and_positions_line_up() {
+        assert!(fuzzy_score("ZÉN", "zen-mode").is_some());
+        assert!(fuzzy_score("ecran", "Écran").is_some());
+        let scored = fuzzy_score("é", "café").unwrap();
+        assert_eq!(scored.positions, vec![3]);
+    }
     use crate::CapabilityHandler;
     use std::net::TcpListener;
 
@@ -1107,7 +1136,9 @@ mod tests {
 
     #[test]
     fn handles_unicode_without_panicking() {
-        assert_eq!(fuzzy_score("ü", "nuke-origin"), None);
+        assert_eq!(fuzzy_score("ж", "nuke-origin"), None);
+        // Accents fold to the base letter: "ü" finds the "u" of "nuke".
+        assert!(fuzzy_score("ü", "nuke-origin").is_some());
         assert!(fuzzy_score("É", "café-é").is_some());
     }
 

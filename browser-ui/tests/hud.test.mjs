@@ -429,3 +429,21 @@ test("Alt+Shift+D duplicates the current tab", async () => {
   assert.equal(r.openedTab, 100);
   assert.deepEqual(duplicated, [7]);
 });
+
+test("the command bar lists recently run commands first", async () => {
+  const { orderByRecent, rememberCommand, RECENT_COMMANDS } = await import("../src/hud/overlay.mjs");
+  const commands = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  assert.deepEqual(orderByRecent(commands, ["c", "zzz", "a"]).map((c) => c.id), ["c", "a", "b", "d"]);
+  assert.deepEqual(orderByRecent(commands, null).map((c) => c.id), ["a", "b", "c", "d"]);
+  assert.deepEqual(rememberCommand(["b", "a"], "a"), ["a", "b"]);
+  assert.deepEqual(rememberCommand(undefined, "x"), ["x"]);
+  assert.equal(rememberCommand(["1", "2", "3", "4", "5", "6"], "n").length, RECENT_COMMANDS);
+});
+
+test("command bar search ignores accents", async () => {
+  const { fuzzyScore } = await import("../src/capabilities/m11-raycast-command-bar/index.mjs");
+  assert.ok(fuzzyScore("ZÉN", "zen-mode"));
+  assert.ok(fuzzyScore("ecran", "Écran"));
+  const scored = fuzzyScore("é", "café");
+  assert.deepEqual(scored.positions, [3], "positions line up with the original text");
+});

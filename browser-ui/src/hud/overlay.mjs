@@ -65,6 +65,41 @@ ul.list li.active { border-color: #ff4f00; }
  * @param {...unknown} children
  * @returns {HTMLElement}
  */
+/** How many recently run commands the command bar remembers. */
+export const RECENT_COMMANDS = 5;
+
+/**
+ * Commands with the recently run ones first (most recent first), the rest
+ * in their usual order: an empty query lists them on top, and they win ties.
+ * @template {{ id: string }} T
+ * @param {readonly T[]} commands
+ * @param {unknown} recent command ids, most recent first
+ * @returns {T[]}
+ */
+export function orderByRecent(commands, recent) {
+  const ids = Array.isArray(recent) ? recent.filter((id) => typeof id === "string") : [];
+  const rank = (c) => {
+    const i = ids.indexOf(c.id);
+    return i < 0 ? ids.length : i;
+  };
+  return commands
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
+/**
+ * The recent list after running `id`: it moves to the front, at most
+ * {@link RECENT_COMMANDS} kept.
+ * @param {unknown} recent
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function rememberCommand(recent, id) {
+  const ids = Array.isArray(recent) ? recent.filter((r) => typeof r === "string" && r !== id) : [];
+  return [id, ...ids].slice(0, RECENT_COMMANDS);
+}
+
 export function h(doc, tag, attrs = {}, ...children) {
   const el = doc.createElement(tag);
   for (const [key, value] of Object.entries(attrs ?? {})) {
@@ -194,13 +229,13 @@ export function createOverlay(doc) {
    * Open the m11 command bar; `onRun` receives the chosen command id.
    * @param {{ onRun: (commandId: string) => void, isOpen?: boolean }} options
    */
-  function commandBar({ onRun }) {
+  function commandBar({ onRun, recent = [] }) {
     ensure();
     if (barEl) {
       closeBar();
       return null;
     }
-    const bar = new CommandBar(COMMANDS);
+    const bar = new CommandBar(orderByRecent(COMMANDS, recent));
     bar.open();
     const input = h(doc, "input", { type: "text", placeholder: "Type a command…  (↑↓ to move, Enter to run, Esc to close)", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
     const list = h(doc, "ul", { role: "listbox" });

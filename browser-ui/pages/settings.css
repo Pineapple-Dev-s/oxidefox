@@ -198,6 +198,10 @@ textarea:focus {
   cursor: default;
 }
 
+.row small.warning {
+  color: var(--ox-amber);
+}
+
 .banner {
   margin: 0;
   padding: 10px 14px;

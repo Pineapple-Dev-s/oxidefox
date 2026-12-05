@@ -488,6 +488,52 @@ pub fn engine_version(gecko_dir: &Path) -> Option<String> {
         .map(|v| v.trim().to_string())
 }
 
+/// Days after which `doctor` and the settings page warn that the engine may miss security fixes
+/// (Firefox ships one every four weeks).
+pub const ENGINE_STALE_DAYS: u64 = 28;
+
+/// Whole days since the Unix epoch.
+pub fn unix_days_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() / 86_400)
+        .unwrap_or(0)
+}
+
+/// Days from the engine's build (`BuildID=YYYYMMDDhhmmss` in
+/// `application.ini`) to `today` (days since the Unix epoch).
+pub fn engine_age_days(ini: &str, today: u64) -> Option<u64> {
+    let id = ini
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("BuildID="))?;
+    let year: i64 = id.get(0..4)?.parse().ok()?;
+    let month: u32 = id.get(4..6)?.parse().ok()?;
+    let day: u32 = id.get(6..8)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let built = days_from_civil(year, month, day);
+    u64::try_from(today as i64 - built).ok()
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's
+/// algorithm).
+pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Days since the engine in `gecko_dir` was built.
+pub fn engine_age(gecko_dir: &Path) -> Option<u64> {
+    let ini = fs::read_to_string(gecko_dir.join("application.ini")).ok()?;
+    engine_age_days(&ini, unix_days_now())
+}
+
 /// `1.2 MB`-style size.
 pub fn human_size(bytes: u64) -> String {
     match bytes {
@@ -501,6 +547,20 @@ pub fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_engine_age_comes_from_its_build_id() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+        let today = days_from_civil(2026, 12, 2) as u64;
+        let ini = "[App]\nVendor=Mozilla\nBuildID=20261104123456\n";
+        assert_eq!(engine_age_days(ini, today), Some(28));
+        assert_eq!(engine_age_days("BuildID=20261202000000", today), Some(0));
+        // A build "from the future" (clock off) or garbage is not an age.
+        assert_eq!(engine_age_days("BuildID=20270101000000", today), None);
+        assert_eq!(engine_age_days("BuildID=nonsense", today), None);
+        assert_eq!(engine_age_days("Version=140.0", today), None);
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =

@@ -815,6 +815,13 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                     "engineVersion",
                     engine_version(&engine).map_or(Json::Null, Json::String),
                 ),
+                (
+                    "engineAgeDays",
+                    engine
+                        .dir()
+                        .and_then(|dir| crate::backup::engine_age(&dir))
+                        .map_or(Json::Null, |days| Json::Number(days as f64)),
+                ),
                 ("bundled", Json::Bool(engine.bundled)),
                 ("profile", Json::String(profile_dir.display().to_string())),
                 ("config", Json::String(config_file.display().to_string())),

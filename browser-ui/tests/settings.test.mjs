@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine, memoryLine } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -278,4 +278,11 @@ test("every choice has a French and an English label", () => {
       .sort();
   assert.deepEqual(keysOf("en"), keysOf("fr"));
   assert.ok(keysOf("en").length > 30);
+});
+
+test("an engine older than a Firefox cycle is flagged", () => {
+  assert.equal(engineAgeWarning(null, "fr"), "");
+  assert.equal(engineAgeWarning({ engineAgeDays: 28, bundled: true }, "fr"), "");
+  assert.match(engineAgeWarning({ engineAgeDays: 40, bundled: true }, "fr"), /40 jours.*mise à jour/);
+  assert.match(engineAgeWarning({ engineAgeDays: 40, bundled: false }, "en"), /40 days old.*update Firefox/);
 });

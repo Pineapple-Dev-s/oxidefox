@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **220 faits** (cochés) et **290 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **221 faits** (cochés) et **289 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -24,7 +24,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 13 | 20 |
-| Vie privée et sécurité | 14 | 30 |
+| Vie privée et sécurité | 15 | 30 |
 | HUD et outils développeur | 5 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **220** | **510** |
+| **Total** | **221** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -257,7 +257,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Politique CSP stricte sur toutes les pages internes (déjà) : test
 - [x] Revue des permissions de l'extension (<all_urls> justifié)
 - [ ] Mises à jour de sécurité Gecko suivies automatiquement
-- [ ] Avertir quand le moteur Gecko a plus de 4 semaines
+- [x] Avertir quand le moteur Gecko a plus de 4 semaines
 - [x] Protection contre les sites dangereux (Safe Browsing local) : réglage explicite, activé par défaut
 - [ ] Mode HTTPS uniquement (déjà) : exceptions gérables
 - [ ] Vider le presse-papiers des mots de passe après 30 s

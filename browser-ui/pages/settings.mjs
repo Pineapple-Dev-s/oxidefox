@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -745,6 +745,13 @@ async function aboutRow() {
   const hud = api?.runtime?.getManifest?.().version ?? "";
   const { row, button } = actionRow(L.about, aboutLine({ info, health, hud }), L.releaseNotes, "about-notes");
   row.dataset.key = "about";
+  const stale = engineAgeWarning(info, document.documentElement.lang === "fr" ? "fr" : "en");
+  if (stale) {
+    const warning = document.createElement("small");
+    warning.className = "warning";
+    warning.textContent = stale;
+    row.querySelector("label")?.append(warning);
+  }
   // Every release's notes, inside the browser (the page links to GitHub).
   button.addEventListener("click", () => {
     const local = api?.runtime?.getURL?.("pages/whats-new.html?all");

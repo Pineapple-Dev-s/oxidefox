@@ -37,6 +37,24 @@ export function aboutLine({ info = null, health = null, hud = "" } = {}) {
   return parts.join(" · ");
 }
 
+/** Days after which the engine may miss security fixes (a Firefox cycle). */
+export const ENGINE_STALE_DAYS = 28;
+
+/**
+ * A warning when the engine is older than a Firefox release cycle, or "".
+ * @param {{ engineAgeDays?: number | null, bundled?: boolean } | null} info `browser.info`
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function engineAgeWarning(info, lang) {
+  const days = info?.engineAgeDays;
+  if (typeof days !== "number" || !(days > ENGINE_STALE_DAYS)) return "";
+  const fix = info?.bundled ? (lang === "fr" ? "cherchez une mise à jour ci-dessus" : "check for an update above") : lang === "fr" ? "mettez Firefox à jour" : "update Firefox";
+  return lang === "fr"
+    ? `Le moteur Gecko a ${days} jours : il lui manque peut-être des correctifs de sécurité (${fix}).`
+    : `The Gecko engine is ${days} days old: it may miss security fixes (${fix}).`;
+}
+
 /**
  * The "Memory in use" line: browser total and processes, plus the daemon.
  * @param {{ running?: boolean, processes?: number, bytes?: number, measure?: string } | null} usage `browser.memory`

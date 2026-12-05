@@ -108,7 +108,7 @@ and specified in [`docs/specs`](specs).
 
 | Method | Params | Result |
 |---|---|---|
-| `browser.info` | — | versions, engine, folders, `safeMode`, `restartNeeded` |
+| `browser.info` | — | versions, engine (`engineAgeDays`: days since its build), folders, `safeMode`, `restartNeeded` |
 | `browser.config.get` | — | `{config, keys, warnings, restartNeeded, …}`: every setting with its documentation, default and options |
 | `browser.config.set` | `{key: value, …}` | the new snapshot; invalid values are refused with `-32602` |
 | `browser.config.reset` | — | the default snapshot |

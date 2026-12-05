@@ -262,7 +262,7 @@ export const LABELS = Object.freeze({
     upToDate: "OxideFox est à jour.",
     updateReady: (v) => `OxideFox ${v} est prêt : il s'installe au prochain redémarrage.`,
     restartNow: "Redémarrer maintenant",
-    safeMode: "Mode sans échec : après deux plantages au démarrage, les préférences avancées sont mises de côté pour cette session. Corrigez-les ci-dessous puis redémarrez.",
+    safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : les préférences avancées sont mises de côté pour cette session. Corrigez-les ci-dessous puis redémarrez.",
     options: {
       theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
       privacy: { balanced: "Équilibré", strict: "Strict" },
@@ -446,7 +446,7 @@ export const LABELS = Object.freeze({
     upToDate: "OxideFox is up to date.",
     updateReady: (v) => `OxideFox ${v} is ready: it installs at the next restart.`,
     restartNow: "Restart now",
-    safeMode: "Safe mode: after two start-up crashes, the advanced prefs are left out for this session. Fix them below, then restart.",
+    safeMode: "Safe mode (two start-up crashes, or Shift held at launch): the advanced prefs are left out for this session. Fix them below, then restart.",
     options: {},
   },
 });

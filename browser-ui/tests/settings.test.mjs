@@ -263,3 +263,10 @@ test("memory line: browser total, processes and the daemon", () => {
   assert.equal(memoryLine({ running: false }, { memory_mb: 4 }, "en"), "not measurable · daemon 4 MB");
   assert.equal(memoryLine(null, null, "fr"), "mesure indisponible");
 });
+
+test("every extension permission is justified in SECURITY.md", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
+  const security = await readFile(new URL("../../SECURITY.md", import.meta.url), "utf8");
+  for (const permission of manifest.permissions) assert.ok(security.includes(`| \`${permission}\` |`), `${permission} is not explained in SECURITY.md`);
+});

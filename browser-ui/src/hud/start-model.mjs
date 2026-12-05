@@ -99,6 +99,27 @@ export const BANGS = Object.freeze({
   ddg: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={q}" },
 });
 
+/** Prefix of the "Search with" context-menu entries (`search-with:w`). */
+export const SEARCH_WITH_PREFIX = "search-with:";
+
+/** The engines of the "Search with" context menu, in menu order. */
+export const SEARCH_WITH = Object.freeze(["ddg", "w", "yt", "m", "gh", "mdn", "g"]);
+
+/**
+ * The page to open for a "Search with" menu entry and the selected text, or
+ * null for any other entry or an empty selection.
+ * @param {string} menuItemId
+ * @param {unknown} selection
+ * @returns {string | null}
+ */
+export function searchWithUrl(menuItemId, selection) {
+  if (typeof menuItemId !== "string" || !menuItemId.startsWith(SEARCH_WITH_PREFIX)) return null;
+  const bang = BANGS[menuItemId.slice(SEARCH_WITH_PREFIX.length)];
+  const text = typeof selection === "string" ? selection.trim().replace(/\s+/g, " ").slice(0, 500) : "";
+  if (!bang || !text) return null;
+  return bang.url.replace("{q}", encodeURIComponent(text));
+}
+
 /**
  * The site a bang in the input points to, as soon as it is typed (no
  * query needed yet): `"!yt"` → YouTube.
@@ -171,7 +192,7 @@ export const STRINGS = Object.freeze({
     profileTitle: (name) => `Profil OxideFox : ${name} — changer de profil dans les Réglages`,
     bangOn: (site) => `Recherche sur ${site}`,
     keySheet: "Raccourcis clavier",
-    safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
+    safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
     install: "Installer",
     downloading: (v) => `Téléchargement d'OxideFox ${v}…`,
@@ -194,6 +215,7 @@ export const STRINGS = Object.freeze({
     recent: "Récemment fermés",
     downloads: "Téléchargements récents",
     downloadMissing: "fichier déplacé ou supprimé",
+    showInFolder: "Afficher dans le dossier",
     tip: "Astuce",
     closedWindow: (n) => `Fenêtre · ${n} onglet${n > 1 ? "s" : ""}`,
     blur: "Flouter la photo",
@@ -235,7 +257,7 @@ export const STRINGS = Object.freeze({
     profileTitle: (name) => `OxideFox profile: ${name} — switch profiles in Settings`,
     bangOn: (site) => `Searching ${site}`,
     keySheet: "Keyboard shortcuts",
-    safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
+    safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
     install: "Install",
     downloading: (v) => `Downloading OxideFox ${v}…`,
@@ -258,6 +280,7 @@ export const STRINGS = Object.freeze({
     recent: "Recently closed",
     downloads: "Recent downloads",
     downloadMissing: "file moved or deleted",
+    showInFolder: "Show in folder",
     tip: "Tip",
     closedWindow: (n) => `Window · ${n} tab${n > 1 ? "s" : ""}`,
     blur: "Blur the photo",

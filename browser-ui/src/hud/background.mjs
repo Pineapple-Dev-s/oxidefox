@@ -15,7 +15,7 @@ import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
-import { LIVE_LOOK_KEY } from "./start-model.mjs";
+import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -424,6 +424,13 @@ export function createBackground(browser, deps = {}) {
    * @param {{ id: number }} [tab]
    */
   function handleMenu(info, tab) {
+    const search = searchWithUrl(String(info.menuItemId), info.selectionText);
+    if (search) {
+      return browser.tabs
+        .create({ url: search, ...(tab?.id !== undefined ? { openerTabId: tab.id, index: (tab.index ?? 0) + 1 } : {}) })
+        .then(() => ({ ok: true }), (err) => fail(String(err?.message ?? err)));
+    }
+    if (String(info.menuItemId).startsWith(SEARCH_WITH_PREFIX)) return Promise.resolve(fail("nothing selected"));
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
   }
 
@@ -549,9 +556,30 @@ export function createBackground(browser, deps = {}) {
     browser.commands?.onCommand.addListener(handleCommand);
     if (browser.menus) {
       for (const menu of MENUS) browser.menus.create({ ...menu });
+      // "Search with…" on a selection: one entry per engine.
+      browser.menus.create({ id: "search-with", title: "Search \"%s\" with", contexts: ["selection"] });
+      for (const key of SEARCH_WITH) {
+        browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
+      }
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
+    // A download that finishes while OxideFox is in the background gets a
+    // system notification; clicking it shows the file in its folder.
+    browser.downloads?.onChanged?.addListener((delta) => {
+      if (delta?.state?.current !== "complete" || !browser.notifications) return;
+      focused()
+        .then(async (yes) => {
+          if (yes) return;
+          const [item] = await browser.downloads.search({ id: delta.id });
+          const name = String(item?.filename ?? "").split(/[\\/]/).pop() || "file";
+          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
+        })
+        .catch(() => {});
+    });
+    browser.notifications?.onClicked?.addListener((id) => {
+      if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
+    });
     const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
     daemon.url = daemonUrl(s.daemonPort);
     daemon.status = { ...daemon.status, url: daemon.url };

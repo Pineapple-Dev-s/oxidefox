@@ -102,8 +102,10 @@ supprimiez ce dossier.
    répare ce qu'il peut (fichier de réglages abîmé, port pris, compteur de
    plantages).
 2. `oxidefox-cli logs` affiche la fin du journal de démarrage.
-3. Maintenez **Maj** en lançant OxideFox pour le mode dépannage de Gecko
-   (sans extensions).
+3. Maintenez **Maj** en lançant OxideFox : la session démarre en mode sans
+   échec OxideFox (sans vos préférences avancées) et Gecko propose en plus
+   son mode dépannage (sans extensions). `OXIDEFOX_SAFE_MODE=1` fait de même
+   depuis un terminal.
 4. Après deux plantages au démarrage, OxideFox démarre seul en mode sans
    échec et le signale dans les Réglages.
 5. Restaurer une sauvegarde : *Réglages > Sauvegardes du profil > Restaurer*

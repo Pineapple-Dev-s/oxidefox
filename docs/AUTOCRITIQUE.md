@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **197 faits** (cochés) et **313 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **204 faits** (cochés) et **306 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -19,12 +19,12 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Domaine | Faits | Total |
 |---|---|---|
 | Démarrage et installation Windows | 21 | 40 |
-| Mises à jour | 8 | 20 |
+| Mises à jour | 9 | 20 |
 | Mémoire et performances | 16 | 40 |
 | Page de démarrage | 6 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 12 | 20 |
-| Vie privée et sécurité | 13 | 30 |
+| Vie privée et sécurité | 14 | 30 |
 | HUD et outils développeur | 5 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
@@ -32,11 +32,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Langues et accessibilité | 3 | 10 |
 | Profils | 4 | 10 |
 | Sauvegardes | 6 | 10 |
-| Qualité du code | 1 | 15 |
+| Qualité du code | 2 | 15 |
 | Tests et CI | 4 | 20 |
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
-| Téléchargements | 1 | 10 |
+| Téléchargements | 3 | 10 |
 | Favoris et historique | 0 | 10 |
 | Lecture, PDF et médias | 6 | 10 |
 | Extensions | 1 | 10 |
@@ -45,13 +45,13 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Entreprise et politiques | 7 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
-| Robustesse | 2 | 15 |
+| Robustesse | 3 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 4 | 10 |
 | Vérifications de cette version | 5 | 10 |
-| Détails d'ergonomie | 12 | 20 |
+| Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **197** | **510** |
+| **Total** | **204** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -106,7 +106,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Afficher la taille de la mise à jour avant de la télécharger
 - [x] Ne pas proposer les pré-versions à qui veut le canal stable
 - [x] Canal de mises à jour au choix : stable, préversion
-- [ ] Vérifier les mises à jour en arrière-plan une fois par jour au plus
+- [x] Vérifier les mises à jour en arrière-plan une fois par jour au plus
 - [ ] Mettre à jour le moteur Gecko séparément du lanceur (deltas)
 - [x] Nettoyer les anciennes sauvegardes de mise à jour `.old-update`
 - [ ] Gérer un disque plein pendant la mise à jour
@@ -255,7 +255,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Journal d'audit des appels RPC sensibles
 - [x] Ne jamais exposer le démon hors de la boucle locale (déjà) : test de non-régression
 - [ ] Politique CSP stricte sur toutes les pages internes (déjà) : test
-- [ ] Revue des permissions de l'extension (<all_urls> justifié)
+- [x] Revue des permissions de l'extension (<all_urls> justifié)
 - [ ] Mises à jour de sécurité Gecko suivies automatiquement
 - [ ] Avertir quand le moteur Gecko a plus de 4 semaines
 - [x] Protection contre les sites dangereux (Safe Browsing local) : réglage explicite, activé par défaut
@@ -403,7 +403,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Couverture de code mesurée
 - [ ] Clippy en CI avec zéro avertissement
 - [ ] Lint JS minimal sans dépendance (règles maison)
-- [ ] Vérifier les liens morts dans la documentation
+- [x] Vérifier les liens morts dans la documentation
 - [ ] Vérifier l'orthographe de la documentation
 - [ ] Nommer les constantes magiques (ports, délais)
 - [ ] Centraliser les chaînes traduites
@@ -469,12 +469,12 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Reprise des téléchargements interrompus visible
 - [x] Analyse antivirus Windows après téléchargement (Gecko : à vérifier activé)
 - [ ] Avertir des fichiers exécutables téléchargés
-- [ ] Ouvrir le dossier du téléchargement en un clic
+- [x] Ouvrir le dossier du téléchargement en un clic
 - [ ] Trier automatiquement les téléchargements par type
 - [ ] Limiter les téléchargements simultanés
 - [ ] Historique des téléchargements effaçable par période
 - [ ] Glisser un téléchargement vers le bureau
-- [ ] Notification système à la fin d'un téléchargement
+- [x] Notification système à la fin d'un téléchargement
 
 ## Favoris et historique
 
@@ -584,7 +584,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Délai maximal pour chaque étape du démarrage avec message clair
 - [ ] Redémarrer Gecko automatiquement après un plantage du processus principal
 - [ ] Rapport de plantage local (sans envoi) consultable
-- [ ] Mode sans échec accessible par raccourci (Maj au démarrage)
+- [x] Mode sans échec accessible par raccourci (Maj au démarrage)
 - [ ] Détecter les DLL injectées connues pour faire planter Gecko
 - [ ] Surveiller l'espace disque du profil
 - [ ] Nettoyer les fichiers temporaires au démarrage
@@ -643,7 +643,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Copier l'URL nettoyée des paramètres de pistage
 - [x] Afficher les URL complètes (https://) en option
 - [ ] Ouvrir les liens externes dans OxideFox quand il est par défaut (vérifier sous Windows)
-- [ ] Clic droit « Rechercher avec » plusieurs moteurs
+- [x] Clic droit « Rechercher avec » plusieurs moteurs
 - [x] Confirmation avant de quitter avec des téléchargements en cours
 - [ ] Taille de fenêtre mémorisée par profil
 - [x] Plein écran sans barres (F11) documenté

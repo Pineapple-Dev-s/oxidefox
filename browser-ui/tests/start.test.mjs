@@ -19,6 +19,9 @@ import {
   newerRelease,
   updateSize,
   withLiveLook,
+  searchWithUrl,
+  SEARCH_WITH,
+  BANGS,
   TIPS,
   tipOfTheDay,
   recentDownloads,
@@ -315,4 +318,12 @@ test("recent downloads: complete files only, newest first", () => {
     { id: 1, name: "old.pdf", host: "example.com", exists: true },
   ]);
   assert.deepEqual(recentDownloads(null), []);
+});
+
+test("search with: a menu entry and a selection give the engine's results page", () => {
+  assert.equal(searchWithUrl("search-with:w", "  Pointe-à-Pitre\n carnaval "), "https://fr.wikipedia.org/w/index.php?search=Pointe-%C3%A0-Pitre%20carnaval");
+  assert.equal(searchWithUrl("search-with:w", "   "), null);
+  assert.equal(searchWithUrl("search-with:nope", "x"), null);
+  assert.equal(searchWithUrl("steal-element", "x"), null);
+  for (const key of SEARCH_WITH) assert.ok(BANGS[key], key);
 });

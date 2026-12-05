@@ -579,6 +579,27 @@ html:root.on-photo {
   cursor: pointer;
 }
 
+#downloads li {
+  display: flex;
+  gap: 6px;
+}
+
+#downloads li > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+#downloads .folder {
+  width: auto;
+  display: block;
+  padding: 8px 10px;
+}
+
+.recent button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .recent button:hover,
 .recent button:focus-visible {
   border-color: var(--ox-accent);

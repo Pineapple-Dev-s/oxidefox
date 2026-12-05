@@ -185,7 +185,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | colours | `doctor` marks are coloured in a terminal; `NO_COLOR=1` (or a pipe, or `TERM=dumb`) keeps the output plain |
 | `oxidefox --user <name> <command>` | runs any command (`launch`, `config`, `backup`…) for that profile; `OxideFox --user <name>` starts it |
 
-If the engine crashes at start-up twice in a row, the next start uses **safe mode**: it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
+If the engine crashes at start-up twice in a row, the next start uses **safe mode** (holding **Shift** while OxideFox starts on Windows, or `OXIDEFOX_SAFE_MODE=1`, asks for it for one session): it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
 
 The script launchers remain available:
 

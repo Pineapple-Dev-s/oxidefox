@@ -4,7 +4,7 @@
  * Reads the profile's personalisation from `storage.managed` (written by the
  * launcher from config.json), applies theme and accent, resolves the omnibox,
  * lists top sites, shows the daemon status, and checks GitHub for a newer
- * release at most every 12 hours.
+ * release at most once a day.
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
@@ -13,7 +13,7 @@ import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newer
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
 const UPDATE_KEY = "oxidefox.start.update";
-const UPDATE_EVERY_MS = 12 * 60 * 60 * 1000;
+const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 async function managedSettings() {
   let managed = {};
@@ -443,7 +443,15 @@ async function paintDownloads(s) {
     button.title = d.name;
     // Opening a file needs the user's click (downloads.open), which this is.
     button.addEventListener("click", () => api.downloads.open(d.id).catch(() => api.downloads.show(d.id).catch(() => {})));
-    li.append(button);
+    const folder = document.createElement("button");
+    folder.type = "button";
+    folder.className = "folder";
+    folder.textContent = "📂";
+    folder.title = s.showInFolder;
+    folder.setAttribute("aria-label", `${s.showInFolder} · ${d.name}`);
+    folder.disabled = !d.exists;
+    folder.addEventListener("click", () => api.downloads.show(d.id).catch(() => {}));
+    li.append(button, folder);
     list.append(li);
   }
   $("downloads-section").hidden = shown.length === 0;

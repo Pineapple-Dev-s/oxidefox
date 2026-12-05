@@ -340,6 +340,32 @@ pub fn portable_root_in(exe_dir: &Path) -> Option<PathBuf> {
 /// `--user <name>` argument of both executables, inherited by restarts.
 pub const USER_ENV: &str = "OXIDEFOX_USER";
 
+/// Environment variable that asks for one session in safe mode.
+pub const SAFE_MODE_ENV: &str = "OXIDEFOX_SAFE_MODE";
+
+/// Whether the user asked for safe mode: `OXIDEFOX_SAFE_MODE` set to
+/// anything but `0` or empty, or (Windows) Shift held down right now.
+pub fn safe_mode_requested(env_var: &dyn Fn(&str) -> Option<String>) -> bool {
+    env_var(SAFE_MODE_ENV).map_or(false, |v| !v.trim().is_empty() && v.trim() != "0")
+        || shift_held()
+}
+
+#[cfg(windows)]
+fn shift_held() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+    }
+    const VK_SHIFT: i32 = 0x10;
+    // SAFETY: reads the global keyboard state; no pointers involved.
+    unsafe { GetAsyncKeyState(VK_SHIFT) < 0 }
+}
+
+#[cfg(not(windows))]
+fn shift_held() -> bool {
+    false
+}
+
 /// The folder shared by every OxideFox profile (staged updates go there,
 /// since all profiles run the same install): the data root for
 /// `<root>/users/<name>`, `data_dir` itself otherwise.
@@ -810,6 +836,9 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     let mut config = config;
     let mut overrides = overrides;
     let guard = CrashGuard::new(&data_dir(&env_var));
+    // Safe mode on request: Shift held while OxideFox starts (Windows), or
+    // `OXIDEFOX_SAFE_MODE=1`; it covers the first session only.
+    let mut asked_safe_mode = safe_mode_requested(&env_var);
     auto_backup(&engine, &profile_dir, &data_dir(&env_var), log);
     loop {
         // Backups and restores requested from the settings page run here,
@@ -824,12 +853,16 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         }
         // Safe mode after repeated start-up crashes: leave out the user's
         // extra prefs, the usual culprits, for one session.
-        let safe_mode = guard.safe_mode();
+        let safe_mode = guard.safe_mode() || std::mem::take(&mut asked_safe_mode);
         host.set_safe_mode(safe_mode);
         let mut session_config = config.clone();
         let mut session_overrides = overrides.clone();
         if safe_mode {
-            log("warning: OxideFox crashed at start-up twice in a row; starting in safe mode (without the extra prefs of config.json and user-overrides.js)");
+            log(if guard.safe_mode() {
+                "warning: OxideFox crashed at start-up twice in a row; starting in safe mode (without the extra prefs of config.json and user-overrides.js)"
+            } else {
+                "safe mode requested (Shift held or OXIDEFOX_SAFE_MODE): starting without the extra prefs of config.json and user-overrides.js"
+            });
             session_config.prefs.clear();
             session_overrides = None;
         }
@@ -1099,6 +1132,16 @@ fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn safe_mode_on_request() {
+        let env = |value: &'static str| {
+            move |name: &str| (name == super::SAFE_MODE_ENV).then(|| value.to_string())
+        };
+        assert!(super::safe_mode_requested(&env("1")));
+        assert!(!super::safe_mode_requested(&env("0")));
+        assert!(!super::safe_mode_requested(&env(" ")));
+    }
+
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {

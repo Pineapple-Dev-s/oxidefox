@@ -55,6 +55,29 @@ Out of scope:
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 
+## Extension permissions
+
+The built-in OxideFox extension (`browser-ui/manifest.json`) asks for what
+its features use, and nothing else:
+
+| Permission | Why |
+|---|---|
+| `<all_urls>` | the in-page HUD (Alt+K command bar, Alt+Click stealing, X-ray, error pipe) must run on any site the user opens; at the `extreme` memory level it is only injected on local origins, and elsewhere on demand when a command is run |
+| `activeTab` | run a command on the current tab from the toolbar or a shortcut |
+| `browserSettings` | the light/dark toggle for sites (`overrideContentColorScheme`) |
+| `browsingData` | the "nuke this origin" command (cookies and storage of one site) |
+| `clipboardWrite` | copy captures, prompts and reports from the HUD |
+| `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
+| `menus` | the right-click entries (steal, extract, X-ray, close duplicates, "Search with") |
+| `notifications` | tell the user a download finished while OxideFox was in the background |
+| `storage` | captures, the m09 vault, the start page's pins and notes, settings handed over by the launcher (`storage.managed`) |
+| `sessions` | "Recently closed" on the start page and restoring tabs after a restart |
+| `tabs` | tab sleep, duplicate tabs, workspaces, the responsive wall |
+| `topSites` | the start page's shortcuts |
+
+The extension talks only to `https://api.github.com` (update check, once a
+day at most) and to the local daemon on `127.0.0.1` (its CSP enforces both).
+
 ## Credentials
 
 Never commit credentials, tokens, or private keys. The repository's CI and

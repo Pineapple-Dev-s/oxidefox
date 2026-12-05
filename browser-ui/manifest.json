@@ -91,6 +91,7 @@
     "clipboardWrite",
     "downloads",
     "menus",
+    "notifications",
     "storage",
     "sessions",
     "tabs",

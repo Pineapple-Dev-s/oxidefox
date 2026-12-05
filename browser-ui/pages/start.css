@@ -69,6 +69,11 @@ body {
   background: var(--ox-amber);
 }
 
+#daemon-help {
+  color: inherit;
+  font-weight: 600;
+}
+
 .pill[data-up="true"] .dot {
   background: var(--ox-green);
 }

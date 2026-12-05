@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **265 faits** (cochés) et **245 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **266 faits** (cochés) et **244 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,7 +18,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 28 | 40 |
+| Démarrage et installation Windows | 29 | 40 |
 | Mises à jour | 13 | 20 |
 | Mémoire et performances | 20 | 40 |
 | Page de démarrage | 11 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **265** | **510** |
+| **Total** | **266** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -90,7 +90,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Choisir automatiquement des ports libres si 9477/9478 sont pris au premier lancement
 - [x] Journaliser la version d'OxideFox, le système, l'architecture et le chemin du programme dans launch.log
 - [x] Garder launch.log lisible dans le Bloc-notes (CRLF)
-- [ ] Proposer « Ouvrir le journal » aussi quand le démarrage réussit mais que le HUD ne se connecte pas
+- [x] Proposer « Ouvrir le journal » aussi quand le démarrage réussit mais que le HUD ne se connecte pas
 - [ ] Tester un vrai double-clic sur une machine Windows propre avant chaque release
 - [x] Fournir une version portable (profil à côté de l'exécutable) via un fichier `portable.txt`
 - [x] Gérer le premier lancement hors ligne sans délai (pas d'attente réseau)

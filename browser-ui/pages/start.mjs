@@ -50,7 +50,10 @@ function paintStatus(status, s) {
   const up = status?.state === "online";
   $("daemon").dataset.up = String(up);
   $("daemon-text").textContent = up ? s.daemonUp : s.daemonDown;
-  $("daemon").title = up ? s.daemonUp : s.daemonDown;
+  $("daemon").title = up ? s.daemonUp : s.daemonDownHint;
+  // Offline in the standalone browser is abnormal: point to the log.
+  $("daemon-help").hidden = up;
+  $("daemon-help").textContent = s.daemonHelp;
 }
 
 function paintClock(lang) {

@@ -86,6 +86,15 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "media.videocontrols.picture-in-picture.video-toggle.enabled",
         Pref::Bool(config.pip_button),
     ));
+    out.push(("privacy.userContext.enabled", Pref::Bool(config.containers)));
+    out.push((
+        "privacy.userContext.ui.enabled",
+        Pref::Bool(config.containers),
+    ));
+    out.push((
+        "browser.translations.enable",
+        Pref::Bool(config.translations),
+    ));
     out.push((
         "browser.search.suggest.enabled",
         Pref::Bool(config.search_suggestions),
@@ -489,6 +498,10 @@ mod tests {
         c.downloads_ask = true;
         let p = prefs(&c);
         assert_eq!(pref(&p, "media.autoplay.default"), Some(&Pref::Int(5)));
+        assert_eq!(
+            pref(&p, "privacy.userContext.ui.enabled"),
+            Some(&Pref::Bool(true))
+        );
         assert_eq!(
             pref(&p, "browser.download.useDownloadDir"),
             Some(&Pref::Bool(false))

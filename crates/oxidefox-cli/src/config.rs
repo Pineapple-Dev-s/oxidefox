@@ -93,6 +93,11 @@ pub struct Config {
     pub downloads_ask: bool,
     /// The Picture-in-Picture button on videos.
     pub pip_button: bool,
+    /// Container tabs (separate cookies for work, shopping, …).
+    pub containers: bool,
+    /// Offer to translate pages (Firefox's on-device translation: pages
+    /// never leave the computer).
+    pub translations: bool,
     /// Ask before closing a window with several tabs.
     pub warn_on_close: bool,
     /// Ctrl+Tab goes to the most recently used tab (with previews) instead
@@ -141,6 +146,8 @@ impl Default for Config {
             autoplay: "block_audio".into(),
             downloads_ask: false,
             pip_button: true,
+            containers: true,
+            translations: true,
             warn_on_close: true,
             ctrl_tab_recent: false,
             https_only: true,
@@ -347,6 +354,16 @@ pub const KEYS: &[KeyDoc] = &[
         key: "pip_button",
         values: "true | false",
         help: "Picture-in-Picture button on videos",
+    },
+    KeyDoc {
+        key: "containers",
+        values: "true | false",
+        help: "container tabs: separate cookies and logins per container",
+    },
+    KeyDoc {
+        key: "translations",
+        values: "true | false",
+        help: "offer to translate pages, on the computer (nothing is sent online)",
     },
     KeyDoc {
         key: "warn_on_close",
@@ -586,6 +603,8 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "autoplay" => config.autoplay = want_choice(value, AUTOPLAY)?,
         "downloads_ask" => config.downloads_ask = want_bool(value)?,
         "pip_button" => config.pip_button = want_bool(value)?,
+        "containers" => config.containers = want_bool(value)?,
+        "translations" => config.translations = want_bool(value)?,
         "search_suggestions" => config.search_suggestions = want_bool(value)?,
         "ctrl_tab_recent" => config.ctrl_tab_recent = want_bool(value)?,
         "clear_on_exit" => {
@@ -744,6 +763,8 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "autoplay" => Json::String(config.autoplay.clone()),
         "downloads_ask" => Json::Bool(config.downloads_ask),
         "pip_button" => Json::Bool(config.pip_button),
+        "containers" => Json::Bool(config.containers),
+        "translations" => Json::Bool(config.translations),
         "search_suggestions" => Json::Bool(config.search_suggestions),
         "ctrl_tab_recent" => Json::Bool(config.ctrl_tab_recent),
         "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
@@ -1134,6 +1155,14 @@ mod tests {
         .unwrap();
         apply(&mut c, "pip_button", &Json::Bool(false)).unwrap();
         assert!(c.downloads_ask && !c.pip_button);
+        apply(&mut c, "containers", &Json::Bool(false)).unwrap();
+        apply(
+            &mut c,
+            "translations",
+            &value_from_cli("translations", "false"),
+        )
+        .unwrap();
+        assert!(!c.containers && !c.translations);
         apply(&mut c, "bookmarks_bar", &Json::String("always".into())).unwrap();
         apply(&mut c, "font_size", &value_from_cli("font_size", "18")).unwrap();
         assert_eq!(c.font_size, 18);

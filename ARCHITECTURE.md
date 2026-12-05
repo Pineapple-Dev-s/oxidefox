@@ -233,12 +233,14 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
 
 - **saver** — no spare pre-launched content process, no preloaded new tab,
   no tab warming, no page thumbnails, no local AI engine or Firefox Suggest
-  data, a back/forward cache of two pages, shorter undo lists, the refresh
-  driver at the display's rate, and tabs unloaded early when the system runs
-  low on memory.
-- **extreme** — also two shared content processes, site isolation only for
-  high-value sites (those you log in to, as on Android), no back/forward
-  page cache, no background reader-mode parsing and a 256 MB image cache.
+  data, a back/forward cache of two pages, shorter undo lists, no process
+  kept alive for closed sites, no link prefetching or speculative
+  connections, the refresh driver at the display's rate, and tabs unloaded
+  early when the system runs low on memory.
+- **extreme** — also two shared content processes (none kept idle), site
+  isolation only for high-value sites (those you log in to, as on Android),
+  no back/forward page cache, no background reader-mode parsing and a 256 MB
+  image cache.
 
 `tab_sleep` (`off`, `10m`, `30m` by default, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the

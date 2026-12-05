@@ -60,11 +60,13 @@ fn s(v: &str) -> Pref {
 ///
 /// `saver` removes memory that buys little: the spare pre-launched content
 /// process, the preloaded new tab, tab warming, page thumbnails, the local
-/// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache and long
-/// undo lists; tabs unload early when the system runs low, and the refresh
-/// driver follows the display instead of a fixed 120 Hz.
+/// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
+/// undo lists, processes kept alive for closed sites, link prefetching and
+/// speculative connections; tabs unload early when the system runs low, and
+/// the refresh driver follows the display instead of a fixed 120 Hz.
 ///
-/// `extreme` adds: two shared content processes, site isolation only for
+/// `extreme` adds: two shared content processes (none kept alive idle),
+/// site isolation only for
 /// high-value sites (those with logins), no back/forward page cache, no
 /// background reader-mode parsing, no tab hover thumbnails and a 256 MB
 /// image cache cap.
@@ -105,10 +107,29 @@ pub fn memory_prefs(level: &str) -> Vec<(&'static str, Pref)> {
             Pref::Int(if extreme { 5 } else { 10 }),
         ),
         ("browser.sessionstore.max_windows_undo", Pref::Int(1)),
+        // Closed sites give their process back instead of keeping it as a
+        // cache for the next visit.
+        (
+            "dom.ipc.keepProcessesAlive.webIsolated.perOrigin",
+            Pref::Int(0),
+        ),
+        // No pages fetched in the background "in case" (link prefetch and
+        // speculative connections cost memory, data and battery).
+        ("network.prefetch-next", Pref::Bool(false)),
+        ("network.http.speculative-parallel-limit", Pref::Int(0)),
+        (
+            "browser.places.speculativeConnect.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.urlbar.speculativeConnect.enabled",
+            Pref::Bool(false),
+        ),
     ];
     if extreme {
         out.extend([
             ("dom.ipc.processCount", Pref::Int(2)),
+            ("dom.ipc.keepProcessesAlive.web", Pref::Int(0)),
             ("fission.webContentIsolationStrategy", Pref::Int(2)),
             ("reader.parse-on-load.enabled", Pref::Bool(false)),
             (

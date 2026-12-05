@@ -26,7 +26,9 @@
  * real sites in tabs over Marionette, lets them settle and prints the
  * proportional memory of the whole process tree. `--memory standard|saver|
  * extreme` picks the level, so one run per level compares OxideFox with the
- * stock engine settings (`standard`).
+ * stock engine settings (`standard`). `--adblock on` keeps uBlock Origin as
+ * users get it (installed by policy; the run waits for it). It then puts the
+ * background tabs to sleep, as `tab_sleep` does, and measures again.
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -50,6 +52,7 @@ const shotsDir = opt("screenshots", null);
 const expectStart = args.includes("--expect-start-page");
 const memoryBench = args.includes("--memory-bench");
 const memoryLevel = opt("memory", null);
+const benchAdblock = opt("adblock", "off") === "on";
 /** The memory benchmark's workload: six everyday sites, one per tab. */
 const BENCH_SITES = [
   "https://en.wikipedia.org/wiki/Firefox",
@@ -422,7 +425,7 @@ writeFileSync(
   JSON.stringify({
     theme: "dark",
     accent: "#10b981",
-    adblock: false,
+    adblock: memoryBench && benchAdblock,
     shortcuts: false,
     check_updates: false,
     ...(memoryLevel ? { memory: memoryLevel } : {}),
@@ -511,6 +514,24 @@ try {
       try {
         const m = await Marionette.open(marionettePort, Date.now() + 60000);
         await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+        const chromeScript = async (script) => {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          try {
+            return (await m.send("WebDriver:ExecuteScript", { script, args: [] })).value;
+          } finally {
+            await m.send("Marionette:SetContext", { value: "content" });
+          }
+        };
+        if (benchAdblock) {
+          // uBlock Origin is installed from addons.mozilla.org by policy.
+          let ready = false;
+          for (let i = 0; i < 40 && !ready; i += 1) {
+            ready = await chromeScript(`return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => Boolean(a?.isActive));`).catch(() => false);
+            if (!ready) await new Promise((r) => setTimeout(r, 1500));
+          }
+          console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
+          await new Promise((r) => setTimeout(r, 3000));
+        }
         for (const url of BENCH_SITES) {
           const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
           await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
@@ -518,8 +539,15 @@ try {
         }
         await new Promise((r) => setTimeout(r, 15000));
         const usage = treeMemory(child.pid);
+        const label = `${memoryLevel ?? "saver"}${benchAdblock ? "+ublock" : ""}`;
+        console.log(`browser-e2e: memory-bench ${label} ${BENCH_SITES.length} sites ${JSON.stringify(usage)}`);
+        // Sleeping tabs: discard every background tab, as tabs.discard does.
+        const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
+        if (slept !== null) {
+          await new Promise((r) => setTimeout(r, 8000));
+          console.log(`browser-e2e: memory-bench ${label} after ${slept} tabs slept ${JSON.stringify(treeMemory(child.pid))}`);
+        }
         m.close();
-        console.log(`browser-e2e: memory-bench ${memoryLevel ?? "saver"} ${BENCH_SITES.length} sites ${JSON.stringify(usage)}`);
       } catch (err) {
         console.error(`browser-e2e: memory benchmark failed: ${err.message}`);
         ok = false;

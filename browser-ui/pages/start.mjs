@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -446,7 +446,20 @@ async function paintDownloads(s) {
     const folder = document.createElement("button");
     folder.type = "button";
     folder.className = "folder";
-    folder.textContent = "📂";
+    // A folder outline (an emoji may be missing from the system fonts).
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M1.5 3.5h4l1.5 1.5h7.5v8h-13z");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.3");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+    folder.append(svg);
     folder.title = s.showInFolder;
     folder.setAttribute("aria-label", `${s.showInFolder} · ${d.name}`);
     folder.disabled = !d.exists;
@@ -626,6 +639,61 @@ async function setupLook(s) {
  * daemon's `browser.info` when OxideFox runs through its launcher.
  * @param {Record<string, any>} s  UI strings
  */
+/**
+ * The profile pill opens a menu of the other OxideFox profiles; picking one
+ * starts it in its own window (`browser.users.open`).
+ * @param {Record<string, any>} s
+ */
+async function setupProfileSwitch(s) {
+  const reply = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.users.get" }).catch(() => null);
+  if (!reply?.ok || reply.via !== "daemon" || !reply.result?.canOpen) return;
+  const choices = profileChoices(reply.result);
+  if (choices.length === 0) return;
+  const pill = $("profile");
+  const menu = $("profile-menu");
+  if (pill.hidden) {
+    pill.textContent = s.mainProfile;
+    pill.title = s.profileTitle(s.mainProfile);
+    pill.hidden = false;
+  }
+  pill.setAttribute("aria-haspopup", "menu");
+  pill.setAttribute("aria-expanded", "false");
+  for (const name of choices) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.textContent = s.switchTo(name);
+    item.addEventListener("click", async () => {
+      menu.hidden = true;
+      await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.users.open", params: { name } }).catch(() => null);
+    });
+    menu.append(item);
+  }
+  const manage = document.createElement("a");
+  manage.href = "settings.html#system";
+  manage.setAttribute("role", "menuitem");
+  manage.textContent = s.manageProfiles;
+  menu.append(manage);
+  const toggle = (open) => {
+    menu.hidden = !open;
+    pill.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("button")?.focus();
+  };
+  pill.addEventListener("click", (event) => {
+    event.preventDefault();
+    toggle(menu.hidden);
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !event.target.closest?.(".profile-wrap")) toggle(false);
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      toggle(false);
+      pill.focus();
+    }
+  });
+}
+
 async function paintNotice(s) {
   try {
     const reply = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.info" });
@@ -639,6 +707,7 @@ async function paintNotice(s) {
       $("profile").hidden = false;
       document.title = `${user} · ${document.title}`;
     }
+    await setupProfileSwitch(s);
     const text = reply.result?.safeMode ? s.safeMode : reply.result?.restartNeeded ? s.restartPending : "";
     if (text) {
       $("notice").textContent = text;

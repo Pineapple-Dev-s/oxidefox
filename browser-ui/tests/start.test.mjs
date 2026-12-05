@@ -19,6 +19,7 @@ import {
   newerRelease,
   updateSize,
   withLiveLook,
+  profileChoices,
   searchWithUrl,
   SEARCH_WITH,
   BANGS,
@@ -326,4 +327,11 @@ test("search with: a menu entry and a selection give the engine's results page",
   assert.equal(searchWithUrl("search-with:nope", "x"), null);
   assert.equal(searchWithUrl("steal-element", "x"), null);
   for (const key of SEARCH_WITH) assert.ok(BANGS[key], key);
+});
+
+test("profile switch: the other profiles, the main one when on an extra profile", () => {
+  assert.deepEqual(profileChoices({ current: null, users: ["Perso", "Travail"] }), ["Perso", "Travail"]);
+  assert.deepEqual(profileChoices({ current: "travail", users: ["Perso", "Travail"] }), ["default", "Perso"]);
+  assert.deepEqual(profileChoices({ current: null, users: [] }), []);
+  assert.deepEqual(profileChoices(null), []);
 });

@@ -735,9 +735,10 @@ async function aboutRow() {
   const hud = api?.runtime?.getManifest?.().version ?? "";
   const { row, button } = actionRow(L.about, aboutLine({ info, health, hud }), L.releaseNotes, "about-notes");
   row.dataset.key = "about";
+  // Every release's notes, inside the browser (the page links to GitHub).
   button.addEventListener("click", () => {
-    // Release builds carry their tag (v0.7.0-preview.1); dev builds open the list.
-    open(releasePage(info?.version), "_blank", "noopener");
+    const local = api?.runtime?.getURL?.("pages/whats-new.html?all");
+    open(local ?? releasePage(info?.version), "_blank", "noopener");
   });
   return row;
 }

@@ -30,8 +30,11 @@ async function main() {
   $("settings").textContent = w.settings;
   $("close").textContent = w.close;
 
-  const from = new URLSearchParams(location.search).get("from") ?? "";
-  const notes = from ? notesSince(from, current) : RELEASE_NOTES.slice(0, 1);
+  // `?from=<version>` after an update; `?all` (Settings > About) lists every
+  // release; otherwise the latest one.
+  const params = new URLSearchParams(location.search);
+  const from = params.get("from") ?? "";
+  const notes = params.has("all") ? RELEASE_NOTES : from ? notesSince(from, current) : RELEASE_NOTES.slice(0, 1);
   for (const note of notes.length > 0 ? notes : RELEASE_NOTES.slice(0, 1)) {
     const card = document.createElement("section");
     card.className = "card";

@@ -189,7 +189,10 @@ export const STRINGS = Object.freeze({
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
     allKeys: "Tous les raccourcis (?)",
     dragHint: "Glissez pour réordonner (ou Alt+← / Alt+→)",
-    profileTitle: (name) => `Profil OxideFox : ${name} — changer de profil dans les Réglages`,
+    profileTitle: (name) => `Profil OxideFox : ${name} — cliquez pour changer de profil`,
+    mainProfile: "Profil principal",
+    switchTo: (name) => (name === "default" ? "Ouvrir le profil principal" : `Ouvrir ${name}`),
+    manageProfiles: "Gérer les profils…",
     bangOn: (site) => `Recherche sur ${site}`,
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
@@ -254,7 +257,10 @@ export const STRINGS = Object.freeze({
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
     allKeys: "All shortcuts (?)",
     dragHint: "Drag to reorder (or Alt+← / Alt+→)",
-    profileTitle: (name) => `OxideFox profile: ${name} — switch profiles in Settings`,
+    profileTitle: (name) => `OxideFox profile: ${name} — click to switch profiles`,
+    mainProfile: "Main profile",
+    switchTo: (name) => (name === "default" ? "Open the main profile" : `Open ${name}`),
+    manageProfiles: "Manage profiles…",
     bangOn: (site) => `Searching ${site}`,
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
@@ -775,6 +781,20 @@ export function backgroundCss(look) {
 export function fitWithin(width, height, max = 1920) {
   const scale = Math.min(1, max / Math.max(width, height, 1));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/**
+ * The profiles the start page offers to switch to: every other one, the
+ * main profile (`"default"`) included when on an extra profile.
+ * @param {unknown} reply `browser.users.get`
+ * @returns {string[]} names (`"default"`: the main profile)
+ */
+export function profileChoices(reply) {
+  const r = /** @type {{ users?: unknown, current?: unknown }} */ (reply ?? {});
+  const users = Array.isArray(r.users) ? r.users.filter((u) => typeof u === "string" && u) : [];
+  const current = typeof r.current === "string" && r.current ? r.current : null;
+  const others = users.filter((u) => u.toLowerCase() !== current?.toLowerCase());
+  return current ? ["default", ...others] : others;
 }
 
 /** One OxideFox tip per day, in both languages (same order). */

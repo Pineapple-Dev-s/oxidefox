@@ -21,6 +21,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Settings: an "About OxideFox" row with the release, Gecko, HUD and API versions. New Alt+Shift+D shortcut duplicates the tab; the shortcuts page and help list Ctrl+M (mute), `%` (search open tabs) and Shift+Esc (task manager). The HUD only polls the daemon while an OxideFox window has the focus.
 - A failed backup is remembered and shown on the settings page (and by `doctor`) until a backup succeeds; every daemon error code is checked against `docs/API.md` by a test.
 - Command bar (Alt+K): the five most recently run commands come first, and search ignores accents ("ecran" finds "Écran"), in the UI module and the Rust slot alike.
+- Start page: the profile pill opens a menu to start another OxideFox profile; Settings > About opens every release's notes inside the browser (`whats-new.html?all`).
 - Right-click a selection: "Search with" DuckDuckGo, Wikipedia, YouTube, OpenStreetMap, GitHub, MDN or Google (opens next to the tab).
 - Downloads: a "show in folder" button on the start page, and a system notification when a download finishes while OxideFox is in the background (new `notifications` permission).
 - Safe mode on request: hold Shift while OxideFox starts (Windows) or set `OXIDEFOX_SAFE_MODE=1`.

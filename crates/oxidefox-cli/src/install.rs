@@ -233,6 +233,13 @@ mod tests {
         assert!(!to.join("data").exists() && !to.join("portable.txt").exists());
         assert!(copy_release(&to, &to).is_err(), "already there");
         remove_program_folder(&to).unwrap();
+        // Windows removes the folder a moment later, from a hidden `cmd`.
+        for _ in 0..100 {
+            if !to.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         assert!(!to.exists());
         let _ = fs::remove_dir_all(&root);
     }

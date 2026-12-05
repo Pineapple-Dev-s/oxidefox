@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -761,7 +761,11 @@ async function paintNotice(s) {
       document.title = `${user} · ${document.title}`;
     }
     await setupProfileSwitch(s);
-    const text = reply.result?.safeMode ? s.safeMode : reply.result?.restartNeeded ? s.restartPending : "";
+    let text = reply.result?.safeMode ? s.safeMode : reply.result?.restartNeeded ? s.restartPending : "";
+    // A nearly full disk: Gecko then silently fails to save the session.
+    const disk = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.disk" }).catch(() => null);
+    const full = disk?.ok ? diskNotice(disk.result, s) : "";
+    if (full && (disk.result.critical || !text)) text = full;
     if (text) {
       $("notice").textContent = text;
       $("notice").hidden = false;

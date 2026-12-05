@@ -198,6 +198,8 @@ export const STRINGS = Object.freeze({
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
+    diskLow: (free) => `Disque presque plein (${free} libres) : libérez de la place, ou videz le cache d'OxideFox (Réglages > Système).`,
+    diskCritical: (free) => `Disque plein (${free} libres) : OxideFox risque de ne plus pouvoir enregistrer vos onglets, vos marque-pages ni vos sauvegardes. Libérez de la place maintenant.`,
     install: "Installer",
     downloading: (v) => `Téléchargement d'OxideFox ${v}…`,
     restartToUpdate: (v) => `OxideFox ${v} est prêt · Redémarrer pour l'installer`,
@@ -268,6 +270,8 @@ export const STRINGS = Object.freeze({
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
+    diskLow: (free) => `Disk almost full (${free} free): make room, or empty OxideFox's cache (Settings > System).`,
+    diskCritical: (free) => `Disk full (${free} free): OxideFox may no longer save your tabs, bookmarks or backups. Make room now.`,
     install: "Install",
     downloading: (v) => `Downloading OxideFox ${v}…`,
     restartToUpdate: (v) => `OxideFox ${v} is ready · Restart to install`,
@@ -308,6 +312,20 @@ export const STRINGS = Object.freeze({
     badUrl: "Invalid address.",
   },
 });
+
+/**
+ * The start-page notice for the profile's disk (`browser.disk`), or `""`
+ * when there is room (or the answer is unknown).
+ * @param {{ freeBytes?: number | null, low?: boolean, critical?: boolean } | null | undefined} disk
+ * @param {Record<string, any>} s Strings of one language ({@link STRINGS}).
+ * @returns {string}
+ */
+export function diskNotice(disk, s) {
+  if (!disk || typeof disk.freeBytes !== "number" || !disk.low) return "";
+  const mb = disk.freeBytes / 1048576;
+  const free = mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(0, Math.round(mb))} MB`;
+  return (disk.critical ? s.diskCritical : s.diskLow)(free);
+}
 
 /**
  * Pick the UI language from the configured one and the browser's.

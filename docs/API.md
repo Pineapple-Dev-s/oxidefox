@@ -116,6 +116,7 @@ and specified in [`docs/specs`](specs).
 | `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
 | `browser.update.get` / `browser.update.start` | — | update state (`idle`, `checking`, `downloading` with `progress {received, total, percent}`, `ready`, `uptodate`, `cancelled`, `error`) / start a check and download (resumes a partial one) |
 | `browser.memory` | — | memory of the running browser: `{running, processes, bytes, measure}` (`"PSS"` on Linux, `"working set"` on Windows) |
+| `browser.disk` | — | free space on the profile's disk: `{freeBytes, low, critical}` (under 1 GiB / 200 MiB; `freeBytes` is `null` when unknown) |
 | `browser.update.cancel` | — | stops the download in progress, keeping the partial file for a later resume; `{cancelled}` |
 | `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |

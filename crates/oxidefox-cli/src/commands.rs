@@ -12,7 +12,7 @@ use oxidefox_cli::backup;
 use oxidefox_cli::config::{self, KEYS};
 use oxidefox_cli::default_browser::{self, Registered};
 use oxidefox_cli::launch::{self, AddonMode, LaunchOptions};
-use oxidefox_cli::resilience::{CrashGuard, SAFE_MODE_AFTER};
+use oxidefox_cli::resilience::{self, CrashGuard, SAFE_MODE_AFTER};
 use oxidefox_cli::shortcuts::{self, Place};
 use oxidefox_cli::update;
 use oxidefox_cli::users;
@@ -366,11 +366,11 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         ),
         Some(problem) => doc.report(false, "data", format!("{}: {problem}", data.display())),
     }
-    if let Some(free) = free_space(&data) {
+    if let Some(free) = resilience::free_space(&data) {
         let human = backup::human_size(free);
-        if free < LOW_DISK_BYTES / 5 {
+        if free < resilience::LOW_DISK_BYTES / 5 {
             doc.report(false, "disk", format!("only {human} free: the profile and backups need room (empty the cache: oxidefox cache clear)"));
-        } else if free < LOW_DISK_BYTES {
+        } else if free < resilience::LOW_DISK_BYTES {
             doc.warn("disk", format!("{human} free: getting low"));
         } else {
             doc.report(true, "disk", format!("{human} free"));
@@ -535,57 +535,6 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         );
     }
     doc.finish(fix)
-}
-
-/// Below this much free space `doctor` warns (and below a fifth of it,
-/// fails).
-const LOW_DISK_BYTES: u64 = 1 << 30;
-
-/// Free bytes on the disk holding `dir`, asked to the system's own tool
-/// (`df` on Unix, `dir` on Windows) since std has no such call.
-fn free_space(dir: &Path) -> Option<u64> {
-    let probe = dir.ancestors().find(|a| a.exists())?.to_path_buf();
-    let output = if cfg!(windows) {
-        std::process::Command::new("cmd")
-            .args(["/C", "dir", "/-C"])
-            .arg(&probe)
-            .output()
-            .ok()?
-    } else {
-        std::process::Command::new("df")
-            .args(["-Pk"])
-            .arg(&probe)
-            .output()
-            .ok()?
-    };
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    if cfg!(windows) {
-        parse_dir_free(&text)
-    } else {
-        parse_df_free(&text)
-    }
-}
-
-/// Free bytes from `df -Pk` (POSIX format: the fourth column, in KiB).
-pub fn parse_df_free(text: &str) -> Option<u64> {
-    let line = text.lines().nth(1)?;
-    let kib: u64 = line.split_whitespace().nth(3)?.parse().ok()?;
-    Some(kib * 1024)
-}
-
-/// Free bytes from Windows `dir /-C`: the last number of the last line,
-/// whatever the language ("1 Dir(s) 123 bytes free", "1 Rép(s) 123 octets
-/// libres").
-pub fn parse_dir_free(text: &str) -> Option<u64> {
-    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
-    line.split(|c: char| !c.is_ascii_digit())
-        .filter(|t| !t.is_empty())
-        .last()?
-        .parse()
-        .ok()
 }
 
 /// The checks of `oxidefox doctor`, printed as they run (or kept for
@@ -1714,12 +1663,11 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        data_folder_problem, install_path_warnings, parse_df_free, parse_dir_free, tail_lines,
-    };
+    use super::{data_folder_problem, install_path_warnings, tail_lines};
 
     #[test]
     fn free_space_is_read_from_df_and_dir_in_any_language() {
+        use oxidefox_cli::resilience::{parse_df_free, parse_dir_free};
         let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 400 600 40% /\n";
         assert_eq!(parse_df_free(df), Some(600 * 1024));
         let en = " Volume in drive C has no label.\r\n               3 File(s)          1234 bytes\r\n               2 Dir(s)  52428800000 bytes free\r\n";

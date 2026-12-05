@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Ghost profile locks (Linux): a `lock` whose pid now belongs to another program (after a reboot) is removed, so Gecko no longer says "already running, but is not responding".
+- Disk space: `browser.disk` (`{freeBytes, low, critical}` for the profile's disk) and a start-page notice under 1 GB free (stronger under 200 MB); the free-space probe no longer opens a console window on Windows.
 - `oxidefox repair`: downloads this very version again, checks it against `SHA256SUMS.txt` and reinstalls it over the release folder (files an antivirus removed, an interrupted extraction), profiles untouched; the start-failure dialog suggests it.
 - Port radar (`scan-ports`): each open port is named after the framework that actually answers (Vite, Next.js, Astro, SvelteKit, Angular…, read from its headers and page), and falls back to the port's usual owner.
 - Zen mode (Alt+Shift+Z) runs a Pomodoro: a notification after 25 minutes of focus and another when the 5-minute break is over; leaving Zen mode stops it. The help page describes Zen mode and what reader view keeps.

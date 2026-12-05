@@ -566,27 +566,70 @@ pub fn serve_in_background(port: u16, host: Option<Arc<dyn HostMethods>>) -> io:
 /// Windows keeps `parent.lock` open while running (so it cannot be deleted);
 /// Linux leaves a `lock` symlink to `<ip>:+<pid>`. A stale lock after a crash
 /// reads as "not running".
+///
+/// A ghost lock — its pid now belongs to another program, typically after a
+/// reboot — is removed: Gecko would otherwise refuse the profile with
+/// "already running, but is not responding". A lock whose pid is simply gone
+/// is left to Gecko, which clears it itself.
 pub fn profile_locked(profile_dir: &Path) -> bool {
     if cfg!(windows) {
         let lock = profile_dir.join("parent.lock");
         lock.exists() && fs::remove_file(&lock).is_err()
     } else {
-        match fs::read_link(profile_dir.join("lock")) {
-            Ok(target) => {
-                let target = target.to_string_lossy().to_string();
-                match target
-                    .rsplit_once("+")
-                    .and_then(|(_, pid)| pid.parse::<u32>().ok())
-                {
-                    Some(pid) if Path::new("/proc").is_dir() => {
-                        Path::new(&format!("/proc/{pid}")).exists()
-                    }
-                    Some(_) => true,
-                    None => false,
-                }
+        let link = profile_dir.join("lock");
+        let Ok(target) = fs::read_link(&link) else {
+            return false;
+        };
+        match unix_lock_state(&target.to_string_lossy(), Path::new("/proc")) {
+            UnixLock::Held => true,
+            UnixLock::Dead => false,
+            UnixLock::Ghost => {
+                let _ = fs::remove_file(&link);
+                false
             }
-            Err(_) => false,
         }
+    }
+}
+
+/// Names (lower case) of the process that holds a Gecko profile.
+const GECKO_PROCESS_NAMES: &[&str] = &["firefox", "gecko", "oxidefox"];
+
+/// What a Unix profile `lock` symlink says about its owner.
+#[derive(Debug, PartialEq, Eq)]
+enum UnixLock {
+    /// Held by a running Gecko (or it cannot be told otherwise).
+    Held,
+    /// The owner is gone (or the target is not `<ip>:+<pid>`).
+    Dead,
+    /// The pid is alive but now names another program.
+    Ghost,
+}
+
+/// Classify a lock target (`<ip>:+<pid>`) against `proc_root` (`/proc`).
+fn unix_lock_state(target: &str, proc_root: &Path) -> UnixLock {
+    let Some(pid) = target
+        .rsplit_once('+')
+        .and_then(|(_, pid)| pid.parse::<u32>().ok())
+    else {
+        return UnixLock::Dead;
+    };
+    if !proc_root.is_dir() {
+        return UnixLock::Held;
+    }
+    let dir = proc_root.join(pid.to_string());
+    if !dir.exists() {
+        return UnixLock::Dead;
+    }
+    match fs::read_to_string(dir.join("comm")) {
+        Ok(comm) => {
+            let comm = comm.trim().to_ascii_lowercase();
+            if GECKO_PROCESS_NAMES.iter().any(|name| comm.contains(name)) {
+                UnixLock::Held
+            } else {
+                UnixLock::Ghost
+            }
+        }
+        Err(_) => UnixLock::Held,
     }
 }
 
@@ -1186,6 +1229,45 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn ghost_profile_locks_are_told_apart() {
+        let proc_root = temp_dir("proc");
+        for (pid, comm) in [(10, "firefox\n"), (11, "GeckoMain\n"), (12, "sshd\n")] {
+            fs::create_dir_all(proc_root.join(pid.to_string())).unwrap();
+            fs::write(proc_root.join(pid.to_string()).join("comm"), comm).unwrap();
+        }
+        fs::create_dir_all(proc_root.join("13")).unwrap();
+        let state = |target: &str| unix_lock_state(target, &proc_root);
+        assert_eq!(state("127.0.1.1:+10"), UnixLock::Held);
+        assert_eq!(state("127.0.1.1:+11"), UnixLock::Held);
+        // After a reboot the pid belongs to another program.
+        assert_eq!(state("127.0.1.1:+12"), UnixLock::Ghost);
+        // Unreadable name: assume Gecko.
+        assert_eq!(state("127.0.1.1:+13"), UnixLock::Held);
+        assert_eq!(state("127.0.1.1:+99"), UnixLock::Dead);
+        assert_eq!(state("garbage"), UnixLock::Dead);
+        // Without /proc nothing can be told: keep the lock.
+        assert_eq!(
+            unix_lock_state("1:+12", &proc_root.join("none")),
+            UnixLock::Held
+        );
+        let _ = fs::remove_dir_all(&proc_root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_ghost_lock_is_removed() {
+        let profile = temp_dir("ghost");
+        // pid 1 (init/systemd) is alive and never Gecko.
+        std::os::unix::fs::symlink("127.0.1.1:+1", profile.join("lock")).unwrap();
+        let init = fs::read_to_string("/proc/1/comm").unwrap_or_default();
+        if Path::new("/proc/1").is_dir() && !init.is_empty() && !init.contains("fox") {
+            assert!(!profile_locked(&profile));
+            assert!(fs::symlink_metadata(profile.join("lock")).is_err());
+        }
+        let _ = fs::remove_dir_all(&profile);
     }
 
     #[test]

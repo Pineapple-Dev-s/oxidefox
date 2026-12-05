@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **246 faits** (cochés) et **264 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **248 faits** (cochés) et **262 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -45,13 +45,13 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Entreprise et politiques | 8 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
-| Robustesse | 6 | 15 |
+| Robustesse | 8 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **246** | **510** |
+| **Total** | **248** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -580,13 +580,13 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Écrire config.json de façon atomique (fichier temporaire + renommage)
 - [x] Récupérer un config.json corrompu (déjà mis de côté) : notification visible
 - [ ] Gérer la perte de courant pendant une sauvegarde
-- [ ] Détecter un profil verrouillé par un processus fantôme et le libérer
+- [x] Détecter un profil verrouillé par un processus fantôme et le libérer
 - [ ] Délai maximal pour chaque étape du démarrage avec message clair
 - [ ] Redémarrer Gecko automatiquement après un plantage du processus principal
 - [ ] Rapport de plantage local (sans envoi) consultable
 - [x] Mode sans échec accessible par raccourci (Maj au démarrage)
 - [ ] Détecter les DLL injectées connues pour faire planter Gecko
-- [ ] Surveiller l'espace disque du profil
+- [x] Surveiller l'espace disque du profil
 - [x] Nettoyer les fichiers temporaires au démarrage
 - [x] Ne jamais bloquer le démarrage sur le réseau
 - [x] Tolérer l'absence du démon (le navigateur fonctionne sans)

@@ -18,6 +18,7 @@
 //! | `browser.update.start` | —                                   | starts check + download + stage |
 //! | `browser.update.cancel`| —                                   | `{ cancelled }` (resumable)  |
 //! | `browser.memory`       | —                                   | `{ running, processes, bytes, measure }` |
+//! | `browser.disk`         | —                                   | `{ freeBytes, low, critical }` for the profile's disk (`freeBytes: null` when unknown) |
 //! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
 //! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
 //! | `browser.users.open`   | `{ name }` (`"default"`: the main profile; `{ name: "guest", guest: true }`: a guest session) | `{ opened }` |
@@ -458,6 +459,26 @@ impl BrowserHost {
         }
     }
 
+    /// Free space on the disk holding the profile: `low` under
+    /// [`crate::resilience::LOW_DISK_BYTES`], `critical` under a fifth of it
+    /// (the profile, its backups and the session may fail to save).
+    fn disk(&self) -> Json {
+        let profile = match self.info.get("profile") {
+            Some(Json::String(s)) => PathBuf::from(s),
+            _ => self.data_dir().join("profile"),
+        };
+        let free = crate::resilience::free_space(&profile);
+        let low = crate::resilience::LOW_DISK_BYTES;
+        Json::obj(vec![
+            (
+                "freeBytes",
+                free.map_or(Json::Null, |b| Json::Number(b as f64)),
+            ),
+            ("low", Json::Bool(free.map_or(false, |b| b < low))),
+            ("critical", Json::Bool(free.map_or(false, |b| b < low / 5))),
+        ])
+    }
+
     /// Stop the download in progress (the partial archive stays, so the
     /// next `browser.update.start` resumes it).
     fn update_cancel(&self) -> Json {
@@ -724,6 +745,7 @@ impl HostMethods for BrowserHost {
             "browser.update.start" => self.update_start(),
             "browser.update.cancel" => Ok(self.update_cancel()),
             "browser.memory" => Ok(self.memory()),
+            "browser.disk" => Ok(self.disk()),
             "browser.users.get" => Ok(self.users_get()),
             "browser.users.create" => self.users_create(params),
             "browser.users.open" => self.users_open(params),
@@ -779,6 +801,21 @@ mod tests {
 
     fn values(pairs: Vec<(&str, Json)>) -> Json {
         Json::obj(vec![("values", Json::obj(pairs))])
+    }
+
+    #[test]
+    fn disk_reports_free_space_of_the_profile_disk() {
+        let (host, dir) = host("disk");
+        let disk = host.call("browser.disk", &Json::Null).unwrap().unwrap();
+        // Known on CI machines (df / dir); never negative, flags consistent.
+        if let Json::Number(free) = disk["freeBytes"] {
+            assert!(free > 0.0);
+            let low = free < crate::resilience::LOW_DISK_BYTES as f64;
+            assert_eq!(disk["low"], Json::Bool(low));
+        } else {
+            assert_eq!(disk["low"], Json::Bool(false));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

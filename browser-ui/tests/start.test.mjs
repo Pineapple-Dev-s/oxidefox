@@ -30,7 +30,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -334,4 +334,12 @@ test("profile switch: the other profiles, the main one when on an extra profile"
   assert.deepEqual(profileChoices({ current: "travail", users: ["Perso", "Travail"] }), ["default", "Perso"]);
   assert.deepEqual(profileChoices({ current: null, users: [] }), []);
   assert.deepEqual(profileChoices(null), []);
+});
+
+test("the start page warns when the profile's disk is nearly full", () => {
+  assert.equal(diskNotice({ freeBytes: 50e9, low: false, critical: false }, STRINGS.en), "");
+  assert.equal(diskNotice({ freeBytes: null, low: false }, STRINGS.en), "");
+  assert.equal(diskNotice(null, STRINGS.fr), "");
+  assert.match(diskNotice({ freeBytes: 600 * 1048576, low: true, critical: false }, STRINGS.fr), /presque plein \(600 MB libres\)/);
+  assert.match(diskNotice({ freeBytes: 80 * 1048576, low: true, critical: true }, STRINGS.en), /^Disk full \(80 MB free\)/);
 });

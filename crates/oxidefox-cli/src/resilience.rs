@@ -140,6 +140,60 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y, m, d)
 }
 
+/// Below this much free space `doctor` warns (and below a fifth of it,
+/// fails); the start page warns too.
+pub const LOW_DISK_BYTES: u64 = 1 << 30;
+
+/// Free bytes on the disk holding `dir`, asked to the system's own tool
+/// (`df` on Unix, `dir` on Windows) since std has no such call.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let probe = dir.ancestors().find(|a| a.exists())?.to_path_buf();
+    let output = if cfg!(windows) {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/C", "dir", "/-C"]).arg(&probe);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        command.output().ok()?
+    } else {
+        std::process::Command::new("df")
+            .args(["-Pk"])
+            .arg(&probe)
+            .output()
+            .ok()?
+    };
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    if cfg!(windows) {
+        parse_dir_free(&text)
+    } else {
+        parse_df_free(&text)
+    }
+}
+
+/// Free bytes from `df -Pk` (POSIX format: the fourth column, in KiB).
+pub fn parse_df_free(text: &str) -> Option<u64> {
+    let line = text.lines().nth(1)?;
+    let kib: u64 = line.split_whitespace().nth(3)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+/// Free bytes from Windows `dir /-C`: the last number of the last line,
+/// whatever the language ("1 Dir(s) 123 bytes free", "1 Rép(s) 123 octets
+/// libres").
+pub fn parse_dir_free(text: &str) -> Option<u64> {
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    line.split(|c: char| !c.is_ascii_digit())
+        .filter(|t| !t.is_empty())
+        .last()?
+        .parse()
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

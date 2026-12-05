@@ -356,4 +356,6 @@ test("start-page searches are remembered newest first, without duplicates", () =
   assert.equal(normalizeLook({ searchHistory: false }).searchHistory, false);
   assert.equal(normalizeLook({ tileSize: "large" }).tileSize, "large");
   assert.equal(normalizeLook({ tileSize: "huge" }).tileSize, "medium");
+  assert.equal(normalizeLook({}).siteList, false);
+  assert.equal(normalizeLook({ siteList: true }).siteList, true);
 });

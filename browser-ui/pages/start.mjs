@@ -435,6 +435,7 @@ function paintLook(look) {
   document.documentElement.classList.toggle("no-recent", !look.showRecent);
   $("notes-section").hidden = !look.showNotes;
   for (const size of TILE_SIZES) root.classList.toggle(`tiles-${size}`, look.tileSize === size && size !== "medium");
+  root.classList.toggle("tiles-list", look.siteList);
   rememberSearches = look.searchHistory;
   paintSearchHistory().catch(() => {});
 }
@@ -637,6 +638,7 @@ async function setupLook(s) {
   $("look-searches-text").textContent = s.searchHistory;
   $("look-searches").parentElement.title = s.searchHistoryHint;
   $("look-tiles-text").textContent = s.tileSize;
+  $("look-list-text").textContent = s.siteList;
   for (const size of TILE_SIZES) {
     const option = document.createElement("option");
     option.value = size;
@@ -684,6 +686,7 @@ async function setupLook(s) {
     $("look-notes").checked = look.showNotes;
     $("look-searches").checked = look.searchHistory;
     $("look-tiles").value = look.tileSize;
+    $("look-list").checked = look.siteList;
   }
   paintPanel();
 
@@ -711,6 +714,7 @@ async function setupLook(s) {
     ["look-recent", "showRecent"],
     ["look-notes", "showNotes"],
     ["look-searches", "searchHistory"],
+    ["look-list", "siteList"],
   ]) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }

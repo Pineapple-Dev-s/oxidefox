@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **262 faits** (cochés) et **248 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **263 faits** (cochés) et **247 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -21,7 +21,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Démarrage et installation Windows | 28 | 40 |
 | Mises à jour | 13 | 20 |
 | Mémoire et performances | 20 | 40 |
-| Page de démarrage | 9 | 20 |
+| Page de démarrage | 10 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 15 | 20 |
 | Vie privée et sécurité | 16 | 30 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **262** | **510** |
+| **Total** | **263** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -172,7 +172,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Suggestions de recherche dans la barre de la page de démarrage
 - [x] Barre de recherche : historique local des recherches (désactivable)
 - [x] Fonds animés désactivables pour économiser la batterie
-- [ ] Choix de la disposition (grille, liste) des sites épinglés
+- [x] Choix de la disposition (grille, liste) des sites épinglés
 - [ ] Dossiers de sites épinglés
 - [ ] Mode sombre/clair automatique selon l'heure
 - [x] Citation ou astuce du jour sur OxideFox

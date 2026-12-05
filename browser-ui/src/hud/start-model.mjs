@@ -220,6 +220,7 @@ export const STRINGS = Object.freeze({
     showNotes: "Bloc-notes",
     searchHistory: "Suggérer mes recherches passées",
     tileSize: "Taille des sites",
+    siteList: "Sites en liste (une colonne)",
     tileSizes: { small: "Petits", medium: "Moyens", large: "Grands" },
     searchHistoryHint: "Les 20 dernières, gardées sur cet ordinateur seulement ; décocher les efface.",
     notes: "Bloc-notes",
@@ -297,6 +298,7 @@ export const STRINGS = Object.freeze({
     showNotes: "Notepad",
     searchHistory: "Suggest my past searches",
     tileSize: "Site size",
+    siteList: "Sites as a list (one column)",
     tileSizes: { small: "Small", medium: "Medium", large: "Large" },
     searchHistoryHint: "The last 20, kept on this computer only; unticking erases them.",
     notes: "Notepad",
@@ -779,6 +781,7 @@ export const LOOK_DEFAULTS = Object.freeze({
   showNotes: false,
   searchHistory: true,
   tileSize: "medium",
+  siteList: false,
 });
 
 /** Site tile sizes of the start page (Customize). */
@@ -814,6 +817,7 @@ export function normalizeLook(raw) {
     showNotes: bool("showNotes"),
     searchHistory: bool("searchHistory"),
     tileSize: TILE_SIZES.includes(r.tileSize) ? r.tileSize : LOOK_DEFAULTS.tileSize,
+    siteList: bool("siteList"),
   };
 }
 

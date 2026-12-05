@@ -881,3 +881,8 @@ html:root.on-photo {
   height: 28px;
   border-radius: 7px;
 }
+
+:root.tiles-list .tiles {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}

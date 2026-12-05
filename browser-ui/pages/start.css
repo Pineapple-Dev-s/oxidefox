@@ -33,6 +33,8 @@ body {
 }
 
 body {
+  /* Every internal page: native checkboxes and radios in the accent. */
+  accent-color: var(--ox-accent);
   display: flex;
   flex-direction: column;
   background:

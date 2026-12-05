@@ -395,6 +395,57 @@ pub fn encode_client_frame(opcode: u8, fin: bool, payload: &[u8], mask: [u8; 4])
 mod tests {
     use super::*;
 
+    #[test]
+    fn fuzz_frames_and_request_heads_never_panic() {
+        let mut state: u64 = 0x0bad_f00d;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..20000 {
+            // Random frames, sometimes starting with a valid header byte.
+            let len = (next() % 40) as usize;
+            let mut bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            if !bytes.is_empty() && next() % 2 == 0 {
+                bytes[0] = [0x81, 0x82, 0x88, 0x89, 0x8A, 0x01, 0x80][(next() % 7) as usize];
+            }
+            let _ = read_message(&mut &bytes[..]);
+            // Random request lines and headers.
+            let words = [
+                "GET",
+                "/",
+                "HTTP/1.1",
+                "Host:",
+                "Upgrade:",
+                "websocket",
+                "\u{0}",
+                "é",
+                ":",
+                " ",
+                "Origin:",
+                "moz-extension://x",
+            ];
+            let line: String = (0..next() % 6)
+                .map(|_| words[(next() % words.len() as u64) as usize])
+                .collect::<Vec<_>>()
+                .join(" ");
+            let headers: Vec<String> = (0..next() % 4)
+                .map(|_| {
+                    (0..next() % 4)
+                        .map(|_| words[(next() % words.len() as u64) as usize])
+                        .collect::<Vec<_>>()
+                        .join("")
+                })
+                .collect();
+            let _ = is_http_request_line(&line);
+            if let Some(head) = parse_head(&line, &headers) {
+                let _ = check_upgrade(&head, &[]);
+            }
+        }
+    }
+
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }

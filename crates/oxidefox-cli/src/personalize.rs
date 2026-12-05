@@ -339,6 +339,10 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "ui.textScaleFactor",
         Pref::Int(i64::from(config.ui_text_scale)),
     ));
+    if config.reduce_motion {
+        out.push(("ui.prefersReducedMotion", Pref::Int(1)));
+        out.push(("toolkit.cosmeticAnimations.enabled", Pref::Bool(false)));
+    }
     out.push(("browser.urlbar.trimHttps", Pref::Bool(!config.full_urls)));
 
     // HTTPS-Only mode.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -216,4 +216,34 @@ test("diagnostic report: states and warnings, never setting values", () => {
   assert.match(text, /extra prefs: 2/);
   assert.ok(!text.includes("my-bank"));
   assert.match(diagnosticReport(), /settings warnings: none/);
+});
+
+test("fields are checked as they are typed, with messages in both languages", () => {
+  const ok = (key, value) => assert.equal(validateField(key, value, "fr"), "", `${key}=${value}`);
+  const bad = (key, value) => assert.notEqual(validateField(key, value, "en"), "", `${key}=${value}`);
+  ok("homepage", "start");
+  ok("homepage", "https://example.org/");
+  bad("homepage", "example.org");
+  ok("search", "duckduckgo");
+  ok("search", "https://kagi.com/search?q={q}");
+  ok("search", "https://x.example/?s=%s");
+  bad("search", "https://kagi.com/search");
+  bad("search", "javascript:alert({q})");
+  ok("download_dir", "");
+  ok("download_dir", "D:\\Téléchargements");
+  ok("download_dir", "\\\\nas\\partage");
+  ok("download_dir", "/home/zoé/Downloads");
+  bad("download_dir", "Downloads");
+  ok("sleep_exceptions", "mail.example.org, https://music.example/");
+  bad("sleep_exceptions", "bad host!");
+  ok("accent", "#FF4F00");
+  bad("accent", "orange");
+  ok("ui_text_scale", 150);
+  bad("ui_text_scale", 250);
+  bad("backup_keep", 1.5);
+  ok("theme", "anything: not validated here");
+  assert.deepEqual(RANGES.backup_every, [1, 90]);
+  assert.match(validateField("homepage", "x", "fr"), /adresse complète/);
+  assert.ok(isPreview("0.7.0-preview.1") && isPreview("v0.7.0-rc.2"));
+  assert.ok(!isPreview("0.7.0") && !isPreview(null));
 });

@@ -15,6 +15,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Browser: F1 opens a built-in help page (French and English, searchable); native Gecko features turned on: tab groups, tab hover previews, split view, open-tab suggestions, PDF highlight and signature, read aloud, full-page screenshots, media keys, password generator, an "insecure" label on HTTP pages, a warning before quitting with downloads running, automatic HTML export of bookmarks; Firefox accounts are turned off explicitly.
 - Docs and examples: `docs/API.md`, `docs/GUIDE.fr.md`, `docs/ENTERPRISE.md`, `docs/ROADMAP.md`, `THIRD-PARTY.md`; Python and Node clients and an MCP server for AI agents in `examples/` (also shipped in the release archives).
 - Smaller binaries: the release profile uses LTO and size optimisation (launcher 2.5 MB → 1.9 MB); `launch.log` uses CRLF on Windows.
+- Daemon hardening: idle connections close after 10 minutes (WebSocket clients get a 1001 close frame), each connection is paced to 1000 requests per second, and fuzz/property tests cover the JSON, HTTP and WebSocket parsers.
+- Settings page: fields are checked as you type (addresses, folders, hosts, numbers) with the problem shown under the field, a "Discard changes" button, advanced settings folded by default, a "Preview" badge on pre-releases, and a note that settings apply on restart. New `reduce_motion` setting turns off interface animations.
+- Private windows get a purple accent; checkboxes on every internal page use the accent colour; the debugger port moves to the next free one when taken.
 
 ## 0.6.2-preview.1
 

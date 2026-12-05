@@ -286,6 +286,27 @@ mod tests {
     }
 
     #[test]
+    fn profiles_build_in_folders_with_accents_and_spaces() {
+        // Windows user names like "Zoé Martin" end up in every path.
+        let root = temp_dir("Zoé Martin");
+        let dir = root.join("AppData Local").join("OxideFox").join("profile");
+        let mut options = ProfileOptions::new(&dir);
+        options.extension = None;
+        let written = build(&options).unwrap();
+        assert!(!written.is_empty());
+        for path in &written {
+            assert!(
+                path.starts_with(&dir) && path.exists(),
+                "{}",
+                path.display()
+            );
+        }
+        let user_js = fs::read_to_string(dir.join("user.js")).unwrap();
+        assert!(user_js.contains("oxidefox.daemon.port"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn daemon_and_debugger_ports_never_collide_by_default() {
         assert_ne!(DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT);
         assert!(!HARDENED_PREFS.contains(&format!(

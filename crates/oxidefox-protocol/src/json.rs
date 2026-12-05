@@ -406,6 +406,106 @@ impl std::ops::IndexMut<&str> for Json {
 mod tests {
     use super::*;
 
+    /// Deterministic xorshift generator: property tests without a crate.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    fn random_string(rng: &mut Rng) -> String {
+        const POOL: &[char] = &[
+            'a', 'Z', '0', ' ', '"', '\\', '/', '\n', '\t', '\u{1}', 'é', 'ü', '€', '😀', '{', ']',
+            ',',
+        ];
+        (0..rng.below(8))
+            .map(|_| POOL[rng.below(POOL.len() as u64) as usize])
+            .collect()
+    }
+
+    fn random_json(rng: &mut Rng, depth: u32) -> Json {
+        match rng.below(if depth > 4 { 4 } else { 6 }) {
+            0 => Json::Null,
+            1 => Json::Bool(rng.below(2) == 0),
+            2 => {
+                // Integers and simple fractions survive a text round trip.
+                let n = (rng.below(2_000_001) as f64 - 1_000_000.0)
+                    / [1.0, 4.0, 100.0][rng.below(3) as usize];
+                Json::Number(n)
+            }
+            3 => Json::String(random_string(rng)),
+            4 => Json::Array(
+                (0..rng.below(5))
+                    .map(|_| random_json(rng, depth + 1))
+                    .collect(),
+            ),
+            _ => Json::Object(
+                (0..rng.below(5))
+                    .map(|_| (random_string(rng), random_json(rng, depth + 1)))
+                    .collect(),
+            ),
+        }
+    }
+
+    #[test]
+    fn property_every_value_round_trips_through_text() {
+        let mut rng = Rng(0x01de_f0c5);
+        for _ in 0..2000 {
+            let value = random_json(&mut rng, 0);
+            let text = value.to_string();
+            assert_eq!(Json::parse(&text).as_ref(), Ok(&value), "{text}");
+        }
+    }
+
+    #[test]
+    fn fuzz_the_parser_never_panics_on_garbage() {
+        let mut rng = Rng(0x5eed_cafe);
+        const BITS: &[&str] = &[
+            "{",
+            "}",
+            "[",
+            "]",
+            ":",
+            ",",
+            "\"",
+            "\\",
+            "\\u",
+            "d83d",
+            "true",
+            "nul",
+            "-",
+            "1e",
+            "9999999999999999999999",
+            ".",
+            "0",
+            " ",
+            "\u{0}",
+            "é",
+            "\\x",
+            "e+",
+            "[[[[",
+            "{\"a\":",
+        ];
+        for _ in 0..20000 {
+            let text: String = (0..rng.below(24))
+                .map(|_| BITS[rng.below(BITS.len() as u64) as usize])
+                .collect();
+            let _ = Json::parse(&text);
+        }
+        // Deep nesting is refused, not a stack overflow.
+        assert!(Json::parse(&"[".repeat(100_000)).is_err());
+        assert!(Json::parse(&"{\"a\":".repeat(100_000)).is_err());
+    }
+
     #[test]
     fn roundtrips_objects_arrays_and_strings() {
         let v = Json::obj(vec![

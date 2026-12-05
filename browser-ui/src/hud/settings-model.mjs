@@ -48,7 +48,7 @@ export function diagnosticReport({ info = null, snapshot = null, update = null, 
 
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
-  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "language"] },
+  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "language"] },
   { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "drm"] },
   { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations"] },
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
@@ -102,6 +102,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Sauvegardes conservées",
       backup_every: "Sauvegarde automatique tous les … jours",
       update_channel: "Versions proposées",
+      reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
       check_updates: "Signaler les nouvelles versions",
       daemon_port: "Port du daemon",
@@ -128,6 +129,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Les plus anciennes sont supprimées au-delà (1 à 30).",
       backup_every: "Intervalle entre deux copies automatiques du profil (1 à 90 jours).",
       update_channel: "Stable : ignore les préversions.",
+      reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
       clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
       privacy: "Strict ajoute la résistance au pistage par empreinte et un cache en mémoire uniquement.",
       restore_session: "Retrouver vos onglets au démarrage.",
@@ -145,6 +147,11 @@ export const LABELS = Object.freeze({
       check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
     },
     save: "Enregistrer",
+    discard: "Annuler les modifications",
+    advancedToggle: "Afficher les réglages avancés (ports, préférences Gecko)",
+    preview: "Préversion",
+    previewTitle: "Version de test : signalez ce qui ne va pas depuis « Copier le diagnostic ».",
+    restartHint: "Les réglages s'appliquent au redémarrage d'OxideFox ; « Enregistrer et redémarrer » le fait pour vous et rouvre vos onglets.",
     saveRestart: "Enregistrer et redémarrer",
     defaultIs: (v) => `Par défaut : ${v}`,
     resetOne: "Rétablir",
@@ -267,6 +274,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Backups kept",
       backup_every: "Automatic backup every … days",
       update_channel: "Releases offered",
+      reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
       check_updates: "Tell me about new releases",
       daemon_port: "Daemon port",
@@ -293,6 +301,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Older ones are deleted beyond that (1 to 30).",
       backup_every: "Time between two automatic profile copies (1 to 90 days).",
       update_channel: "Stable: skips previews.",
+      reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
       clear_on_exit: "What is erased when OxideFox closes.",
       privacy: "Strict adds fingerprinting resistance and a memory-only cache.",
       restore_session: "Get your tabs back at start.",
@@ -310,6 +319,11 @@ export const LABELS = Object.freeze({
       check_updates: "Shows a button on the start page when a release is out.",
     },
     save: "Save",
+    discard: "Discard changes",
+    advancedToggle: "Show advanced settings (ports, Gecko prefs)",
+    preview: "Preview",
+    previewTitle: "Test release: report problems with \"Copy diagnostic\".",
+    restartHint: "Settings apply when OxideFox restarts; \"Save and restart\" does it for you and reopens your tabs.",
     saveRestart: "Save and restart",
     defaultIs: (v) => `Default: ${v}`,
     resetOne: "Reset",
@@ -488,6 +502,82 @@ export function parseField(kind, raw) {
     default:
       return { ok: true, value: String(raw).trim() };
   }
+}
+
+/** Messages of {@link validateField}, per language. */
+const INVALID = Object.freeze({
+  fr: {
+    url: "Une adresse complète est attendue (https://…), ou « start ».",
+    search: "Une adresse http(s) contenant {q} à la place des mots cherchés est attendue.",
+    folder: "Un chemin complet est attendu (ex. D:\\Téléchargements), ou rien.",
+    hosts: "Des noms de sites séparés par des virgules (ex. mail.exemple.fr).",
+    color: "Une couleur #rrggbb est attendue.",
+    range: (min, max) => `Un nombre entier entre ${min} et ${max} est attendu.`,
+  },
+  en: {
+    url: "A full address is expected (https://…), or \"start\".",
+    search: "An http(s) address containing {q} where the search words go is expected.",
+    folder: "A full path is expected (e.g. D:\\Downloads), or nothing.",
+    hosts: "Site names separated by commas (e.g. mail.example.org).",
+    color: "A #rrggbb colour is expected.",
+    range: (min, max) => `A whole number between ${min} and ${max} is expected.`,
+  },
+});
+
+/** Accepted ranges of the number settings (same as the launcher's). */
+export const RANGES = Object.freeze({ font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
+
+/**
+ * Check a value as it is typed, before the launcher sees it: the message
+ * to show next to the field, or `""` when the value is fine. The launcher
+ * validates again on save; this only makes mistakes visible at once.
+ * @param {string} key
+ * @param {unknown} value the parsed value
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function validateField(key, value, lang) {
+  const m = INVALID[lang] ?? INVALID.en;
+  const text = typeof value === "string" ? value.trim() : "";
+  const isUrl = (s) => {
+    try {
+      return /^https?:$/.test(new URL(s).protocol);
+    } catch {
+      return false;
+    }
+  };
+  switch (key) {
+    case "homepage":
+      return text === "start" || isUrl(text) ? "" : m.url;
+    case "search":
+      // Built-in engine names are plain words; a custom engine is a URL.
+      return /^[a-z]+$/i.test(text) || (/\{q\}|%s/.test(text) && isUrl(text.replace(/\{q\}|%s/g, "x"))) ? "" : m.search;
+    case "download_dir":
+      return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
+    case "sleep_exceptions":
+      return text
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .every((h) => /^(https?:\/\/)?[a-z0-9.-]+\/?$/i.test(h))
+        ? ""
+        : m.hosts;
+    case "accent":
+      return /^#[0-9a-f]{6}$/i.test(text) ? "" : m.color;
+    default: {
+      const range = RANGES[key];
+      if (!range) return "";
+      const n = Number(value);
+      return Number.isInteger(n) && n >= range[0] && n <= range[1] ? "" : m.range(range[0], range[1]);
+    }
+  }
+}
+
+/**
+ * Whether a version string is a pre-release (`0.7.0-preview.1`).
+ * @param {unknown} version
+ */
+export function isPreview(version) {
+  return typeof version === "string" && /^v?\d+\.\d+\.\d+-/.test(version.trim());
 }
 
 /**

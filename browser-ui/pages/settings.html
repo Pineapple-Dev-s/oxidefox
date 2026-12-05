@@ -15,10 +15,12 @@
       <header class="head">
         <img src="../icons/icon.svg" alt="" width="40" height="40" />
         <h1 id="title">OxideFox</h1>
+        <span id="preview-badge" class="badge" hidden></span>
         <input id="filter" type="search" autocomplete="off" spellcheck="false" />
       </header>
       <nav id="jump" class="jump" aria-label="Sections"></nav>
       <p id="banner" class="banner" role="status" hidden></p>
+      <p id="restart-hint" class="hint"></p>
       <p id="no-match" class="hint" hidden></p>
       <form id="form" novalidate></form>
       <footer class="actions">
@@ -26,6 +28,7 @@
         <button type="button" id="export" class="ghost"></button>
         <label class="ghost file-button"><input type="file" id="import" accept="application/json,.json" /><span id="import-text"></span></label>
         <span class="spacer"></span>
+        <button type="button" id="discard" class="ghost" disabled></button>
         <button type="button" id="save"></button>
         <button type="button" id="save-restart" class="primary"></button>
       </footer>

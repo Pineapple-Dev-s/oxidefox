@@ -141,3 +141,17 @@ toolbarbutton:focus-visible,
     color: HighlightText !important;
   }
 }
+
+/* ---- Private windows ----
+   A distinct accent so a private window is never mistaken for a normal one
+   (the attribute selector outranks the palette block appended at launch). */
+:root[privatebrowsingmode="temporary"] {
+  --ox-rust: #a855f7;
+  --ox-accent: #a855f7;
+  --ox-zen-accent: #a855f7;
+  --ox-on-accent: #ffffff;
+}
+
+:root[privatebrowsingmode="temporary"] #navigator-toolbox {
+  border-top: 2px solid #a855f7 !important;
+}

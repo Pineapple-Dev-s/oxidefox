@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -190,6 +190,9 @@ function applyFilter() {
     set.hidden = !(whole || visible > 0 || own);
     if (!set.hidden) shown += 1;
   }
+  // A match among the folded advanced settings unfolds them.
+  const advanced = $("advanced-details");
+  if (advanced && query && [...advanced.querySelectorAll(".row")].some((r) => !r.hidden)) advanced.open = true;
   for (const chip of document.querySelectorAll("#jump a")) {
     chip.hidden = Boolean(document.getElementById(chip.hash.slice(1))?.hidden);
   }
@@ -207,6 +210,17 @@ function render(lang) {
     const legend = document.createElement("legend");
     legend.textContent = group.title;
     set.append(legend);
+    // Advanced settings (ports, raw Gecko prefs) stay folded until asked for.
+    let into = set;
+    if (group.id === "advanced") {
+      const details = document.createElement("details");
+      details.id = "advanced-details";
+      const summary = document.createElement("summary");
+      summary.textContent = L.advancedToggle;
+      details.append(summary);
+      set.append(details);
+      into = details;
+    }
     for (const field of group.fields) {
       const row = document.createElement("div");
       row.className = field.kind === "json" ? "row wide" : "row";
@@ -247,15 +261,36 @@ function render(lang) {
         dflt.append(reset);
         label.append(dflt);
       }
+      const problem = document.createElement("small");
+      problem.className = "problem";
+      problem.setAttribute("role", "alert");
+      problem.hidden = true;
+      label.append(problem);
       row.append(label, c.el);
-      set.append(row);
-      fields.push({ ...field, row, read: c.read });
+      into.append(row);
+      fields.push({ ...field, row, read: c.read, problem });
     }
     form.append(set);
   }
   $("path").textContent = `${L.file} : ${snapshot.path}`;
   if (snapshot.restartNeeded) banner(L.pending);
   if ($("filter").value) applyFilter();
+  refreshState();
+}
+
+/** Show each field's problem as it is typed; enable "Discard" when dirty. */
+function refreshState() {
+  let invalid = false;
+  for (const f of fields) {
+    const parsed = parseField(f.kind, f.read());
+    const message = parsed.ok ? validateField(f.key, parsed.value, document.documentElement.lang) : parsed.error;
+    f.row.classList.toggle("invalid", Boolean(message));
+    f.problem.textContent = message;
+    f.problem.hidden = !message;
+    if (message) invalid = true;
+  }
+  $("discard").disabled = !unsaved();
+  return !invalid;
 }
 
 function collect() {
@@ -283,6 +318,7 @@ function unsaved() {
 }
 
 async function save(restart) {
+  if (!refreshState()) return banner(L.invalidJson, "error");
   const values = collect();
   if (!values) return banner(L.invalidJson, "error");
   const diff = changes(snapshot.config, values);
@@ -647,6 +683,8 @@ async function main() {
   document.title = L.title;
   $("title").textContent = L.title;
   $("save").textContent = L.save;
+  $("discard").textContent = L.discard;
+  $("restart-hint").textContent = L.restartHint;
   $("save-restart").textContent = L.saveRestart;
   $("reset").textContent = L.reset;
   try {
@@ -658,6 +696,12 @@ async function main() {
     return banner(L.offline, "error", lang === "fr" ? "%LOCALAPPDATA%\\OxideFox\\config.json" : "%LOCALAPPDATA%\\OxideFox\\config.json · ~/.local/share/oxidefox/config.json");
   }
   render(lang);
+  $("form").addEventListener("input", refreshState);
+  $("form").addEventListener("change", refreshState);
+  $("discard").addEventListener("click", () => {
+    render(lang);
+    $("banner").hidden = true;
+  });
   $("filter").placeholder = L.filter;
   $("filter").setAttribute("aria-label", L.filter);
   $("filter").addEventListener("input", applyFilter);
@@ -695,7 +739,15 @@ async function main() {
   await showBackups(lang);
   paintJump();
   rpc("browser.info")
-    .then((info) => info?.safeMode && banner(L.safeMode, "error"))
+    .then((info) => {
+      if (isPreview(info?.version)) {
+        const badge = $("preview-badge");
+        badge.textContent = L.preview;
+        badge.title = L.previewTitle;
+        badge.hidden = false;
+      }
+      if (info?.safeMode) banner(L.safeMode, "error");
+    })
     .catch(() => {});
   $("save").addEventListener("click", () => save(false));
   $("save-restart").addEventListener("click", () => save(true));

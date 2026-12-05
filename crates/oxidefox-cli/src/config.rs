@@ -139,6 +139,9 @@ pub struct Config {
     /// Which releases the update check offers: `"preview"` (every release)
     /// or `"stable"` (no pre-releases).
     pub update_channel: String,
+    /// Turn off interface animations (tab opening, menus, panels) and ask
+    /// sites for reduced motion.
+    pub reduce_motion: bool,
     /// Search suggestions in the address bar (what you type is sent to the
     /// search engine as you type).
     pub search_suggestions: bool,
@@ -198,6 +201,7 @@ impl Default for Config {
             backup_keep: 5,
             backup_every: 7,
             update_channel: "preview".into(),
+            reduce_motion: false,
             search_suggestions: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
@@ -588,6 +592,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "days between automatic profile backups",
     },
     KeyDoc {
+        key: "reduce_motion",
+        values: "true | false",
+        help: "turn off interface animations and ask sites for reduced motion",
+    },
+    KeyDoc {
         key: "update_channel",
         values: "preview | stable",
         help: "releases offered by the update check: all of them, or no pre-releases",
@@ -802,6 +811,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "backup_keep" => config.backup_keep = want_int(value, 1, 30)?,
         "backup_every" => config.backup_every = want_int(value, 1, 90)?,
         "update_channel" => config.update_channel = want_choice(value, UPDATE_CHANNELS)?,
+        "reduce_motion" => config.reduce_motion = want_bool(value)?,
         "density" => config.density = want_choice(value, DENSITIES)?,
         "site_theme" => config.site_theme = want_choice(value, SITE_THEMES)?,
         "bookmarks_bar" => config.bookmarks_bar = want_choice(value, BOOKMARKS_BAR)?,
@@ -1000,6 +1010,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "backup_keep" => Json::Number(f64::from(config.backup_keep)),
         "backup_every" => Json::Number(f64::from(config.backup_every)),
         "update_channel" => Json::String(config.update_channel.clone()),
+        "reduce_motion" => Json::Bool(config.reduce_motion),
         "density" => Json::String(config.density.clone()),
         "site_theme" => Json::String(config.site_theme.clone()),
         "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **150 faits** (cochés) et **360 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **166 faits** (cochés) et **344 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -18,22 +18,22 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 | Domaine | Faits | Total |
 |---|---|---|
-| Démarrage et installation Windows | 19 | 40 |
+| Démarrage et installation Windows | 21 | 40 |
 | Mises à jour | 4 | 20 |
-| Mémoire et performances | 12 | 40 |
+| Mémoire et performances | 14 | 40 |
 | Page de démarrage | 3 | 20 |
-| Réglages | 6 | 20 |
-| Onglets et fenêtres | 7 | 20 |
-| Vie privée et sécurité | 12 | 30 |
+| Réglages | 9 | 20 |
+| Onglets et fenêtres | 8 | 20 |
+| Vie privée et sécurité | 13 | 30 |
 | HUD et outils développeur | 1 | 25 |
-| Démon et API | 7 | 20 |
+| Démon et API | 9 | 20 |
 | CLI | 9 | 15 |
 | Interface du navigateur (chrome) | 3 | 15 |
 | Langues et accessibilité | 2 | 10 |
 | Profils | 2 | 10 |
 | Sauvegardes | 5 | 10 |
-| Qualité du code | 0 | 15 |
-| Tests et CI | 2 | 20 |
+| Qualité du code | 1 | 15 |
+| Tests et CI | 4 | 20 |
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
 | Téléchargements | 1 | 10 |
@@ -47,11 +47,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Image de marque | 0 | 10 |
 | Robustesse | 2 | 15 |
 | Agents IA | 2 | 10 |
-| Communication et suivi | 3 | 10 |
+| Communication et suivi | 4 | 10 |
 | Vérifications de cette version | 5 | 10 |
-| Détails d'ergonomie | 11 | 20 |
+| Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **150** | **510** |
+| **Total** | **166** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -79,7 +79,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Détecter un chemin d'installation trop long (MAX_PATH) et prévenir
 - [x] Détecter un dossier de données non inscriptible (`doctor`)
 - [x] Détecter OneDrive « fichiers à la demande » sur le dossier du profil
-- [ ] Gérer un nom d'utilisateur Windows avec accents ou espaces dans tous les chemins
+- [x] Gérer un nom d'utilisateur Windows avec accents ou espaces dans tous les chemins
 - [x] Ne pas relancer deux fois le moteur sur un double-clic répété (nouvelle fenêtre à la place)
 - [ ] Afficher une notification si le démarrage prend plus de 20 secondes
 - [ ] Proposer « Réparer OxideFox » quand le moteur est incomplet
@@ -87,7 +87,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Prendre en charge Windows ARM64
 - [ ] Prendre en charge Windows 10 LTSC sans PowerShell
 - [ ] Ne pas dépendre de PowerShell pour les raccourcis (API COM IShellLink)
-- [ ] Choisir automatiquement des ports libres si 9477/9478 sont pris au premier lancement
+- [x] Choisir automatiquement des ports libres si 9477/9478 sont pris au premier lancement
 - [x] Journaliser la version d'OxideFox, le système, l'architecture et le chemin du programme dans launch.log
 - [x] Garder launch.log lisible dans le Bloc-notes (CRLF)
 - [ ] Proposer « Ouvrir le journal » aussi quand le démarrage réussit mais que le HUD ne se connecte pas
@@ -144,7 +144,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Désactiver les tâches de fond inutiles (rapports de plantage envoyés, études)
 - [ ] Profil mémoire du démon sous charge (1000 requêtes)
 - [ ] Réutiliser les buffers de lecture du démon
-- [ ] Fermer les connexions WebSocket inactives du démon
+- [x] Fermer les connexions WebSocket inactives du démon
 - [x] Limiter le nombre de connexions simultanées au démon
 - [ ] Mesurer la consommation CPU au repos en CI
 - [ ] Réduire les réveils de timers en arrière-plan (économie de batterie)
@@ -152,7 +152,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Mettre en pause les vidéos des onglets en arrière-plan en mode extrême
 - [x] Bloquer les scripts de minage et de pistage lourds (uBlock déjà)
 - [ ] Prérégler uBlock sur des listes légères en mode extrême
-- [ ] Option pour désactiver les animations de l'interface
+- [x] Option pour désactiver les animations de l'interface
 - [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
 - [ ] Ne pas charger les polices inutiles dans les pages internes
 - [ ] Mesurer la mémoire par onglet dans une page « Gestionnaire de tâches » OxideFox
@@ -189,7 +189,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 ## Réglages
 
 - [x] Rechercher aussi dans les descriptions des réglages
-- [ ] Bouton « Annuler les modifications » avant d'enregistrer
+- [x] Bouton « Annuler les modifications » avant d'enregistrer
 - [ ] Indiquer quels réglages demandent un redémarrage
 - [ ] Appliquer sans redémarrer ce qui le permet (thème, accent)
 - [ ] Réglages par site (zoom, autorisations) accessibles
@@ -200,10 +200,10 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Exporter les réglages avec un nom de fichier daté
 - [x] Réinitialiser un seul réglage
 - [x] Afficher la valeur par défaut de chaque réglage
-- [ ] Mode avancé caché par défaut
+- [x] Mode avancé caché par défaut
 - [ ] Explication de chaque niveau de mémoire avec les gains mesurés
 - [ ] Prévisualisation du thème avant d'enregistrer
-- [ ] Validation en direct des URL saisies
+- [x] Validation en direct des URL saisies
 - [ ] Messages d'erreur traduits dans toutes les langues proposées
 - [ ] Sauvegarder les réglages dans le cloud de l'utilisateur (fichier)
 - [ ] Historique des modifications de réglages
@@ -228,7 +228,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Indicateur d'onglet en veille
 - [ ] Ne jamais mettre en veille un onglet avec un formulaire rempli
 - [ ] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
-- [ ] Fenêtre de navigation privée avec thème distinct
+- [x] Fenêtre de navigation privée avec thème distinct
 - [ ] Raccourci clavier vers le gestionnaire de tâches
 - [ ] Barre latérale OxideFox redimensionnable
 
@@ -251,7 +251,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Audit de sécurité du démon (origines, hôtes)
 - [x] Le démon refuse les JSON trop imbriqués (plantage évité)
 - [x] Limiter la taille des lignes et des en-têtes reçus par le démon
-- [ ] Limiter le débit de requêtes du démon par connexion
+- [x] Limiter le débit de requêtes du démon par connexion
 - [ ] Journal d'audit des appels RPC sensibles
 - [x] Ne jamais exposer le démon hors de la boucle locale (déjà) : test de non-régression
 - [ ] Politique CSP stricte sur toutes les pages internes (déjà) : test
@@ -311,8 +311,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Arrêt propre du démon (drain des connexions)
 - [ ] Redémarrage automatique du démon s'il plante
 - [ ] Test de charge du démon en CI
-- [ ] Fuzzing du parseur JSON
-- [ ] Fuzzing du parseur HTTP/WebSocket
+- [x] Fuzzing du parseur JSON
+- [x] Fuzzing du parseur HTTP/WebSocket
 - [ ] Messages d'erreur RPC homogènes
 - [ ] Codes d'erreur documentés pour chaque méthode
 
@@ -399,7 +399,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Types JSDoc complets vérifiés (tsc --checkJs sans dépendance installée)
 - [ ] Supprimer le code mort
 - [ ] Uniformiser la gestion des erreurs Rust (types d'erreurs)
-- [ ] Tests de propriétés pour le parseur JSON
+- [x] Tests de propriétés pour le parseur JSON
 - [ ] Couverture de code mesurée
 - [ ] Clippy en CI avec zéro avertissement
 - [ ] Lint JS minimal sans dépendance (règles maison)
@@ -419,8 +419,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Captures d'écran Windows comparées à une référence
 - [ ] Tests de régression visuelle des pages internes
 - [ ] Test de démarrage hors ligne
-- [ ] Test avec un nom d'utilisateur accentué
-- [ ] Test avec un chemin contenant des espaces
+- [x] Test avec un nom d'utilisateur accentué
+- [x] Test avec un chemin contenant des espaces
 - [ ] Test de démarrage avec ports occupés
 - [ ] Test de récupération après plantage
 - [ ] Test de la veille des onglets dans le vrai navigateur
@@ -614,7 +614,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Répondre aux problèmes signalés dans les notes de version
 - [x] Numérotation de version cohérente partout (0.6.x)
 - [ ] Changelog visible depuis le navigateur
-- [ ] Badge « préversion » dans l'interface tant que non stable
+- [x] Badge « préversion » dans l'interface tant que non stable
 - [ ] Sondage d'usage optionnel et anonyme désactivé par défaut
 - [x] Remerciements aux projets utilisés (Gecko, uBlock)
 - [ ] Page de statut des services (aucun serveur requis, le dire)
@@ -649,7 +649,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Plein écran sans barres (F11) documenté
 - [ ] Indicateur de chargement plus visible
 - [ ] Retour haptique / sonore désactivé par défaut
-- [ ] Couleur d'accent appliquée aux cases à cocher des pages internes
+- [x] Couleur d'accent appliquée aux cases à cocher des pages internes
 - [ ] Texte des boutons cohérent (verbe d'action)
 - [ ] Messages de confirmation non bloquants (toasts)
 - [x] Raccourci pour ouvrir les Réglages OxideFox (Ctrl+,)

@@ -48,6 +48,68 @@ const MAX_HEADER_LINE: usize = 8 * 1024;
 /// (an idle half-open socket must not hold a thread forever).
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// An open connection that sends nothing for this long is closed. The HUD
+/// pings every 15 seconds and reconnects by itself; a dead peer (a laptop
+/// that slept, a killed agent) no longer holds a thread forever.
+pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Requests one connection may send per second before it is slowed down.
+/// Far above what the HUD or an agent needs; a runaway loop gets
+/// back-pressure instead of starving the other clients.
+pub const MAX_REQUESTS_PER_SEC: u32 = 1000;
+
+/// Per-connection request pacing (see [`MAX_REQUESTS_PER_SEC`]).
+#[derive(Debug)]
+pub struct Pacer {
+    window: Instant,
+    count: u32,
+    limit: u32,
+}
+
+impl Pacer {
+    /// A pacer allowing `limit` requests per second.
+    pub fn new(limit: u32) -> Self {
+        Pacer::starting_at(limit, Instant::now())
+    }
+
+    /// [`Pacer::new`] with its first window starting at `now`.
+    pub fn starting_at(limit: u32, now: Instant) -> Self {
+        Pacer {
+            window: now,
+            count: 0,
+            limit: limit.max(1),
+        }
+    }
+
+    /// Count one request at `now`; returns how long to wait before
+    /// serving it (zero while under the limit).
+    pub fn delay(&mut self, now: Instant) -> std::time::Duration {
+        let second = std::time::Duration::from_secs(1);
+        if now.duration_since(self.window) >= second {
+            self.window = now;
+            self.count = 0;
+        }
+        self.count += 1;
+        if self.count <= self.limit {
+            std::time::Duration::ZERO
+        } else {
+            // Wait for the next window, which then counts this request.
+            let wait = second.saturating_sub(now.duration_since(self.window));
+            self.window += second;
+            self.count = 1;
+            wait
+        }
+    }
+
+    /// [`Pacer::delay`] and sleep for it.
+    fn pace(&mut self) {
+        let wait = self.delay(Instant::now());
+        if !wait.is_zero() {
+            thread::sleep(wait);
+        }
+    }
+}
+
 /// `read_line` that refuses lines longer than `limit` bytes instead of
 /// buffering whatever the peer sends (a newline-free stream would otherwise
 /// grow without bound).
@@ -533,12 +595,14 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     }
 
     // Line protocol: agents may keep the connection open between calls.
-    let _ = stream.set_read_timeout(None);
+    let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
     Stats::bump(&server.stats.line);
+    let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
     loop {
         let trimmed = line.trim();
         if !trimmed.is_empty() {
+            pacer.pace();
             let out = format!("{}\n", server.handle_text(trimmed));
             stream.write_all(out.as_bytes())?;
             stream.flush()?;
@@ -611,8 +675,9 @@ fn handle_http(
         if from_extension {
             Stats::bump(&server.stats.extension);
         }
-        // The HUD's socket stays open for the whole session.
-        let _ = stream.set_read_timeout(None);
+        // The HUD's socket stays open for the whole session (it pings
+        // every 15 s); a silent peer is dropped after IDLE_TIMEOUT.
+        let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
         return websocket_loop(reader, stream, server);
     }
 
@@ -665,9 +730,11 @@ fn websocket_loop(
     mut stream: TcpStream,
     server: &Server,
 ) -> io::Result<()> {
+    let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     loop {
         match ws::read_message(&mut reader) {
             Ok(Message::Text(text)) => {
+                pacer.pace();
                 let out = server.handle_text(&text);
                 ws::write_text(&mut stream, &out)?;
             }
@@ -685,7 +752,16 @@ fn websocket_loop(
                 let _ = stream.write_all(&ws::encode_frame(0x8, &1000u16.to_be_bytes()));
                 break;
             }
-            Err(_) => break,
+            Err(err) => {
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) {
+                    // 1001: going away (idle for too long).
+                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                }
+                break;
+            }
         }
     }
     Ok(())
@@ -904,6 +980,26 @@ mod tests {
         let req = RpcRequest::new(2, "health.status", Json::Null);
         let res = server().dispatch(&req);
         assert_eq!(res.result.unwrap()["capability_count"], Json::Number(15.0));
+    }
+
+    #[test]
+    fn the_pacer_slows_a_flood_down_without_rejecting_it() {
+        let start = Instant::now();
+        let mut pacer = Pacer::starting_at(3, start);
+        for _ in 0..3 {
+            assert!(pacer.delay(start).is_zero());
+        }
+        let wait = pacer.delay(start + std::time::Duration::from_millis(400));
+        assert_eq!(wait, std::time::Duration::from_millis(600));
+        // The next window already counts the delayed request.
+        let later = start + std::time::Duration::from_millis(1000);
+        assert!(pacer.delay(later).is_zero());
+        assert!(pacer.delay(later).is_zero());
+        assert!(!pacer.delay(later).is_zero());
+        // After a quiet second everything is allowed again.
+        assert!(pacer
+            .delay(start + std::time::Duration::from_secs(5))
+            .is_zero());
     }
 
     #[test]

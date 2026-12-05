@@ -566,6 +566,15 @@ pub fn pick_daemon_port(preferred: u16) -> Option<(u16, bool)> {
         })
 }
 
+/// The first of `preferred` and the 19 ports after it that is free on
+/// 127.0.0.1, never `avoid` (the daemon's port).
+pub fn pick_free_port(preferred: u16, avoid: u16) -> Option<u16> {
+    (0..20u16)
+        .filter_map(|i| preferred.checked_add(i))
+        .filter(|&port| port != avoid)
+        .find(|&port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
+}
+
 /// Read `config.json` (writing a documented default file on first run) and
 /// `user-overrides.js`.
 pub fn load_settings(
@@ -731,6 +740,21 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             log("warning: an installed Firefox does not read OxideFox policies, so the HUD will look for the daemon on its default port");
         }
     }
+    // Debugger port (only used to install the HUD over RDP): the next free
+    // one when another program holds it.
+    let rdp_port = if rdp {
+        match pick_free_port(rdp_port, daemon_port) {
+            Some(port) if port != rdp_port => {
+                log(&format!(
+                    "warning: port {rdp_port} is taken by another program; the debugger uses {port}"
+                ));
+                port
+            }
+            _ => rdp_port,
+        }
+    } else {
+        rdp_port
+    };
 
     let host = Arc::new(
         BrowserHost::new(
@@ -1158,6 +1182,29 @@ mod tests {
         } else {
             assert_eq!(dir, PathBuf::from("/home/a/.local/share/oxidefox/profile"));
         }
+    }
+
+    #[test]
+    fn a_busy_daemon_port_moves_to_the_next_free_one() {
+        // A foreign program holds the preferred port and never answers.
+        let squatter = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let busy = squatter.local_addr().unwrap().port();
+        match pick_daemon_port(busy) {
+            Some((port, running)) => {
+                assert!(port > busy, "the busy port is skipped");
+                assert!(!running, "a squatter is not an OxideFox daemon");
+            }
+            None => panic!("a free port follows {busy}"),
+        }
+    }
+
+    #[test]
+    fn the_debugger_port_skips_busy_ports_and_the_daemon() {
+        let squatter = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let busy = squatter.local_addr().unwrap().port();
+        let next = busy.checked_add(1).unwrap();
+        let picked = pick_free_port(busy, next).unwrap();
+        assert!(picked > next, "skips the busy port and the daemon's");
     }
 
     #[test]

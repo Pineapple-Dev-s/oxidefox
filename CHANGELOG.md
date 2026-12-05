@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Update history: checks, downloads, installs and failures are recorded (`<data>/update/history.txt`, last 40) and the last 10 are shown under Settings > System > Updates (`browser.update.get` → `history`).
 - m01 captures in the sidebar show when they were taken and can be deleted one by one or all at once.
 - Many open tabs: at 60 tabs one notification points at tab sleep and the Shift+Esc task manager; it comes back only after dropping below 45.
 - m07 frame radar: "Copy report" (JSON) and "Copy as Markdown" (timing table, animation loops, GPU contexts and shaders without their sources, warnings) in the panel.

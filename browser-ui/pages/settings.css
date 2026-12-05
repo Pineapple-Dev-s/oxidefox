@@ -494,3 +494,21 @@ button.link:focus-visible {
   background: #dc2626;
   color: #fff;
 }
+
+/* ---- Update history (Settings > System > Updates) ---- */
+
+.update-history {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.update-history summary {
+  cursor: pointer;
+}
+
+.update-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-family: var(--ox-mono, ui-monospace, monospace);
+}

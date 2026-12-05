@@ -549,9 +549,57 @@ pub fn disk_full_error(free: Option<u64>, needed: u64) -> Option<String> {
     })
 }
 
+/// Lines kept in the update history (`<update dir>/history.txt`).
+const HISTORY_LINES: usize = 40;
+
+/// Append `event` to the update history, with the time; the oldest lines
+/// go beyond [`HISTORY_LINES`]. Best effort.
+pub fn record(data_dir: &Path, event: &str) {
+    let dir = update_dir(data_dir);
+    let path = dir.join("history.txt");
+    let mut lines: Vec<String> = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let event = event.replace(['\r', '\n'], " ");
+    lines.push(format!("{} {event}", crate::resilience::timestamp(now)));
+    let skip = lines.len().saturating_sub(HISTORY_LINES);
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(&path, lines[skip..].join("\n") + "\n");
+}
+
+/// The update history, newest first.
+pub fn history(data_dir: &Path) -> Vec<String> {
+    let text = fs::read_to_string(update_dir(data_dir).join("history.txt")).unwrap_or_default();
+    text.lines().rev().map(str::to_string).collect()
+}
+
 /// Download, verify and extract `release` into the staging folder; returns
-/// the staged release folder.
+/// the staged release folder. The outcome goes to the [`history`].
 pub fn stage(
+    release: &Release,
+    data_dir: &Path,
+    log: &mut dyn FnMut(&str),
+) -> Result<PathBuf, String> {
+    let out = stage_inner(release, data_dir, log);
+    match &out {
+        Ok(_) => record(
+            data_dir,
+            &format!("{} downloaded and verified", release.tag),
+        ),
+        Err(err) if err == CANCELLED => {
+            record(data_dir, &format!("{} download paused", release.tag))
+        }
+        Err(err) => record(data_dir, &format!("{} download failed: {err}", release.tag)),
+    }
+    out
+}
+
+fn stage_inner(
     release: &Release,
     data_dir: &Path,
     log: &mut dyn FnMut(&str),
@@ -675,8 +723,22 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Install a staged update into `install_dir` (the folder holding `gecko/`).
-/// The engine must be stopped. Returns the installed tag.
+/// The engine must be stopped. Returns the installed tag. The outcome goes
+/// to the [`history`].
 pub fn apply(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
+    let out = apply_inner(data_dir, install_dir);
+    match &out {
+        Ok(Some(tag)) => record(data_dir, &format!("{tag} installed")),
+        Ok(None) => {}
+        Err(err) => record(
+            data_dir,
+            &format!("install failed, previous version kept: {err}"),
+        ),
+    }
+    out
+}
+
+fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
     let Some(tag) = pending(data_dir) else {
         return Ok(None);
     };
@@ -834,6 +896,26 @@ mod tests {
             None
         );
         assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+    }
+
+    #[test]
+    fn the_update_history_keeps_the_newest_lines_first() {
+        let data =
+            std::env::temp_dir().join(format!("oxidefox-update-history-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        assert!(history(&data).is_empty());
+        for i in 0..(HISTORY_LINES + 5) {
+            record(&data, &format!("event {i}\nsecond line"));
+        }
+        let lines = history(&data);
+        assert_eq!(lines.len(), HISTORY_LINES);
+        assert!(
+            lines[0].ends_with(&format!(" event {} second line", HISTORY_LINES + 4)),
+            "{}",
+            lines[0]
+        );
+        assert!(lines.last().unwrap().ends_with(" event 5 second line"));
+        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]

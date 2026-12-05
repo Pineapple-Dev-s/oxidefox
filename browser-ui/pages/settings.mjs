@@ -619,6 +619,24 @@ function updateRow(state, version) {
     button.dataset.ready = "1";
   };
   const { row, small, button } = actionRow(L.updates, L.version(version), L.checkUpdates, "update-now");
+  // What happened to past updates (checks, downloads, installs, failures).
+  const history = document.createElement("details");
+  history.className = "update-history";
+  const paintHistory = (lines) => {
+    const list = Array.isArray(lines) ? lines.filter((l) => typeof l === "string") : [];
+    history.hidden = list.length === 0;
+    const summary = document.createElement("summary");
+    summary.textContent = L.updateHistory;
+    const ul = document.createElement("ul");
+    for (const line of list) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      ul.append(li);
+    }
+    history.replaceChildren(summary, ul);
+  };
+  paintHistory(state.history);
+  row.querySelector("label").append(history);
   if (state.state === "ready" && state.pending) ready(state.pending);
   button.addEventListener("click", async () => {
     if (button.dataset.ready) {
@@ -632,6 +650,7 @@ function updateRow(state, version) {
       for (;;) {
         await new Promise((r) => setTimeout(r, 1500));
         const now = await rpc("browser.update.get");
+        paintHistory(now.history);
         if (now.state === "downloading") small.textContent = L.downloadingUpdate(now.message);
         else if (now.state === "ready") return ready(now.pending ?? now.message, now.waitingFor);
         else if (now.state === "uptodate") {

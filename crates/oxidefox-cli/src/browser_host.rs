@@ -11,7 +11,7 @@
 //! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
-//! | `browser.update.get`   | —                                   | `{ state, message, pending, waitingFor, current, supported, progress }` |
+//! | `browser.update.get`   | —                                   | `{ state, message, pending, waitingFor, history, current, supported, progress }` |
 //! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending, lastError }` |
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
@@ -376,6 +376,16 @@ impl BrowserHost {
             ),
             ("pending", pending.map_or(Json::Null, Json::String)),
             (
+                "history",
+                Json::Array(
+                    crate::update::history(&self.update_home())
+                        .into_iter()
+                        .take(10)
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
+            (
                 "current",
                 Json::String(crate::personalize::release_version().into()),
             ),
@@ -441,8 +451,14 @@ impl BrowserHost {
                             Err(err) => set("error", err),
                         }
                     }
-                    Ok(None) => set("uptodate", String::new()),
-                    Err(err) => set("error", err),
+                    Ok(None) => {
+                        crate::update::record(&data, "checked: up to date");
+                        set("uptodate", String::new())
+                    }
+                    Err(err) => {
+                        crate::update::record(&data, &format!("check failed: {err}"));
+                        set("error", err)
+                    }
                 }
             })
             .map_err(|e| (ERR_SAVE_FAILED, e.to_string()))?;

@@ -1330,10 +1330,12 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
     let release = match update::check(current, stable_only) {
         Ok(Some(release)) => release,
         Ok(None) => {
+            update::record(&data, "checked: up to date");
             println!("OxideFox {current} is up to date");
             return ExitCode::SUCCESS;
         }
         Err(err) => {
+            update::record(&data, &format!("check failed: {err}"));
             eprintln!("oxidefox update: {err}");
             return ExitCode::FAILURE;
         }

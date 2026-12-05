@@ -768,11 +768,13 @@ pub fn cmd_install(rest: &[String]) -> ExitCode {
 /// default-browser registration, the "Installed apps" entry and the program
 /// folder (this one); the profiles are kept unless `--delete-data`.
 pub fn cmd_uninstall(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--delete-data", "--yes"]) {
+    let (flags, positional) = match parse_flags(rest, &["--delete-data", "--yes"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
-    let yes = flag(&flags, "--yes").is_some();
+    // `/S`: the silent switch deployment tools pass to uninstallers.
+    let yes =
+        flag(&flags, "--yes").is_some() || positional.iter().any(|a| a.eq_ignore_ascii_case("/S"));
     let Some(dir) = env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf))

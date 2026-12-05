@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Robustness: guest-session folders left behind by a crash or a power cut are deleted at the next start (never one in use); a single `launch.log` stops at 1 MB; `oxidefox-cli /S` installs silently and `uninstall /S` removes silently, for deployment tools.
 - Backups: a new `backup_dir` setting (Settings > Backups) sends them to another folder, e.g. an external drive; each profile gets its own `OxideFox backups - <name>` folder there. It is not exported with the other settings.
 - Settings > System warns when the Gecko engine is more than four weeks old (it may miss security fixes), like `oxidefox-cli doctor`; `browser.info` gains `engineAgeDays`.
 - Tab sleep: a background tab where you typed something not yet sent (a text field, a draft in a rich editor; auto-filled fields do not count) is never put to sleep.

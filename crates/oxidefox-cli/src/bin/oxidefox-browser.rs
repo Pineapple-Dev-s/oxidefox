@@ -20,6 +20,10 @@ use oxidefox_cli::launch::{self, LaunchOptions};
 use oxidefox_cli::resilience;
 use oxidefox_cli::users;
 
+/// Largest `launch.log` a single session writes (the previous ones are
+/// rotated, see `resilience::rotate_logs`).
+const LOG_CAP_BYTES: usize = 1 << 20;
+
 fn log_path() -> PathBuf {
     launch::default_profile_dir(&|name| std::env::var(name).ok())
         .parent()
@@ -62,12 +66,22 @@ fn main() -> ExitCode {
         .truncate(true)
         .open(&path)
         .ok();
+    let mut written = 0usize;
     let mut log = |line: &str| {
         if let Some(f) = file.as_mut() {
             // CRLF on Windows so the log reads well in any editor (old
             // Notepad versions show LF-only files as one line).
             let eol = if cfg!(windows) { "\r\n" } else { "\n" };
-            let _ = write!(f, "{} {line}{eol}", resilience::now_stamp());
+            // A session that runs for weeks must not fill the disk: past
+            // the cap, one last line says so and the rest is dropped.
+            if written < LOG_CAP_BYTES {
+                let entry = format!("{} {line}{eol}", resilience::now_stamp());
+                written += entry.len();
+                let _ = f.write_all(entry.as_bytes());
+                if written >= LOG_CAP_BYTES {
+                    let _ = write!(f, "(log full: later lines are not written){eol}");
+                }
+            }
         }
         if !cfg!(windows) {
             eprintln!("oxidefox: {line}");
@@ -87,6 +101,16 @@ fn main() -> ExitCode {
     }
     if guest.is_some() {
         log("guest session: everything is deleted when the browser closes");
+    }
+    // Guest folders a crash or a power cut left in the temporary folder.
+    let stale = oxidefox_cli::users::clean_stale_guests(
+        &std::env::temp_dir(),
+        std::time::Duration::from_secs(600),
+    );
+    if stale > 0 {
+        log(&format!(
+            "removed {stale} guest folder(s) left by an earlier crash"
+        ));
     }
     let code = match launch::run(&options, &mut log) {
         Ok(_) => ExitCode::SUCCESS,

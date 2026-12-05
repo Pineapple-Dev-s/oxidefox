@@ -75,6 +75,10 @@ fn main() -> ExitCode {
         print_usage();
         return ExitCode::from(1);
     }
+    // `oxidefox-cli /S`: the silent-install switch of deployment tools.
+    if args[1].eq_ignore_ascii_case("/S") {
+        args[1] = "install".into();
+    }
     match args[1].as_str() {
         "status" => cmd_status(&args[2..]),
         "capabilities" => cmd_capabilities(),
@@ -359,7 +363,7 @@ const USAGE: &[&str] = &[
     "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
     "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
     "  oxidefox memory [--json]             memory used by the running browser",
-    "  oxidefox install [--desktop]         install this folder for the current user (no admin rights)",
+    "  oxidefox install [--desktop]         install this folder for the current user (no admin rights; /S also works)",
     "  oxidefox uninstall [--delete-data] [--yes]  remove OxideFox (profiles kept unless --delete-data)",
     "  (status, version, doctor, users list, backup list and cache size take --json)",
     "  oxidefox import-firefox [--list] [--from <profile dir>]",

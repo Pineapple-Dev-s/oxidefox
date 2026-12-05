@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **222 faits** (cochés) et **288 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **228 faits** (cochés) et **282 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -20,7 +20,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 |---|---|---|
 | Démarrage et installation Windows | 27 | 40 |
 | Mises à jour | 9 | 20 |
-| Mémoire et performances | 17 | 40 |
+| Mémoire et performances | 18 | 40 |
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 13 | 20 |
@@ -33,7 +33,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Profils | 6 | 10 |
 | Sauvegardes | 7 | 10 |
 | Qualité du code | 3 | 15 |
-| Tests et CI | 4 | 20 |
+| Tests et CI | 6 | 20 |
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
 | Téléchargements | 3 | 10 |
@@ -42,16 +42,16 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Extensions | 2 | 10 |
 | Synchronisation | 1 | 5 |
 | Réseau et compatibilité web | 1 | 10 |
-| Entreprise et politiques | 7 | 10 |
+| Entreprise et politiques | 8 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
-| Robustesse | 4 | 15 |
+| Robustesse | 5 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 5 | 10 |
-| Détails d'ergonomie | 13 | 20 |
+| Détails d'ergonomie | 14 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **222** | **510** |
+| **Total** | **228** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -137,7 +137,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Alléger la page de démarrage (moins de JS au premier affichage)
 - [ ] Différer le chargement des modules m11/m13 de la page d'arrière-plan
 - [x] Ne pas interroger le démon toutes les 15 s quand rien n'est ouvert
-- [ ] Réduire les journaux écrits sur disque
+- [x] Réduire les journaux écrits sur disque
 - [ ] Compresser les sauvegardes de profil
 - [x] Limiter le cache disque à une taille raisonnable (ex. 256 Mo)
 - [x] Désactiver la télémétrie restante côté Gecko (déjà en grande partie)
@@ -418,10 +418,10 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Test multi-profils sous Windows
 - [ ] Captures d'écran Windows comparées à une référence
 - [ ] Tests de régression visuelle des pages internes
-- [ ] Test de démarrage hors ligne
+- [x] Test de démarrage hors ligne
 - [x] Test avec un nom d'utilisateur accentué
 - [x] Test avec un chemin contenant des espaces
-- [ ] Test de démarrage avec ports occupés
+- [x] Test de démarrage avec ports occupés
 - [ ] Test de récupération après plantage
 - [ ] Test de la veille des onglets dans le vrai navigateur
 - [ ] Test du niveau extrême sur des sites à connexion
@@ -539,7 +539,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 ## Entreprise et politiques
 
 - [ ] Modèle ADMX pour les politiques Windows
-- [ ] Déploiement silencieux (`/S`)
+- [x] Déploiement silencieux (`/S`)
 - [x] Verrouillage de réglages par l'administrateur
 - [x] Page d'accueil imposée par politique
 - [x] Liste blanche/noire de sites par politique
@@ -587,7 +587,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Mode sans échec accessible par raccourci (Maj au démarrage)
 - [ ] Détecter les DLL injectées connues pour faire planter Gecko
 - [ ] Surveiller l'espace disque du profil
-- [ ] Nettoyer les fichiers temporaires au démarrage
+- [x] Nettoyer les fichiers temporaires au démarrage
 - [x] Ne jamais bloquer le démarrage sur le réseau
 - [ ] Tolérer l'absence du démon (le navigateur fonctionne sans)
 - [ ] Gérer l'horloge système fausse (certificats)
@@ -645,7 +645,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Ouvrir les liens externes dans OxideFox quand il est par défaut (vérifier sous Windows)
 - [x] Clic droit « Rechercher avec » plusieurs moteurs
 - [x] Confirmation avant de quitter avec des téléchargements en cours
-- [ ] Taille de fenêtre mémorisée par profil
+- [x] Taille de fenêtre mémorisée par profil
 - [x] Plein écran sans barres (F11) documenté
 - [ ] Indicateur de chargement plus visible
 - [ ] Retour haptique / sonore désactivé par défaut

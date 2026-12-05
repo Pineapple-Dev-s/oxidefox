@@ -140,11 +140,47 @@ pub fn guest_home(env_var: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, S
     guest.accent = GUEST_ACCENT.into();
     guest.restore_session = false;
     guest.passwords = false;
+    clean_stale_guests(&std::env::temp_dir(), std::time::Duration::from_secs(600));
     let dir = std::env::temp_dir().join(format!("oxidefox-guest-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     config::save(&config::config_path(&dir), &guest)?;
     Ok(dir)
+}
+
+/// Delete the guest folders in `temp` that a crash or a power cut left
+/// behind: not this process's, not in use by a running browser (its
+/// profile is locked), and untouched for at least `quiet` (a session that
+/// is just starting has no lock yet). Returns how many were removed.
+pub fn clean_stale_guests(temp: &Path, quiet: std::time::Duration) -> usize {
+    let own = format!("oxidefox-guest-{}", std::process::id());
+    let Ok(entries) = std::fs::read_dir(temp) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(pid) = name.strip_prefix("oxidefox-guest-") else {
+            continue;
+        };
+        if name == own || pid.parse::<u32>().is_err() {
+            continue;
+        }
+        let dir = entry.path();
+        let recent = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map_or(true, |age| age < quiet);
+        if recent || crate::launch::profile_locked(&dir.join("profile")) {
+            continue;
+        }
+        if std::fs::remove_dir_all(&dir).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 /// Start `exe` (the desktop launcher) as an independent guest session.
@@ -326,6 +362,26 @@ pub fn open(exe: &Path, name: Option<&str>) -> std::io::Result<Child> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guest_folders_left_by_a_crash_are_cleaned() {
+        let temp = std::env::temp_dir().join(format!("oxidefox-guests-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        let stale = temp.join("oxidefox-guest-4242");
+        let other = temp.join("oxidefox-guest-notes");
+        let own = temp.join(format!("oxidefox-guest-{}", std::process::id()));
+        for dir in [&stale, &other, &own] {
+            std::fs::create_dir_all(dir.join("profile")).unwrap();
+        }
+        // Just created: a session may be starting.
+        assert_eq!(
+            clean_stale_guests(&temp, std::time::Duration::from_secs(600)),
+            0
+        );
+        assert_eq!(clean_stale_guests(&temp, std::time::Duration::ZERO), 1);
+        assert!(!stale.exists() && other.exists() && own.exists());
+        let _ = std::fs::remove_dir_all(&temp);
+    }
 
     #[test]
     fn port_pairs_skip_the_used_ones() {

@@ -136,6 +136,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `privacy` | `balanced`, `strict` (fingerprinting resistance, memory-only cache, strict DoH) | `balanced` |
 | `https_only` · `doh` | HTTPS-Only mode · `off`, `cloudflare`, `quad9`, `mullvad`, `nextdns`, a URL | `true` · `off` |
 | `clear_on_exit` | `none`, `cookies`, `history`, `all` | `none` |
+| `safe_browsing` · `notifications` · `full_urls` | warnings for dangerous sites and downloads (local lists) · `ask`, `block` · show `https://` and `www.` | `true` · `ask` · `false` |
 | `adblock` · `drm` · `passwords` · `restore_session` · `vertical_tabs` | `true` / `false` | uBlock Origin on, DRM off, the rest on |
 | `density` · `bookmarks_bar` | `normal`, `compact`, `touch` · `always`, `newtab`, `never` | `normal` · `newtab` |
 | `font_size` · `smooth_scrolling` | page text size 10–32 px · `true` / `false` | `16` · `true` |

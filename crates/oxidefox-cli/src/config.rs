@@ -113,6 +113,14 @@ pub struct Config {
     pub ctrl_tab_recent: bool,
     /// HTTPS-Only mode (plain-HTTP sites ask before loading).
     pub https_only: bool,
+    /// Warn before dangerous and deceptive sites and downloads (Safe
+    /// Browsing: lists of hashes downloaded and checked on the computer).
+    pub safe_browsing: bool,
+    /// Website notifications: `"ask"` (sites may ask) or `"block"` (sites
+    /// cannot even ask).
+    pub notifications: String,
+    /// Show the full address (`https://`, `www.`) in the address bar.
+    pub full_urls: bool,
     /// Search suggestions in the address bar (what you type is sent to the
     /// search engine as you type).
     pub search_suggestions: bool,
@@ -161,6 +169,9 @@ impl Default for Config {
             warn_on_close: true,
             ctrl_tab_recent: false,
             https_only: true,
+            safe_browsing: true,
+            notifications: "ask".into(),
+            full_urls: false,
             search_suggestions: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
@@ -252,6 +263,9 @@ pub fn tab_sleep_minutes(config: &Config) -> u32 {
 
 /// Accepted `autoplay` values.
 pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
+
+/// Accepted `notifications` values.
+pub const NOTIFICATIONS: &[&str] = &["ask", "block"];
 
 /// Accepted `site_theme` values.
 pub const SITE_THEMES: &[&str] = &["browser", "system", "dark", "light"];
@@ -419,6 +433,21 @@ pub const KEYS: &[KeyDoc] = &[
         key: "https_only",
         values: "true | false",
         help: "HTTPS-Only mode: plain-HTTP sites ask before loading",
+    },
+    KeyDoc {
+        key: "safe_browsing",
+        values: "true | false",
+        help: "warn before dangerous and deceptive sites and downloads (lists checked on the computer)",
+    },
+    KeyDoc {
+        key: "notifications",
+        values: "ask | block",
+        help: "website notifications: sites may ask, or they cannot even ask",
+    },
+    KeyDoc {
+        key: "full_urls",
+        values: "true | false",
+        help: "show the full address (https://, www.) in the address bar",
     },
     KeyDoc {
         key: "search_suggestions",
@@ -619,6 +648,9 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             }
         }
         "https_only" => config.https_only = want_bool(value)?,
+        "safe_browsing" => config.safe_browsing = want_bool(value)?,
+        "notifications" => config.notifications = want_choice(value, NOTIFICATIONS)?,
+        "full_urls" => config.full_urls = want_bool(value)?,
         "density" => config.density = want_choice(value, DENSITIES)?,
         "site_theme" => config.site_theme = want_choice(value, SITE_THEMES)?,
         "bookmarks_bar" => config.bookmarks_bar = want_choice(value, BOOKMARKS_BAR)?,
@@ -801,6 +833,9 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "adblock" => Json::Bool(config.adblock),
         "vertical_tabs" => Json::Bool(config.vertical_tabs),
         "https_only" => Json::Bool(config.https_only),
+        "safe_browsing" => Json::Bool(config.safe_browsing),
+        "notifications" => Json::String(config.notifications.clone()),
+        "full_urls" => Json::Bool(config.full_urls),
         "density" => Json::String(config.density.clone()),
         "site_theme" => Json::String(config.site_theme.clone()),
         "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),
@@ -1208,6 +1243,11 @@ mod tests {
             &value_from_cli("downloads_ask", "true"),
         )
         .unwrap();
+        apply(&mut c, "notifications", &Json::String("block".into())).unwrap();
+        assert!(apply(&mut c, "notifications", &Json::String("never".into())).is_err());
+        apply(&mut c, "safe_browsing", &Json::Bool(false)).unwrap();
+        apply(&mut c, "full_urls", &Json::Bool(true)).unwrap();
+        assert!(c.notifications == "block" && !c.safe_browsing && c.full_urls);
         apply(&mut c, "pip_button", &Json::Bool(false)).unwrap();
         assert!(c.downloads_ask && !c.pip_button);
         apply(&mut c, "containers", &Json::Bool(false)).unwrap();

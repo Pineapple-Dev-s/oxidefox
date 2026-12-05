@@ -37,9 +37,10 @@ user_pref("browser.tabs.crashReporting.sendReport", false);
 user_pref("browser.crashReports.unsubmittedCheck.autoSubmit2", false);
 user_pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 user_pref("browser.newtabpage.activity-stream.telemetry", false);
-// Safe Browsing phones home with URL hashes; OxideFox is a developer browser
-// that relies on its own m12 X-Ray instead. Re-enable if you browse untrusted
-// downloads with this profile.
+// Safe Browsing is off in a bare hardened profile (developer use, no list
+// downloads). The standalone browser turns the local lists back on through the
+// `safe_browsing` setting (on by default), written after this file; the remote
+// download lookup always stays off.
 user_pref("browser.safebrowsing.malware.enabled", false);
 user_pref("browser.safebrowsing.phishing.enabled", false);
 user_pref("browser.safebrowsing.downloads.enabled", false);

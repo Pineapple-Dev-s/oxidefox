@@ -294,6 +294,31 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     ));
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
 
+    // Safe Browsing: local hash lists for phishing and malware. The remote
+    // download lookup (which sends file metadata) stays off.
+    for pref in [
+        "browser.safebrowsing.malware.enabled",
+        "browser.safebrowsing.phishing.enabled",
+        "browser.safebrowsing.downloads.enabled",
+    ] {
+        out.push((pref, Pref::Bool(config.safe_browsing)));
+    }
+    out.push((
+        "browser.safebrowsing.downloads.remote.enabled",
+        Pref::Bool(false),
+    ));
+    // 0 = ask, 2 = block (sites cannot show the permission prompt).
+    out.push((
+        "permissions.default.desktop-notification",
+        Pref::Int(if config.notifications == "block" {
+            2
+        } else {
+            0
+        }),
+    ));
+    out.push(("browser.urlbar.trimURLs", Pref::Bool(!config.full_urls)));
+    out.push(("browser.urlbar.trimHttps", Pref::Bool(!config.full_urls)));
+
     // HTTPS-Only mode.
     out.push((
         "dom.security.https_only_mode",

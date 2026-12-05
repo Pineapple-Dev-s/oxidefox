@@ -115,6 +115,7 @@ export const KEYBOARD = Object.freeze({
   "slop-xray": "slop-xray",
   "test-armory": "test-armory",
   "zen-mode": "zen-mode",
+  "open-settings": "open-settings",
 });
 
 /**

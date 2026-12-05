@@ -69,6 +69,10 @@
     "zen-mode": {
       "suggested_key": { "default": "Alt+Shift+Z" },
       "description": "m15 — toggle borderless Zen mode"
+    },
+    "open-settings": {
+      "suggested_key": { "default": "Ctrl+Comma", "mac": "Alt+Comma" },
+      "description": "Open the OxideFox settings"
     }
   },
   "permissions": [

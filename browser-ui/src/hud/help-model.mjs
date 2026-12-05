@@ -73,7 +73,8 @@ export const HELP = Object.freeze({
         title: "Lecture, PDF et médias",
         body: [
           [
-            "Mode lecture (F9) : police, taille, largeur et thème réglables ; lecture à voix haute sur l'ordinateur.",
+            "Mode lecture (F9) : police, taille, largeur et thème réglables ; lecture à voix haute sur l'ordinateur. Il ne garde que le texte et les images de l'article.",
+            "Mode Zen (Alt+Shift+Z) : plein écran sans barres, avec un minuteur de 25 minutes de concentration suivi de 5 minutes de pause (une notification à chaque étape).",
             "PDF : surligner, dessiner, écrire, ajouter une image ou une signature, puis enregistrer.",
             "Traduction des pages sur l'ordinateur (rien n'est envoyé) quand une page est dans une autre langue.",
             "Lecture automatique : muette jusqu'au clic par défaut ; exception par site dans le panneau du cadenas.",
@@ -228,7 +229,8 @@ export const HELP = Object.freeze({
         title: "Reading, PDF and media",
         body: [
           [
-            "Reader view (F9): font, size, width and theme; read-aloud on the computer.",
+            "Reader view (F9): font, size, width and theme; read-aloud on the computer. It keeps only the article's text and images.",
+            "Zen mode (Alt+Shift+Z): full screen without bars, with a 25-minute focus timer followed by a 5-minute break (a notification at each step).",
             "PDF: highlight, draw, write, add an image or a signature, then save.",
             "On-device page translation (nothing is sent) when a page is in another language.",
             "Autoplay: silent until clicked by default; per-site exception in the padlock panel.",

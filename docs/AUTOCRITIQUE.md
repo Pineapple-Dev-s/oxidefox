@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **241 faits** (cochés) et **269 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **244 faits** (cochés) et **266 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -25,7 +25,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Réglages | 11 | 20 |
 | Onglets et fenêtres | 14 | 20 |
 | Vie privée et sécurité | 16 | 30 |
-| HUD et outils développeur | 8 | 25 |
+| HUD et outils développeur | 9 | 25 |
 | Démon et API | 11 | 20 |
 | CLI | 14 | 15 |
 | Interface du navigateur (chrome) | 5 | 15 |
@@ -38,7 +38,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Site web | 0 | 10 |
 | Téléchargements | 3 | 10 |
 | Favoris et historique | 2 | 10 |
-| Lecture, PDF et médias | 6 | 10 |
+| Lecture, PDF et médias | 8 | 10 |
 | Extensions | 4 | 10 |
 | Synchronisation | 1 | 5 |
 | Réseau et compatibilité web | 1 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **241** | **510** |
+| **Total** | **244** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -290,7 +290,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Remplissage de formulaires : jeux de données français
 - [ ] Audit de performance (m07) exportable
 - [x] Réseau → code (m08) : générer fetch et curl
-- [ ] Mode Zen : minuteur Pomodoro
+- [x] Mode Zen : minuteur Pomodoro
 - [ ] Tous les outils accessibles au clavier
 
 ## Démon et API
@@ -491,7 +491,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## Lecture, PDF et médias
 
-- [ ] Mode lecture amélioré (police, largeur)
+- [x] Mode lecture amélioré (police, largeur)
 - [x] Lecteur PDF : annotations et signature (Gecko natif) mises en avant
 - [x] Picture-in-Picture (déjà) : raccourci clavier documenté
 - [x] Contrôles média globaux (touches multimédia)
@@ -500,7 +500,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Traduction des pages (déjà) : langue par défaut réglable
 - [x] Lecture à voix haute du mode lecture
 - [x] Zoom par site mémorisé
-- [ ] Mode « focus » qui masque les distractions d'une page
+- [x] Mode « focus » qui masque les distractions d'une page
 
 ## Extensions
 

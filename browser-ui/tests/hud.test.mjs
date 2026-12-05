@@ -497,3 +497,23 @@ test("a captured request replays as curl and fetch, without browser or secret he
   assert.match(r.fetch, /^\/\/ Redacted, add by hand: authorization\nconst res = await fetch\("http:\/\/localhost:3000\/api\/notes\?x=1", \{ method: "POST", headers: \{"content-type":"application\/json"\}, body: /);
   assert.equal(replayCommands({ method: "GET", url: "https://x.example/" }).curl, "curl 'https://x.example/'");
 });
+
+test("Zen mode runs a Pomodoro: focus, then a break, cancelled on leaving", async () => {
+  const { FOCUS_MINUTES, BREAK_MINUTES } = await import("../src/hud/background.mjs");
+  const { browser } = fakeBrowser();
+  const pending = new Map();
+  let next = 1;
+  const timers = { setTimeout: (f, ms) => (pending.set(next, { f, ms }), next++), clearTimeout: (id) => pending.delete(id), setInterval: () => 0 };
+  const shown = [];
+  browser.notifications = { create: async (id, o) => shown.push(o.message), onClicked: { addListener() {} } };
+  browser.i18n = { getUILanguage: () => "fr-FR" };
+  const bg = createBackground(browser, { ...offlineDeps(), timers });
+  const on = await bg.runCommand("zen-mode");
+  assert.equal(on.focusMinutes, FOCUS_MINUTES);
+  const focus = [...pending.values()].filter((t) => t.ms >= FOCUS_MINUTES * 60_000);
+  assert.deepEqual(focus.map((t) => t.ms), [FOCUS_MINUTES * 60_000, (FOCUS_MINUTES + BREAK_MINUTES) * 60_000]);
+  focus[0].f();
+  assert.match(shown[0], /25 minutes de concentration/);
+  await bg.runCommand("zen-mode");
+  assert.equal([...pending.values()].filter((t) => t.ms >= FOCUS_MINUTES * 60_000).length, 0, "cancelled on leaving");
+});

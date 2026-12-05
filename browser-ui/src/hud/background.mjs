@@ -68,9 +68,37 @@ const fail = (error, fields = {}) => ({ ok: false, error: String(error?.message 
  * @param {any} browser  The WebExtension `browser` namespace (or a fake).
  * @param {{ WebSocketImpl?: typeof WebSocket, fetch?: typeof fetch, timers?: object, now?: () => number }} [deps]
  */
+/** Length of a Zen-mode focus period (a Pomodoro), in minutes. */
+export const FOCUS_MINUTES = 25;
+/** Length of the break after it, in minutes. */
+export const BREAK_MINUTES = 5;
+
 export function createBackground(browser, deps = {}) {
   const fetchImpl = deps.fetch ?? ((...a) => globalThis.fetch(...a));
   let previousWindowState = "normal";
+  /** The Zen mode's focus timer (Pomodoro): pending timeout ids. */
+  let focusTimers = [];
+  /** Stop the focus timer. */
+  function stopFocus() {
+    const timers = deps.timers ?? globalThis;
+    for (const id of focusTimers) timers.clearTimeout?.(id);
+    focusTimers = [];
+  }
+  /**
+   * Start the focus timer: a notification after {@link FOCUS_MINUTES} of
+   * work, another when the {@link BREAK_MINUTES} break is over.
+   */
+  function startFocus() {
+    stopFocus();
+    const timers = deps.timers ?? globalThis;
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const notify = (message) =>
+      browser.notifications?.create?.(`focus:${Date.now()}`, { type: "basic", title: "OxideFox Zen", message, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
+    focusTimers.push(
+      timers.setTimeout(() => notify(fr ? `${FOCUS_MINUTES} minutes de concentration : faites une pause de ${BREAK_MINUTES} minutes.` : `${FOCUS_MINUTES} minutes of focus: take a ${BREAK_MINUTES}-minute break.`), FOCUS_MINUTES * 60_000),
+      timers.setTimeout(() => notify(fr ? "Pause terminée : on s'y remet ?" : "Break over: back to it?"), (FOCUS_MINUTES + BREAK_MINUTES) * 60_000),
+    );
+  }
 
   const broadcast = (message) => {
     try {
@@ -247,7 +275,10 @@ export function createBackground(browser, deps = {}) {
         const entering = win.state !== "fullscreen";
         if (entering) previousWindowState = win.state === "minimized" ? "normal" : win.state;
         await browser.windows.update(win.id, { state: entering ? "fullscreen" : previousWindowState });
-        return ok({ command: id, zen: entering });
+        // A Pomodoro runs while in Zen mode.
+        if (entering) startFocus();
+        else stopFocus();
+        return ok({ command: id, zen: entering, focusMinutes: entering ? FOCUS_MINUTES : 0 });
       }
       case "hard-reload":
         if (!tab) return fail("no active tab");

@@ -3,6 +3,19 @@
 All notable changes to OxideFox. Versions are preview releases; the download
 for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases).
 
+## Unreleased
+
+- Settings: downloads folder, close a tab by double-click, separate search bar, interface text size (100–200 %), sites whose tabs never sleep, backup frequency and number kept, and an update channel (`stable` skips pre-releases); a new Backups section on the settings page.
+- Backups: every backup carries a `SHA256SUMS.txt`; a damaged backup is refused before a restore; `oxidefox-cli backup verify [name]`; `backup list` shows the total size.
+- `oxidefox-cli import-firefox [--list] [--from <dir>]`: bookmarks, history, passwords (with their key), cookies, form history, permissions and per-site zoom from a Firefox profile, after backing up the OxideFox profile.
+- CLI: `cache [size | clear]`, `help <command>`, "did you mean" for mistyped commands, `completions <bash | powershell>`; `doctor` reports portable mode.
+- Portable mode: an empty `portable.txt` next to `OxideFox.exe` keeps all data in a `data` folder beside it; `OXIDEFOX_HOME` moves it anywhere.
+- Enterprise: an `admin-policies.json` next to `OxideFox.exe` is merged over the generated policies at every start (website filter, locked preferences, proxy, certificates…); see `docs/ENTERPRISE.md`.
+- Daemon: `health.status` reports `api_version`, `errors_total`, `open_connections` and calls per method.
+- Browser: F1 opens a built-in help page (French and English, searchable); native Gecko features turned on: tab groups, tab hover previews, split view, open-tab suggestions, PDF highlight and signature, read aloud, full-page screenshots, media keys, password generator, an "insecure" label on HTTP pages, a warning before quitting with downloads running, automatic HTML export of bookmarks; Firefox accounts are turned off explicitly.
+- Docs and examples: `docs/API.md`, `docs/GUIDE.fr.md`, `docs/ENTERPRISE.md`, `docs/ROADMAP.md`, `THIRD-PARTY.md`; Python and Node clients and an MCP server for AI agents in `examples/` (also shipped in the release archives).
+- Smaller binaries: the release profile uses LTO and size optimisation (launcher 2.5 MB → 1.9 MB); `launch.log` uses CRLF on Windows.
+
 ## 0.6.2-preview.1
 
 - Windows: a clear message (in French on French systems) when OxideFox is run from inside the `.zip` instead of an extracted folder; the most common start errors are explained in French in the error dialog.

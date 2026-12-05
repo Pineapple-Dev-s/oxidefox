@@ -1,0 +1,125 @@
+# OxideFox daemon API
+
+The OxideFox daemon is a small Rust process (about 5 MB of memory) that
+starts with the browser and listens on **`127.0.0.1:9477`** (the
+`daemon_port` setting; the launcher picks the next free port when it is
+taken). It speaks **JSON-RPC 2.0** and is what the HUD, the CLI and AI
+agents use to reach the browser's capabilities.
+
+- Contract version: **`api_version` "1.0"**, reported by `health.status`.
+  It changes only for an incompatible change; new methods and new result
+  fields keep it. Clients should ignore fields they do not know.
+- Everything is local: the daemon binds to loopback only and never makes a
+  network request on its own (the update check is done by the launcher).
+
+## Connecting
+
+One port, three framings of the same messages; the daemon tells them apart
+from the first line of each connection.
+
+| Framing | How | Typical client |
+|---|---|---|
+| Line | TCP, one JSON document per line, both ways | scripts, agents (`nc 127.0.0.1 9477`) |
+| WebSocket | `GET /` with `Upgrade: websocket`, one JSON document per text message | the HUD extension |
+| HTTP | `POST /rpc` with a JSON body; `GET /health` for a liveness probe | `curl`, the MCP server |
+
+```sh
+curl -s http://127.0.0.1:9477/rpc -d '{"jsonrpc":"2.0","id":1,"method":"health.status"}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | nc -q1 127.0.0.1 9477
+```
+
+Ready-made clients: [`examples/python`](../examples/python),
+[`examples/node`](../examples/node), and an MCP server for AI agents in
+[`examples/mcp`](../examples/mcp).
+
+### Limits and guards
+
+- `Host` must be a loopback name (`127.0.0.1`, `localhost`, `[::1]`), which
+  defeats DNS rebinding. Browser `Origin`s are refused unless they are
+  extensions (`moz-extension://`, `chrome-extension://`) or listed with
+  `oxidefox serve --allow-origin`. Clients that send no `Origin` (scripts,
+  agents) are served.
+- One message is at most 16 MiB; JSON nesting is limited to 128 levels.
+- At most 256 connections at once (the next ones get `503`); the first
+  request line and headers must arrive within 10 seconds.
+- WebSocket pings are answered with pongs; binary frames close the
+  connection with code 1003.
+
+Any program running as the same user can reach the daemon: it is a local
+service with the same trust level as the user's own files.
+
+## Messages
+
+Requests and responses follow JSON-RPC 2.0. `params` may be omitted when a
+method takes none.
+
+```json
+{"jsonrpc": "2.0", "id": 7, "method": "capability.execute", "params": {"id": "m11", "query": "zen"}}
+{"jsonrpc": "2.0", "id": 7, "result": {"active_command": "zen-mode", "commands": 24, "...": "..."}}
+{"jsonrpc": "2.0", "id": 8, "error": {"code": -32601, "message": "unknown method 'nope'"}}
+```
+
+### Error codes
+
+| Code | Meaning |
+|---|---|
+| `-32700` | the message is not valid JSON or not a JSON-RPC request |
+| `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
+| `-32602` | invalid parameters (the message says which) |
+| `-32010` | the launcher could not save a setting or a file (`browser.*`) |
+
+## Methods
+
+### Core
+
+| Method | Params | Result |
+|---|---|---|
+| `ping` | — | `"pong"` |
+| `health.status` | — | `daemon_up`, `version`, `api_version`, `port`, `capability_count`, `memory_mb`, `uptime_secs`, `transports`, `clients` (connections per framing since start), `requests_total`, `errors_total`, `open_connections`, `methods` (calls per method; at most 64 names, the rest under `other`) |
+| `capability.list` | — | array of `{id, name, summary, keyboard_shortcut, target_files}` |
+| `capability.describe` | `{id}` | the capability's description and parameters |
+| `capability.ping` | `{id}` | a liveness answer from one capability |
+| `capability.execute` | `{id, ...params}` | the capability's JSON result; deterministic and offline |
+
+The 15 capabilities (`m01`–`m15`) are listed by `oxidefox-cli capabilities`
+and specified in [`docs/specs`](specs).
+
+### Error feed (m03)
+
+| Method | Params | Result |
+|---|---|---|
+| `traps.push` | `{traps: [object…]}` or `{trap: object}`, optional `pageOrigin` | `{stored, collapsed, dropped, seq}` — errors are redacted (tokens, e-mails) and deduplicated |
+| `traps.recent` | `{after?: seq, limit?: 1…capacity}` (default 50) | `{traps, seq, evicted}` |
+
+### Skills and prompts vault (m09)
+
+| Method | Params | Result |
+|---|---|---|
+| `vault.upsert` | `{entry}` (an m02 `vaultEntry` works as is) | `{name, count, warnings}` |
+| `vault.remove` | `{name}` | `{removed, count}` |
+| `vault.search` | `{query, kind?, limit?, pinned?, recent?}` | ranked entries |
+
+### Browser (only when the daemon runs inside the launcher)
+
+| Method | Params | Result |
+|---|---|---|
+| `browser.info` | — | versions, engine, folders, `safeMode`, `restartNeeded` |
+| `browser.config.get` | — | `{config, keys, warnings, restartNeeded, …}`: every setting with its documentation, default and options |
+| `browser.config.set` | `{key: value, …}` | the new snapshot; invalid values are refused with `-32602` |
+| `browser.config.reset` | — | the default snapshot |
+| `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
+| `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
+| `browser.update.get` / `browser.update.start` | — | update state (`idle`, `downloading`, `ready`, `uptodate`, `error`) / start a check and download |
+| `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending}` |
+| `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
+| `browser.folder.open` | `{which: "data" \| "log" \| …}` | `{opened, path}` |
+| `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
+
+The settings keys, their values and defaults are listed by
+`oxidefox-cli config keys`.
+
+## Stability promise
+
+Within `api_version` 1.x, existing methods keep their names, parameters and
+result fields. Deprecations are announced in the
+[CHANGELOG](../CHANGELOG.md) one minor release before removal.

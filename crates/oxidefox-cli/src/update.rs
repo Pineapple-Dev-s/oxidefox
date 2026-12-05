@@ -139,7 +139,18 @@ pub struct Release {
 /// The newest release strictly newer than `current` that ships an archive
 /// ending in `suffix`. Pre-releases count only when `current` is one.
 pub fn pick_release(feed: &Json, current: &str, suffix: &str) -> Option<Release> {
-    let allow_pre = parse_version(current).map_or(true, |v| !v.pre.is_empty());
+    pick_release_on(feed, current, suffix, false)
+}
+
+/// [`pick_release`]; `stable_only` (the `"stable"` update channel) also
+/// skips pre-releases when `current` is one.
+pub fn pick_release_on(
+    feed: &Json,
+    current: &str,
+    suffix: &str,
+    stable_only: bool,
+) -> Option<Release> {
+    let allow_pre = !stable_only && parse_version(current).map_or(true, |v| !v.pre.is_empty());
     let Json::Array(releases) = feed else {
         return None;
     };
@@ -397,13 +408,14 @@ pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Ask GitHub for the newest release newer than `current`.
-pub fn check(current: &str) -> Result<Option<Release>, String> {
+/// Ask GitHub for the newest release newer than `current`; `stable_only`
+/// ignores pre-releases (the `"stable"` update channel).
+pub fn check(current: &str, stable_only: bool) -> Result<Option<Release>, String> {
     let suffix = asset_suffix().ok_or("self-update is available on Windows and Linux x64")?;
     let body = fetch(RELEASES_API, None).map_err(|e| e.to_string())?;
     let feed =
         Json::parse(body.trim()).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
-    Ok(pick_release(&feed, current, suffix))
+    Ok(pick_release_on(&feed, current, suffix, stable_only))
 }
 
 /// Download, verify and extract `release` into the staging folder; returns
@@ -641,6 +653,22 @@ mod tests {
             ]"#,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn the_stable_channel_skips_pre_releases() {
+        let feed = Json::parse(
+            r#"[{"tag_name": "v0.9.0-preview.1", "prerelease": true,
+                 "assets": [{"name": "OxideFox-v0.9.0-preview.1-windows-x64.zip", "browser_download_url": "https://d/9"}]},
+                {"tag_name": "v0.8.0", "prerelease": false,
+                 "assets": [{"name": "OxideFox-v0.8.0-windows-x64.zip", "browser_download_url": "https://d/8"}]}]"#,
+        )
+        .unwrap();
+        let suffix = "-windows-x64.zip";
+        let preview = pick_release_on(&feed, "0.7.0-preview.1", suffix, false).unwrap();
+        assert_eq!(preview.tag, "v0.9.0-preview.1");
+        let stable = pick_release_on(&feed, "0.7.0-preview.1", suffix, true).unwrap();
+        assert_eq!(stable.tag, "v0.8.0");
     }
 
     #[test]

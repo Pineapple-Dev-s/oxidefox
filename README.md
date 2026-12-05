@@ -147,6 +147,9 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `warn_on_close` · `ctrl_tab_recent` | ask before closing several tabs · Ctrl+Tab in recently used order | `true` · `false` |
 | `search_suggestions` | address-bar suggestions from the search engine (sends what you type) | `true` |
 | `shortcuts` · `check_updates` | Start-menu shortcut · start-page notice when a release is out | `true` |
+| `download_dir` · `dblclick_close` · `search_bar` | downloads folder (empty: system Downloads) · close a tab by double-click · separate search box | `""` · `false` · `false` |
+| `ui_text_scale` · `sleep_exceptions` | interface text size 100–200 % · hosts whose tabs never sleep (`mail.example.org, music.example`) | `100` · `""` |
+| `backup_every` · `backup_keep` · `update_channel` | days between automatic backups (1–90) · backups kept (1–30) · `preview` or `stable` (no pre-releases) | `7` · `5` · `preview` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
 
 ```bash
@@ -169,10 +172,14 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox doctor` | checks the engine, HUD, config, profile, ports, policies, crashes, backups and the default browser, and tells you what to fix |
 | `oxidefox default-browser [--status] [--remove]` | registers OxideFox per user, without admin rights (Windows registry under `HKCU`, `xdg-settings` on Linux); the settings page has the same button |
 | `oxidefox shortcuts [--desktop] [--remove]` | Start-menu / desktop shortcut (also refreshed automatically when the folder moves) |
-| `oxidefox backup [list \| now \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; five are kept, and a restore saves the current state first. The settings page lists them too and queues a backup or a restore for the next restart |
+| `oxidefox backup [list \| now \| verify [name] \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; every `backup_every` days, `backup_keep` are kept, each with a `SHA256SUMS.txt` that is checked before a restore (a damaged copy is refused), and a restore saves the current state first. The settings page lists them too and queues a backup or a restore for the next restart |
+| `oxidefox import-firefox [--list] [--from <dir>]` | copies bookmarks, history, passwords (with their key), cookies, form history, permissions and per-site zoom from a Firefox profile (both browsers closed; the OxideFox profile is backed up first) |
+| `oxidefox cache [size \| clear]` | how much the rebuildable caches weigh, or delete them (bookmarks and logins untouched) |
+| `oxidefox help <command>` · `oxidefox completions <bash \| powershell>` | usage of one command (typos get a "did you mean") · tab completion for your shell |
 | `oxidefox update [--check]` | self-update: downloads the newest release for this platform, checks it against the release's `SHA256SUMS.txt` and installs it (at the next start when OxideFox is running; a failed install rolls back). The start page and the settings page offer the same in one click |
 | `oxidefox profile-reset` | moves the profile aside and starts fresh |
 | `oxidefox users [list \| new <name> [--desktop] \| remove <name> [--delete-data]]` | separate OxideFox profiles (Perso, Travail…): each has its own settings, bookmarks, passwords, backups, ports, accent colour and an `OxideFox (name)` shortcut; a new profile takes the main one's language, look and search engine. Settings > System creates and opens them too |
+| portable mode | an empty `portable.txt` next to `OxideFox.exe` keeps the profile, settings, backups and logs in a `data` folder beside it (USB stick); `OXIDEFOX_HOME=<folder>` does the same for any folder |
 | `oxidefox --user <name> <command>` | runs any command (`launch`, `config`, `backup`…) for that profile; `OxideFox --user <name>` starts it |
 
 If the engine crashes at start-up twice in a row, the next start uses **safe mode**: it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
@@ -305,6 +312,11 @@ Runs the slot-boundary check, the JS/UI tests (including the HUD: manifest, rout
 - [`SECURITY.md`](SECURITY.md) — responsible disclosure.
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — community standards.
 - [`AGENTS.md`](AGENTS.md) — the contract for AI agents working in this repo.
+- [`docs/API.md`](docs/API.md) — the daemon's JSON-RPC API; clients and an MCP server in [`examples/`](examples).
+- [`docs/GUIDE.fr.md`](docs/GUIDE.fr.md) — guide de démarrage en français.
+- [`docs/ENTERPRISE.md`](docs/ENTERPRISE.md) — deploying, `admin-policies.json`, network.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/AUTOCRITIQUE.md`](docs/AUTOCRITIQUE.md) — what comes next, and every known gap.
+- [`THIRD-PARTY.md`](THIRD-PARTY.md) — Gecko, language packs, uBlock Origin and their licenses.
 
 ## License
 

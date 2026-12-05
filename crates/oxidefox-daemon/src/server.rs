@@ -14,10 +14,11 @@
 //! only loopback `Host`s and extension (or explicitly allowed) `Origin`s are
 //! served. Connections are handled on their own threads, std only.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
@@ -102,9 +103,50 @@ pub struct Stats {
     http: AtomicU64,
     extension: AtomicU64,
     requests: AtomicU64,
+    errors: AtomicU64,
+    /// Connections open right now (shared with the accept loop).
+    open: Arc<AtomicUsize>,
+    methods: Mutex<BTreeMap<String, u64>>,
 }
 
+/// Version of the JSON-RPC contract (methods and their shapes), bumped only
+/// for an incompatible change; additions keep it.
+pub const API_VERSION: &str = "1.0";
+
+/// Distinct method names counted in `health.status`; anything beyond is
+/// counted under `"other"` so a misbehaving client cannot grow the map.
+const MAX_COUNTED_METHODS: usize = 64;
+
 impl Stats {
+    /// Count one call of `method` (and an error when `failed`).
+    fn record(&self, method: &str, failed: bool) {
+        if failed {
+            Stats::bump(&self.errors);
+        }
+        let Ok(mut methods) = self.methods.lock() else {
+            return;
+        };
+        let known = methods.contains_key(method);
+        let key = if known || methods.len() < MAX_COUNTED_METHODS {
+            method
+        } else {
+            "other"
+        };
+        *methods.entry(key.to_string()).or_insert(0) += 1;
+    }
+
+    fn method_counts(&self) -> Json {
+        let Ok(methods) = self.methods.lock() else {
+            return Json::obj(vec![]);
+        };
+        Json::Object(
+            methods
+                .iter()
+                .map(|(k, v)| (k.clone(), Json::Number(*v as f64)))
+                .collect(),
+        )
+    }
+
     fn bump(counter: &AtomicU64) {
         counter.fetch_add(1, Ordering::Relaxed);
     }
@@ -265,6 +307,7 @@ impl Server {
         Json::obj(vec![
             ("daemon_up", Json::Bool(true)),
             ("version", Json::String(env!("CARGO_PKG_VERSION").into())),
+            ("api_version", Json::String(API_VERSION.into())),
             ("port", Json::Number(self.config.port as f64)),
             ("capability_count", Json::Number(self.registry.len() as f64)),
             ("memory_mb", Json::Number(resident_memory_mb())),
@@ -290,6 +333,12 @@ impl Server {
                 ]),
             ),
             ("requests_total", Json::Number(Stats::get(&s.requests))),
+            ("errors_total", Json::Number(Stats::get(&s.errors))),
+            (
+                "open_connections",
+                Json::Number(s.open.load(Ordering::Relaxed) as f64),
+            ),
+            ("methods", s.method_counts()),
         ])
     }
 
@@ -367,8 +416,15 @@ impl Server {
     pub fn handle_text(&self, text: &str) -> String {
         Stats::bump(&self.stats.requests);
         let response = match Json::parse(text.trim()).and_then(|v| RpcRequest::from_json(&v)) {
-            Ok(request) => self.dispatch(&request),
-            Err(err) => RpcResponse::err(0, ERR_PARSE_ERROR, err),
+            Ok(request) => {
+                let response = self.dispatch(&request);
+                self.stats.record(&request.method, response.error.is_some());
+                response
+            }
+            Err(err) => {
+                Stats::bump(&self.stats.errors);
+                RpcResponse::err(0, ERR_PARSE_ERROR, err)
+            }
         };
         response.to_json().to_string()
     }
@@ -377,7 +433,7 @@ impl Server {
     /// connection is handled on its own thread, with a
     /// [`CONNECTION_STACK`]-byte stack.
     pub fn serve(&self, listener: TcpListener) -> io::Result<()> {
-        let open = Arc::new(AtomicUsize::new(0));
+        let open = Arc::clone(&self.stats.open);
         for stream in listener.incoming() {
             let stream = match stream {
                 Ok(stream) => stream,
@@ -848,6 +904,31 @@ mod tests {
         let req = RpcRequest::new(2, "health.status", Json::Null);
         let res = server().dispatch(&req);
         assert_eq!(res.result.unwrap()["capability_count"], Json::Number(15.0));
+    }
+
+    #[test]
+    fn health_counts_methods_errors_and_caps_distinct_names() {
+        let srv = server();
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#);
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":3,"method":"no.such"}"#);
+        srv.handle_text("not json");
+        let h = srv.health();
+        assert_eq!(h["api_version"], Json::String(API_VERSION.into()));
+        assert_eq!(h["methods"]["ping"], Json::Number(2.0));
+        assert_eq!(h["methods"]["no.such"], Json::Number(1.0));
+        assert_eq!(h["errors_total"], Json::Number(2.0));
+        assert_eq!(h["open_connections"], Json::Number(0.0));
+        for i in 0..100 {
+            srv.handle_text(&format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"junk.{i}"}}"#
+            ));
+        }
+        let Json::Object(methods) = &srv.health()["methods"] else {
+            panic!("methods is an object");
+        };
+        assert!(methods.len() <= MAX_COUNTED_METHODS + 1);
+        assert!(methods.contains_key("other"));
     }
 
     #[test]

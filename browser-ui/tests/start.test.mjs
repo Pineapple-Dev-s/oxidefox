@@ -89,6 +89,7 @@ test("update notice: newer releases only, pre-releases for preview builds", () =
   assert.equal(newerRelease(feed, "0.4.0"), null, "stable builds ignore pre-releases");
   assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4" });
   assert.equal(newerRelease({ message: "rate limited" }, "0.1.0"), null);
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1", "stable"), { tag: "v0.4.0", url: "https://g/4" }, "the stable channel skips previews");
 });
 
 test("accent contrast matches the Rust side", () => {
@@ -253,4 +254,14 @@ test("pins: move keeps the others in order, clamps, ignores unknown URLs", () =>
   assert.equal(titles(movePin(pins, "https://b.example/", 99)), "acdb");
   assert.equal(titles(movePin(pins, "https://zzz.example/", 0)), "abcd");
   assert.equal(titles(pins), "abcd", "the input is not mutated");
+});
+
+test("help: both languages have the same sections, search folds accents", async () => {
+  const { HELP, filterHelp } = await import("../src/hud/help-model.mjs");
+  const ids = (lang) => HELP[lang].sections.map((s) => s.id);
+  assert.deepEqual(ids("fr"), ids("en"));
+  assert.equal(filterHelp(HELP.fr.sections, "").length, HELP.fr.sections.length);
+  const hits = filterHelp(HELP.fr.sections, "donnees");
+  assert.ok(hits.some((s) => s.id === "data"), "« données » found without its accent");
+  assert.deepEqual(filterHelp(HELP.en.sections, "zzzz-nothing"), []);
 });

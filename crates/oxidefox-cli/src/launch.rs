@@ -289,6 +289,12 @@ pub fn default_profile_dir(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf 
 /// The OxideFox folder in the user's data directory: `%LOCALAPPDATA%\OxideFox`,
 /// `~/Library/Application Support/OxideFox` or `~/.local/share/oxidefox`.
 pub fn data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    if let Some(home) = env_var(HOME_ENV).filter(|h| !h.trim().is_empty()) {
+        return PathBuf::from(home);
+    }
+    if let Some(root) = portable_root() {
+        return root;
+    }
     if cfg!(windows) {
         let base = env_var("LOCALAPPDATA")
             .or_else(|| env_var("APPDATA"))
@@ -305,6 +311,29 @@ pub fn data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
             })
             .join("oxidefox")
     }
+}
+
+/// Environment variable that moves every OxideFox file (profile, settings,
+/// backups, logs) to the folder it names.
+pub const HOME_ENV: &str = "OXIDEFOX_HOME";
+
+/// Marker file next to the executables that makes the install portable.
+pub const PORTABLE_MARKER: &str = "portable.txt";
+
+/// `<install>/data` when [`PORTABLE_MARKER`] sits next to the running
+/// executable: everything then lives on the USB stick or folder the
+/// install is in, nothing in the user's profile folder.
+pub fn portable_root() -> Option<PathBuf> {
+    let exe_dir = env::current_exe().ok()?.parent()?.to_path_buf();
+    portable_root_in(&exe_dir)
+}
+
+/// [`portable_root`] for an explicit install folder.
+pub fn portable_root_in(exe_dir: &Path) -> Option<PathBuf> {
+    exe_dir
+        .join(PORTABLE_MARKER)
+        .is_file()
+        .then(|| exe_dir.join("data"))
 }
 
 /// Environment variable naming the OxideFox profile to use; set from the
@@ -835,8 +864,26 @@ fn run_engine_once(
     if engine.bundled {
         if let Some(dir) = engine.dir() {
             let target = dir.join("distribution").join("policies.json");
+            let mut policies = profile::policies_json(&profile_options);
+            // An administrator's additions, next to OxideFox.exe.
+            if let Some(admin) = dir
+                .parent()
+                .map(|root| root.join(crate::personalize::ADMIN_POLICIES))
+                .filter(|p| p.is_file())
+            {
+                match fs::read_to_string(&admin)
+                    .map_err(|e| e.to_string())
+                    .and_then(|text| crate::personalize::with_admin_policies(&policies, &text))
+                {
+                    Ok(merged) => {
+                        policies = merged;
+                        log(&format!("admin policies: {}", admin.display()));
+                    }
+                    Err(err) => log(&format!("warning: {err}; admin policies ignored")),
+                }
+            }
             let written = fs::create_dir_all(dir.join("distribution"))
-                .and_then(|_| fs::write(&target, profile::policies_json(&profile_options)));
+                .and_then(|_| fs::write(&target, policies));
             match written {
                 Ok(()) => log(&format!("policies: {}", target.display())),
                 Err(err) => log(&format!(
@@ -953,15 +1000,18 @@ fn auto_backup(engine: &Engine, profile_dir: &Path, data: &Path, log: &mut dyn F
     if !backup::has_user_data(profile_dir) {
         return;
     }
+    let settings = crate::config::load(&crate::config::config_path(data)).config;
+    let keep = usize::from(settings.backup_keep);
+    let every = std::time::Duration::from_secs(u64::from(settings.backup_every) * 24 * 3600);
     let dir = backup::backups_dir(data);
     let engine_version = engine.dir().and_then(backup::engine_version);
     let profile_version = backup::profile_gecko_version(profile_dir);
     let label = match (&engine_version, &profile_version) {
         (Some(new), Some(old)) if new != old => format!("before-gecko-{new}"),
-        _ if backup::due(&dir, backup::AUTO_INTERVAL) => "auto".to_string(),
+        _ if backup::due(&dir, every) => "auto".to_string(),
         _ => return,
     };
-    match backup::create(profile_dir, &dir, &label) {
+    match backup::create_keeping(profile_dir, &dir, &label, keep) {
         Ok(done) => log(&format!(
             "backup: {} ({})",
             done.path.display(),
@@ -1108,6 +1158,26 @@ mod tests {
         } else {
             assert_eq!(dir, PathBuf::from("/home/a/.local/share/oxidefox/profile"));
         }
+    }
+
+    #[test]
+    fn oxidefox_home_and_portable_mode_move_the_data() {
+        let env = |name: &str| match name {
+            "OXIDEFOX_HOME" => Some("/mnt/usb/OxideFox-data".to_string()),
+            "HOME" => Some("/home/a".to_string()),
+            _ => None,
+        };
+        assert_eq!(
+            default_profile_dir(&env),
+            PathBuf::from("/mnt/usb/OxideFox-data/profile")
+        );
+        let install =
+            std::env::temp_dir().join(format!("oxidefox-portable-{}", std::process::id()));
+        fs::create_dir_all(&install).unwrap();
+        assert_eq!(portable_root_in(&install), None);
+        fs::write(install.join(PORTABLE_MARKER), "").unwrap();
+        assert_eq!(portable_root_in(&install), Some(install.join("data")));
+        let _ = fs::remove_dir_all(&install);
     }
 
     #[test]

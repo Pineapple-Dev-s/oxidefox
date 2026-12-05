@@ -16,6 +16,7 @@ export const START_DEFAULTS = Object.freeze({
   searchUrl: "https://duckduckgo.com/?q={q}",
   language: "auto",
   checkUpdates: true,
+  updateChannel: "preview",
   releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5",
   version: "0.0.0",
 });
@@ -49,6 +50,7 @@ export function normalizeSettings(managed, manifestVersion) {
     language: str(m.language) ?? START_DEFAULTS.language,
     checkUpdates: typeof m.checkUpdates === "boolean" ? m.checkUpdates : START_DEFAULTS.checkUpdates,
     releasesApi: web(m.releasesApi) ?? START_DEFAULTS.releasesApi,
+    updateChannel: m.updateChannel === "stable" ? "stable" : "preview",
     version: str(m.version) ?? str(manifestVersion) ?? START_DEFAULTS.version,
   };
 }
@@ -303,14 +305,15 @@ export function compareVersions(a, b) {
 /**
  * The newest published release strictly newer than `current`, from a GitHub
  * `/releases` response. Drafts are ignored; pre-releases count only when the
- * running build is itself a pre-release.
+ * running build is itself a pre-release and the channel is not `"stable"`.
  * @param {unknown} releases
  * @param {string} current
+ * @param {"preview" | "stable"} [channel] the `update_channel` setting
  * @returns {{ tag: string, url: string } | null}
  */
-export function newerRelease(releases, current) {
+export function newerRelease(releases, current, channel = "preview") {
   if (!Array.isArray(releases)) return null;
-  const allowPre = (parseVersion(current)?.pre.length ?? 0) > 0;
+  const allowPre = channel !== "stable" && (parseVersion(current)?.pre.length ?? 0) > 0;
   let best = null;
   for (const r of releases) {
     if (!r || typeof r !== "object" || r.draft || typeof r.tag_name !== "string") continue;
@@ -389,7 +392,11 @@ export const KEY_SHEET = Object.freeze({
         ["Ctrl+F", "Rechercher dans la page"],
         ["Ctrl+D", "Ajouter aux favoris"],
         ["Ctrl+H", "Historique"],
-        ["Ctrl++", "Zoom"],
+        ["Ctrl++", "Zoom (mémorisé par site)"],
+        ["Ctrl+Maj+S", "Capture d'écran"],
+        ["F9", "Mode lecture"],
+        ["F11", "Plein écran"],
+        ["Ctrl+Maj+]", "Picture-in-Picture"],
       ],
     },
     {
@@ -411,6 +418,7 @@ export const KEY_SHEET = Object.freeze({
         ["Alt+X", "Audit accessibilité"],
         ["Alt+Maj+Z", "Mode zen"],
         ["Ctrl+,", "Réglages OxideFox"],
+        ["F1", "Aide d'OxideFox"],
         ["?", "Cette aide"],
       ],
     },
@@ -433,7 +441,11 @@ export const KEY_SHEET = Object.freeze({
         ["Ctrl+F", "Find in page"],
         ["Ctrl+D", "Bookmark this page"],
         ["Ctrl+H", "History"],
-        ["Ctrl++", "Zoom"],
+        ["Ctrl++", "Zoom (remembered per site)"],
+        ["Ctrl+Shift+S", "Screenshot"],
+        ["F9", "Reader view"],
+        ["F11", "Full screen"],
+        ["Ctrl+Shift+]", "Picture-in-Picture"],
       ],
     },
     {
@@ -455,6 +467,7 @@ export const KEY_SHEET = Object.freeze({
         ["Alt+X", "Accessibility audit"],
         ["Alt+Shift+Z", "Zen mode"],
         ["Ctrl+,", "OxideFox settings"],
+        ["F1", "OxideFox help"],
         ["?", "This help"],
       ],
     },

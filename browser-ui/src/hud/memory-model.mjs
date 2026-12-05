@@ -56,14 +56,24 @@ function sharing(tab) {
 /**
  * The tabs to put to sleep now: web pages in the background for at least
  * `minutes`, never the active, pinned, audible, sharing, loading or already
- * sleeping ones.
+ * sleeping ones, nor the sites listed in `exceptions` (host names; their
+ * subdomains are kept too).
  * @param {Array<{ id: number, url?: string, active?: boolean, pinned?: boolean, audible?: boolean, discarded?: boolean, status?: string, lastAccessed?: number, sharingState?: object }>} tabs
- * @param {{ now: number, minutes: number }} options
+ * @param {{ now: number, minutes: number, exceptions?: string[] }} options
  * @returns {number[]} tab ids
  */
-export function sleepCandidates(tabs, { now, minutes }) {
+export function sleepCandidates(tabs, { now, minutes, exceptions = [] }) {
   if (!(minutes > 0)) return [];
   const before = now - minutes * 60 * 1000;
+  const keep = (url) => {
+    let host = "";
+    try {
+      host = new URL(String(url)).hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+    return exceptions.some((e) => typeof e === "string" && e && (host === e || host.endsWith(`.${e}`)));
+  };
   return (tabs ?? [])
     .filter(
       (t) =>
@@ -76,7 +86,8 @@ export function sleepCandidates(tabs, { now, minutes }) {
         t.status !== "loading" &&
         !sharing(t) &&
         typeof t.lastAccessed === "number" &&
-        t.lastAccessed <= before,
+        t.lastAccessed <= before &&
+        !keep(t.url),
     )
     .map((t) => t.id);
 }

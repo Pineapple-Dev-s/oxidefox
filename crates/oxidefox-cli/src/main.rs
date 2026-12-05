@@ -74,6 +74,16 @@ fn main() -> ExitCode {
         "logs" => commands::cmd_logs(&args[2..]),
         "version" => commands::cmd_version(),
         "open" => commands::cmd_open(&args[2..]),
+        "cache" => commands::cmd_cache(&args[2..]),
+        "import-firefox" => commands::cmd_import_firefox(&args[2..]),
+        "completions" => cmd_completions(&args[2..]),
+        "help" => match args.get(2) {
+            Some(command) => print_command_help(command),
+            None => {
+                print_usage();
+                ExitCode::SUCCESS
+            }
+        },
         "--help" | "-h" => {
             print_usage();
             ExitCode::SUCCESS
@@ -84,9 +94,156 @@ fn main() -> ExitCode {
         }
         other => {
             eprintln!("unknown command: {other}");
-            print_usage();
+            match closest_command(other) {
+                Some(guess) => eprintln!("did you mean: {} {guess}", prog()),
+                None => print_usage(),
+            }
             ExitCode::from(2)
         }
+    }
+}
+
+/// Every command name, for `help`, suggestions and shell completion.
+const COMMANDS: &[&str] = &[
+    "status",
+    "capabilities",
+    "profile-build",
+    "serve",
+    "call",
+    "install-addon",
+    "exec",
+    "launch",
+    "config",
+    "doctor",
+    "open",
+    "logs",
+    "cache",
+    "import-firefox",
+    "shortcuts",
+    "default-browser",
+    "backup",
+    "update",
+    "profile-reset",
+    "users",
+    "version",
+    "help",
+    "completions",
+];
+
+/// Levenshtein distance between two short ASCII-ish strings.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
+/// The command closest to a mistyped one (at most 2 edits away, or a
+/// command it is a prefix of).
+fn closest_command(typed: &str) -> Option<&'static str> {
+    let typed = typed.to_ascii_lowercase();
+    COMMANDS
+        .iter()
+        .map(|c| {
+            let d = if c.starts_with(typed.as_str()) && typed.len() >= 3 {
+                0
+            } else {
+                edit_distance(&typed, c)
+            };
+            (d, *c)
+        })
+        .filter(|(d, _)| *d <= 2)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, c)| c)
+}
+
+/// The usage lines of one command (its line and continuation lines).
+fn command_help(command: &str) -> Vec<&'static str> {
+    let head = format!("  oxidefox {command}");
+    let mut out = Vec::new();
+    let mut inside = false;
+    for line in USAGE {
+        if line.starts_with(&head)
+            && line[head.len()..]
+                .chars()
+                .next()
+                .map_or(true, char::is_whitespace)
+        {
+            inside = true;
+            out.push(*line);
+        } else if inside && line.starts_with("    ") && !line.trim().is_empty() {
+            out.push(*line);
+        } else {
+            inside = false;
+        }
+    }
+    out
+}
+
+/// `oxidefox help <command>`.
+fn print_command_help(command: &str) -> ExitCode {
+    let lines = command_help(command);
+    if lines.is_empty() {
+        eprintln!("unknown command: {command}");
+        if let Some(guess) = closest_command(command) {
+            eprintln!("did you mean: {} help {guess}", prog());
+        }
+        return ExitCode::from(2);
+    }
+    let p = prog();
+    println!("Usage:");
+    for line in lines {
+        println!("{}", line.replace("oxidefox ", &format!("{p} ")));
+    }
+    ExitCode::SUCCESS
+}
+
+/// A completion script for `shell` (`bash` or `powershell`).
+fn completion_script(shell: &str, program: &str) -> Option<String> {
+    let words = COMMANDS.join(" ");
+    match shell {
+        "bash" => Some(format!(
+            "# {program} completion: source this file, or save it as\n\
+             # ~/.local/share/bash-completion/completions/{program}\n\
+             _{fname}() {{\n  \
+               if [ \"$COMP_CWORD\" -eq 1 ]; then\n    \
+                 COMPREPLY=($(compgen -W \"{words}\" -- \"${{COMP_WORDS[1]}}\"))\n  \
+               fi\n\
+             }}\n\
+             complete -F _{fname} {program}\n",
+            fname = program.replace('-', "_"),
+        )),
+        "powershell" | "pwsh" => Some(format!(
+            "# {program} completion: add this to your PowerShell profile ($PROFILE)\n\
+             Register-ArgumentCompleter -Native -CommandName '{program}', '{program}.exe' -ScriptBlock {{\n    \
+                 param($wordToComplete, $commandAst, $cursorPosition)\n    \
+                 if ($commandAst.CommandElements.Count -gt 2) {{ return }}\n    \
+                 '{quoted}' -split ' ' | Where-Object {{ $_ -like \"$wordToComplete*\" }} |\n        \
+                     ForEach-Object {{ [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }}\n\
+             }}\n",
+            quoted = words,
+        )),
+        _ => None,
+    }
+}
+
+/// `oxidefox completions <bash | powershell>`.
+fn cmd_completions(rest: &[String]) -> ExitCode {
+    let shell = rest.first().map(String::as_str).unwrap_or("");
+    match completion_script(shell, &prog()) {
+        Some(script) => {
+            print!("{script}");
+            ExitCode::SUCCESS
+        }
+        None => usage_error("oxidefox completions <bash | powershell>"),
     }
 }
 
@@ -172,12 +329,17 @@ const USAGE: &[&str] = &[
     "  oxidefox logs [--lines <n>] [--path] show the end of the launch log",
     "  oxidefox shortcuts [--desktop] [--remove]",
     "  oxidefox default-browser [--status] [--remove]",
-    "  oxidefox backup [list | now | restore <name>]   profile backups",
+    "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
+    "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
+    "  oxidefox import-firefox [--list] [--from <profile dir>]",
+    "                                       bookmarks, history, passwords, cookies from Firefox",
     "  oxidefox update [--check]            download and install the newest release",
     "  oxidefox profile-reset               move the profile aside, start fresh",
     "  oxidefox users [list | new <name> [--desktop] | remove <name> [--delete-data]]",
     "                                       separate OxideFox profiles (Perso, Travail…)",
     "  oxidefox version                     launcher, engine and HUD versions, folders",
+    "  oxidefox help [command]              this text, or the usage of one command",
+    "  oxidefox completions <bash | powershell>   tab completion for your shell",
     "",
     "Exit codes: 0 success, 1 failure, 2 wrong usage (launch returns the engine's code).",
 ];
@@ -587,6 +749,41 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn every_command_has_usage_and_typos_get_a_suggestion() {
+        for command in COMMANDS {
+            assert!(
+                !command_help(command).is_empty(),
+                "{command} is missing from USAGE"
+            );
+        }
+        assert_eq!(
+            command_help("launch").len(),
+            3,
+            "continuation lines are included"
+        );
+        assert!(command_help("profile").is_empty(), "no partial-word match");
+        assert_eq!(closest_command("lauch"), Some("launch"));
+        assert_eq!(closest_command("DOCTOR"), Some("doctor"));
+        assert_eq!(closest_command("back"), Some("backup"));
+        assert_eq!(closest_command("xyzzy"), None);
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
+    }
+
+    #[test]
+    fn completion_scripts_list_every_command() {
+        for shell in ["bash", "powershell"] {
+            let script = completion_script(shell, "oxidefox-cli").unwrap();
+            for command in COMMANDS {
+                assert!(script.contains(command), "{shell} misses {command}");
+            }
+        }
+        assert!(completion_script("bash", "oxidefox-cli")
+            .unwrap()
+            .contains("complete -F _oxidefox_cli oxidefox-cli"));
+        assert!(completion_script("fish", "x").is_none());
     }
 
     #[test]

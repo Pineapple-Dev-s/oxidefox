@@ -16,8 +16,12 @@ rust-version = "1.70"
 license = "MPL-2.0"
 repository = "https://github.com/MaxLananas/oxidefox"
 
+# Small binaries for the release archives: whole-program LTO and size
+# optimisation take the launcher from 2.5 MB to 1.9 MB for a few seconds of
+# build time. Panics keep unwinding: a panic in one daemon connection
+# thread must never take the whole daemon down.
 [profile.release]
-opt-level = 2
-lto = false
-codegen-units = 16
+opt-level = "s"
+lto = true
+codegen-units = 1
 strip = "symbols"

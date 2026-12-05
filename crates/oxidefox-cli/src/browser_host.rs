@@ -315,6 +315,10 @@ impl BrowserHost {
         }
         let shared = Arc::clone(&self.update);
         let data = self.update_home();
+        let stable_only = crate::config::load(&crate::config::config_path(&self.data_dir()))
+            .config
+            .update_channel
+            == "stable";
         let set = move |state: &str, message: String| {
             if let Ok(mut g) = shared.lock() {
                 *g = (state.to_string(), message);
@@ -322,8 +326,8 @@ impl BrowserHost {
         };
         std::thread::Builder::new()
             .name("oxidefox-update".into())
-            .spawn(
-                move || match crate::update::check(crate::personalize::release_version()) {
+            .spawn(move || {
+                match crate::update::check(crate::personalize::release_version(), stable_only) {
                     Ok(Some(release)) => {
                         set("downloading", release.tag.clone());
                         let mut ignore = |_: &str| {};
@@ -334,8 +338,8 @@ impl BrowserHost {
                     }
                     Ok(None) => set("uptodate", String::new()),
                     Err(err) => set("error", err),
-                },
-            )
+                }
+            })
             .map_err(|e| (ERR_SAVE_FAILED, e.to_string()))?;
         Ok(Json::obj(vec![("state", Json::String("checking".into()))]))
     }
@@ -531,6 +535,10 @@ fn options(key: &str) -> Option<Json> {
             ("always".into(), "Always".into()),
             ("newtab".into(), "On new tabs".into()),
             ("never".into(), "Never".into()),
+        ],
+        "update_channel" => vec![
+            ("preview".into(), "Every release (previews included)".into()),
+            ("stable".into(), "Stable releases only".into()),
         ],
         "notifications" => vec![
             ("ask".into(), "Sites may ask".into()),

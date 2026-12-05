@@ -121,6 +121,75 @@ pub fn has_user_data(profile: &Path) -> bool {
 /// Copy the important files of `profile` into a new backup; prunes old
 /// backups to [`KEEP`]. `label` is appended to the folder name.
 pub fn create(profile: &Path, dir: &Path, label: &str) -> io::Result<Backup> {
+    create_keeping(profile, dir, label, KEEP)
+}
+
+/// File listing the SHA-256 of every file of a backup.
+pub const CHECKSUMS: &str = "SHA256SUMS.txt";
+
+/// Every file under `dir`, as `/`-separated paths relative to `root`.
+fn files_under(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            files_under(root, &path, out)?;
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if rel != CHECKSUMS {
+                out.push(rel);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Write `SHA256SUMS.txt` for the files of `backup`.
+fn write_checksums(backup: &Path) -> io::Result<()> {
+    let mut files = Vec::new();
+    files_under(backup, backup, &mut files)?;
+    files.sort();
+    let mut text = String::new();
+    for rel in files {
+        let sum = crate::update::sha256_file(&backup.join(&rel))?;
+        text.push_str(&format!("{sum}  {rel}\n"));
+    }
+    fs::write(backup.join(CHECKSUMS), text)
+}
+
+/// Check a backup against its `SHA256SUMS.txt`: `Ok(n)` files verified, or
+/// the files that are missing or altered. Backups made before checksums
+/// existed report `Ok(0)`.
+pub fn verify(backup: &Path) -> Result<usize, Vec<String>> {
+    let Ok(text) = fs::read_to_string(backup.join(CHECKSUMS)) else {
+        return Ok(0);
+    };
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for line in text.lines() {
+        let Some((sum, rel)) = line.split_once("  ") else {
+            continue;
+        };
+        match crate::update::sha256_file(&backup.join(rel)) {
+            Ok(actual) if actual == sum => n += 1,
+            Ok(_) => bad.push(format!("{rel} (altered)")),
+            Err(_) => bad.push(format!("{rel} (missing)")),
+        }
+    }
+    if bad.is_empty() {
+        Ok(n)
+    } else {
+        Err(bad)
+    }
+}
+
+/// Total size of the backups in `dir`, in bytes.
+pub fn total_size(dir: &Path) -> u64 {
+    list(dir).iter().map(|b| b.bytes).sum()
+}
+
+/// [`create`], keeping the `keep` newest backups.
+pub fn create_keeping(profile: &Path, dir: &Path, label: &str, keep: usize) -> io::Result<Backup> {
     let at = now();
     let (taken, taken_ms) = (at.as_secs(), at.as_millis());
     let stamp = resilience::timestamp(Duration::from_secs(taken))
@@ -166,8 +235,9 @@ pub fn create(profile: &Path, dir: &Path, label: &str) -> io::Result<Backup> {
             env!("CARGO_PKG_VERSION")
         ),
     )?;
+    write_checksums(&partial)?;
     fs::rename(&partial, &path)?;
-    prune(dir, KEEP);
+    prune(dir, keep.max(1));
     Ok(Backup {
         name,
         path,
@@ -236,6 +306,17 @@ pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("{} is not an OxideFox backup", backup.display()),
+        ));
+    }
+    // Never restore a damaged copy over a working profile.
+    if let Err(bad) = verify(backup) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} is damaged ({}); choose another backup",
+                backup.display(),
+                bad.join(", ")
+            ),
         ));
     }
     fs::create_dir_all(profile)?;
@@ -398,6 +479,37 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn checksums_detect_altered_backups_and_restore_refuses_them() {
+        let root = temp_dir("checksums");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(profile.join("bookmarkbackups")).unwrap();
+        fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        fs::write(profile.join("bookmarkbackups/b.jsonlz4"), "bk").unwrap();
+        let taken = create_keeping(&profile, &dir, "sum", 2).unwrap();
+        assert!(taken.path.join(CHECKSUMS).is_file());
+        assert!(
+            verify(&taken.path).unwrap() >= 3,
+            "data files and the manifest"
+        );
+        assert!(total_size(&dir) >= taken.bytes);
+        fs::write(taken.path.join("places.sqlite"), "tampered").unwrap();
+        let bad = verify(&taken.path).unwrap_err();
+        assert!(bad[0].contains("places.sqlite"));
+        let err = restore(&taken.path, &profile).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "bookmarks"
+        );
+        for _ in 0..4 {
+            create_keeping(&profile, &dir, "n", 2).unwrap();
+        }
+        assert_eq!(list(&dir).len(), 2);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

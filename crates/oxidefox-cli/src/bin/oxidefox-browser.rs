@@ -49,7 +49,10 @@ fn main() -> ExitCode {
         .ok();
     let mut log = |line: &str| {
         if let Some(f) = file.as_mut() {
-            let _ = writeln!(f, "{} {line}", resilience::now_stamp());
+            // CRLF on Windows so the log reads well in any editor (old
+            // Notepad versions show LF-only files as one line).
+            let eol = if cfg!(windows) { "\r\n" } else { "\n" };
+            let _ = write!(f, "{} {line}{eol}", resilience::now_stamp());
         }
         if !cfg!(windows) {
             eprintln!("oxidefox: {line}");

@@ -19,6 +19,7 @@ pub mod backup;
 pub mod browser_host;
 pub mod config;
 pub mod default_browser;
+pub mod firefox_import;
 pub mod launch;
 pub mod personalize;
 pub mod profile;

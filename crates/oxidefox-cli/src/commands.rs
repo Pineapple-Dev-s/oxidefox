@@ -321,7 +321,19 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
     );
     let data = launch::data_dir(&env_var);
     match data_folder_problem(&data) {
-        None => report(true, "data", format!("{} (writable)", data.display())),
+        None => report(
+            true,
+            "data",
+            format!(
+                "{} (writable{})",
+                data.display(),
+                if launch::portable_root().is_some() {
+                    ", portable mode"
+                } else {
+                    ""
+                }
+            ),
+        ),
         Some(problem) => report(false, "data", format!("{}: {problem}", data.display())),
     }
     if let Some(install) = env::current_exe()
@@ -529,6 +541,152 @@ pub fn cmd_shortcuts(rest: &[String]) -> ExitCode {
     }
 }
 
+/// `oxidefox import-firefox [--list] [--from <dir>]` — copy bookmarks,
+/// history, passwords, cookies… from a Firefox profile. Both browsers must
+/// be closed; the current OxideFox profile is backed up first.
+pub fn cmd_import_firefox(rest: &[String]) -> ExitCode {
+    use oxidefox_cli::firefox_import;
+    let (flags, _) = match parse_flags(rest, &["--list"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let found = firefox_import::find_profiles(&env_var);
+    if flag(&flags, "--list").is_some() {
+        if found.is_empty() {
+            println!("no Firefox profile found (use --from <profile folder>)");
+        }
+        for p in &found {
+            let mark = if p.default { " (default)" } else { "" };
+            println!("{}{mark}\n    {}", p.name, p.path.display());
+        }
+        return ExitCode::SUCCESS;
+    }
+    let from = match flag(&flags, "--from") {
+        Some(dir) => PathBuf::from(dir),
+        None => match found.first() {
+            Some(p) => p.path.clone(),
+            None => {
+                eprintln!("oxidefox import-firefox: no Firefox profile found; pass --from <profile folder> (about:profiles in Firefox shows it)");
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    let to = flag(&flags, "--profile")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| launch::default_profile_dir(&env_var));
+    if launch::profile_locked(&from) {
+        eprintln!("oxidefox import-firefox: Firefox is running; close it first");
+        return ExitCode::FAILURE;
+    }
+    if launch::profile_locked(&to) {
+        eprintln!("oxidefox import-firefox: OxideFox is running; close it first");
+        return ExitCode::FAILURE;
+    }
+    if backup::has_user_data(&to) {
+        let dir = backup::backups_dir(&launch::data_dir(&env_var));
+        match backup::create(&to, &dir, "before-import") {
+            Ok(b) => println!("current profile saved: {}", b.name),
+            Err(err) => {
+                eprintln!(
+                    "oxidefox import-firefox: could not back up the current profile first ({err})"
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    match firefox_import::import(&from, &to) {
+        Ok(done) => {
+            for (file, what) in &done.files {
+                println!("  {file:<22} {what}");
+            }
+            println!(
+                "imported {} file(s), {} from {}",
+                done.files.len(),
+                backup::human_size(done.bytes),
+                from.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("oxidefox import-firefox: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Profile folders that only hold caches the engine rebuilds by itself.
+pub const CACHE_DIRS: &[&str] = &[
+    "cache2",
+    "startupCache",
+    "thumbnails",
+    "jumpListCache",
+    "shader-cache",
+    "safebrowsing-updating",
+    "OfflineCache",
+];
+
+/// Size in bytes of everything under `path` (0 when missing).
+fn tree_size(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    fs::read_dir(path)
+        .map(|entries| entries.flatten().map(|e| tree_size(&e.path())).sum())
+        .unwrap_or(0)
+}
+
+/// `oxidefox cache [size | clear]` — how much the rebuildable caches of the
+/// profile weigh, or delete them (the browser must be closed). Bookmarks,
+/// passwords, cookies and history are never touched.
+pub fn cmd_cache(rest: &[String]) -> ExitCode {
+    let (flags, positional) = match parse_flags(rest, &[]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let profile_dir = flag(&flags, "--profile")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| launch::default_profile_dir(&env_var));
+    // Firefox keeps `cache2` under the local profile root on Windows only
+    // for split profiles; OxideFox profiles are self-contained.
+    let dirs: Vec<PathBuf> = CACHE_DIRS.iter().map(|d| profile_dir.join(d)).collect();
+    let total: u64 = dirs.iter().map(|d| tree_size(d)).sum();
+    match positional.first().map(String::as_str).unwrap_or("size") {
+        "size" => {
+            println!(
+                "caches of {}: {}",
+                profile_dir.display(),
+                backup::human_size(total)
+            );
+            ExitCode::SUCCESS
+        }
+        "clear" => {
+            if launch::profile_locked(&profile_dir) {
+                eprintln!("oxidefox cache: OxideFox is running; close it first");
+                return ExitCode::FAILURE;
+            }
+            let mut failed = Vec::new();
+            for d in dirs.iter().filter(|d| d.exists()) {
+                if let Err(err) = fs::remove_dir_all(d) {
+                    failed.push(format!("{} ({err})", d.display()));
+                }
+            }
+            if failed.is_empty() {
+                println!("freed {}", backup::human_size(total));
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("oxidefox cache: could not delete {}", failed.join(", "));
+                ExitCode::FAILURE
+            }
+        }
+        other => usage_error(&format!(
+            "unknown cache action '{other}' (expected size or clear)"
+        )),
+    }
+}
+
 /// `oxidefox profile-reset` — move the profile aside (kept as a backup) so
 /// the next launch starts fresh. Refuses while the browser runs.
 pub fn cmd_profile_reset(rest: &[String]) -> ExitCode {
@@ -654,10 +812,45 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
             if all.is_empty() {
                 println!("no backup yet in {}", dir.display());
             }
-            for b in all {
+            for b in &all {
                 println!("{:<40} {:>9}", b.name, backup::human_size(b.bytes));
             }
+            if !all.is_empty() {
+                println!(
+                    "{} backup(s), {} in {}",
+                    all.len(),
+                    backup::human_size(backup::total_size(&dir)),
+                    dir.display()
+                );
+            }
             ExitCode::SUCCESS
+        }
+        "verify" => {
+            let all = backup::list(&dir);
+            let chosen: Vec<_> = match positional.get(1) {
+                Some(name) => all.into_iter().filter(|b| &b.name == name).collect(),
+                None => all,
+            };
+            if chosen.is_empty() {
+                eprintln!("oxidefox backup: no such backup (see oxidefox backup list)");
+                return ExitCode::FAILURE;
+            }
+            let mut damaged = 0;
+            for b in chosen {
+                match backup::verify(&b.path) {
+                    Ok(0) => println!("{:<40} no checksums (made before 0.7)", b.name),
+                    Ok(n) => println!("{:<40} ok ({n} files)", b.name),
+                    Err(bad) => {
+                        damaged += 1;
+                        println!("{:<40} DAMAGED: {}", b.name, bad.join(", "));
+                    }
+                }
+            }
+            if damaged == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
         "now" | "create" => {
             if launch::profile_locked(&profile_dir) {
@@ -694,6 +887,13 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
             };
             if launch::profile_locked(&profile_dir) {
                 eprintln!("oxidefox backup: OxideFox is running; close it first");
+                return ExitCode::FAILURE;
+            }
+            if let Err(bad) = backup::verify(&source) {
+                eprintln!(
+                    "oxidefox backup: {name} is damaged ({}); choose another one",
+                    bad.join(", ")
+                );
                 return ExitCode::FAILURE;
             }
             // A safety copy of the current state first, so a restore can be undone.
@@ -738,7 +938,11 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
     if let Some(tag) = update::pending(&data) {
         println!("{tag} is already downloaded; it is installed at the next start");
     }
-    let release = match update::check(current) {
+    let stable_only = config::load(&config::config_path(&launch::data_dir(&env_var)))
+        .config
+        .update_channel
+        == "stable";
+    let release = match update::check(current, stable_only) {
         Ok(Some(release)) => release,
         Ok(None) => {
             println!("OxideFox {current} is up to date");

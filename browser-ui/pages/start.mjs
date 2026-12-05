@@ -167,7 +167,7 @@ async function checkUpdate(settings, s) {
       /* offline: try again next time */
     }
   }
-  const newer = newerRelease(releases, settings.version);
+  const newer = newerRelease(releases, settings.version, settings.updateChannel);
   const link = $("update");
   const page = newer?.url || "https://github.com/Pineapple-Dev-s/oxidefox/releases";
   // With the launcher, the update downloads in the background and installs

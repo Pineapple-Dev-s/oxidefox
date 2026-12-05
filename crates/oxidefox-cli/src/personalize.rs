@@ -317,6 +317,28 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         }),
     ));
     out.push(("browser.urlbar.trimURLs", Pref::Bool(!config.full_urls)));
+    // Downloads: a chosen folder (folderList 2) or the system Downloads (1).
+    if config.download_dir.is_empty() {
+        out.push(("browser.download.folderList", Pref::Int(1)));
+    } else {
+        out.push(("browser.download.folderList", Pref::Int(2)));
+        out.push((
+            "browser.download.dir",
+            Pref::Str(config.download_dir.clone()),
+        ));
+    }
+    out.push((
+        "browser.tabs.closeTabByDblclick",
+        Pref::Bool(config.dblclick_close),
+    ));
+    out.push((
+        "browser.search.widget.inNavBar",
+        Pref::Bool(config.search_bar),
+    ));
+    out.push((
+        "ui.textScaleFactor",
+        Pref::Int(i64::from(config.ui_text_scale)),
+    ));
     out.push(("browser.urlbar.trimHttps", Pref::Bool(!config.full_urls)));
 
     // HTTPS-Only mode.
@@ -469,6 +491,19 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
         Json::Number(f64::from(config::tab_sleep_minutes(config))),
     );
     map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
+    map.insert(
+        "sleepExceptions".into(),
+        Json::Array(
+            config::sleep_exception_hosts(config)
+                .into_iter()
+                .map(Json::String)
+                .collect(),
+        ),
+    );
+    map.insert(
+        "updateChannel".into(),
+        Json::String(config.update_channel.clone()),
+    );
     map.insert("version".into(), Json::String(release_version().into()));
     Json::Object(map)
 }
@@ -543,6 +578,46 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
     doc
 }
 
+/// File next to `OxideFox.exe` where an administrator adds or overrides
+/// enterprise policies (same format as Firefox's `policies.json`).
+pub const ADMIN_POLICIES: &str = "admin-policies.json";
+
+/// Merge `admin` into `base` in place: objects are merged key by key,
+/// anything else from `admin` replaces what `base` had. So an administrator
+/// can add `WebsiteFilter`, lock `Preferences`, or override one
+/// `ExtensionSettings` entry without restating the OxideFox defaults.
+pub fn merge_json(base: &mut Json, admin: &Json) {
+    match (base, admin) {
+        (Json::Object(into), Json::Object(from)) => {
+            for (key, value) in from {
+                match into.get_mut(key) {
+                    Some(existing) => merge_json(existing, value),
+                    None => {
+                        into.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+        }
+        (slot, value) => *slot = value.clone(),
+    }
+}
+
+/// The generated policies document with the administrator's
+/// [`ADMIN_POLICIES`] text merged over it. The admin text must be an object
+/// with a `"policies"` object, like Firefox's own file.
+pub fn with_admin_policies(generated: &str, admin_text: &str) -> Result<String, String> {
+    let admin = Json::parse(admin_text.trim_start_matches('\u{feff}').trim())
+        .map_err(|e| format!("{ADMIN_POLICIES} is not valid JSON: {e}"))?;
+    if !matches!(admin.get("policies"), Some(Json::Object(_))) {
+        return Err(format!(
+            "{ADMIN_POLICIES} must contain {{\"policies\": {{…}}}}"
+        ));
+    }
+    let mut doc = Json::parse(generated).map_err(|e| e.to_string())?;
+    merge_json(&mut doc, &admin);
+    Ok(pretty(&doc))
+}
+
 /// Pretty-print JSON with two-space indentation (stable key order).
 pub fn pretty(value: &Json) -> String {
     fn walk(value: &Json, indent: usize, out: &mut String) {
@@ -578,6 +653,41 @@ pub fn pretty(value: &Json) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admin_policies_merge_over_the_generated_ones() {
+        let generated = r#"{"policies": {"DisableTelemetry": true,
+            "ExtensionSettings": {"ublock@x": {"installation_mode": "normal_installed"}},
+            "SearchEngines": {"Default": "DuckDuckGo"}}}"#;
+        let admin = "\u{feff}{\"policies\": {\"DisableDeveloperTools\": true,
+            \"ExtensionSettings\": {\"*\": {\"installation_mode\": \"blocked\"}},
+            \"SearchEngines\": {\"Default\": \"Qwant\"},
+            \"WebsiteFilter\": {\"Block\": [\"<all_urls>\"], \"Exceptions\": [\"https://intranet.example/*\"]}}}";
+        let merged = Json::parse(&with_admin_policies(generated, admin).unwrap()).unwrap();
+        let p = &merged["policies"];
+        assert_eq!(
+            p["DisableTelemetry"],
+            Json::Bool(true),
+            "OxideFox defaults stay"
+        );
+        assert_eq!(
+            p["DisableDeveloperTools"],
+            Json::Bool(true),
+            "admin additions apply"
+        );
+        assert_eq!(
+            p["SearchEngines"]["Default"],
+            Json::String("Qwant".into()),
+            "admin wins"
+        );
+        assert!(
+            p["ExtensionSettings"].get("ublock@x").is_some(),
+            "objects merge key by key"
+        );
+        assert!(p["ExtensionSettings"].get("*").is_some());
+        assert!(with_admin_policies(generated, "{\"DisableTelemetry\": true}").is_err());
+        assert!(with_admin_policies(generated, "not json").is_err());
+    }
 
     fn pref<'a>(list: &'a [(&'static str, Pref)], name: &str) -> Option<&'a Pref> {
         list.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| v)

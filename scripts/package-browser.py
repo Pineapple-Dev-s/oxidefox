@@ -340,6 +340,12 @@ def main() -> int:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(src, dst)
     shutil.copy(ROOT / "LICENSE", stage / "LICENSE.txt")
+    shutil.copy(ROOT / "THIRD-PARTY.md", stage / "THIRD-PARTY.md")
+    # Agent integrations and their documentation travel with the browser.
+    shutil.copytree(ROOT / "examples", stage / "examples", ignore=shutil.ignore_patterns("__pycache__"))
+    (stage / "docs").mkdir(exist_ok=True)
+    for doc in ("API.md", "GUIDE.fr.md", "ENTERPRISE.md"):
+        shutil.copy(ROOT / "docs" / doc, stage / "docs" / doc)
     shutil.copytree(BRANDING, stage / "branding", ignore=shutil.ignore_patterns("*.md"))
     langs = ", ".join(["en-US", *languages])
     start = "Double-cliquez sur OxideFox.exe" if windows else "Lancez ./OxideFox"
@@ -419,6 +425,10 @@ Toujours inclus :
   « oxidefox users new Travail ».
 - Onglets conteneurs (clic droit sur +) et traduction des pages sur
   l'ordinateur, sans rien envoyer en ligne.
+- Venir de Firefox : fermez les deux navigateurs puis lancez
+  « oxidefox import-firefox » (favoris, mots de passe, cookies…).
+- Aide : touche F1 dans le navigateur, et docs/GUIDE.fr.md dans ce dossier.
+  Agents IA : docs/API.md et examples/mcp. Entreprise : docs/ENTERPRISE.md.
 
 ENGLISH
 -------
@@ -432,15 +442,19 @@ Languages: {langs}. Settings: the start page's "Settings" button, or
 `oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
 `oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,
 `oxidefox update`, `oxidefox users new Work` (separate profiles, each with
-its own shortcut; also in Settings > System). Personal Gecko prefs: user-overrides.js next to
-config.json. Built in: one-click verified updates (installed at restart,
-rolled back on failure), weekly profile backups (five kept), a safe mode
-after two start-up crashes, and pinned sites on the start page.
+its own shortcut; also in Settings > System), `oxidefox import-firefox`
+(bookmarks, passwords, cookies from Firefox). Personal Gecko prefs:
+user-overrides.js next to config.json. Built in: one-click verified updates
+(installed at restart, rolled back on failure), verified profile backups
+(weekly by default), a safe mode after two start-up crashes, and pinned
+sites on the start page. Help: F1 in the browser, docs/GUIDE.fr.md,
+docs/API.md (daemon API), examples/mcp (MCP server for AI agents),
+docs/ENTERPRISE.md (admin-policies.json).
 
 Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
 Mozilla Public License 2.0, like OxideFox.
 """
-    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users)\b)", f"{CLI_NAME} ", readme)
+    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users|import-firefox)\b)", f"{CLI_NAME} ", readme)
     (stage / "LISEZ-MOI.txt").write_text(readme.replace("\n", "\r\n") if windows else readme, encoding="utf-8", newline="")
 
     check_case_collisions(stage)

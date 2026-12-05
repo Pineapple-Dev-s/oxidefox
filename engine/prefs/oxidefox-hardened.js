@@ -161,6 +161,46 @@ user_pref("browser.tabs.insertAfterCurrent", true);
 user_pref("ui.key.menuAccessKeyFocuses", false);
 // Middle-click autoscroll on every system (Linux defaults to off).
 user_pref("general.autoScroll", true);
+// Native tab groups (named, coloured) and tab previews on hover.
+user_pref("browser.tabs.groups.enabled", true);
+user_pref("browser.tabs.groups.smart.enabled", false);
+user_pref("browser.tabs.hoverPreview.enabled", true);
+// Split view (two tabs side by side), where the engine has it.
+user_pref("browser.tabs.splitView.enabled", true);
+// Open tabs are suggested in the address bar ("%" searches only tabs).
+user_pref("browser.urlbar.suggest.openpage", true);
+// "Not secure" label on plain-HTTP pages.
+user_pref("security.insecure_connection_text.enabled", true);
+user_pref("security.insecure_connection_text.pbmode.enabled", true);
+// No sounds when find-as-you-type fails.
+user_pref("accessibility.typeaheadfind.enablesound", false);
+// Per-site zoom is remembered; hardware media keys control playback.
+user_pref("browser.zoom.siteSpecific", true);
+user_pref("media.hardwaremediakeys.enabled", true);
+// PDF viewer: highlight, draw, text, image and signature tools.
+user_pref("pdfjs.enableHighlightEditor", true);
+user_pref("pdfjs.enableSignatureEditor", true);
+// Reader view with read-aloud (narration happens on the computer).
+user_pref("reader.parse-on-load.enabled", true);
+user_pref("narrate.enabled", true);
+// Full-page screenshots (Ctrl+Shift+S).
+user_pref("screenshots.browser.component.enabled", true);
+// Windows antivirus scan of finished downloads; warn before quitting with
+// downloads in progress.
+user_pref("browser.download.manager.scanWhenDone", true);
+user_pref("browser.download.warnOnQuit", true);
+// Keep an HTML copy of the bookmarks (bookmarks.html in the profile) on exit:
+// readable by any browser, and part of every profile backup.
+user_pref("browser.bookmarks.autoExportHTML", true);
+// Password generator on sign-up forms; passwords copied from the password
+// manager are erased from the clipboard after a while.
+user_pref("signon.generation.enabled", true);
+user_pref("signon.firefoxRelay.feature", "disabled");
+// Firefox Sync is not part of OxideFox (no Mozilla account): hide its entry
+// points instead of offering a service the browser does not configure.
+user_pref("identity.fxaccounts.enabled", false);
+// Accent colour on the checkboxes, radios and ranges of web pages too.
+user_pref("widget.non-native-theme.use-theme-accent", true);
 
 /* =============================================================================
  * 8. HUD EXTENSION — oxidefox@oxidefox.dev

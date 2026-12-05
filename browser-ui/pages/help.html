@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="help.css" />
+    <script type="module" src="help.mjs"></script>
+  </head>
+  <body>
+    <main class="help">
+      <header>
+        <img src="../icons/icon.svg" alt="" width="48" height="48" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="subtitle"></p>
+        </div>
+      </header>
+      <input type="search" id="q" autocomplete="off" />
+      <nav id="toc" aria-label="Sections"></nav>
+      <div id="sections"></div>
+      <p id="none" class="subtitle" hidden></p>
+    </main>
+  </body>
+</html>

@@ -263,6 +263,10 @@ export function createBackground(browser, deps = {}) {
       case "open-settings":
         await browser.runtime.openOptionsPage();
         return ok({ command: id });
+      case "open-help": {
+        const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
+        return ok({ command: id, openedTab: created?.id ?? null });
+      }
       case "close-duplicate-tabs": {
         const all = await browser.tabs.query(tab?.windowId != null ? { windowId: tab.windowId } : {});
         const closing = duplicateTabIds(all, tab?.id);
@@ -486,10 +490,11 @@ export function createBackground(browser, deps = {}) {
   /** The memory settings handed over through `storage.managed`. */
   async function memorySettings() {
     try {
-      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes"])) ?? {};
-      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 30 };
+      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions"])) ?? {};
+      const exceptions = Array.isArray(m.sleepExceptions) ? m.sleepExceptions.filter((h) => typeof h === "string") : [];
+      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 30, sleepExceptions: exceptions };
     } catch {
-      return { memory: "saver", tabSleepMinutes: 30 };
+      return { memory: "saver", tabSleepMinutes: 30, sleepExceptions: [] };
     }
   }
 
@@ -514,6 +519,7 @@ export function createBackground(browser, deps = {}) {
   }
 
   let sleepAfter = 0;
+  let sleepExceptions = [];
   /**
    * Put the tabs unused for the `tab_sleep` delay to sleep.
    * @returns {Promise<number[]>} the tabs discarded
@@ -522,7 +528,7 @@ export function createBackground(browser, deps = {}) {
     if (!sleepAfter || !browser.tabs?.discard) return [];
     const now = (deps.now ?? Date.now)();
     const tabs = await browser.tabs.query({ discarded: false, active: false }).catch(() => []);
-    const ids = sleepCandidates(tabs, { now, minutes: sleepAfter });
+    const ids = sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions });
     if (ids.length) await browser.tabs.discard(ids).catch(() => {});
     return ids;
   }
@@ -551,6 +557,7 @@ export function createBackground(browser, deps = {}) {
     // A refused pattern must never leave pages without the HUD.
     await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
     sleepAfter = sleepMinutes(memory.tabSleepMinutes);
+    sleepExceptions = memory.sleepExceptions ?? [];
     if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
   }
 

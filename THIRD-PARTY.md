@@ -1,0 +1,32 @@
+# Third-party components
+
+OxideFox itself is licensed under the [Mozilla Public License 2.0](LICENSE).
+The Rust crates and the HUD have **no external dependencies**: everything
+under `crates/` and `browser-ui/` is original code using only the Rust
+standard library and Web APIs. The release archives add the components
+below.
+
+| Component | Where | License | Source |
+|---|---|---|---|
+| Gecko engine (Firefox "unbranded" build) | `gecko/` in the release archives | [MPL-2.0](https://www.mozilla.org/MPL/2.0/) (some parts under compatible licenses, listed in `gecko/` → `about:license`) | [mozilla-firefox/firefox](https://github.com/mozilla-firefox/firefox), downloaded from Mozilla's Taskcluster index by `scripts/package-browser.py` |
+| Firefox language packs (fr, de, es, it, …) | `gecko/distribution/extensions/` | MPL-2.0 | [archive.mozilla.org](https://archive.mozilla.org/pub/firefox/releases/) |
+| uBlock Origin (installed at first start when `adblock` is on, never bundled) | the user's profile | [GPL-3.0](https://github.com/gorhill/uBlock/blob/master/LICENSE.txt) | [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ublock-origin/), by Raymond Hill |
+| Search engine definitions (DuckDuckGo, Qwant, Ecosia, …) | built into Gecko | MPL-2.0 | Gecko |
+
+The full notice of every library inside Gecko is shown by the browser
+itself at `about:license`.
+
+## Trademarks
+
+"Firefox" and the Firefox logo are trademarks of the Mozilla Foundation.
+OxideFox uses Mozilla's **unbranded** build, which carries no Mozilla
+trademarks, and is not affiliated with or endorsed by Mozilla. "uBlock
+Origin" belongs to its author.
+
+## Thanks
+
+To the Gecko and Firefox developers, and to Raymond Hill and the uBlock
+Origin contributors. The preferences in `engine/prefs/oxidefox-hardened.js`
+are Gecko's own, documented in its source; the hardening community around
+Firefox (arkenfox, Betterfox) is a recommended read for anyone tuning them
+further.

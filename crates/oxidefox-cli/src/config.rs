@@ -121,6 +121,24 @@ pub struct Config {
     pub notifications: String,
     /// Show the full address (`https://`, `www.`) in the address bar.
     pub full_urls: bool,
+    /// Where downloads are saved (`""`: the system Downloads folder).
+    pub download_dir: String,
+    /// Close a tab by double-clicking it.
+    pub dblclick_close: bool,
+    /// A separate search box next to the address bar.
+    pub search_bar: bool,
+    /// Text size of the browser's own interface, in percent (100–200).
+    pub ui_text_scale: u16,
+    /// Sites whose tabs never go to sleep, comma-separated host names
+    /// (`mail.example.org, music.example`).
+    pub sleep_exceptions: String,
+    /// How many profile backups are kept (1–30).
+    pub backup_keep: u16,
+    /// Days between automatic profile backups (1–90).
+    pub backup_every: u16,
+    /// Which releases the update check offers: `"preview"` (every release)
+    /// or `"stable"` (no pre-releases).
+    pub update_channel: String,
     /// Search suggestions in the address bar (what you type is sent to the
     /// search engine as you type).
     pub search_suggestions: bool,
@@ -172,6 +190,14 @@ impl Default for Config {
             safe_browsing: true,
             notifications: "ask".into(),
             full_urls: false,
+            download_dir: String::new(),
+            dblclick_close: false,
+            search_bar: false,
+            ui_text_scale: 100,
+            sleep_exceptions: String::new(),
+            backup_keep: 5,
+            backup_every: 7,
+            update_channel: "preview".into(),
             search_suggestions: true,
             clear_on_exit: "none".into(),
             daemon_port: DEFAULT_DAEMON_PORT,
@@ -266,6 +292,83 @@ pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
 
 /// Accepted `notifications` values.
 pub const NOTIFICATIONS: &[&str] = &["ask", "block"];
+
+/// Accepted `update_channel` values.
+pub const UPDATE_CHANNELS: &[&str] = &["preview", "stable"];
+
+/// A whole number between `min` and `max` from JSON or command-line text.
+fn want_int(value: &Json, min: u16, max: u16) -> Result<u16, String> {
+    let n = match value {
+        Json::Number(n) => *n,
+        Json::String(s) => s
+            .trim()
+            .trim_end_matches('%')
+            .parse::<f64>()
+            .map_err(|_| format!("'{s}' is not a number"))?,
+        _ => return Err("expected a number".into()),
+    };
+    if n.fract() == 0.0 && (f64::from(min)..=f64::from(max)).contains(&n) {
+        Ok(n as u16)
+    } else {
+        Err(format!("{n} is not a whole number between {min} and {max}"))
+    }
+}
+
+/// An absolute folder path or `""` (no control characters).
+fn want_folder(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected a folder path".into());
+    };
+    let s = s.trim();
+    let absolute = s.starts_with('/')
+        || s.starts_with("\\\\")
+        || (s.len() > 2 && s.as_bytes()[1] == b':' && matches!(s.as_bytes()[2], b'\\' | b'/'));
+    if s.is_empty() || (absolute && !s.chars().any(char::is_control)) {
+        Ok(s.to_string())
+    } else {
+        Err(format!("'{s}' is not an absolute folder path"))
+    }
+}
+
+/// Comma-separated host names, normalised to lower case, `", "`-joined.
+fn want_hosts(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected host names separated by commas".into());
+    };
+    let mut hosts = Vec::new();
+    for raw in s.split(|c: char| c == ',' || c.is_whitespace()) {
+        let host = raw
+            .trim()
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        if host.is_empty() {
+            continue;
+        }
+        if host.len() > 253
+            || !host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        {
+            return Err(format!("'{raw}' is not a host name"));
+        }
+        if !hosts.contains(&host) {
+            hosts.push(host);
+        }
+    }
+    Ok(hosts.join(", "))
+}
+
+/// The `sleep_exceptions` host names as a list.
+pub fn sleep_exception_hosts(config: &Config) -> Vec<String> {
+    config
+        .sleep_exceptions
+        .split(',')
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .collect()
+}
 
 /// Accepted `site_theme` values.
 pub const SITE_THEMES: &[&str] = &["browser", "system", "dark", "light"];
@@ -448,6 +551,46 @@ pub const KEYS: &[KeyDoc] = &[
         key: "full_urls",
         values: "true | false",
         help: "show the full address (https://, www.) in the address bar",
+    },
+    KeyDoc {
+        key: "download_dir",
+        values: "empty | an absolute folder path",
+        help: "where downloads are saved (empty: the Downloads folder)",
+    },
+    KeyDoc {
+        key: "dblclick_close",
+        values: "true | false",
+        help: "close a tab by double-clicking it",
+    },
+    KeyDoc {
+        key: "search_bar",
+        values: "true | false",
+        help: "a separate search box next to the address bar",
+    },
+    KeyDoc {
+        key: "ui_text_scale",
+        values: "100–200",
+        help: "text size of the browser interface, in percent",
+    },
+    KeyDoc {
+        key: "sleep_exceptions",
+        values: "host names, comma-separated",
+        help: "sites whose tabs never go to sleep",
+    },
+    KeyDoc {
+        key: "backup_keep",
+        values: "1–30",
+        help: "how many profile backups are kept",
+    },
+    KeyDoc {
+        key: "backup_every",
+        values: "1–90",
+        help: "days between automatic profile backups",
+    },
+    KeyDoc {
+        key: "update_channel",
+        values: "preview | stable",
+        help: "releases offered by the update check: all of them, or no pre-releases",
     },
     KeyDoc {
         key: "search_suggestions",
@@ -651,6 +794,14 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "safe_browsing" => config.safe_browsing = want_bool(value)?,
         "notifications" => config.notifications = want_choice(value, NOTIFICATIONS)?,
         "full_urls" => config.full_urls = want_bool(value)?,
+        "download_dir" => config.download_dir = want_folder(value)?,
+        "dblclick_close" => config.dblclick_close = want_bool(value)?,
+        "search_bar" => config.search_bar = want_bool(value)?,
+        "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
+        "sleep_exceptions" => config.sleep_exceptions = want_hosts(value)?,
+        "backup_keep" => config.backup_keep = want_int(value, 1, 30)?,
+        "backup_every" => config.backup_every = want_int(value, 1, 90)?,
+        "update_channel" => config.update_channel = want_choice(value, UPDATE_CHANNELS)?,
         "density" => config.density = want_choice(value, DENSITIES)?,
         "site_theme" => config.site_theme = want_choice(value, SITE_THEMES)?,
         "bookmarks_bar" => config.bookmarks_bar = want_choice(value, BOOKMARKS_BAR)?,
@@ -784,7 +935,8 @@ fn is_pref_name(name: &str) -> bool {
 /// booleans and ports from plain words, `prefs` from JSON, the rest as text.
 pub fn value_from_cli(key: &str, raw: &str) -> Json {
     match key {
-        "daemon_port" | "rdp_port" | "font_size" => raw
+        "daemon_port" | "rdp_port" | "font_size" | "ui_text_scale" | "backup_keep"
+        | "backup_every" => raw
             .trim()
             .parse::<f64>()
             .map(Json::Number)
@@ -808,6 +960,10 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "memory"
                         | "tab_sleep"
                         | "bookmarks_bar"
+                        | "notifications"
+                        | "download_dir"
+                        | "sleep_exceptions"
+                        | "update_channel"
                 ) =>
             {
                 Json::Bool(b)
@@ -836,6 +992,14 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "safe_browsing" => Json::Bool(config.safe_browsing),
         "notifications" => Json::String(config.notifications.clone()),
         "full_urls" => Json::Bool(config.full_urls),
+        "download_dir" => Json::String(config.download_dir.clone()),
+        "dblclick_close" => Json::Bool(config.dblclick_close),
+        "search_bar" => Json::Bool(config.search_bar),
+        "ui_text_scale" => Json::Number(f64::from(config.ui_text_scale)),
+        "sleep_exceptions" => Json::String(config.sleep_exceptions.clone()),
+        "backup_keep" => Json::Number(f64::from(config.backup_keep)),
+        "backup_every" => Json::Number(f64::from(config.backup_every)),
+        "update_channel" => Json::String(config.update_channel.clone()),
         "density" => Json::String(config.density.clone()),
         "site_theme" => Json::String(config.site_theme.clone()),
         "bookmarks_bar" => Json::String(config.bookmarks_bar.clone()),
@@ -1248,6 +1412,46 @@ mod tests {
         apply(&mut c, "safe_browsing", &Json::Bool(false)).unwrap();
         apply(&mut c, "full_urls", &Json::Bool(true)).unwrap();
         assert!(c.notifications == "block" && !c.safe_browsing && c.full_urls);
+        apply(
+            &mut c,
+            "download_dir",
+            &Json::String("D:\\Téléchargements".into()),
+        )
+        .unwrap();
+        assert_eq!(c.download_dir, "D:\\Téléchargements");
+        assert!(apply(&mut c, "download_dir", &Json::String("relative/dir".into())).is_err());
+        apply(&mut c, "download_dir", &Json::String(String::new())).unwrap();
+        apply(
+            &mut c,
+            "ui_text_scale",
+            &value_from_cli("ui_text_scale", "125"),
+        )
+        .unwrap();
+        assert_eq!(c.ui_text_scale, 125);
+        assert!(apply(&mut c, "ui_text_scale", &Json::Number(250.0)).is_err());
+        apply(
+            &mut c,
+            "sleep_exceptions",
+            &Json::String("Mail.Example.org, https://music.example/ mail.example.org".into()),
+        )
+        .unwrap();
+        assert_eq!(c.sleep_exceptions, "mail.example.org, music.example");
+        assert_eq!(sleep_exception_hosts(&c).len(), 2);
+        assert!(apply(
+            &mut c,
+            "sleep_exceptions",
+            &Json::String("bad host!".into())
+        )
+        .is_err());
+        apply(&mut c, "backup_keep", &value_from_cli("backup_keep", "10")).unwrap();
+        assert!(apply(&mut c, "backup_every", &Json::Number(0.0)).is_err());
+        apply(
+            &mut c,
+            "update_channel",
+            &value_from_cli("update_channel", "stable"),
+        )
+        .unwrap();
+        assert_eq!((c.backup_keep, c.update_channel.as_str()), (10, "stable"));
         apply(&mut c, "pip_button", &Json::Bool(false)).unwrap();
         assert!(c.downloads_ask && !c.pip_button);
         apply(&mut c, "containers", &Json::Bool(false)).unwrap();

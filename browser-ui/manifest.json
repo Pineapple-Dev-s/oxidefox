@@ -73,6 +73,10 @@
     "open-settings": {
       "suggested_key": { "default": "Ctrl+Comma", "mac": "Alt+Comma" },
       "description": "Open the OxideFox settings"
+    },
+    "open-help": {
+      "suggested_key": { "default": "F1" },
+      "description": "Open the OxideFox help"
     }
   },
   "permissions": [

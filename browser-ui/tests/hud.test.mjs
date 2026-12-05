@@ -76,6 +76,9 @@ test("keyboard shortcuts follow Firefox's commands grammar and map to plans", ()
     const parts = key.split("+");
     const main = parts.pop();
     assert.match(main, KEY, `${name}: bad key "${key}"`);
+    // Function keys may stand alone (Firefox's ShortcutUtils allows F1–F12
+    // without a modifier); every other key needs Alt, Ctrl or Command.
+    if (parts.length === 0 && /^F\d+$/.test(main)) continue;
     assert.ok(parts.length >= 1 && parts.every((p) => MODS.has(p)), `${name}: bad modifiers "${key}"`);
     assert.ok(parts.some((p) => p !== "Shift"), `${name}: needs Alt/Ctrl/Command`);
     assert.ok(!seen.has(key), `duplicate shortcut ${key}`);

@@ -39,6 +39,13 @@ test("only idle background web tabs go to sleep", () => {
   ];
   assert.deepEqual(sleepCandidates(tabs, { now, minutes: 30 }), [1, 11]);
   assert.deepEqual(sleepCandidates(tabs, { now, minutes: 0 }), []);
+  const mail = [
+    { id: 20, url: "https://mail.example.org/inbox", lastAccessed: old },
+    { id: 21, url: "https://app.mail.example.org/", lastAccessed: old },
+    { id: 22, url: "https://notmail.example.org/", lastAccessed: old },
+    { id: 23, url: "not a url", lastAccessed: old },
+  ];
+  assert.deepEqual(sleepCandidates(mail, { now, minutes: 30, exceptions: ["mail.example.org"] }), [22], "exceptions and their subdomains stay awake");
 });
 
 function fake(managed) {
@@ -66,8 +73,8 @@ function fake(managed) {
 }
 
 test("the background registers the loader and puts idle tabs to sleep", async () => {
-  const { bg, registered, discarded } = fake({ memory: "extreme", tabSleepMinutes: 30 });
-  assert.deepEqual(await bg.memorySettings(), { memory: "extreme", tabSleepMinutes: 30 });
+  const { bg, registered, discarded } = fake({ memory: "extreme", tabSleepMinutes: 30, sleepExceptions: [] });
+  assert.deepEqual(await bg.memorySettings(), { memory: "extreme", tabSleepMinutes: 30, sleepExceptions: [] });
   await bg.registerPageScript("extreme");
   assert.deepEqual(registered[0].matches, [...LOCAL_MATCHES]);
   assert.equal(registered[0].js[0].file, "/src/hud/content-loader.js");
@@ -79,7 +86,7 @@ test("the background registers the loader and puts idle tabs to sleep", async ()
 
 test("without managed settings the defaults are saver and 30 minutes", async () => {
   const { bg } = fake(undefined);
-  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 30 });
+  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 30, sleepExceptions: [] });
 });
 
 test("m04 references: any http(s) URL is captured through a background tab", async () => {

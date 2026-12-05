@@ -319,6 +319,28 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             }
         ),
     );
+    let others = launch::list_users(&env_var);
+    if !others.is_empty() {
+        let clashes = users::port_clashes(&env_var);
+        report(
+            clashes.is_empty(),
+            "profiles",
+            if clashes.is_empty() {
+                format!(
+                    "{} (+ the main one){}",
+                    others.join(", "),
+                    launch::current_user(&env_var)
+                        .map(|u| format!("; checking {u}"))
+                        .unwrap_or_default()
+                )
+            } else {
+                format!(
+                    "{}: give each profile its own ports (oxidefox --user <name> config set daemon_port …)",
+                    clashes.join("; ")
+                )
+            },
+        );
+    }
     let port = loaded.config.daemon_port;
     if launch::daemon_answers(port) {
         report(true, "daemon", format!("answering on 127.0.0.1:{port}"));

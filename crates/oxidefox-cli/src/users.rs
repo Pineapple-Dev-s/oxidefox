@@ -39,8 +39,14 @@ pub fn free_port_pair(used: &[u16]) -> (u16, u16) {
     (daemon, daemon + 1)
 }
 
-/// The ports every existing profile (the main one included) is set to use.
-fn used_ports(env_var: &dyn Fn(&str) -> Option<String>) -> Vec<u16> {
+/// Accent colours handed to new profiles, so their windows can be told
+/// apart (the welcome page's palette, the default orange first).
+pub const PROFILE_ACCENTS: &[&str] = &[
+    "#ff4f00", "#2563eb", "#10b981", "#8b5cf6", "#ec4899", "#f59e0b", "#06b6d4", "#ef4444",
+];
+
+/// The settings of every existing profile, the main one first.
+fn existing_configs(env_var: &dyn Fn(&str) -> Option<String>) -> Vec<Config> {
     let root = launch::data_root(env_var);
     let users = launch::users_dir(env_var);
     std::iter::once(root)
@@ -49,11 +55,58 @@ fn used_ports(env_var: &dyn Fn(&str) -> Option<String>) -> Vec<u16> {
                 .into_iter()
                 .map(|u| users.join(u)),
         )
-        .flat_map(|dir| {
-            let loaded = config::load(&config::config_path(&dir)).config;
-            [loaded.daemon_port, loaded.rdp_port]
-        })
+        .map(|dir| config::load(&config::config_path(&dir)).config)
         .collect()
+}
+
+/// Profiles set to the same daemon or debugger port, which cannot run side
+/// by side: `"Travail and Perso share port 9487"`, one entry per clash.
+pub fn port_clashes(env_var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let names: Vec<String> = std::iter::once("main".to_string())
+        .chain(launch::list_users(env_var))
+        .collect();
+    let configs = existing_configs(env_var);
+    let mut clashes = Vec::new();
+    for (i, a) in configs.iter().enumerate() {
+        for (j, b) in configs.iter().enumerate().skip(i + 1) {
+            let shared = [a.daemon_port, a.rdp_port]
+                .into_iter()
+                .find(|p| *p == b.daemon_port || *p == b.rdp_port);
+            if let Some(port) = shared {
+                clashes.push(format!("{} and {} share port {port}", names[i], names[j]));
+            }
+        }
+    }
+    clashes
+}
+
+/// A new profile's settings: the defaults, with the main profile's language,
+/// look and search engine, free ports, and an accent no profile uses yet.
+pub fn fresh_config(existing: &[Config]) -> Config {
+    let used: Vec<u16> = existing
+        .iter()
+        .flat_map(|c| [c.daemon_port, c.rdp_port])
+        .collect();
+    let (daemon_port, rdp_port) = free_port_pair(&used);
+    let accent = PROFILE_ACCENTS
+        .iter()
+        .find(|a| !existing.iter().any(|c| c.accent.eq_ignore_ascii_case(a)))
+        .unwrap_or(&PROFILE_ACCENTS[existing.len() % PROFILE_ACCENTS.len()]);
+    let mut fresh = Config {
+        daemon_port,
+        rdp_port,
+        accent: (*accent).to_string(),
+        ..Config::default()
+    };
+    if let Some(main) = existing.first() {
+        fresh.language = main.language.clone();
+        fresh.theme = main.theme.clone();
+        fresh.site_theme = main.site_theme.clone();
+        fresh.density = main.density.clone();
+        fresh.font_size = main.font_size;
+        fresh.search = main.search.clone();
+    }
+    fresh
 }
 
 /// Create the profile `name` with free ports and, when `launcher` (the
@@ -76,14 +129,10 @@ pub fn create(
     {
         return Err(format!("the profile {name} already exists"));
     }
-    let (daemon_port, rdp_port) = free_port_pair(&used_ports(env_var));
+    let fresh = fresh_config(&existing_configs(env_var));
+    let (daemon_port, rdp_port) = (fresh.daemon_port, fresh.rdp_port);
     let dir = launch::users_dir(env_var).join(name);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let fresh = Config {
-        daemon_port,
-        rdp_port,
-        ..Config::default()
-    };
     config::save(&config::config_path(&dir), &fresh)?;
     let mut created = Created {
         dir,
@@ -129,6 +178,18 @@ mod tests {
     }
 
     #[test]
+    fn fresh_profiles_inherit_the_look_but_not_the_rest() {
+        let mut main = Config::default();
+        main.language = "fr".into();
+        main.adblock = false;
+        main.font_size = 18;
+        let fresh = fresh_config(&[main]);
+        assert_eq!((fresh.language.as_str(), fresh.font_size), ("fr", 18));
+        assert!(fresh.adblock, "privacy settings start from the defaults");
+        assert_eq!(fresh.daemon_port, 9487);
+    }
+
+    #[test]
     fn create_writes_a_config_with_free_ports() {
         let root = std::env::temp_dir().join(format!("oxidefox-users-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -143,6 +204,9 @@ mod tests {
         assert_eq!(second.daemon_port, 9497);
         let saved = config::load(&config::config_path(&first.dir)).config;
         assert_eq!(saved.daemon_port, 9487);
+        assert_eq!(saved.accent, "#2563eb", "the main profile keeps the orange");
+        let saved = config::load(&config::config_path(&second.dir)).config;
+        assert_eq!(saved.accent, "#10b981");
         assert_eq!(launch::list_users(&env), ["Perso", "Travail"]);
         assert!(create(&env, "travail", None, false).is_err());
         assert!(create(&env, "a/b", None, false).is_err());

@@ -15,6 +15,7 @@ import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
+import { LIVE_LOOK_KEY } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -587,5 +588,8 @@ export function createBackground(browser, deps = {}) {
 
 // Auto-start inside the extension's background page only.
 if (globalThis.browser?.runtime?.id && globalThis.location?.protocol === "moz-extension:") {
+  // The launcher has just written the saved look into storage.managed: the
+  // live copy kept since the last settings save is no longer needed.
+  globalThis.browser.storage?.local?.remove(LIVE_LOOK_KEY).catch(() => {});
   createBackground(globalThis.browser).install();
 }

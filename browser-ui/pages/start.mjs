@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -16,11 +16,15 @@ const UPDATE_KEY = "oxidefox.start.update";
 const UPDATE_EVERY_MS = 12 * 60 * 60 * 1000;
 
 async function managedSettings() {
+  let managed = {};
   try {
-    return (await api?.storage?.managed?.get(null)) ?? {};
+    managed = (await api?.storage?.managed?.get(null)) ?? {};
   } catch {
-    return {}; // no policy installed (an installed Firefox): defaults
+    managed = {}; // no policy installed (an installed Firefox): defaults
   }
+  // Accent and theme saved in the settings since the browser started.
+  const live = await api?.storage?.local?.get(LIVE_LOOK_KEY).catch(() => null);
+  return withLiveLook(managed, live?.[LIVE_LOOK_KEY]);
 }
 
 function applyLook(settings) {
@@ -261,6 +265,12 @@ async function main() {
   const s = STRINGS[lang];
   document.documentElement.lang = lang;
   applyLook(settings);
+  // Open start pages follow an accent or theme saved in the settings.
+  api?.storage?.onChanged?.addListener((changed, area) => {
+    if (area === "local" && LIVE_LOOK_KEY in changed) {
+      applyLook({ ...settings, ...withLiveLook(settings, changed[LIVE_LOOK_KEY].newValue) });
+    }
+  });
 
   $("search").placeholder = s.search(settings.searchName);
   $("search-form").addEventListener("submit", (event) => {

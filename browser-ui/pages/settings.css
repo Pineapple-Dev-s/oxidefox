@@ -418,6 +418,11 @@ fieldset[id] {
   width: 15em;
 }
 
+/* A setting that takes effect without a restart. */
+.row small.live {
+  color: var(--ox-accent);
+}
+
 /* A changed setting: its default and a one-click reset. */
 .row small.default {
   color: var(--ox-muted);

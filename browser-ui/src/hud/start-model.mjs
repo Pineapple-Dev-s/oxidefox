@@ -25,6 +25,32 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const THEMES = new Set(["dark", "light", "system"]);
 
 /**
+ * `storage.local` key holding the look saved in the settings since the
+ * browser started (accent and theme), so the OxideFox pages follow it at
+ * once; the background page clears it at every start, when the launcher has
+ * written the same values into `storage.managed`.
+ */
+export const LIVE_LOOK_KEY = "oxidefox.liveLook";
+
+/** Settings the OxideFox pages apply without a restart. */
+export const LIVE_KEYS = Object.freeze(["accent", "theme"]);
+
+/**
+ * `managed` with the live look on top (valid values only).
+ * @param {Record<string, unknown>} managed
+ * @param {unknown} live
+ * @returns {Record<string, unknown>}
+ */
+export function withLiveLook(managed, live) {
+  const out = { ...(managed && typeof managed === "object" ? managed : {}) };
+  if (!live || typeof live !== "object") return out;
+  const l = /** @type {Record<string, unknown>} */ (live);
+  if (typeof l.accent === "string" && HEX.test(l.accent)) out.accent = l.accent;
+  if (typeof l.theme === "string" && THEMES.has(l.theme)) out.theme = l.theme;
+  return out;
+}
+
+/**
  * Merge a managed-storage object over the defaults, dropping invalid values.
  * @param {Record<string, unknown> | null | undefined} managed
  * @param {string} [manifestVersion] the HUD's own version (fallback)

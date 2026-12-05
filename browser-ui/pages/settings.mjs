@@ -8,7 +8,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine } from "../src/hud/settings-model.mjs";
-import { normalizeSettings, pickLanguage, onAccent } from "../src/hud/start-model.mjs";
+import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -242,6 +242,14 @@ function render(lang) {
             ? field.help
             : `${field.help} — ${field.hint}`;
       if (small.textContent) label.append(small);
+      // Say which settings take effect at once; the others wait for a
+      // restart (the hint above the buttons says so).
+      if (LIVE_KEYS.includes(field.key)) {
+        const now = document.createElement("small");
+        now.className = "live";
+        now.textContent = L.appliesNow;
+        label.append(now);
+      }
       const c = control(field);
       // A changed setting shows its default and a one-click reset.
       if (!field.isDefault && field.defaultLabel) {
@@ -326,6 +334,12 @@ async function save(restart) {
     if (Object.keys(diff).length > 0) snapshot = await rpc("browser.config.set", { values: diff });
   } catch (err) {
     return banner(String(err.message ?? err), "error");
+  }
+  // Accent and theme reach the OxideFox pages now (the browser frame at
+  // the next restart).
+  if (LIVE_KEYS.some((k) => k in diff)) {
+    const live = Object.fromEntries(LIVE_KEYS.map((k) => [k, snapshot.config?.[k]]));
+    await api?.storage?.local?.set({ [LIVE_LOOK_KEY]: live }).catch(() => {});
   }
   if (!restart) {
     render(document.documentElement.lang);
@@ -746,7 +760,8 @@ async function main() {
   } catch {
     managed = {};
   }
-  const look = normalizeSettings(managed);
+  const live = await api?.storage?.local?.get(LIVE_LOOK_KEY).catch(() => null);
+  const look = normalizeSettings(withLiveLook(managed, live?.[LIVE_LOOK_KEY]));
   const lang = pickLanguage(look.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   L = LABELS[lang];
   document.documentElement.lang = lang;

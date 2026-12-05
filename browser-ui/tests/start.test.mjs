@@ -18,6 +18,8 @@ import {
   compareVersions,
   newerRelease,
   updateSize,
+  withLiveLook,
+  LIVE_KEYS,
   downloadText,
   onAccent,
   tiles,
@@ -278,4 +280,13 @@ test("help: both languages have the same sections, search folds accents", async 
   const hits = filterHelp(HELP.fr.sections, "donnees");
   assert.ok(hits.some((s) => s.id === "data"), "« données » found without its accent");
   assert.deepEqual(filterHelp(HELP.en.sections, "zzzz-nothing"), []);
+});
+
+test("the live look overrides the managed accent and theme, valid values only", () => {
+  const managed = { accent: "#ff4f00", theme: "dark", language: "fr" };
+  assert.deepEqual(withLiveLook(managed, { accent: "#2563EB", theme: "light" }), { accent: "#2563EB", theme: "light", language: "fr" });
+  assert.deepEqual(withLiveLook(managed, { accent: "red", theme: "neon" }), managed);
+  assert.deepEqual(withLiveLook(managed, null), managed);
+  assert.deepEqual(withLiveLook(null, { theme: "system" }), { theme: "system" });
+  assert.deepEqual([...LIVE_KEYS], ["accent", "theme"]);
 });

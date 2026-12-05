@@ -85,6 +85,41 @@ export function exportVault(stored, now = new Date()) {
 }
 
 /**
+ * The user's entries as `SKILL.md` files (one folder per entry, YAML front
+ * matter with `name` and `description`), the layout agent tools load skills
+ * from. Folder names are unique, lowercase slugs.
+ * @param {unknown} stored  the raw `storage.local` value
+ * @returns {{ path: string, text: string }[]}
+ */
+export function skillFiles(stored) {
+  const used = new Set();
+  return userEntries(stored).map((entry, i) => {
+    const name = String(entry.name ?? "").trim() || `entry-${i + 1}`;
+    const base =
+      name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || `entry-${i + 1}`;
+    let slug = base;
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+    used.add(slug);
+    const body = String(entry.body ?? "").trim();
+    const firstLine = body.split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() ?? "";
+    const tags = Array.isArray(entry.tags) ? entry.tags.filter((t) => typeof t === "string") : [];
+    const description = (firstLine || [entry.kind, ...tags].filter(Boolean).join(", ") || name).replace(/\s+/g, " ").slice(0, 200);
+    const yaml = (s) => JSON.stringify(s);
+    const front = [`name: ${yaml(slug)}`, `description: ${yaml(description)}`];
+    if (entry.kind) front.push(`kind: ${yaml(String(entry.kind))}`);
+    if (tags.length) front.push(`tags: [${tags.map(yaml).join(", ")}]`);
+    const heading = body.startsWith("# ") ? "" : `# ${name}\n\n`;
+    return { path: `${slug}/SKILL.md`, text: `---\n${front.join("\n")}\n---\n\n${heading}${body}\n` };
+  });
+}
+
+/**
  * The entries in an imported file: an exported vault, a bare array of
  * entries, or a single entry. Throws on a file that is none of these.
  * @param {string} text

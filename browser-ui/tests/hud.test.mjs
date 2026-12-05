@@ -592,3 +592,20 @@ test("presentation mode hides the HUD everywhere and comes back", async () => {
   assert.equal((await browser.storage.local.get(KEYS.presenting))[KEYS.presenting], true);
   assert.equal((await bg.handleMenu({ menuItemId: PRESENT_MENU }, {})).presenting, false);
 });
+
+test("vault entries export as one SKILL.md per folder", async () => {
+  const { skillFiles } = await import("../src/hud/vault-store.mjs");
+  const stored = JSON.stringify({
+    entries: [
+      { name: "Ton éditorial", kind: "rule", tags: ["écriture"], body: "Phrases courtes.\nPas de jargon." },
+      { name: "Ton éditorial", kind: "skill", tags: [], body: "# Déjà titré\n\nCorps" },
+      { name: "", kind: "snippet", tags: [], body: "" },
+    ],
+  });
+  const files = skillFiles(stored);
+  assert.deepEqual(files.map((f) => f.path), ["ton-editorial/SKILL.md", "ton-editorial-2/SKILL.md", "entry-3/SKILL.md"]);
+  assert.ok(files[0].text.startsWith('---\nname: "ton-editorial"\ndescription: "Phrases courtes."\nkind: "rule"\ntags: ["écriture"]\n---\n\n# Ton éditorial\n\nPhrases courtes.'), files[0].text);
+  assert.ok(files[1].text.includes("---\n\n# Déjà titré\n\nCorps\n"), files[1].text);
+  assert.ok(files[2].text.includes('description: "snippet"'), files[2].text);
+  assert.deepEqual(skillFiles("not json"), []);
+});

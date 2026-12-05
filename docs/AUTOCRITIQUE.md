@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **279 faits** (cochés) et **231 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **280 faits** (cochés) et **230 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -46,12 +46,12 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
 | Robustesse | 10 | 15 |
-| Agents IA | 2 | 10 |
+| Agents IA | 3 | 10 |
 | Communication et suivi | 5 | 10 |
 | Vérifications de cette version | 7 | 10 |
 | Détails d'ergonomie | 17 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **279** | **510** |
+| **Total** | **280** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -604,7 +604,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Limiter le débit des agents
 - [ ] Documentation des prompts générés
 - [ ] Évaluer la qualité des prompts m01 sur des sites réels
-- [ ] Exporter le coffre de compétences au format SKILL.md multiple
+- [x] Exporter le coffre de compétences au format SKILL.md multiple
 
 ## Communication et suivi
 

@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Settings > Skills vault: *SKILL.md* saves one folder per entry with its `SKILL.md` (YAML front matter `name`/`description`) in `Downloads/oxidefox-skills`; rows with many buttons keep room for their label.
 - New setting `auto_update` (*Update automatically*, off by default): 3 minutes after the start, a new release downloads in the background and installs at the next start, after the usual backup.
 - Browser frame: a loading tab shows an accent bar along its bottom edge and an accent spinner.
 - Colour-blind friendly states: HUD toasts and Settings banners carry ✓ / ! / ✕, and the start page shows "daemon offline" as a hollow ring instead of only a colour change.

@@ -352,7 +352,8 @@ button.inline:disabled {
 }
 
 .row.with-buttons {
-  grid-template-columns: 1fr auto;
+  /* The label keeps room for its text when there are many buttons. */
+  grid-template-columns: minmax(12em, 1fr) minmax(0, auto);
 }
 
 .row .buttons {

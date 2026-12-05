@@ -7,7 +7,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { VAULT_KEY, entriesToImport, exportVault, openVault, userEntries } from "../src/hud/vault-store.mjs";
+import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
@@ -893,10 +893,34 @@ async function vaultRow() {
     banner(L.vaultImported(added, entries.length - added), added ? "ok" : "error");
     setTimeout(async () => (small.textContent = L.vaultCount(userEntries(await read()).length)), 300);
   });
+  // One SKILL.md per entry, in Downloads/oxidefox-skills/<name>/.
+  const skills = document.createElement("button");
+  skills.type = "button";
+  skills.id = "vault-skills";
+  skills.className = "inline";
+  skills.textContent = L.vaultSkills;
+  skills.title = L.vaultSkillsHint;
+  skills.addEventListener("click", async () => {
+    const files = skillFiles(await read());
+    if (!files.length) return banner(L.vaultCount(0), "error");
+    let saved = 0;
+    for (const file of files) {
+      const url = URL.createObjectURL(new Blob([file.text], { type: "text/markdown" }));
+      try {
+        await api.downloads.download({ url, filename: `oxidefox-skills/${file.path}`, conflictAction: "overwrite", saveAs: false });
+        saved++;
+      } catch {
+        // counted below
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+    }
+    banner(L.vaultSkillsSaved(saved, files.length), saved === files.length ? "ok" : "error");
+  });
   const buttons = document.createElement("div");
   buttons.className = "buttons";
   button.replaceWith(buttons);
-  buttons.append(button, label);
+  buttons.append(button, skills, label);
   return row;
 }
 

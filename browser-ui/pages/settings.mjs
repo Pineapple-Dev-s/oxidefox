@@ -107,8 +107,16 @@ function control(field) {
         option.selected = o.value === field.value;
         select.append(option);
       }
+      // The theme previews on this page as soon as it is picked; saving
+      // applies it to the browser (Discard puts the saved one back).
+      const theme = field.key === "theme";
+      if (theme) {
+        document.documentElement.dataset.theme = select.value;
+        select.addEventListener("change", () => (document.documentElement.dataset.theme = select.value));
+      }
       const pick = (v) => {
         select.value = String(v);
+        if (theme) document.documentElement.dataset.theme = select.value;
       };
       if (!field.options.some((o) => o.value === CUSTOM)) return { el: select, read: () => select.value, write: pick };
       // "Other…": a text field for a custom value (e.g. a search URL).

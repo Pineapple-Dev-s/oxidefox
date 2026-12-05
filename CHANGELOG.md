@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Settings: picking a theme previews it on the page before saving (like the accent colour); *Discard changes* puts the saved theme back.
 - Start page: when the HUD cannot reach the daemon, the status pill links to *What to do?* (help, troubleshooting: `oxidefox-cli doctor`, `oxidefox-cli logs`).
 - HUD presentation mode: right-click > *OxideFox: presentation mode* hides every HUD overlay on all pages (open ones included) for screen sharing; the same menu shows it again.
 - Start page: *Customize > Light by day, dark at night* switches the page theme at 7:00 and 19:00 (the browser frame keeps its theme).

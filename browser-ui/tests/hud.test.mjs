@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 import { MSG, PLAN, KEYBOARD, MENUS, WHERE, planCommand, isHudMessage, isScriptableUrl, daemonUrl } from "../src/hud/protocol.mjs";
 import { HudDaemon, localDispatch, BACKOFF_MS } from "../src/hud/daemon-client.mjs";
-import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW, toggleHudSite, HUD_SITE_MENU } from "../src/hud/background.mjs";
+import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW, toggleHudSite, HUD_SITE_MENU, PRESENT_MENU } from "../src/hud/background.mjs";
 import { storageShim, skillEntry, VAULT_KEY } from "../src/hud/vault-store.mjs";
 import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
 import { isLocalOrigin } from "../src/hud/content.mjs";
@@ -577,4 +577,13 @@ test("the HUD can be turned off and back on per site", async () => {
   const on = await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "https://news.example/b" });
   assert.equal(on.off, false);
   assert.equal((await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "about:blank" })).ok, false);
+});
+
+test("presentation mode hides the HUD everywhere and comes back", async () => {
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const on = await bg.handleMenu({ menuItemId: PRESENT_MENU }, { id: 3, url: "https://a.test/" });
+  assert.deepEqual([on.ok, on.presenting], [true, true]);
+  assert.equal((await browser.storage.local.get(KEYS.presenting))[KEYS.presenting], true);
+  assert.equal((await bg.handleMenu({ menuItemId: PRESENT_MENU }, {})).presenting, false);
 });

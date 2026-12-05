@@ -183,6 +183,8 @@ export function createOverlay(doc) {
     toasts = h(doc, "div", { class: "toasts", role: "status", "aria-live": "polite" });
     root.append(toasts);
     shadow.append(root);
+    // Presentation mode (content-loader.js): created hidden.
+    if (doc.defaultView?.__oxidefoxHudLoader?.presenting?.()) host.style.setProperty("display", "none", "important");
     (doc.documentElement ?? doc.body).append(host);
     return root;
   };

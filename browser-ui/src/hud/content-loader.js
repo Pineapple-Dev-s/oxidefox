@@ -27,7 +27,28 @@
         console.warn("[OxideFox] HUD failed to load:", err);
         throw err;
       }));
-  window.__oxidefoxHudLoader = { load };
+  // Presentation mode hides every HUD overlay (the <oxidefox-hud> host).
+  let presenting = false;
+  const PRESENTING = "oxidefox:hud:presenting";
+  const showHud = () => {
+    for (const el of document.querySelectorAll("oxidefox-hud")) {
+      if (presenting) el.style.setProperty("display", "none", "important");
+      else el.style.removeProperty("display");
+    }
+  };
+  window.__oxidefoxHudLoader = { load, presenting: () => presenting };
+  browser.storage.local.get(PRESENTING).then(
+    (stored) => {
+      presenting = stored?.[PRESENTING] === true;
+      if (presenting) showHud();
+    },
+    () => {},
+  );
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !(PRESENTING in changes)) return;
+    presenting = changes[PRESENTING].newValue === true;
+    showHud();
+  });
 
   // The single message listener: every page action goes through the HUD.
   browser.runtime.onMessage.addListener((message) => {

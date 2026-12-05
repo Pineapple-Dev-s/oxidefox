@@ -30,10 +30,15 @@ export const KEYS = Object.freeze({
   welcomed: "oxidefox:welcomed",
   /** Sites (host names) where the HUD only loads on an explicit action. */
   hudOff: "oxidefox:hud:off",
+  /** `true` while presentation mode hides the HUD on every page. */
+  presenting: "oxidefox:hud:presenting",
 });
 
 /** Context-menu entry that turns the HUD off (or back on) for a site. */
 export const HUD_SITE_MENU = "hud-site-toggle";
+
+/** Context-menu entry that hides (or shows again) the HUD everywhere. */
+export const PRESENT_MENU = "hud-present-toggle";
 
 /**
  * Turn the HUD off for `host` or, if already off, back on.
@@ -518,6 +523,7 @@ export function createBackground(browser, deps = {}) {
     }
     if (String(info.menuItemId).startsWith(SEARCH_WITH_PREFIX)) return Promise.resolve(fail("nothing selected"));
     if (info.menuItemId === HUD_SITE_MENU) return toggleHudOn(tab);
+    if (info.menuItemId === PRESENT_MENU) return togglePresenting();
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
   }
 
@@ -548,6 +554,27 @@ export function createBackground(browser, deps = {}) {
         : `OxideFox HUD back on for ${host}.`;
     browser.notifications?.create?.(`hud-site:${host}`, { type: "basic", title: "OxideFox", message, iconUrl: browser.runtime.getURL("icons/icon.svg") })?.catch?.(() => {});
     return ok({ host, off: next.off });
+  }
+
+  /**
+   * Presentation mode (screen sharing, demos): every HUD overlay — toasts,
+   * panels, the command bar, error badges — stays hidden on all pages, open
+   * ones included, until the mode is turned off again.
+   */
+  async function togglePresenting() {
+    const stored = await browser.storage.local.get(KEYS.presenting).catch(() => ({}));
+    const presenting = stored?.[KEYS.presenting] !== true;
+    await browser.storage.local.set({ [KEYS.presenting]: presenting });
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const message = presenting
+      ? fr
+        ? "Mode présentation : le HUD OxideFox est masqué sur toutes les pages. Même menu pour le réafficher."
+        : "Presentation mode: the OxideFox HUD is hidden on every page. Use the same menu to show it again."
+      : fr
+        ? "Mode présentation terminé : le HUD OxideFox est de nouveau visible."
+        : "Presentation mode off: the OxideFox HUD is visible again.";
+    browser.notifications?.create?.("hud-present", { type: "basic", title: "OxideFox", message, iconUrl: browser.runtime.getURL("icons/icon.svg") })?.catch?.(() => {});
+    return ok({ presenting });
   }
 
   /**
@@ -687,6 +714,7 @@ export function createBackground(browser, deps = {}) {
         browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
       }
       browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
+      browser.menus.create({ id: PRESENT_MENU, title: "OxideFox: presentation mode (hide or show the HUD everywhere)", contexts: ["page"] });
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());

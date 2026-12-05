@@ -234,6 +234,8 @@ test("fields are checked as they are typed, with messages in both languages", ()
   ok("download_dir", "\\\\nas\\partage");
   ok("download_dir", "/home/zoé/Downloads");
   bad("download_dir", "Downloads");
+  ok("backup_dir", "E:\\Sauvegardes");
+  bad("backup_dir", "Sauvegardes");
   ok("sleep_exceptions", "mail.example.org, https://music.example/");
   bad("sleep_exceptions", "bad host!");
   ok("accent", "#FF4F00");

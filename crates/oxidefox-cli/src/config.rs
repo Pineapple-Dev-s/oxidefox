@@ -136,6 +136,9 @@ pub struct Config {
     pub backup_keep: u16,
     /// Days between automatic profile backups (1–90).
     pub backup_every: u16,
+    /// Where profile backups go (`""`: `backups` in the data folder), e.g.
+    /// an external drive.
+    pub backup_dir: String,
     /// Which releases the update check offers: `"preview"` (every release)
     /// or `"stable"` (no pre-releases).
     pub update_channel: String,
@@ -200,6 +203,7 @@ impl Default for Config {
             sleep_exceptions: String::new(),
             backup_keep: 5,
             backup_every: 7,
+            backup_dir: String::new(),
             update_channel: "preview".into(),
             reduce_motion: false,
             search_suggestions: true,
@@ -592,6 +596,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "days between automatic profile backups",
     },
     KeyDoc {
+        key: "backup_dir",
+        values: "empty | an absolute folder path",
+        help: "where profile backups go, e.g. an external drive (empty: the data folder)",
+    },
+    KeyDoc {
         key: "reduce_motion",
         values: "true | false",
         help: "turn off interface animations and ask sites for reduced motion",
@@ -804,6 +813,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "notifications" => config.notifications = want_choice(value, NOTIFICATIONS)?,
         "full_urls" => config.full_urls = want_bool(value)?,
         "download_dir" => config.download_dir = want_folder(value)?,
+        "backup_dir" => config.backup_dir = want_folder(value)?,
         "dblclick_close" => config.dblclick_close = want_bool(value)?,
         "search_bar" => config.search_bar = want_bool(value)?,
         "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
@@ -972,6 +982,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "bookmarks_bar"
                         | "notifications"
                         | "download_dir"
+                        | "backup_dir"
                         | "sleep_exceptions"
                         | "update_channel"
                 ) =>
@@ -1003,6 +1014,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "notifications" => Json::String(config.notifications.clone()),
         "full_urls" => Json::Bool(config.full_urls),
         "download_dir" => Json::String(config.download_dir.clone()),
+        "backup_dir" => Json::String(config.backup_dir.clone()),
         "dblclick_close" => Json::Bool(config.dblclick_close),
         "search_bar" => Json::Bool(config.search_bar),
         "ui_text_scale" => Json::Number(f64::from(config.ui_text_scale)),
@@ -1110,9 +1122,9 @@ pub fn doh_url(config: &Config) -> Option<String> {
     }
 }
 
-/// Keys tied to one computer (ports, shortcuts): never exported, never
+/// Keys tied to one computer (ports, shortcuts, backup drive): never exported, never
 /// imported — the same list as the settings page's export.
-pub const MACHINE_KEYS: &[&str] = &["daemon_port", "rdp_port", "shortcuts"];
+pub const MACHINE_KEYS: &[&str] = &["daemon_port", "rdp_port", "shortcuts", "backup_dir"];
 
 /// Pretty-print a config as an editable `config.json`, with a help block.
 pub fn to_document(config: &Config) -> String {

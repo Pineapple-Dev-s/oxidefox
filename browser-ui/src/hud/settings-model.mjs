@@ -107,7 +107,7 @@ export const GROUPS = Object.freeze([
   { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations"] },
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
   { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "check_updates", "update_channel"] },
-  { id: "backups", keys: ["backup_every", "backup_keep"] },
+  { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
@@ -155,6 +155,7 @@ export const LABELS = Object.freeze({
       sleep_exceptions: "Sites jamais mis en veille",
       backup_keep: "Sauvegardes conservées",
       backup_every: "Sauvegarde automatique tous les … jours",
+      backup_dir: "Dossier des sauvegardes",
       update_channel: "Versions proposées",
       reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
@@ -182,6 +183,7 @@ export const LABELS = Object.freeze({
       sleep_exceptions: "Noms de sites séparés par des virgules (ex. mail.exemple.fr, musique.exemple) : leurs onglets restent chargés.",
       backup_keep: "Les plus anciennes sont supprimées au-delà (1 à 30).",
       backup_every: "Intervalle entre deux copies automatiques du profil (1 à 90 jours).",
+      backup_dir: "Chemin complet, par ex. un disque externe (E:\\Sauvegardes). Vide : le dossier de données d'OxideFox.",
       update_channel: "Stable : ignore les préversions.",
       reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
       clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
@@ -341,6 +343,7 @@ export const LABELS = Object.freeze({
       sleep_exceptions: "Sites that never sleep",
       backup_keep: "Backups kept",
       backup_every: "Automatic backup every … days",
+      backup_dir: "Backups folder",
       update_channel: "Releases offered",
       reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
@@ -368,6 +371,7 @@ export const LABELS = Object.freeze({
       sleep_exceptions: "Site names separated by commas (e.g. mail.example.org, music.example): their tabs stay loaded.",
       backup_keep: "Older ones are deleted beyond that (1 to 30).",
       backup_every: "Time between two automatic profile copies (1 to 90 days).",
+      backup_dir: "Full path, e.g. an external drive (E:\\Backups). Empty: OxideFox's data folder.",
       update_channel: "Stable: skips previews.",
       reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
       clear_on_exit: "What is erased when OxideFox closes.",
@@ -649,6 +653,7 @@ export function validateField(key, value, lang) {
       // Built-in engine names are plain words; a custom engine is a URL.
       return /^[a-z]+$/i.test(text) || (/\{q\}|%s/.test(text) && isUrl(text.replace(/\{q\}|%s/g, "x"))) ? "" : m.search;
     case "download_dir":
+    case "backup_dir":
       return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
     case "sleep_exceptions":
       return text
@@ -745,7 +750,7 @@ export function backupRows(list, lang) {
 }
 
 /** Settings that describe this machine rather than the user's taste. */
-export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts"]);
+export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts", "backup_dir"]);
 
 /**
  * The portable part of a config, for "Export": machine-specific keys left out.

@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Backups: a new `backup_dir` setting (Settings > Backups) sends them to another folder, e.g. an external drive; each profile gets its own `OxideFox backups - <name>` folder there. It is not exported with the other settings.
 - Settings > System warns when the Gecko engine is more than four weeks old (it may miss security fixes), like `oxidefox-cli doctor`; `browser.info` gains `engineAgeDays`.
 - Tab sleep: a background tab where you typed something not yet sent (a text field, a draft in a rich editor; auto-filled fields do not count) is never put to sleep.
 - Polish: the pages use the system interface font (no web font is downloaded); every setting choice has an English label too; `oxidefox-cli help | more` no longer prints a "Broken pipe" panic when the pager closes early; the launcher's timeouts are named constants.

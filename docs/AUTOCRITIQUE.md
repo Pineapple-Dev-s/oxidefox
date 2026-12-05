@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **221 faits** (cochés) et **289 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **222 faits** (cochés) et **288 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -31,7 +31,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Interface du navigateur (chrome) | 5 | 15 |
 | Langues et accessibilité | 3 | 10 |
 | Profils | 6 | 10 |
-| Sauvegardes | 6 | 10 |
+| Sauvegardes | 7 | 10 |
 | Qualité du code | 3 | 15 |
 | Tests et CI | 4 | 20 |
 | Documentation | 11 | 15 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 13 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **221** | **510** |
+| **Total** | **222** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -381,7 +381,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 ## Sauvegardes
 
 - [x] Choisir la fréquence des sauvegardes
-- [ ] Choisir le dossier des sauvegardes (disque externe)
+- [x] Choisir le dossier des sauvegardes (disque externe)
 - [x] Vérifier l'intégrité d'une sauvegarde
 - [ ] Restaurer seulement les favoris
 - [x] Exporter les favoris en HTML automatiquement

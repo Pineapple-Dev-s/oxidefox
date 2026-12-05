@@ -67,9 +67,27 @@ pub struct Backup {
     taken_ms: u128,
 }
 
-/// `<data dir>/backups`.
+/// Where the backups of the profile in `data_dir` go: `<data dir>/backups`,
+/// or, when `backup_dir` is set in its `config.json` (an external drive),
+/// a folder there named after the profile, so that several profiles can
+/// share the drive without pruning each other's copies.
 pub fn backups_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("backups")
+    let chosen = crate::config::load(&crate::config::config_path(data_dir))
+        .config
+        .backup_dir;
+    backups_dir_in(data_dir, &chosen)
+}
+
+/// [`backups_dir`] with the `backup_dir` setting given.
+pub fn backups_dir_in(data_dir: &Path, backup_dir: &str) -> PathBuf {
+    if backup_dir.trim().is_empty() {
+        return data_dir.join("backups");
+    }
+    let profile = data_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "OxideFox".into());
+    Path::new(backup_dir.trim()).join(format!("OxideFox backups - {profile}"))
 }
 
 fn now() -> Duration {
@@ -547,6 +565,21 @@ pub fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backups_can_go_to_an_external_drive() {
+        let data = Path::new("/home/ana/.local/share/oxidefox");
+        assert_eq!(backups_dir_in(data, ""), data.join("backups"));
+        assert_eq!(
+            backups_dir_in(data, "/media/usb"),
+            Path::new("/media/usb/OxideFox backups - oxidefox")
+        );
+        let work = Path::new("/home/ana/.local/share/oxidefox/users/Travail");
+        assert_eq!(
+            backups_dir_in(work, "/media/usb"),
+            Path::new("/media/usb/OxideFox backups - Travail")
+        );
+    }
 
     #[test]
     fn the_engine_age_comes_from_its_build_id() {

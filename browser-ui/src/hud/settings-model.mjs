@@ -49,7 +49,8 @@ export function diagnosticReport({ info = null, snapshot = null, update = null, 
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "smooth_scrolling", "language"] },
-  { id: "browsing", keys: ["homepage", "search", "restore_session", "warn_on_close", "ctrl_tab_recent", "passwords", "adblock", "drm"] },
+  { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "drm"] },
+  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "downloads_ask"] },
   { id: "privacy", keys: ["privacy", "https_only", "search_suggestions", "doh", "clear_on_exit", "check_updates"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
@@ -58,7 +59,7 @@ export const GROUPS = Object.freeze([
 export const LABELS = Object.freeze({
   fr: {
     title: "Réglages OxideFox",
-    groups: { look: "Apparence", browsing: "Navigation", privacy: "Vie privée et sécurité", advanced: "Avancé" },
+    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et téléchargements", privacy: "Vie privée et sécurité", advanced: "Avancé" },
     keys: {
       theme: "Thème",
       accent: "Couleur d'accent",
@@ -73,6 +74,9 @@ export const LABELS = Object.freeze({
       search: "Moteur de recherche",
       restore_session: "Rouvrir les onglets au démarrage",
       warn_on_close: "Confirmer la fermeture de plusieurs onglets",
+      autoplay: "Lecture automatique des vidéos",
+      downloads_ask: "Demander où enregistrer les téléchargements",
+      pip_button: "Bouton Picture-in-Picture",
       search_suggestions: "Suggestions de recherche",
       ctrl_tab_recent: "Ctrl+Tab par ordre d'utilisation",
       passwords: "Proposer d'enregistrer les mots de passe",
@@ -100,6 +104,9 @@ export const LABELS = Object.freeze({
       privacy: "Strict ajoute la résistance au pistage par empreinte et un cache en mémoire uniquement.",
       restore_session: "Retrouver vos onglets au démarrage.",
       warn_on_close: "Évite de fermer une fenêtre pleine d'onglets par erreur.",
+      autoplay: "Les vidéos qui démarrent seules : autorisées, muettes jusqu'au clic, ou bloquées.",
+      downloads_ask: "Sinon, tout va dans le dossier Téléchargements.",
+      pip_button: "Regarder une vidéo dans une petite fenêtre qui reste au premier plan.",
       search_suggestions: "Propositions du moteur pendant la saisie (ce que vous tapez lui est envoyé).",
       ctrl_tab_recent: "Ctrl+Tab revient au dernier onglet consulté, avec aperçus.",
       adblock: "Installe uBlock Origin au démarrage.",
@@ -164,6 +171,7 @@ export const LABELS = Object.freeze({
       doh: { off: "Désactivé" },
       language: { auto: "Automatique (système)" },
       density: { normal: "Normale", compact: "Compacte", touch: "Tactile" },
+      autoplay: { allow: "Autoriser", block_audio: "Muettes jusqu'au clic", block_all: "Bloquer" },
       site_theme: { browser: "Comme OxideFox", system: "Comme le système", dark: "Sombre", light: "Clair" },
       bookmarks_bar: { always: "Toujours", newtab: "Sur les nouveaux onglets", never: "Jamais" },
       clear_on_exit: { none: "Rien", cookies: "Cookies et données de sites", history: "Historique et session", all: "Tout" },
@@ -171,7 +179,7 @@ export const LABELS = Object.freeze({
   },
   en: {
     title: "OxideFox settings",
-    groups: { look: "Appearance", browsing: "Browsing", privacy: "Privacy & security", advanced: "Advanced" },
+    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and downloads", privacy: "Privacy & security", advanced: "Advanced" },
     keys: {
       theme: "Theme",
       accent: "Accent colour",
@@ -186,6 +194,9 @@ export const LABELS = Object.freeze({
       search: "Search engine",
       restore_session: "Reopen tabs at start",
       warn_on_close: "Confirm before closing several tabs",
+      autoplay: "Video autoplay",
+      downloads_ask: "Ask where to save downloads",
+      pip_button: "Picture-in-Picture button",
       search_suggestions: "Search suggestions",
       ctrl_tab_recent: "Ctrl+Tab in recently used order",
       passwords: "Offer to save passwords",
@@ -213,6 +224,9 @@ export const LABELS = Object.freeze({
       privacy: "Strict adds fingerprinting resistance and a memory-only cache.",
       restore_session: "Get your tabs back at start.",
       warn_on_close: "Avoids closing a window full of tabs by mistake.",
+      autoplay: "Videos that start by themselves: allowed, silent until clicked, or blocked.",
+      downloads_ask: "Otherwise everything goes to the Downloads folder.",
+      pip_button: "Watch a video in a small window that stays on top.",
       search_suggestions: "Engine suggestions as you type (what you type is sent to it).",
       ctrl_tab_recent: "Ctrl+Tab goes back to the last tab you viewed, with previews.",
       adblock: "Installs uBlock Origin at start.",

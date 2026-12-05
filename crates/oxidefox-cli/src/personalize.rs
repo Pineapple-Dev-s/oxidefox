@@ -71,6 +71,21 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         Pref::Bool(config.restore_session),
     ));
     out.push(("browser.tabs.warnOnClose", Pref::Bool(config.warn_on_close)));
+    // 0 allow, 1 block audible, 5 block all.
+    let autoplay = match config.autoplay.as_str() {
+        "allow" => 0,
+        "block_all" => 5,
+        _ => 1,
+    };
+    out.push(("media.autoplay.default", Pref::Int(autoplay)));
+    out.push((
+        "browser.download.useDownloadDir",
+        Pref::Bool(!config.downloads_ask),
+    ));
+    out.push((
+        "media.videocontrols.picture-in-picture.video-toggle.enabled",
+        Pref::Bool(config.pip_button),
+    ));
     out.push((
         "browser.search.suggest.enabled",
         Pref::Bool(config.search_suggestions),
@@ -470,7 +485,14 @@ mod tests {
         c.ctrl_tab_recent = true;
         c.search_suggestions = false;
         c.site_theme = "dark".into();
+        c.autoplay = "block_all".into();
+        c.downloads_ask = true;
         let p = prefs(&c);
+        assert_eq!(pref(&p, "media.autoplay.default"), Some(&Pref::Int(5)));
+        assert_eq!(
+            pref(&p, "browser.download.useDownloadDir"),
+            Some(&Pref::Bool(false))
+        );
         assert_eq!(
             pref(&p, "layout.css.prefers-color-scheme.content-override"),
             Some(&Pref::Int(0))

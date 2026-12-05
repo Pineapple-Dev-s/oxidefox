@@ -85,6 +85,14 @@ pub struct Config {
     pub font_size: u16,
     /// Smooth scrolling.
     pub smooth_scrolling: bool,
+    /// Media autoplay: `"allow"`, `"block_audio"` (sound only after a
+    /// click) or `"block_all"`.
+    pub autoplay: String,
+    /// Ask where to save each download instead of using the Downloads
+    /// folder.
+    pub downloads_ask: bool,
+    /// The Picture-in-Picture button on videos.
+    pub pip_button: bool,
     /// Ask before closing a window with several tabs.
     pub warn_on_close: bool,
     /// Ctrl+Tab goes to the most recently used tab (with previews) instead
@@ -130,6 +138,9 @@ impl Default for Config {
             bookmarks_bar: "newtab".into(),
             font_size: 16,
             smooth_scrolling: true,
+            autoplay: "block_audio".into(),
+            downloads_ask: false,
+            pip_button: true,
             warn_on_close: true,
             ctrl_tab_recent: false,
             https_only: true,
@@ -201,6 +212,9 @@ pub const SEARCH_ENGINES: &[SearchEngine] = &[
 /// Search engines Firefox always ships under these exact names; the others
 /// are added through the `SearchEngines` policy.
 pub const BUILT_IN_ENGINES: &[&str] = &["duckduckgo", "google", "bing"];
+
+/// Accepted `autoplay` values.
+pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
 
 /// Accepted `site_theme` values.
 pub const SITE_THEMES: &[&str] = &["browser", "system", "dark", "light"];
@@ -318,6 +332,21 @@ pub const KEYS: &[KeyDoc] = &[
         key: "smooth_scrolling",
         values: "true | false",
         help: "animate scrolling with the wheel and the keyboard",
+    },
+    KeyDoc {
+        key: "autoplay",
+        values: "allow | block_audio | block_all",
+        help: "videos that start by themselves: allowed, silent until clicked, or blocked",
+    },
+    KeyDoc {
+        key: "downloads_ask",
+        values: "true | false",
+        help: "ask where to save each download (otherwise the Downloads folder)",
+    },
+    KeyDoc {
+        key: "pip_button",
+        values: "true | false",
+        help: "Picture-in-Picture button on videos",
     },
     KeyDoc {
         key: "warn_on_close",
@@ -554,6 +583,9 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         }
         "smooth_scrolling" => config.smooth_scrolling = want_bool(value)?,
         "warn_on_close" => config.warn_on_close = want_bool(value)?,
+        "autoplay" => config.autoplay = want_choice(value, AUTOPLAY)?,
+        "downloads_ask" => config.downloads_ask = want_bool(value)?,
+        "pip_button" => config.pip_button = want_bool(value)?,
         "search_suggestions" => config.search_suggestions = want_bool(value)?,
         "ctrl_tab_recent" => config.ctrl_tab_recent = want_bool(value)?,
         "clear_on_exit" => {
@@ -676,6 +708,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "clear_on_exit"
                         | "density"
                         | "site_theme"
+                        | "autoplay"
                         | "bookmarks_bar"
                 ) =>
             {
@@ -708,6 +741,9 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "font_size" => Json::Number(f64::from(config.font_size)),
         "smooth_scrolling" => Json::Bool(config.smooth_scrolling),
         "warn_on_close" => Json::Bool(config.warn_on_close),
+        "autoplay" => Json::String(config.autoplay.clone()),
+        "downloads_ask" => Json::Bool(config.downloads_ask),
+        "pip_button" => Json::Bool(config.pip_button),
         "search_suggestions" => Json::Bool(config.search_suggestions),
         "ctrl_tab_recent" => Json::Bool(config.ctrl_tab_recent),
         "clear_on_exit" => Json::String(config.clear_on_exit.clone()),
@@ -1087,6 +1123,17 @@ mod tests {
         apply(&mut c, "site_theme", &value_from_cli("site_theme", "Dark")).unwrap();
         assert_eq!(c.site_theme, "dark");
         assert!(apply(&mut c, "site_theme", &Json::String("sepia".into())).is_err());
+        apply(&mut c, "autoplay", &value_from_cli("autoplay", "block_all")).unwrap();
+        assert_eq!(c.autoplay, "block_all");
+        assert!(apply(&mut c, "autoplay", &Json::String("sometimes".into())).is_err());
+        apply(
+            &mut c,
+            "downloads_ask",
+            &value_from_cli("downloads_ask", "true"),
+        )
+        .unwrap();
+        apply(&mut c, "pip_button", &Json::Bool(false)).unwrap();
+        assert!(c.downloads_ask && !c.pip_button);
         apply(&mut c, "bookmarks_bar", &Json::String("always".into())).unwrap();
         apply(&mut c, "font_size", &value_from_cli("font_size", "18")).unwrap();
         assert_eq!(c.font_size, 18);

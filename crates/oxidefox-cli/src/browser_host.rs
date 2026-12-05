@@ -406,6 +406,11 @@ fn options(key: &str) -> Option<Json> {
                     .map(|(id, _)| (id.to_string(), id.to_string())),
             )
             .collect(),
+        "autoplay" => vec![
+            ("allow".into(), "Allow".into()),
+            ("block_audio".into(), "Silent until clicked".into()),
+            ("block_all".into(), "Block".into()),
+        ],
         "site_theme" => vec![
             ("browser".into(), "Like OxideFox".into()),
             ("system".into(), "Like the system".into()),

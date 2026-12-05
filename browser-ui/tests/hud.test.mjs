@@ -213,7 +213,7 @@ function fakeBrowser() {
       sendMessage: async () => {},
       getURL: (p) => `moz-extension://uuid/${p}`,
       openOptionsPage: async () => {},
-      getManifest: () => ({ version: "0.4.0" }),
+      getManifest: () => ({ version: "0.5.0" }),
       onMessage: { addListener: (f) => listeners.message.push(f) },
     },
     storage: {
@@ -394,8 +394,8 @@ test("background shows what's new once per feature update, never for patches", a
   const { browser, created } = fakeBrowser();
   const bg = createBackground(browser, offlineDeps());
   assert.equal(await bg.maybeWhatsNew({ reason: "install" }), false);
-  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.4.0" }), false, "same feature release");
+  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.5.0" }), false, "same feature release");
   assert.equal(await bg.maybeWhatsNew({ reason: "browser_update", previousVersion: "0.3.0" }), false);
-  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.3.0" }), true);
-  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/whats-new.html?from=0.3.0");
+  assert.equal(await bg.maybeWhatsNew({ reason: "update", previousVersion: "0.4.0" }), true);
+  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/whats-new.html?from=0.4.0");
 });

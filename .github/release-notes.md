@@ -16,6 +16,14 @@ L'archive contient le navigateur entier :
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
 
+**Nouveau dans 0.5 :**
+- **Plusieurs profils** (Perso, Travail, Famille…) : Réglages > Système > « Profils OxideFox ». Chaque profil a ses favoris, mots de passe, cookies, réglages et sauvegardes, et son raccourci « OxideFox (Travail) » dans le menu Démarrer et sur le bureau. Ils peuvent être ouverts en même temps ; la page de démarrage affiche le profil en cours.
+- **Onglets conteneurs** (clic droit sur +) et **traduction des pages sur l'ordinateur**, sans rien envoyer en ligne.
+- **Onglets, médias et téléchargements** : bloquer la lecture automatique (son ou tout), bouton Picture-in-Picture, demander où enregistrer chaque téléchargement.
+- **Page « Nouveautés »** après chaque mise à jour, et une **barre de sections** en haut des Réglages.
+- **Page de démarrage** : réordonnez les sites épinglés par glisser-déposer ou <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>.
+- En ligne de commande : `oxidefox users new Travail`, et `--user <nom>` pour toute commande.
+
 **Nouveau dans 0.4 :**
 - **Page d'accueil au premier lancement** : thème, couleur, moteur de recherche, fond de la page de démarrage et navigateur par défaut, sur un seul écran.
 - **Réglages dans le navigateur** (bouton « Réglages » de la page de démarrage) : thème, couleur d'accent, densité, onglets verticaux, barre personnelle, taille du texte, langue (9 langues incluses), moteur de recherche (ou le vôtre), suggestions, bloqueur de pubs, DNS chiffré, mode HTTPS uniquement, effacement à la fermeture, confirmation de fermeture, Ctrl+Tab par ordre d'utilisation… Une **barre de recherche** filtre les réglages ; **Exporter / Importer** transfère vos réglages sur un autre PC. « Enregistrer et redémarrer » applique tout, vos onglets sont restaurés.
@@ -41,6 +49,8 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
 
 macOS: the archive is the launcher package and needs an installed Firefox.
+
+New in 0.5: separate profiles (Settings > System > OxideFox profiles, or `oxidefox users new Work`), each with its own bookmarks, passwords, settings, backups and an "OxideFox (Work)" shortcut, runnable side by side; container tabs and on-device page translation; autoplay blocking, Picture-in-Picture button and ask-where-to-save downloads; a What's new page after updates and a section bar in Settings; drag-and-drop (or <kbd>Alt</kbd>+arrows) reordering of pinned sites.
 
 New in 0.4: a first-run welcome page (theme, accent, search engine, start background, default browser); in-browser settings with search, export/import and one-click restart (theme, accent, density, vertical tabs, bookmarks bar, font size, 9 languages, search engine or your own, suggestions, ad blocker, DoH, HTTPS-Only, clear on exit, close warning, recent-order Ctrl+Tab, strict privacy); a customisable start page (7 backgrounds or your photo, pinned sites, Recently closed, `!w`/`!yt`/`!gh` quick search, a <kbd>?</kbd> shortcuts sheet); built-in self-update with SHA-256 verification and rollback; profile backups and restore from the settings; safe mode after repeated start-up crashes; unreadable settings set aside instead of blocking the start; default-browser registration, Start-menu shortcut and icon; and the `config`, `doctor`, `backup`, `update`, `default-browser`, `shortcuts`, `profile-reset` and `profile-build --config` commands.
 

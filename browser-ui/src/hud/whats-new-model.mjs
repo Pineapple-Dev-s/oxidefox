@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.5",
+    fr: [
+      "Plusieurs profils (Perso, Travail…) : Réglages > Système > Profils OxideFox. Chacun a ses favoris, mots de passe et réglages, et son raccourci.",
+      "Onglets conteneurs (clic droit sur +) et traduction des pages sur l'ordinateur, sans rien envoyer en ligne.",
+      "Lecture automatique bloquée à votre choix, bouton Picture-in-Picture, choix du dossier de chaque téléchargement.",
+      "Réordonnez les sites épinglés en les glissant (ou Alt+← / Alt+→).",
+      "Une barre de sections en haut des Réglages, et cette page après chaque mise à jour.",
+    ],
+    en: [
+      "Separate profiles (Personal, Work…): Settings > System > OxideFox profiles. Each has its own bookmarks, passwords, settings and shortcut.",
+      "Container tabs (right-click +) and on-device page translation: nothing is sent online.",
+      "Autoplay blocking as you like, a Picture-in-Picture button, and a choice of folder for each download.",
+      "Reorder pinned sites by dragging them (or Alt+← / Alt+→).",
+      "A section bar at the top of Settings, and this page after every update.",
+    ],
+  },
+  {
     version: "0.4",
     fr: [
       "Réglages dans le navigateur : thème, couleur, thème des sites, densité, langue, moteur de recherche, vie privée, lecture automatique, téléchargements… avec une recherche, l'export et l'import.",

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **274 faits** (cochés) et **236 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **276 faits** (cochés) et **234 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -48,10 +48,10 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Robustesse | 10 | 15 |
 | Agents IA | 2 | 10 |
 | Communication et suivi | 5 | 10 |
-| Vérifications de cette version | 5 | 10 |
+| Vérifications de cette version | 7 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **274** | **510** |
+| **Total** | **276** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -627,8 +627,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Vérifier le journal du double-clic Windows en CI
 - [ ] Relire les messages d'erreur en français
 - [ ] Vérifier que l'ancien dossier n'interfère pas (doublon de profils)
-- [ ] Vérifier que les raccourcis existants pointent vers OxideFox.exe
-- [ ] Vérifier que le menu Démarrer n'a pas de raccourci cassé
+- [x] Vérifier que les raccourcis existants pointent vers OxideFox.exe
+- [x] Vérifier que le menu Démarrer n'a pas de raccourci cassé
 - [x] Vérifier la taille de l'archive 0.6.1
 - [ ] Vérifier les sommes SHA256SUMS d'une archive téléchargée sur Windows
 

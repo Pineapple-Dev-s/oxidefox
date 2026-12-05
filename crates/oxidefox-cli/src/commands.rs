@@ -519,20 +519,63 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             );
         }
     }
-    if let Some(path) = shortcuts::shortcut_path(Place::Menu, &env_var) {
-        doc.report(
-            true,
-            "shortcut",
-            format!(
-                "{} ({})",
-                path.display(),
-                if path.exists() {
-                    "present"
-                } else {
-                    "created at next launch"
+    // Shortcuts left by an older copy of OxideFox open that copy instead.
+    let program = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .map(|dir| {
+            dir.join(if cfg!(windows) {
+                "OxideFox.exe"
+            } else {
+                "OxideFox"
+            })
+        })
+        .filter(|p| p.is_file());
+    for (place, label) in [
+        (Place::Menu, "shortcut"),
+        (Place::Desktop, "desktop shortcut"),
+    ] {
+        let Some(path) = shortcuts::shortcut_path(place, &env_var) else {
+            continue;
+        };
+        let points = program
+            .as_deref()
+            .and_then(|exe| shortcuts::points_to(&path, exe));
+        match (points, program.as_deref()) {
+            (Some(false), Some(exe)) if fix => {
+                let icon = exe.with_file_name("gecko/browser/chrome/icons/default/default128.png");
+                let icon = (!cfg!(windows) && icon.is_file()).then_some(icon);
+                match shortcuts::create(place, exe, icon.as_deref()) {
+                    Ok(p) => doc.fixed(label, format!("{} now opens {}", p.display(), exe.display())),
+                    Err(err) => doc.report(false, label, format!("{}: {err}", path.display())),
                 }
+            }
+            (Some(false), Some(exe)) => doc.report(
+                false,
+                label,
+                format!(
+                    "{} opens another copy of OxideFox, not {}: run \"oxidefox doctor --fix\" or \"oxidefox shortcuts{}\"",
+                    path.display(),
+                    exe.display(),
+                    if place == Place::Desktop { " --desktop" } else { "" }
+                ),
             ),
-        );
+            _ if place == Place::Menu => doc.report(
+                true,
+                label,
+                format!(
+                    "{} ({})",
+                    path.display(),
+                    if path.exists() {
+                        "present"
+                    } else {
+                        "created at next launch"
+                    }
+                ),
+            ),
+            _ if path.exists() => doc.report(true, label, format!("{} (present)", path.display())),
+            _ => {}
+        }
     }
     doc.finish(fix)
 }

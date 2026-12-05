@@ -73,6 +73,35 @@ pub fn shortcut_path_for(
     }
 }
 
+/// Whether the shortcut file `shortcut` opens `exe`: a `.lnk` holds the
+/// target path (ANSI or UTF-16), a `.desktop` entry its `Exec=` line.
+/// `None` when there is no shortcut. Windows paths compare ignoring case.
+pub fn points_to(shortcut: &Path, exe: &Path) -> Option<bool> {
+    let bytes = fs::read(shortcut).ok()?;
+    let target = exe.display().to_string();
+    let insensitive = cfg!(windows) || target.contains('\\');
+    let fold = |s: &str| {
+        if insensitive {
+            s.to_ascii_lowercase()
+        } else {
+            s.to_string()
+        }
+    };
+    let target = fold(&target);
+    if fold(&String::from_utf8_lossy(&bytes)).contains(&target) {
+        return Some(true);
+    }
+    // UTF-16LE strings may start at an even or an odd offset.
+    let found = (0..2).any(|start| {
+        let wide: Vec<u16> = bytes[start.min(bytes.len())..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        fold(&String::from_utf16_lossy(&wide)).contains(&target)
+    });
+    Some(found)
+}
+
 /// The freedesktop entry for `exe` with `icon`.
 pub fn desktop_entry(exe: &Path, icon: Option<&Path>) -> String {
     desktop_entry_for(exe, icon, None)
@@ -241,6 +270,55 @@ pub fn ensure_menu_shortcut(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shortcut_is_checked_against_the_current_program() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-lnk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let exe = Path::new("C:\\Apps\\OxideFox\\OxideFox.exe");
+        assert_eq!(points_to(&dir.join("none.lnk"), exe), None);
+        // A .lnk keeps the path in ANSI and in UTF-16 (at any offset).
+        let mut lnk = vec![0x4c, 0, 0, 0, 7];
+        lnk.extend(
+            "c:\\apps\\oxidefox\\oxidefox.exe"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        fs::write(dir.join("new.lnk"), &lnk).unwrap();
+        assert_eq!(points_to(&dir.join("new.lnk"), exe), Some(true));
+        fs::write(
+            dir.join("ansi.lnk"),
+            b"\x4c\0\0\0C:\\Apps\\OxideFox\\OxideFox.exe\0",
+        )
+        .unwrap();
+        assert_eq!(points_to(&dir.join("ansi.lnk"), exe), Some(true));
+        let mut old = vec![0x4c, 0, 0, 0];
+        old.extend(
+            "C:\\Users\\a\\Downloads\\OxideFox-0.5\\OxideFox.exe"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        fs::write(dir.join("old.lnk"), &old).unwrap();
+        assert_eq!(points_to(&dir.join("old.lnk"), exe), Some(false));
+        let entry = desktop_entry(Path::new("/opt/oxidefox/OxideFox"), None);
+        fs::write(dir.join("oxidefox.desktop"), entry).unwrap();
+        assert_eq!(
+            points_to(
+                &dir.join("oxidefox.desktop"),
+                Path::new("/opt/oxidefox/OxideFox")
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            points_to(
+                &dir.join("oxidefox.desktop"),
+                Path::new("/home/a/OxideFox/OxideFox")
+            ),
+            Some(false)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn desktop_entry_is_well_formed() {

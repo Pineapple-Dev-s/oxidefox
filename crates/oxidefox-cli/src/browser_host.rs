@@ -11,7 +11,7 @@
 //! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
-//! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported, progress }` |
+//! | `browser.update.get`   | —                                   | `{ state, message, pending, waitingFor, current, supported, progress }` |
 //! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending, lastError }` |
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
@@ -365,6 +365,15 @@ impl BrowserHost {
                 }),
             ),
             ("message", Json::String(message)),
+            // Another OxideFox profile runs from this folder: the update
+            // installs only once every profile is closed.
+            (
+                "waitingFor",
+                pending
+                    .as_ref()
+                    .and_then(|_| crate::launch::running_profile(&|n| std::env::var(n).ok()))
+                    .map_or(Json::Null, Json::String),
+            ),
             ("pending", pending.map_or(Json::Null, Json::String)),
             (
                 "current",

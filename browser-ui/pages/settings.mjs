@@ -605,8 +605,9 @@ function profilesRow(state) {
 }
 
 function updateRow(state, version) {
-  const ready = (tag) => {
+  const ready = (tag, waitingFor = state.waitingFor) => {
     small.textContent = `${L.updateReady(tag)} `;
+    if (typeof waitingFor === "string" && waitingFor) small.textContent += `${L.updateWaits(waitingFor)} `;
     const notes = document.createElement("a");
     notes.href = releasePage(tag);
     notes.target = "_blank";
@@ -632,7 +633,7 @@ function updateRow(state, version) {
         await new Promise((r) => setTimeout(r, 1500));
         const now = await rpc("browser.update.get");
         if (now.state === "downloading") small.textContent = L.downloadingUpdate(now.message);
-        else if (now.state === "ready") return ready(now.pending ?? now.message);
+        else if (now.state === "ready") return ready(now.pending ?? now.message, now.waitingFor);
         else if (now.state === "uptodate") {
           small.textContent = `${L.version(version)} · ${L.upToDate}`;
           button.disabled = false;

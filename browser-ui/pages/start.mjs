@@ -228,7 +228,7 @@ async function checkUpdate(settings, s) {
   // With the launcher, the update downloads in the background and installs
   // at the next restart; without it, the pill links to the release page.
   const status = await launcherUpdate("browser.update.get");
-  if (status?.state === "ready" && status.pending) return showRestart(link, s, status.pending);
+  if (status?.state === "ready" && status.pending) return showRestart(link, s, status.pending, status.waitingFor);
   if (!newer) return;
   link.href = page;
   link.hidden = false;
@@ -287,9 +287,10 @@ async function launcherUpdate(method) {
   }
 }
 
-function showRestart(link, s, tag) {
+function showRestart(link, s, tag, waitingFor = null) {
   const fresh = link.cloneNode(false);
   fresh.textContent = s.restartToUpdate(tag);
+  if (typeof waitingFor === "string" && waitingFor) fresh.title = s.updateWaits(waitingFor);
   fresh.href = "#";
   fresh.hidden = false;
   fresh.addEventListener("click", (event) => {

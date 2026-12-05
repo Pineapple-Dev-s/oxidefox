@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **250 faits** (cochés) et **260 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **252 faits** (cochés) et **258 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -19,7 +19,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Domaine | Faits | Total |
 |---|---|---|
 | Démarrage et installation Windows | 28 | 40 |
-| Mises à jour | 9 | 20 |
+| Mises à jour | 11 | 20 |
 | Mémoire et performances | 19 | 40 |
 | Page de démarrage | 7 | 20 |
 | Réglages | 11 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **250** | **510** |
+| **Total** | **252** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -109,8 +109,8 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Vérifier les mises à jour en arrière-plan une fois par jour au plus
 - [ ] Mettre à jour le moteur Gecko séparément du lanceur (deltas)
 - [x] Nettoyer les anciennes sauvegardes de mise à jour `.old-update`
-- [ ] Gérer un disque plein pendant la mise à jour
-- [ ] Prévenir si une mise à jour attend que tous les profils soient fermés
+- [x] Gérer un disque plein pendant la mise à jour
+- [x] Prévenir si une mise à jour attend que tous les profils soient fermés
 - [x] Notes de version lisibles dans le navigateur avant l'installation
 - [ ] Tester la mise à jour de bout en bout sur Windows en CI
 - [ ] Migrer les anciennes installations qui ont `oxidefox` (Linux) vers `oxidefox-cli`

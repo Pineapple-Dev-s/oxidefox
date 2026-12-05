@@ -530,6 +530,25 @@ pub fn same_release(current: &str) -> Result<Option<Release>, String> {
     Ok(pick_same_release(&feed, current, suffix))
 }
 
+/// Disk space an update needs in the data folder: the rest of the archive,
+/// the extracted release (about three times the archive) and a margin.
+pub fn space_needed(archive_size: u64, already_downloaded: u64) -> u64 {
+    archive_size.saturating_sub(already_downloaded) + archive_size * 3 + (100 << 20)
+}
+
+/// The error for a disk with `free` bytes when `needed` are required, or
+/// `None` when there is room (or the free space is unknown).
+pub fn disk_full_error(free: Option<u64>, needed: u64) -> Option<String> {
+    let free = free?;
+    (free < needed).then(|| {
+        format!(
+            "not enough disk space for the update: {} MB free, about {} MB needed; make room (or empty the cache: oxidefox cache clear) and try again",
+            free >> 20,
+            needed >> 20
+        )
+    })
+}
+
 /// Download, verify and extract `release` into the staging folder; returns
 /// the staged release folder.
 pub fn stage(
@@ -549,6 +568,13 @@ pub fn stage(
     // A complete archive from an interrupted earlier attempt is reused;
     // a partial one is resumed.
     let have = fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
+    // Refuse up front rather than fail half-way with a truncated archive.
+    if let Some(err) = disk_full_error(
+        crate::resilience::free_space(&dir),
+        space_needed(release.size, have),
+    ) {
+        return Err(err);
+    }
     if release.size == 0 || have != release.size {
         if have > release.size && release.size > 0 {
             let _ = fs::remove_file(&archive);
@@ -808,6 +834,18 @@ mod tests {
             None
         );
         assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+    }
+
+    #[test]
+    fn a_full_disk_stops_the_update_before_the_download() {
+        let mb = 1u64 << 20;
+        assert_eq!(space_needed(150 * mb, 0), 700 * mb);
+        // Resuming needs only the rest of the archive.
+        assert_eq!(space_needed(150 * mb, 150 * mb), 550 * mb);
+        assert_eq!(disk_full_error(Some(10_000 * mb), 700 * mb), None);
+        assert_eq!(disk_full_error(None, 700 * mb), None);
+        let err = disk_full_error(Some(300 * mb), 700 * mb).unwrap();
+        assert!(err.contains("300 MB free, about 700 MB needed"), "{err}");
     }
 
     #[test]

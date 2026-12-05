@@ -787,7 +787,32 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
     }
     let _ = fs::remove_dir_all(dir.join("staged"));
     let _ = fs::remove_file(dir.join("ready.txt"));
+    migrate_legacy_cli(install_dir);
     Ok(Some(tag))
+}
+
+/// Linux releases before 0.6.1 named the CLI `oxidefox`; newer ones ship
+/// `oxidefox-cli`. After an update the old binary would linger, stale: it
+/// becomes a link to `oxidefox-cli`, so scripts and shortcuts calling
+/// `oxidefox` keep working with the new version. Returns whether it did.
+pub fn migrate_legacy_cli(install_dir: &Path) -> bool {
+    // Windows and macOS file names ignore case: `oxidefox` is `OxideFox`.
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    let legacy = install_dir.join("oxidefox");
+    let cli = install_dir.join("oxidefox-cli");
+    let stale = fs::symlink_metadata(&legacy).map_or(false, |m| m.is_file());
+    if !stale || !cli.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let _ = fs::remove_file(&legacy);
+        std::os::unix::fs::symlink("oxidefox-cli", &legacy).is_ok()
+    }
+    #[cfg(not(unix))]
+    false
 }
 
 /// Remove the `.old-update` leftovers of a previous update (best effort:
@@ -896,6 +921,27 @@ mod tests {
             None
         );
         assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_pre_0_6_1_cli_name_becomes_a_link_to_the_new_one() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-legacy-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("oxidefox"), "old").unwrap();
+        // Without the new CLI nothing changes.
+        assert!(!migrate_legacy_cli(&dir));
+        fs::write(dir.join("oxidefox-cli"), "new").unwrap();
+        assert!(migrate_legacy_cli(&dir));
+        assert_eq!(fs::read_to_string(dir.join("oxidefox")).unwrap(), "new");
+        assert!(fs::symlink_metadata(dir.join("oxidefox"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        // Already a link: left alone.
+        assert!(!migrate_legacy_cli(&dir));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -517,6 +517,53 @@ const RELEASE_POLLS: u32 = 50;
 /// installed over it (a cold start on a slow disk).
 const RDP_START_TIMEOUT: Duration = Duration::from_secs(45);
 
+/// Start-up steps that run before the engine, with the time they normally
+/// stay under and what to do when one is slower (written to `launch.log`).
+const SLOW_STEPS: &[(&str, Duration, &str)] = &[
+    (
+        "profile backup",
+        Duration::from_secs(15),
+        "a large profile or a slow disk (an external backup_dir?); backups run every backup_every days",
+    ),
+    (
+        "requested backup or restore",
+        Duration::from_secs(30),
+        "a large profile or a slow disk",
+    ),
+    (
+        "profile preparation",
+        Duration::from_secs(5),
+        "a slow or busy disk, or an antivirus scanning the profile folder",
+    ),
+];
+
+/// The `launch.log` warning for a start-up `step` that took `took`, or
+/// `None` when it stayed within its usual time.
+pub fn slow_step_warning(step: &str, took: Duration) -> Option<String> {
+    let (_, budget, hint) = SLOW_STEPS.iter().find(|(name, _, _)| *name == step)?;
+    (took > *budget).then(|| {
+        format!(
+            "warning: {step} took {:.1} s (usually under {} s): {hint}",
+            took.as_secs_f64(),
+            budget.as_secs()
+        )
+    })
+}
+
+/// Run a start-up `step`, warning in the log when it is unusually slow.
+fn timed<T>(
+    step: &str,
+    log: &mut dyn FnMut(&str),
+    run: impl FnOnce(&mut dyn FnMut(&str)) -> T,
+) -> T {
+    let started = Instant::now();
+    let out = run(log);
+    if let Some(warning) = slow_step_warning(step, started.elapsed()) {
+        log(&warning);
+    }
+    out
+}
+
 /// Ping a daemon on `127.0.0.1:port` with the line protocol.
 pub fn daemon_answers(port: u16) -> bool {
     use std::io::{BufRead, BufReader, Write};
@@ -903,13 +950,18 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     // Safe mode on request: Shift held while OxideFox starts (Windows), or
     // `OXIDEFOX_SAFE_MODE=1`; it covers the first session only.
     let mut asked_safe_mode = safe_mode_requested(&env_var);
-    auto_backup(&engine, &profile_dir, &data_dir(&env_var), log);
+    timed("profile backup", log, |log| {
+        auto_backup(&engine, &profile_dir, &data_dir(&env_var), log)
+    });
     loop {
         // Backups and restores requested from the settings page run here,
         // while the engine is stopped and the SQLite files are consistent.
         if !options.dry_run {
             let dir = crate::backup::backups_dir(&data_dir(&env_var));
-            match crate::backup::run_pending(&profile_dir, &dir) {
+            let pending = timed("requested backup or restore", log, |_| {
+                crate::backup::run_pending(&profile_dir, &dir)
+            });
+            match pending {
                 Some(Ok(report)) => log(&report),
                 Some(Err(err)) => log(&format!("warning: {err}")),
                 None => {}
@@ -989,7 +1041,9 @@ fn run_engine_once(
     profile_options.extension = Some(extension.to_path_buf());
     profile_options.config = config.clone();
     profile_options.overrides = overrides;
-    profile::build(&profile_options)?;
+    timed("profile preparation", log, |_| {
+        profile::build(&profile_options)
+    })?;
     log(&format!("profile: {}", profile_dir.display()));
     if engine.bundled {
         if let Some(dir) = engine.dir() {
@@ -1229,6 +1283,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn slow_start_up_steps_are_explained() {
+        assert_eq!(
+            slow_step_warning("profile backup", Duration::from_secs(3)),
+            None
+        );
+        let slow = slow_step_warning("profile backup", Duration::from_millis(41_500)).unwrap();
+        assert!(
+            slow.starts_with("warning: profile backup took 41.5 s (usually under 15 s): "),
+            "{slow}"
+        );
+        assert_eq!(
+            slow_step_warning("unknown step", Duration::from_secs(999)),
+            None
+        );
+        let mut lines = Vec::new();
+        let value = timed(
+            "profile preparation",
+            &mut |l: &str| lines.push(l.to_string()),
+            |_| 7,
+        );
+        assert_eq!((value, lines.len()), (7, 0));
     }
 
     #[test]

@@ -254,6 +254,9 @@ pub fn create_keeping(profile: &Path, dir: &Path, label: &str, keep: usize) -> i
         ),
     )?;
     write_checksums(&partial)?;
+    // On disk before the rename makes the backup visible: a power cut can
+    // then only leave a `.partial` folder, never a backup with empty files.
+    sync_tree(&partial)?;
     fs::rename(&partial, &path)?;
     prune(dir, keep.max(1));
     Ok(Backup {
@@ -306,6 +309,52 @@ pub fn prune(dir: &Path, keep: usize) {
     for old in list(dir).into_iter().skip(keep) {
         let _ = fs::remove_dir_all(old.path);
     }
+    remove_interrupted(dir, PARTIAL_GRACE);
+}
+
+/// How old a `.partial` folder must be before it counts as the leftover of
+/// an interrupted backup (and not one being written right now).
+const PARTIAL_GRACE: Duration = Duration::from_secs(3600);
+
+/// Delete the `.<name>.partial` folders that interrupted backups (power cut,
+/// crash, full disk) left behind, once older than `grace`. Returns how
+/// many were removed.
+pub fn remove_interrupted(dir: &Path, grace: Duration) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with('.') && name.ends_with(".partial")) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map_or(false, |age| age >= grace);
+        if old && fs::remove_dir_all(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Flush every file under `dir` to the disk.
+fn sync_tree(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            sync_tree(&path)?;
+        } else {
+            // Write access: Windows only flushes handles opened for writing.
+            fs::OpenOptions::new().write(true).open(&path)?.sync_all()?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether an automatic backup is due (none yet, or the newest is older
@@ -601,6 +650,27 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn interrupted_backups_are_cleaned_up_and_never_listed() {
+        let root = temp_dir("interrupted");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        // What a power cut in the middle of a backup leaves behind.
+        let leftover = dir.join(".2026-01-01_120000-auto.partial");
+        fs::create_dir_all(&leftover).unwrap();
+        fs::write(leftover.join("places.sqlite"), "").unwrap();
+        assert!(list(&dir).is_empty(), "a partial copy is not a backup");
+        // Too recent: it may be a backup being written right now.
+        assert_eq!(remove_interrupted(&dir, Duration::from_secs(3600)), 0);
+        assert_eq!(remove_interrupted(&dir, Duration::ZERO), 1);
+        assert!(!leftover.exists());
+        let taken = create_keeping(&profile, &dir, "after", 3).unwrap();
+        assert_eq!(verify(&taken.path).map(|n| n >= 2), Ok(true));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -284,17 +284,32 @@ $("#m13-refresh").addEventListener("click", async () => {
 
 function paintCaptures(captures) {
   const list = $("#captures");
-  if (!captures?.length) return;
+  if (!captures?.length) {
+    list.replaceChildren(el("li", { class: "muted" }, "Alt+Click any element on a page."));
+    return;
+  }
+  // Captures stay on this computer (browser.storage.local) until deleted.
+  const forget = async (message) => {
+    const reply = await send({ type: MSG.CAPTURES, ...message });
+    if (reply?.ok) paintCaptures(reply.captures);
+  };
   list.replaceChildren(
     ...captures.slice(0, 12).map((c) =>
       el(
         "li",
         {},
         el("b", {}, c.selector ?? c.tag ?? "element"),
-        el("div", { class: "muted" }, c.title ?? c.url ?? ""),
-        el("div", { class: "row" }, el("button", { type: "button", onclick: () => navigator.clipboard.writeText(c.prompt) }, "Copy prompt"), el("button", { type: "button", onclick: () => show(c, "m01 capture") }, "Show")),
+        el("div", { class: "muted" }, `${c.title ?? c.url ?? ""}${c.at ? ` · ${new Date(c.at).toLocaleString()}` : ""}`),
+        el(
+          "div",
+          { class: "row" },
+          el("button", { type: "button", onclick: () => navigator.clipboard.writeText(c.prompt) }, "Copy prompt"),
+          el("button", { type: "button", onclick: () => show(c, "m01 capture") }, "Show"),
+          el("button", { type: "button", title: "Delete this capture", onclick: () => forget({ removeAt: c.at }) }, "Delete"),
+        ),
       ),
     ),
+    el("li", { class: "row" }, el("button", { type: "button", onclick: () => forget({ clear: true }) }, `Delete all ${captures.length} captures`)),
   );
 }
 

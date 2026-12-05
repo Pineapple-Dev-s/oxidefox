@@ -192,6 +192,17 @@ export function createBackground(browser, deps = {}) {
     return (await browser.storage.local.get(KEYS.captures))?.[KEYS.captures] ?? [];
   }
 
+  /**
+   * Delete one capture (by its `at` time stamp) or, with `null`, all of them.
+   * @param {number | null} at
+   */
+  async function forgetCaptures(at) {
+    const list = at === null ? [] : (await captures()).filter((c) => c.at !== at);
+    await browser.storage.local.set({ [KEYS.captures]: list });
+    broadcast({ type: MSG.CAPTURES_CHANGED, captures: list });
+    return ok({ captures: list });
+  }
+
   async function saveCapture(capture, tab) {
     if (!capture || typeof capture !== "object") return fail("capture must be an object");
     const entry = {
@@ -404,6 +415,7 @@ export function createBackground(browser, deps = {}) {
       case MSG.CAPTURE:
         return saveCapture(message.capture, sender.tab);
       case MSG.CAPTURES:
+        if (message.clear === true || Number.isFinite(message.removeAt)) return forgetCaptures(message.clear === true ? null : message.removeAt);
         return captures().then((list) => ok({ captures: list }));
       case MSG.WORKSPACES:
         return workspaces().catch((err) => fail(err));

@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- m01 captures in the sidebar show when they were taken and can be deleted one by one or all at once.
 - Many open tabs: at 60 tabs one notification points at tab sleep and the Shift+Esc task manager; it comes back only after dropping below 45.
 - m07 frame radar: "Copy report" (JSON) and "Copy as Markdown" (timing table, animation loops, GPU contexts and shaders without their sources, warnings) in the panel.
 - m14 form filler: French pages (`<html lang="fr">`, or `locale: "fr"`) get French labels understood ("Prénom", "Code postal", "Ville", "Date de naissance"…) and French data (names, `06 12 34 56 78` phones, five-digit postcodes, "12 rue Victor Hugo"); English output is unchanged.

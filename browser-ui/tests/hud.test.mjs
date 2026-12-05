@@ -550,3 +550,18 @@ test("many open tabs warn once, then again only after dropping well below", () =
   assert.equal(step(TAB_REARM_BELOW - 1), false);
   assert.equal(step(TAB_WARN_AT), true, "re-armed");
 });
+
+test("captures can be deleted one by one or all at once", async () => {
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  await bg.saveCapture({ selector: "a", prompt: "p1" }, { url: "http://x/" });
+  await new Promise((r) => setTimeout(r, 2));
+  await bg.saveCapture({ selector: "b", prompt: "p2" }, { url: "http://x/" });
+  const all = (await bg.handleMessage({ type: MSG.CAPTURES })).captures;
+  assert.equal(all.length, 2);
+  const left = await bg.handleMessage({ type: MSG.CAPTURES, removeAt: all[1].at });
+  assert.deepEqual(left.captures.map((c) => c.selector), ["b"]);
+  const none = await bg.handleMessage({ type: MSG.CAPTURES, clear: true });
+  assert.deepEqual(none.captures, []);
+  assert.deepEqual((await bg.handleMessage({ type: MSG.CAPTURES })).captures, []);
+});

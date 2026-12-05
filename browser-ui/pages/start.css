@@ -659,3 +659,18 @@ html:root.on-photo {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ---- Reordering pinned tiles ---- */
+
+.tiles li.pinned[draggable="true"] {
+  cursor: grab;
+}
+
+.tiles li.dragging {
+  opacity: 0.45;
+}
+
+.tiles li.drop-target > a {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+}

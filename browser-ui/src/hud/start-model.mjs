@@ -139,6 +139,7 @@ export const STRINGS = Object.freeze({
     noSites: "Vos sites les plus visités apparaîtront ici.",
     keys: "Alt+K commandes · Alt+Shift+H panneau · Alt+Clic voler · Alt+X audit",
     allKeys: "Tous les raccourcis (?)",
+    dragHint: "Glissez pour réordonner (ou Alt+← / Alt+→)",
     bangOn: (site) => `Recherche sur ${site}`,
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec : OxideFox a planté deux fois au démarrage, vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
@@ -195,6 +196,7 @@ export const STRINGS = Object.freeze({
     noSites: "Your most visited sites will show up here.",
     keys: "Alt+K commands · Alt+Shift+H panel · Alt+Click steal · Alt+X audit",
     allKeys: "All shortcuts (?)",
+    dragHint: "Drag to reorder (or Alt+← / Alt+→)",
     bangOn: (site) => `Searching ${site}`,
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode: OxideFox crashed twice at start-up, so your advanced prefs (prefs, user-overrides.js) are left out for this session.",
@@ -559,6 +561,23 @@ export function addPin(pins, pin) {
   };
   const list = (Array.isArray(pins) ? pins : []).filter((p) => host(p.url) !== host(pin.url));
   return [...list, pin].slice(-MAX_PINS);
+}
+
+/**
+ * Move the pin for `url` to position `to` (clamped); other pins keep their
+ * order. Unknown URLs leave the list unchanged.
+ * @param {Array<{url: string, title: string}>} pins
+ * @param {string} url
+ * @param {number} to
+ */
+export function movePin(pins, url, to) {
+  const list = Array.isArray(pins) ? [...pins] : [];
+  const from = list.findIndex((p) => p.url === url);
+  if (from < 0) return list;
+  const [pin] = list.splice(from, 1);
+  const at = Math.max(0, Math.min(list.length, Math.trunc(Number(to) || 0)));
+  list.splice(at, 0, pin);
+  return list;
 }
 
 /**

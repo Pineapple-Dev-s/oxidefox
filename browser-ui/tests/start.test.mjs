@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  movePin,
   bangTarget,
   cleanNote,
   MAX_NOTE_CHARS,
@@ -241,4 +242,15 @@ test("bang chip: shown as soon as a known bang is typed", () => {
   assert.equal(bangTarget("!y"), null);
   assert.equal(bangTarget("hello!w"), null);
   assert.equal(bangTarget(""), null);
+});
+
+test("pins: move keeps the others in order, clamps, ignores unknown URLs", () => {
+  const pins = ["a", "b", "c", "d"].map((x) => ({ url: `https://${x}.example/`, title: x }));
+  const titles = (list) => list.map((p) => p.title).join("");
+  assert.equal(titles(movePin(pins, "https://d.example/", 0)), "dabc");
+  assert.equal(titles(movePin(pins, "https://a.example/", 2)), "bcad");
+  assert.equal(titles(movePin(pins, "https://b.example/", -5)), "bacd");
+  assert.equal(titles(movePin(pins, "https://b.example/", 99)), "acdb");
+  assert.equal(titles(movePin(pins, "https://zzz.example/", 0)), "abcd");
+  assert.equal(titles(pins), "abcd", "the input is not mutated");
 });

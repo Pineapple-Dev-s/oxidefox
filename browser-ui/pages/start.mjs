@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -78,10 +78,14 @@ async function paintSites(s) {
   ol.replaceChildren(
     ...list.map((t) => {
       const li = document.createElement("li");
-      if (t.pinned) li.className = "pinned";
       const a = document.createElement("a");
       a.href = t.url;
       a.title = t.url;
+      if (t.pinned) {
+        li.className = "pinned";
+        a.title = `${t.url}\n${s.dragHint}`;
+        reorderable(li, a, t.url, pins, s);
+      }
       if (t.favicon) {
         const img = document.createElement("img");
         img.src = t.favicon;
@@ -281,6 +285,48 @@ async function main() {
   api?.sessions?.onChanged?.addListener(() => paintRecent(s));
   await paintNotice(s);
   await checkUpdate(settings, s);
+}
+
+/**
+ * Let a pinned tile be moved: drag it onto another pinned tile, or press
+ * Alt+← / Alt+→ while it has focus.
+ */
+function reorderable(li, link, url, pins, s) {
+  const save = async (to) => {
+    await api.storage.local.set({ [START_KEYS.pins]: movePin(pins, url, to) });
+    await paintSites(s);
+    // Keep the keyboard focus on the moved tile.
+    [...document.querySelectorAll("#sites li.pinned > a")].find((a) => a.href === new URL(url).href)?.focus();
+  };
+  const index = () => pins.findIndex((p) => p.url === url);
+  li.draggable = true;
+  li.dataset.url = url;
+  li.addEventListener("dragstart", (event) => {
+    event.dataTransfer.setData("application/x-oxidefox-pin", url);
+    event.dataTransfer.effectAllowed = "move";
+    li.classList.add("dragging");
+  });
+  li.addEventListener("dragend", () => li.classList.remove("dragging"));
+  li.addEventListener("dragover", (event) => {
+    if (event.dataTransfer.types.includes("application/x-oxidefox-pin")) {
+      event.preventDefault();
+      li.classList.add("drop-target");
+    }
+  });
+  li.addEventListener("dragleave", () => li.classList.remove("drop-target"));
+  li.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    li.classList.remove("drop-target");
+    const dragged = event.dataTransfer.getData("application/x-oxidefox-pin");
+    if (!dragged || dragged === url) return;
+    await api.storage.local.set({ [START_KEYS.pins]: movePin(pins, dragged, index()) });
+    paintSites(s);
+  });
+  link.addEventListener("keydown", (event) => {
+    if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    event.preventDefault();
+    save(index() + (event.key === "ArrowLeft" ? -1 : 1));
+  });
 }
 
 /** Show the start-page look: background layer and visible sections. */

@@ -1,0 +1,892 @@
+/**
+ * background.mjs
+ *
+ * The HUD's privileged hub (loaded by `background/background.html`). It owns
+ * the daemon connection, routes runtime messages, runs keyboard commands and
+ * context-menu entries, and performs the actions that need WebExtension APIs
+ * (browsing data, tabs, windows, screenshots, color scheme).
+ *
+ * Everything is built by {@link createBackground} around an injected
+ * `browser` object, so the router is unit-tested in Node with a fake.
+ */
+
+import { HudDaemon } from "./daemon-client.mjs";
+import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
+import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { fingerprint, group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
+import { notesSince } from "./whats-new-model.mjs";
+import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
+import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
+
+/** Most m01 captures kept in `storage.local`. */
+export const MAX_CAPTURES = 50;
+
+/** Storage keys. */
+export const KEYS = Object.freeze({
+  settings: "oxidefox:settings",
+  captures: "oxidefox:captures",
+  panel: "oxidefox:panel",
+  restore: "oxidefox:restore-windows",
+  welcomed: "oxidefox:welcomed",
+  /** Sites (host names) where the HUD only loads on an explicit action. */
+  hudOff: "oxidefox:hud:off",
+  /** `true` while presentation mode hides the HUD on every page. */
+  presenting: "oxidefox:hud:presenting",
+});
+
+/** Context-menu entry that turns the HUD off (or back on) for a site. */
+export const HUD_SITE_MENU = "hud-site-toggle";
+/** Link context-menu entry that hands the link to Tor Browser. */
+export const TOR_MENU = "open-in-tor";
+/** Official Tor Browser download page, shown when it is not installed. */
+export const TOR_DOWNLOAD = "https://www.torproject.org/download/";
+
+/** Context-menu entry that hides (or shows again) the HUD everywhere. */
+export const PRESENT_MENU = "hud-present-toggle";
+
+/**
+ * Turn the HUD off for `host` or, if already off, back on.
+ * @param {unknown} list Stored host names.
+ * @param {string} host
+ * @returns {{ list: string[], off: boolean }}
+ */
+export function toggleHudSite(list, host) {
+  const hosts = Array.isArray(list) ? list.filter((h) => typeof h === "string") : [];
+  const h = String(host).toLowerCase();
+  if (hosts.includes(h)) return { list: hosts.filter((x) => x !== h), off: false };
+  return { list: [...hosts, h].sort(), off: true };
+}
+
+/** File types that run code when opened (Windows, macOS, Linux). */
+export const EXECUTABLE_TYPES = Object.freeze([
+  "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "pif", "cpl", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "lnk", "reg", "jar", "dmg", "pkg", "app", "sh", "run", "appimage", "deb", "rpm",
+]);
+
+/**
+ * Whether a downloaded file runs code when opened (warned about once done).
+ * @param {string} name file name or path
+ * @returns {boolean}
+ */
+export function isExecutableName(name) {
+  const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 && EXECUTABLE_TYPES.includes(base.slice(dot + 1).toLowerCase());
+}
+
+/** How long after a settings restart the extra windows are reopened. */
+export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
+
+/** Health refresh period while online, in milliseconds. */
+export const HEALTH_EVERY_MS = 15000;
+
+/**
+ * The tabs to close so each address stays open once: pinned tabs and the
+ * active tab are always kept, otherwise the first tab of each address.
+ * Addresses compare without their `#fragment`.
+ * @param {Array<{ id: number, url?: string, pinned?: boolean, active?: boolean }>} tabs
+ * @param {number} [keepId]  a tab to keep in any case (the current one)
+ * @returns {number[]}
+ */
+export function duplicateTabIds(tabs, keepId) {
+  const key = (url) => String(url ?? "").replace(/#.*$/, "");
+  const keepers = new Map();
+  // Preferred survivors first: the current tab, pinned tabs, the active tab.
+  const rank = (t) => (t.id === keepId ? 0 : t.pinned ? 1 : t.active ? 2 : 3);
+  const ordered = [...tabs].map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i);
+  const closing = [];
+  for (const { t } of ordered) {
+    const k = key(t.url);
+    if (!k || k === "about:blank" || k === "about:newtab") continue;
+    if (!keepers.has(k)) keepers.set(k, t.id);
+    else if (!t.pinned && t.id !== keepId) closing.push(t.id);
+  }
+  return closing;
+}
+
+const ok = (fields = {}) => ({ ok: true, ...fields });
+const fail = (error, fields = {}) => ({ ok: false, error: String(error?.message ?? error), ...fields });
+
+/**
+ * Build the background hub.
+ * @param {any} browser  The WebExtension `browser` namespace (or a fake).
+ * @param {{ WebSocketImpl?: typeof WebSocket, fetch?: typeof fetch, timers?: object, now?: () => number }} [deps]
+ */
+/** Open tabs from which OxideFox warns once (memory and attention). */
+export const TAB_WARN_AT = 60;
+/** The warning comes back only after dropping below this many tabs. */
+export const TAB_REARM_BELOW = 45;
+
+/**
+ * Whether opening a tab crosses the open-tab warning, and the new
+ * "already warned" state (one warning until the count drops well below).
+ * @param {number} count Open tabs, every window.
+ * @param {boolean} warned
+ * @returns {{ notify: boolean, warned: boolean }}
+ */
+export function tabLimit(count, warned) {
+  if (count < TAB_REARM_BELOW) return { notify: false, warned: false };
+  if (count >= TAB_WARN_AT && !warned) return { notify: true, warned: true };
+  return { notify: false, warned };
+}
+
+/** Length of a Zen-mode focus period (a Pomodoro), in minutes. */
+export const FOCUS_MINUTES = 25;
+/** Length of the break after it, in minutes. */
+export const BREAK_MINUTES = 5;
+
+export function createBackground(browser, deps = {}) {
+  const fetchImpl = deps.fetch ?? ((...a) => globalThis.fetch(...a));
+  let previousWindowState = "normal";
+  /** The Zen mode's focus timer (Pomodoro): pending timeout ids. */
+  let focusTimers = [];
+  /** Stop the focus timer. */
+  function stopFocus() {
+    const timers = deps.timers ?? globalThis;
+    for (const id of focusTimers) timers.clearTimeout?.(id);
+    focusTimers = [];
+  }
+  /**
+   * Start the focus timer: a notification after {@link FOCUS_MINUTES} of
+   * work, another when the {@link BREAK_MINUTES} break is over.
+   */
+  function startFocus() {
+    stopFocus();
+    const timers = deps.timers ?? globalThis;
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const notify = (message) =>
+      browser.notifications?.create?.(`focus:${Date.now()}`, { type: "basic", title: "OxideFox Zen", message, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
+    focusTimers.push(
+      timers.setTimeout(() => notify(fr ? `${FOCUS_MINUTES} minutes de concentration : faites une pause de ${BREAK_MINUTES} minutes.` : `${FOCUS_MINUTES} minutes of focus: take a ${BREAK_MINUTES}-minute break.`), FOCUS_MINUTES * 60_000),
+      timers.setTimeout(() => notify(fr ? "Pause terminée : on s'y remet ?" : "Break over: back to it?"), (FOCUS_MINUTES + BREAK_MINUTES) * 60_000),
+    );
+  }
+
+  const broadcast = (message) => {
+    try {
+      const sent = browser.runtime.sendMessage(message);
+      sent?.catch?.(() => {});
+    } catch {
+      // No listener is open (sidebar closed): nothing to do.
+    }
+  };
+
+  const paintBadge = (status) => {
+    const action = browser.browserAction;
+    if (!action) return;
+    const text = status.state === "online" ? "" : status.state === "connecting" ? "…" : "off";
+    action.setBadgeText?.({ text })?.catch?.(() => {});
+    action.setBadgeBackgroundColor?.({ color: status.state === "online" ? "#10b981" : "#ff4f00" })?.catch?.(() => {});
+    const detail = status.state === "online" ? `daemon online · ${status.latencyMs ?? "?"} ms` : `daemon ${status.state} — slots run in-process`;
+    action.setTitle?.({ title: `OxideFox HUD — ${detail}` })?.catch?.(() => {});
+  };
+
+  const daemon = new HudDaemon({
+    url: daemonUrl(DEFAULT_DAEMON_PORT),
+    WebSocketImpl: deps.WebSocketImpl,
+    timers: deps.timers,
+    now: deps.now,
+    onStatus: (status) => {
+      paintBadge(status);
+      broadcast({ type: MSG.STATUS_CHANGED, status });
+    },
+  });
+
+  /**
+   * The profile's daemon port, handed over by `oxidefox profile-build` through
+   * the `3rdparty.Extensions` enterprise policy (`storage.managed`). Absent
+   * when no policy is installed, which is the common case.
+   */
+  async function managedPort() {
+    try {
+      const { daemonPort } = (await browser.storage.managed?.get("daemonPort")) ?? {};
+      if (daemonPort === undefined || daemonPort === null) return DEFAULT_DAEMON_PORT;
+      daemonUrl(daemonPort); // validates
+      return Number(daemonPort);
+    } catch {
+      return DEFAULT_DAEMON_PORT;
+    }
+  }
+
+  async function settings(update) {
+    const stored = (await browser.storage.local.get(KEYS.settings))?.[KEYS.settings] ?? {};
+    const current = { daemonPort: await managedPort(), ...stored };
+    if (!update) return current;
+    const next = { ...current };
+    if (update.daemonPort !== undefined) {
+      daemonUrl(update.daemonPort); // validates
+      next.daemonPort = Number(update.daemonPort);
+    }
+    await browser.storage.local.set({ [KEYS.settings]: next });
+    if (next.daemonPort !== current.daemonPort) daemon.retarget(daemonUrl(next.daemonPort));
+    return next;
+  }
+
+  async function activeTab() {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    return tab ?? null;
+  }
+
+  async function resolveTab(tabId) {
+    if (typeof tabId === "number") return browser.tabs.get(tabId);
+    return activeTab();
+  }
+
+  async function captures() {
+    return (await browser.storage.local.get(KEYS.captures))?.[KEYS.captures] ?? [];
+  }
+
+  /**
+   * Delete one capture (by its `at` time stamp) or, with `null`, all of them.
+   * @param {number | null} at
+   */
+  async function forgetCaptures(at) {
+    const list = at === null ? [] : (await captures()).filter((c) => c.at !== at);
+    await browser.storage.local.set({ [KEYS.captures]: list });
+    broadcast({ type: MSG.CAPTURES_CHANGED, captures: list });
+    return ok({ captures: list });
+  }
+
+  async function saveCapture(capture, tab) {
+    if (!capture || typeof capture !== "object") return fail("capture must be an object");
+    const entry = {
+      at: Date.now(),
+      url: tab?.url ?? null,
+      title: tab?.title ?? null,
+      selector: capture.deepSelector ?? capture.selectorGroup ?? capture.selector ?? null,
+      tag: capture.tag ?? null,
+      prompt: typeof capture.prompt === "string" ? capture.prompt : "",
+      palette: Array.isArray(capture.palette) ? capture.palette.slice(0, 8) : [],
+    };
+    const list = [entry, ...(await captures())].slice(0, MAX_CAPTURES);
+    await browser.storage.local.set({ [KEYS.captures]: list });
+    broadcast({ type: MSG.CAPTURES_CHANGED, captures: list });
+    return ok({ count: list.length });
+  }
+
+  async function workspaces() {
+    const tabs = (await browser.tabs.query({})).filter((t) => typeof t.url === "string");
+    const probes = await probePorts({ fetch: fetchImpl, ports: [...RADAR_PORTS], timeoutMs: 400 });
+    const result = group({ tabs: tabs.map((t) => ({ url: t.url })), probes });
+    return ok({ result, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
+  }
+
+  async function sendToPage(tab, action, params) {
+    if (!tab || !isScriptableUrl(tab.url)) {
+      return fail("OxideFox can't run on this page (browser pages and the add-on store are off-limits). Open a web page or localhost app.");
+    }
+    const message = { type: MSG.ACTION, action, params: params ?? {} };
+    try {
+      return await browser.tabs.sendMessage(tab.id, message);
+    } catch {
+      // The tab predates the HUD (or was restored): inject the loader once.
+      await browser.tabs.executeScript(tab.id, { file: "/src/hud/content-loader.js", runAt: "document_idle" });
+      for (let i = 0; i < 20; i += 1) {
+        try {
+          return await browser.tabs.sendMessage(tab.id, message);
+        } catch {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
+      return fail("the page did not answer (is it still loading?)");
+    }
+  }
+
+  /** Decode a `data:` URL into a blob URL (the CSP keeps `fetch(data:)` off). */
+  function blobUrlOf(dataUrl) {
+    const [head, payload = ""] = String(dataUrl).split(",", 2);
+    const type = /^data:([^;,]+)/.exec(head)?.[1] ?? "application/octet-stream";
+    const binary = head.includes(";base64") ? atob(payload) : decodeURIComponent(payload);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type }));
+  }
+
+  /** Commands that need privileged APIs. */
+  async function runBackground(id, tab, params) {
+    const command = COMMANDS.find((c) => c.id === id);
+    switch (id) {
+      case "nuke-origin": {
+        const fromTab = (() => {
+          try {
+            return new URL(tab?.url ?? "").origin;
+          } catch {
+            return "";
+          }
+        })();
+        const parsed = parseLoopbackOrigin(params?.origin ?? fromTab);
+        if (!parsed.ok) return fail(`${parsed.error} — Nuke only clears localhost origins.`);
+        const hostname = new URL(parsed.origin).hostname.replace(/^\[|\]$/g, "");
+        await browser.browsingData.remove(
+          { hostnames: [hostname], since: 0 },
+          { cookies: true, localStorage: true, indexedDB: true, serviceWorkers: true },
+        );
+        await browser.browsingData.removeCache?.({});
+        const model = executeCommand(command, { origin: parsed.origin });
+        return ok({ ...model, hostname, note: `Firefox clears site data per host: every port on ${hostname} was reset.` });
+      }
+      case "scan-ports": {
+        const plan = planPortScan(params?.ports);
+        const probes = await probePorts({ fetch: fetchImpl, ports: plan.ports, timeoutMs: 400 });
+        // The framework actually answering (headers and page), not only the
+        // port's usual owner.
+        const open = probes
+          .filter((p) => p.open)
+          .map((p) => {
+            const seen = fingerprint(p.headers, p.body ?? "");
+            return { port: p.port, service: seen === "http" ? serviceLabel(p.port) : seen, detected: seen !== "http", status: p.status };
+          });
+        return ok({ command: id, host: "127.0.0.1", scanned: plan.ports, open, closed: plan.ports.length - open.length, rejected: plan.rejected, truncated: plan.truncated });
+      }
+      case "toggle-theme": {
+        const setting = browser.browserSettings?.overrideContentColorScheme;
+        if (!setting) return fail("this Firefox does not expose browserSettings.overrideContentColorScheme (needs 106+)");
+        const current = (await setting.get({}))?.value;
+        const next = nextTheme(current === "light" ? "light" : "dark");
+        if (!next.ok) return fail(next.error);
+        await setting.set({ value: next.to });
+        return ok({ command: id, from: next.from, to: next.to });
+      }
+      case "toggle-dpr":
+        return fail("Device-pixel-ratio emulation lives in Responsive Design Mode (Ctrl+Shift+M); WebExtensions cannot change it.");
+      case "toggle-devtools":
+        return fail("WebExtensions cannot open DevTools; press F12. The OxideFox panel is inside.");
+      case "zen-mode": {
+        const win = await browser.windows.getCurrent();
+        const entering = win.state !== "fullscreen";
+        if (entering) previousWindowState = win.state === "minimized" ? "normal" : win.state;
+        await browser.windows.update(win.id, { state: entering ? "fullscreen" : previousWindowState });
+        // A Pomodoro runs while in Zen mode.
+        if (entering) startFocus();
+        else stopFocus();
+        return ok({ command: id, zen: entering, focusMinutes: entering ? FOCUS_MINUTES : 0 });
+      }
+      case "hard-reload":
+        if (!tab) return fail("no active tab");
+        await browser.tabs.reload(tab.id, { bypassCache: true });
+        return ok({ command: id, tabId: tab.id });
+      case "screenshot": {
+        const dataUrl = await browser.tabs.captureVisibleTab(tab?.windowId, { format: "png" });
+        const url = blobUrlOf(dataUrl);
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const downloadId = await browser.downloads.download({ url, filename: `oxidefox-${stamp}.png`, saveAs: false });
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return ok({ command: id, downloadId });
+      }
+      case "open-settings":
+        await browser.runtime.openOptionsPage();
+        return ok({ command: id });
+      case "open-help": {
+        const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
+        return ok({ command: id, openedTab: created?.id ?? null });
+      }
+      case "duplicate-tab": {
+        if (tab?.id == null) return fail("no tab to duplicate");
+        const copy = await browser.tabs.duplicate(tab.id);
+        return ok({ command: id, openedTab: copy?.id ?? null });
+      }
+      case "close-duplicate-tabs": {
+        const all = await browser.tabs.query(tab?.windowId != null ? { windowId: tab.windowId } : {});
+        const closing = duplicateTabIds(all, tab?.id);
+        if (closing.length > 0) await browser.tabs.remove(closing);
+        return ok({ command: id, closed: closing.length });
+      }
+
+      default:
+        return fail(`no background handler for '${id}'`);
+    }
+  }
+
+  /**
+   * Run an m11 command (or `command-bar`) wherever it belongs.
+   * @param {string} commandId
+   * @param {{ tabId?: number, params?: object }} [ctx]
+   */
+  async function runCommand(commandId, ctx = {}) {
+    const plan = planCommand(commandId);
+    if (!plan) return fail(`unknown command '${commandId}'`);
+    const tab = await resolveTab(ctx.tabId).catch(() => null);
+    try {
+      switch (plan.where) {
+        case WHERE.PAGE:
+          return await sendToPage(tab, plan.id, ctx.params);
+        case WHERE.BACKGROUND:
+          return await runBackground(plan.id, tab, ctx.params ?? {});
+        case WHERE.PANEL: {
+          if (plan.page) {
+            const target = tab && isScriptableUrl(tab.url) ? `?url=${encodeURIComponent(tab.url)}` : "";
+            const created = await browser.tabs.create({ url: browser.runtime.getURL(plan.page) + target });
+            return ok({ command: plan.id, openedTab: created?.id ?? null });
+          }
+          await browser.storage.local.set({ [KEYS.panel]: plan.panel });
+          let opened = false;
+          try {
+            await browser.sidebarAction.open();
+            opened = true;
+          } catch {
+            // Only allowed from a user gesture; the sidebar shows the panel next time.
+          }
+          return ok({ command: plan.id, panel: plan.panel, sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+        }
+        case WHERE.DEVTOOLS:
+          return ok({ command: plan.id, hint: "Open DevTools (F12) → OxideFox panel → Network to Code." });
+        default:
+          return fail(`unroutable command '${commandId}'`);
+      }
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  /**
+   * The `runtime.onMessage` handler. Returns a promise (Firefox sends its
+   * resolution back to the caller) or `undefined` for foreign messages.
+   * @param {any} message
+   * @param {{ tab?: { id: number, url?: string, title?: string } }} [sender]
+   */
+  function handleMessage(message, sender = {}) {
+    if (!isHudMessage(message)) return undefined;
+    switch (message.type) {
+      case MSG.RPC:
+        if (typeof message.method !== "string") return Promise.resolve(fail("method must be a string"));
+        return daemon
+          .call(message.method, message.params ?? null)
+          .then(({ result, via }) => ok({ result, via }))
+          .catch((err) => fail(err, { code: err?.code ?? null }));
+      case MSG.STATUS:
+        return Promise.resolve(daemon.status);
+      case MSG.RUN:
+        return runCommand(String(message.command), { tabId: message.tabId ?? sender.tab?.id, params: message.params });
+      case MSG.CAPTURE:
+        return saveCapture(message.capture, sender.tab);
+      case MSG.CAPTURES:
+        if (message.clear === true || Number.isFinite(message.removeAt)) return forgetCaptures(message.clear === true ? null : message.removeAt);
+        return captures().then((list) => ok({ captures: list }));
+      case MSG.WORKSPACES:
+        return workspaces().catch((err) => fail(err));
+      case MSG.CAPTURE_URL:
+        return captureUrl(message.url).catch((err) => fail(err));
+      case MSG.RESTART_BROWSER:
+        return restartBrowser().catch((err) => fail(err));
+      case MSG.SETTINGS:
+        return settings(message.update)
+          .then((s) => ok({ settings: s }))
+          .catch((err) => fail(err));
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * Restart the browser to apply new settings: ask the launcher (through the
+   * daemon's `browser.restart`) to start Gecko again once it exits, then
+   * close every window. Firefox saves the session as it quits; the windows
+   * closed before the last one are reopened by `restoreAfterRestart`.
+   */
+  async function restartBrowser() {
+    let accepted = false;
+    try {
+      const { result, via } = await daemon.call("browser.restart");
+      accepted = via === "daemon" && result?.restarting === true;
+    } catch {
+      accepted = false;
+    }
+    if (!accepted) return fail("the OxideFox launcher is not running: close and reopen OxideFox to apply the settings");
+    const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+    const last = windows.find((w) => w.focused) ?? windows[windows.length - 1];
+    const others = windows.filter((w) => w !== last);
+    await browser.storage.local.set({ [KEYS.restore]: { count: others.length, at: (deps.now ?? Date.now)() } });
+    for (const w of others) await browser.windows.remove(w.id).catch(() => {});
+    if (last) await browser.windows.remove(last.id).catch(() => {});
+    return ok({ restarting: true, windows: windows.length });
+  }
+
+  /** Reopen the windows `restartBrowser` closed before the last one. */
+  async function restoreAfterRestart() {
+    const pending = (await browser.storage.local.get(KEYS.restore))?.[KEYS.restore];
+    if (!pending) return 0;
+    await browser.storage.local.remove(KEYS.restore);
+    const fresh = (deps.now ?? Date.now)() - Number(pending.at) < RESTORE_WINDOW_MS;
+    if (!fresh || !browser.sessions || !(pending.count > 0)) return 0;
+    const closed = await browser.sessions.getRecentlyClosed({ maxResults: 25 });
+    const windows = closed.filter((entry) => entry.window).slice(0, pending.count);
+    let restored = 0;
+    for (const entry of windows.reverse()) {
+      try {
+        await browser.sessions.restore(entry.window.sessionId);
+        restored += 1;
+      } catch {
+        /* already reopened or expired */
+      }
+    }
+    return restored;
+  }
+
+  /**
+   * `commands.onCommand` handler.
+   * @param {string} name
+   */
+  function handleCommand(name) {
+    const commandId = KEYBOARD[name];
+    return commandId ? runCommand(commandId) : Promise.resolve(fail(`unknown keyboard command '${name}'`));
+  }
+
+  /**
+   * `menus.onClicked` handler.
+   * @param {{ menuItemId: string, targetElementId?: number }} info
+   * @param {{ id: number }} [tab]
+   */
+  function handleMenu(info, tab) {
+    const search = searchWithUrl(String(info.menuItemId), info.selectionText);
+    if (search) {
+      return browser.tabs
+        .create({ url: search, ...(tab?.id !== undefined ? { openerTabId: tab.id, index: (tab.index ?? 0) + 1 } : {}) })
+        .then(() => ({ ok: true }), (err) => fail(String(err?.message ?? err)));
+    }
+    if (String(info.menuItemId).startsWith(SEARCH_WITH_PREFIX)) return Promise.resolve(fail("nothing selected"));
+    if (info.menuItemId === HUD_SITE_MENU) return toggleHudOn(tab);
+    if (info.menuItemId === TOR_MENU) return openInTor(info.linkUrl);
+    if (info.menuItemId === PRESENT_MENU) return togglePresenting();
+    return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
+  }
+
+  /**
+   * Hand `url` to the official Tor Browser through the launcher. When it is
+   * missing, a notification says so and its download page opens.
+   * @param {unknown} url
+   */
+  async function openInTor(url) {
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    let error = "";
+    try {
+      const { via } = await daemon.call("browser.tor.open", { url: String(url ?? "") });
+      if (via !== "daemon") error = fr ? "le lanceur OxideFox ne répond pas" : "the OxideFox launcher is not running";
+    } catch (err) {
+      error = String(err?.message ?? err);
+    }
+    if (!error) return ok({ tor: true });
+    await browser.notifications
+      ?.create("tor:missing", {
+        type: "basic",
+        title: fr ? "OxideFox : Tor Browser" : "OxideFox: Tor Browser",
+        message: fr
+          ? `Impossible d'ouvrir ce site dans Tor Browser (${error}). Installez la version officielle : la page de téléchargement s'ouvre.`
+          : `Could not open this site in Tor Browser (${error}). Install the official one: its download page opens.`,
+        iconUrl: browser.runtime.getURL("icons/icon.svg"),
+      })
+      .catch(() => {});
+    if (/not installed|pas install/i.test(error)) await browser.tabs.create({ url: TOR_DOWNLOAD }).catch(() => {});
+    return fail(error);
+  }
+
+  /** `.onion` pages handed over recently, by tab, so one visit opens once. */
+  const onionHandled = new Map();
+
+  /**
+   * A tab navigating to a `.onion` address: Gecko refuses those
+   * (`network.dns.blockDotOnion`), so the page goes to Tor Browser and the
+   * tab steps back (or closes when it has no history).
+   * @param {number} tabId
+   * @param {{ url?: string }} change
+   */
+  async function handleOnion(tabId, change) {
+    if (!isOnionUrl(change?.url)) return false;
+    const now = (deps.now ?? Date.now)();
+    const last = onionHandled.get(tabId);
+    if (last && last.url === change.url && now - last.at < 5000) return false;
+    onionHandled.set(tabId, { url: change.url, at: now });
+    await openInTor(change.url);
+    await browser.tabs.goBack(tabId).catch(() => browser.tabs.remove(tabId).catch(() => {}));
+    return true;
+  }
+
+  /**
+   * The HUD menu entry: on sites where it is off, the HUD no longer loads on
+   * the Alt key (nor by itself on local servers); shortcuts, menus and the
+   * command bar still load it. Applies to pages opened afterwards.
+   * @param {{ url?: string } | undefined} tab
+   */
+  async function toggleHudOn(tab) {
+    let host = "";
+    try {
+      host = new URL(String(tab?.url ?? "")).hostname;
+    } catch {
+      host = "";
+    }
+    if (!host) return fail("this page has no site");
+    const stored = await browser.storage.local.get(KEYS.hudOff).catch(() => ({}));
+    const next = toggleHudSite(stored?.[KEYS.hudOff], host);
+    await browser.storage.local.set({ [KEYS.hudOff]: next.list });
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const message = next.off
+      ? fr
+        ? `HUD OxideFox désactivé sur ${host} (raccourcis et menus restent disponibles). Rechargez la page.`
+        : `OxideFox HUD turned off on ${host} (shortcuts and menus still work). Reload the page.`
+      : fr
+        ? `HUD OxideFox réactivé sur ${host}.`
+        : `OxideFox HUD back on for ${host}.`;
+    browser.notifications?.create?.(`hud-site:${host}`, { type: "basic", title: "OxideFox", message, iconUrl: browser.runtime.getURL("icons/icon.svg") })?.catch?.(() => {});
+    return ok({ host, off: next.off });
+  }
+
+  /**
+   * Presentation mode (screen sharing, demos): every HUD overlay — toasts,
+   * panels, the command bar, error badges — stays hidden on all pages, open
+   * ones included, until the mode is turned off again.
+   */
+  async function togglePresenting() {
+    const stored = await browser.storage.local.get(KEYS.presenting).catch(() => ({}));
+    const presenting = stored?.[KEYS.presenting] !== true;
+    await browser.storage.local.set({ [KEYS.presenting]: presenting });
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const message = presenting
+      ? fr
+        ? "Mode présentation : le HUD OxideFox est masqué sur toutes les pages. Même menu pour le réafficher."
+        : "Presentation mode: the OxideFox HUD is hidden on every page. Use the same menu to show it again."
+      : fr
+        ? "Mode présentation terminé : le HUD OxideFox est de nouveau visible."
+        : "Presentation mode off: the OxideFox HUD is visible again.";
+    browser.notifications?.create?.("hud-present", { type: "basic", title: "OxideFox", message, iconUrl: browser.runtime.getURL("icons/icon.svg") })?.catch?.(() => {});
+    return ok({ presenting });
+  }
+
+  /**
+   * First install: open the welcome page once (theme, colour, search engine,
+   * default browser). Updates and later starts never show it again.
+   * @param {{ reason?: string }} details  `runtime.onInstalled` details
+   * @returns {Promise<boolean>} whether the page was opened
+   */
+  async function maybeWelcome(details) {
+    if (details?.reason !== "install") return false;
+    const stored = await browser.storage.local.get(KEYS.welcomed).catch(() => ({}));
+    if (stored?.[KEYS.welcomed]) return false;
+    await browser.storage.local.set({ [KEYS.welcomed]: Date.now() });
+    await browser.tabs.create({ url: browser.runtime.getURL("pages/welcome.html") });
+    return true;
+  }
+
+  /**
+   * Update to a new feature release: show what changed, once (Firefox fires
+   * `onInstalled` with reason "update" a single time per version change).
+   * @param {{ reason?: string, previousVersion?: string }} details
+   * @returns {Promise<boolean>} whether the page was opened
+   */
+  async function maybeWhatsNew(details) {
+    if (details?.reason !== "update") return false;
+    const current = browser.runtime.getManifest?.().version;
+    if (notesSince(details.previousVersion, current).length === 0) return false;
+    const from = encodeURIComponent(String(details.previousVersion));
+    await browser.tabs.create({ url: browser.runtime.getURL(`pages/whats-new.html?from=${from}`) });
+    return true;
+  }
+
+  /**
+   * Screenshot any web page — cross-origin pages included, which a page or an
+   * iframe can never read — for m04 references. The page opens in a
+   * background tab of the current window, is captured once loaded, then
+   * closed. An already-open tab on the same URL is captured in place.
+   * @param {unknown} url  An http(s) URL.
+   * @returns {Promise<{ ok: boolean, dataUrl?: string, title?: string, error?: string }>}
+   */
+  async function captureUrl(url) {
+    let target;
+    try {
+      target = new URL(String(url));
+    } catch {
+      return fail("enter a full http(s) address, e.g. https://example.com");
+    }
+    if (!/^https?:$/.test(target.protocol)) return fail("only http(s) pages can be captured");
+    if (!browser.tabs?.captureTab) return fail("this browser cannot capture background tabs");
+    const timers = deps.timers ?? globalThis;
+    const sleep = (ms) => new Promise((r) => timers.setTimeout(r, ms));
+    const open = (await browser.tabs.query({ url: target.href }).catch(() => [])).find((t) => !t.discarded);
+    const tab = open ?? (await browser.tabs.create({ url: target.href, active: false }));
+    try {
+      for (let i = 0; i < 100; i += 1) {
+        const now = await browser.tabs.get(tab.id);
+        if (now.status === "complete") break;
+        await sleep(150);
+      }
+      await sleep(open ? 0 : 400); // let late layout and web fonts settle
+      const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png" });
+      const { title = "" } = await browser.tabs.get(tab.id).catch(() => ({}));
+      return ok({ dataUrl, title, url: target.href });
+    } finally {
+      if (!open) await browser.tabs.remove(tab.id).catch(() => {});
+    }
+  }
+
+  /** The memory settings handed over through `storage.managed`. */
+  async function memorySettings() {
+    try {
+      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions"])) ?? {};
+      const exceptions = Array.isArray(m.sleepExceptions) ? m.sleepExceptions.filter((h) => typeof h === "string") : [];
+      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 0, sleepExceptions: exceptions };
+    } catch {
+      return { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [] };
+    }
+  }
+
+  let pageScript = null;
+  /**
+   * Register the HUD's page loader for the sites the memory level allows
+   * (every site, or only local dev servers in `extreme`).
+   * @param {unknown} memory
+   * @returns {Promise<string[]>} the match patterns
+   */
+  async function registerPageScript(memory) {
+    const matches = pageScriptMatches(memory);
+    if (!browser.contentScripts?.register) return matches;
+    await pageScript?.unregister?.().catch?.(() => {});
+    pageScript = await browser.contentScripts.register({
+      matches,
+      js: [{ file: "/src/hud/content-loader.js" }],
+      runAt: "document_idle",
+      allFrames: false,
+    });
+    return matches;
+  }
+
+  let sleepAfter = 0;
+  let sleepExceptions = [];
+  /**
+   * Put the tabs unused for the `tab_sleep` delay to sleep, except those
+   * holding unsent text (a page that cannot be probed is treated as clean).
+   * @returns {Promise<number[]>} the tabs discarded
+   */
+  async function sleepTabs() {
+    if (!sleepAfter || !browser.tabs?.discard) return [];
+    const now = (deps.now ?? Date.now)();
+    const tabs = await browser.tabs.query({ discarded: false, active: false }).catch(() => []);
+    const candidates = sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions });
+    const unsent = await Promise.all(
+      candidates.map((id) =>
+        Promise.resolve()
+          .then(() => browser.tabs.executeScript(id, { code: UNSENT_INPUT_PROBE }))
+          .then((results) => results?.[0] === true, () => false),
+      ),
+    );
+    const ids = candidates.filter((_, i) => !unsent[i]);
+    if (ids.length) await browser.tabs.discard(ids).catch(() => {});
+    return ids;
+  }
+
+  /** Wire every listener and start the daemon connection. */
+  async function install() {
+    browser.runtime.onInstalled?.addListener((details) => {
+      maybeWelcome(details).catch(() => false);
+      maybeWhatsNew(details).catch(() => false);
+    });
+    browser.runtime.onMessage.addListener(handleMessage);
+    browser.commands?.onCommand.addListener(handleCommand);
+    if (browser.menus) {
+      for (const menu of MENUS) browser.menus.create({ ...menu });
+      // "Search with…" on a selection: one entry per engine.
+      browser.menus.create({ id: "search-with", title: "Search \"%s\" with", contexts: ["selection"] });
+      for (const key of SEARCH_WITH) {
+        browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
+      }
+      browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
+      browser.menus.create({ id: TOR_MENU, title: "Open link in Tor Browser", contexts: ["link"] });
+      browser.menus.create({ id: PRESENT_MENU, title: "OxideFox: presentation mode (hide or show the HUD everywhere)", contexts: ["page"] });
+      browser.menus.onClicked.addListener(handleMenu);
+    }
+    browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
+    // A download that finishes while OxideFox is in the background gets a
+    // system notification; clicking it shows the file in its folder.
+    browser.downloads?.onChanged?.addListener((delta) => {
+      if (delta?.state?.current !== "complete" || !browser.notifications) return;
+      focused()
+        .then(async (yes) => {
+          const [item] = await browser.downloads.search({ id: delta.id });
+          const name = String(item?.filename ?? "").split(/[\\/]/).pop() || "file";
+          // Programs and scripts: a warning even while OxideFox has the focus.
+          if (isExecutableName(name)) {
+            let site = "";
+            try {
+              site = new URL(String(item?.referrer || item?.url || "")).hostname;
+            } catch {
+              site = "";
+            }
+            const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+            const from = site ? (fr ? ` (venant de ${site})` : ` (from ${site})`) : "";
+            await browser.notifications.create(`download:${delta.id}`, {
+              type: "basic",
+              title: fr ? "OxideFox : programme téléchargé" : "OxideFox: program downloaded",
+              message: fr
+                ? `${name}${from} peut modifier votre ordinateur. Ne l'ouvrez que si vous faites confiance à sa source.`
+                : `${name}${from} can change your computer. Open it only if you trust where it comes from.`,
+              iconUrl: browser.runtime.getURL("icons/icon.svg"),
+            });
+            return;
+          }
+          if (yes) return;
+          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
+        })
+        .catch(() => {});
+    });
+    browser.notifications?.onClicked?.addListener((id) => {
+      if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
+    });
+    // Many open tabs: one notification pointing at tab sleep and the task
+    // manager, then silence until the count drops well below.
+    let tabsWarned = false;
+    const countTabs = async (opened) => {
+      const tabs = await browser.tabs.query({});
+      const next = tabLimit(tabs.length, tabsWarned);
+      tabsWarned = next.warned;
+      if (!next.notify || !opened || !browser.notifications) return;
+      const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+      await browser.notifications.create("tabs:many", {
+        type: "basic",
+        title: "OxideFox",
+        message: fr
+          ? `${tabs.length} onglets ouverts. Maj+Échap montre ceux qui consomment le plus ; la mise en veille des onglets inactifs (Réglages > Mémoire) libère de la mémoire si besoin.`
+          : `${tabs.length} open tabs. Shift+Esc shows which ones use the most; putting idle tabs to sleep (Settings > Memory) frees memory if needed.`,
+        iconUrl: browser.runtime.getURL("icons/icon.svg"),
+      });
+    };
+    browser.tabs?.onCreated?.addListener(() => countTabs(true).catch(() => {}));
+    browser.tabs?.onUpdated?.addListener((tabId, change) => {
+      if (change?.url) handleOnion(tabId, change).catch(() => false);
+    });
+    browser.tabs?.onRemoved?.addListener(() => countTabs(false).catch(() => {}));
+    const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
+    daemon.url = daemonUrl(s.daemonPort);
+    daemon.status = { ...daemon.status, url: daemon.url };
+    daemon.start();
+    restoreAfterRestart().catch(() => 0);
+    const timers = deps.timers ?? globalThis;
+    // Health checks only while an OxideFox window has the focus (no wake-ups
+    // in the background); coming back refreshes at once.
+    timers.setInterval?.(() => {
+      focused()
+        .then((yes) => yes && daemon.refreshHealth())
+        .catch(() => {});
+    }, HEALTH_EVERY_MS);
+    browser.windows?.onFocusChanged?.addListener((id) => {
+      if (id !== browser.windows.WINDOW_ID_NONE) daemon.refreshHealth().catch(() => {});
+    });
+    const memory = await memorySettings();
+    // A refused pattern must never leave pages without the HUD.
+    await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
+    sleepAfter = sleepMinutes(memory.tabSleepMinutes);
+    sleepExceptions = memory.sleepExceptions ?? [];
+    if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
+  }
+
+  /** Whether an OxideFox window has the focus (true when unknown). */
+  async function focused() {
+    if (!browser.windows?.getLastFocused) return true;
+    const win = await browser.windows.getLastFocused().catch(() => null);
+    return win?.focused !== false;
+  }
+
+  return { daemon, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+}
+
+// Auto-start inside the extension's background page only.
+if (globalThis.browser?.runtime?.id && globalThis.location?.protocol === "moz-extension:") {
+  // The launcher has just written the saved look into storage.managed: the
+  // live copy kept since the last settings save is no longer needed.
+  globalThis.browser.storage?.local?.remove(LIVE_LOOK_KEY).catch(() => {});
+  createBackground(globalThis.browser).install();
+}

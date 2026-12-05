@@ -1,0 +1,137 @@
+name: Release
+
+# Push a tag such as `v0.3.0-preview.1` to build OxideFox and publish a GitHub
+# release with SHA-256 checksums:
+#
+# - Windows and Linux: the standalone browser (OxideFox launcher + Mozilla's
+#   unbranded Gecko engine + HUD + daemon), tested headless before upload.
+# - macOS: the launcher package that runs on an installed Firefox.
+# - The HUD as an .xpi.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            bin: oxidefox.exe
+            exe: .exe
+            standalone: true
+          - os: ubuntu-latest
+            target: linux-x64
+            bin: oxidefox
+            exe: ""
+            standalone: true
+          - os: macos-latest
+            target: macos-arm64
+            bin: oxidefox
+            exe: ""
+            standalone: false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: cargo test --workspace --offline
+
+      - name: Build
+        run: cargo build --release --offline -p oxidefox-cli
+        env:
+          OXIDEFOX_RELEASE: ${{ github.ref_name }}
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          ./target/release/${{ matrix.bin }} capabilities
+          ./target/release/${{ matrix.bin }} profile-build "$RUNNER_TEMP/profile"
+          test -f "$RUNNER_TEMP/profile/distribution/policies.json"
+          node scripts/hud-e2e.mjs target/release/${{ matrix.bin }}
+
+      - name: Package the standalone browser
+        if: matrix.standalone
+        shell: bash
+        run: |
+          python scripts/package-browser.py --target ${{ matrix.target }} --version "$GITHUB_REF_NAME" \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
+          stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}"
+          # What users double-click: OxideFox(.exe), no subcommand.
+          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui
+
+      - name: Stage (launcher package)
+        if: ${{ !matrix.standalone }}
+        shell: bash
+        run: node scripts/stage-release.mjs --version "$GITHUB_REF_NAME" --target ${{ matrix.target }} --bin target/release/${{ matrix.bin }} --out dist
+
+      - name: Archive (launcher package)
+        if: ${{ !matrix.standalone }}
+        run: |
+          name="OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          "dist/$name/oxidefox-launch.sh" --dry-run --binary firefox
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - name: HUD extension (.xpi)
+        if: runner.os == 'Linux'
+        run: |
+          cd "dist/OxideFox-$GITHUB_REF_NAME-linux-x64/browser-ui"
+          zip -qr "../../oxidefox-hud-$GITHUB_REF_NAME.xpi" .
+          cd ../.. && rm -rf "OxideFox-$GITHUB_REF_NAME-linux-x64"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.xpi
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "OxideFox $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md \
+            --prerelease --verify-tag

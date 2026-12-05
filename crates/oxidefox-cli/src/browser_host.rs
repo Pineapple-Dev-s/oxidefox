@@ -1,0 +1,1126 @@
+//! `browser.*` JSON-RPC methods served by the launcher's in-process daemon,
+//! so the HUD's settings page can read and change `config.json` and restart
+//! the browser:
+//!
+//! | Method                 | Params                              | Result                         |
+//! |------------------------|-------------------------------------|--------------------------------|
+//! | `browser.info`         | —                                   | versions, paths, engine        |
+//! | `browser.config.get`   | —                                   | [`BrowserHost::snapshot`]      |
+//! | `browser.config.set`   | `{ "values": { key: value, … } }`   | snapshot after the change      |
+//! | `browser.config.reset` | —                                   | snapshot with the defaults     |
+//! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
+//! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
+//! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
+//! | `browser.update.get`   | —                                   | `{ state, message, pending, waitingFor, history, current, supported, progress }` |
+//! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending, lastError }` |
+//! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
+//! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
+//! | `browser.update.start` | —                                   | starts check + download + stage |
+//! | `browser.update.cancel`| —                                   | `{ cancelled }` (resumable)  |
+//! | `browser.memory`       | —                                   | `{ running, processes, bytes, measure }` |
+//! | `browser.disk`         | —                                   | `{ freeBytes, low, critical }` for the profile's disk (`freeBytes: null` when unknown) |
+//! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
+//! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
+//! | `browser.users.open`   | `{ name }` (`"default"`: the main profile; `{ name: "guest", guest: true }`: a guest session) | `{ opened }` |
+//! | `browser.users.remove` | `{ name }` (not the main or current one) | the profiles, `keptIn` |
+//! | `browser.users.duplicate` | `{ from, name }` (`from` must be closed) | the profiles, `created` |
+//!
+//! `browser.config.set` validates every value first and writes nothing if
+//! one is invalid. `browser.restart` only raises a flag: the HUD then closes
+//! the browser windows, Gecko exits with the session saved, and the launcher
+//! applies the new settings and starts Gecko again.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use oxidefox_daemon::server::{HostMethods, ERR_INVALID_PARAMS};
+use oxidefox_protocol::json::Json;
+
+use crate::config::{self, Config, DOH_RESOLVERS, KEYS, SEARCH_ENGINES};
+use crate::default_browser::{self, Registered};
+
+/// Error code for an I/O failure while saving the settings.
+pub const ERR_SAVE_FAILED: i64 = -32010;
+/// Tor Browser is not installed or did not start (`browser.tor.open`).
+pub const ERR_TOR_MISSING: i64 = -32011;
+
+/// Interface languages offered by the settings page (Mozilla language packs
+/// bundled with the engine, plus English).
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("auto", "Automatic (system)"),
+    ("fr", "Français"),
+    ("en-US", "English"),
+    ("es-ES", "Español"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("pt-BR", "Português (Brasil)"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+];
+
+/// State shared between the daemon thread and the launcher.
+pub struct BrowserHost {
+    config_file: PathBuf,
+    info: Json,
+    applied: Mutex<Config>,
+    restart: Arc<AtomicBool>,
+    safe_mode: AtomicBool,
+    browser_exe: Option<PathBuf>,
+    /// Self-update progress: (state, message); state is `idle`,
+    /// `checking`, `downloading`, `ready`, `uptodate` or `error`.
+    update: Arc<Mutex<(String, String)>>,
+    /// The archive being downloaded and its full size, for the progress.
+    download: Arc<Mutex<Option<(String, u64)>>>,
+}
+
+impl BrowserHost {
+    /// A host for `config_file`; `applied` is the config the running
+    /// browser was started with; `info` is returned by `browser.info`.
+    pub fn new(config_file: PathBuf, applied: Config, info: Json) -> Self {
+        BrowserHost {
+            config_file,
+            info,
+            applied: Mutex::new(applied),
+            restart: Arc::new(AtomicBool::new(false)),
+            safe_mode: AtomicBool::new(false),
+            browser_exe: None,
+            update: Arc::new(Mutex::new(("idle".into(), String::new()))),
+            download: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn data_dir(&self) -> PathBuf {
+        self.config_file
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    }
+
+    /// The OxideFox profiles: the current one (`null`: the main profile),
+    /// the extra ones, and whether this launcher can start another.
+    fn users_get(&self) -> Json {
+        let env = |name: &str| std::env::var(name).ok();
+        Json::obj(vec![
+            (
+                "current",
+                crate::launch::current_user(&env).map_or(Json::Null, Json::String),
+            ),
+            (
+                "users",
+                Json::Array(
+                    crate::launch::list_users(&env)
+                        .into_iter()
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
+            ("canOpen", Json::Bool(self.browser_exe.is_some())),
+        ])
+    }
+
+    fn user_name(params: &Json) -> Result<String, (i64, String)> {
+        match params.get("name") {
+            Some(Json::String(name)) => Ok(name.trim().to_string()),
+            _ => Err((ERR_INVALID_PARAMS, "name must be a string".into())),
+        }
+    }
+
+    /// Create a profile with Start-menu and desktop shortcuts.
+    fn users_create(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let env = |name: &str| std::env::var(name).ok();
+        let icon = self
+            .browser_exe
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|dir| dir.join("gecko/browser/chrome/icons/default/default128.png"))
+            .filter(|icon| !cfg!(windows) && icon.is_file());
+        let launcher = self
+            .browser_exe
+            .as_deref()
+            .map(|exe| (exe, icon.as_deref()));
+        let created = crate::users::create(&env, &name, launcher, true)
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert(
+                "created".into(),
+                Json::obj(vec![
+                    ("name", Json::String(name)),
+                    ("dir", Json::String(created.dir.display().to_string())),
+                    ("shortcuts", Json::Number(created.shortcuts.len() as f64)),
+                ]),
+            );
+        }
+        Ok(reply)
+    }
+
+    /// Copy a profile (`from`, `"default"`: the main one) into a new one
+    /// (`name`), see [`crate::users::duplicate`].
+    fn users_duplicate(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let from = match params.get("from") {
+            Some(Json::String(f)) if !f.eq_ignore_ascii_case("default") => {
+                Some(f.trim().to_string())
+            }
+            Some(Json::String(_)) | None => None,
+            _ => return Err((ERR_INVALID_PARAMS, "from must be a string".into())),
+        };
+        let env = |name: &str| std::env::var(name).ok();
+        let launcher = self.browser_exe.as_deref().map(|exe| (exe, None));
+        let created = crate::users::duplicate(&env, from.as_deref(), &name, launcher)
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert(
+                "created".into(),
+                Json::obj(vec![
+                    ("name", Json::String(name)),
+                    ("dir", Json::String(created.dir.display().to_string())),
+                ]),
+            );
+        }
+        Ok(reply)
+    }
+
+    /// Remove another profile (its data is kept aside, see
+    /// [`crate::users::remove`]).
+    fn users_remove(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        let env = |name: &str| std::env::var(name).ok();
+        let current = crate::launch::current_user(&env);
+        let kept = crate::users::remove(&env, &name, current.as_deref())
+            .map_err(|err| (ERR_INVALID_PARAMS, err))?;
+        let mut reply = self.users_get();
+        if let Json::Object(fields) = &mut reply {
+            fields.insert("keptIn".into(), Json::String(kept.display().to_string()));
+        }
+        Ok(reply)
+    }
+
+    /// Start OxideFox on another profile.
+    fn users_open(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Self::user_name(params)?;
+        // "guest": a throw-away session (`OxideFox --guest`).
+        if name.eq_ignore_ascii_case("guest") && params.get("guest") == Some(&Json::Bool(true)) {
+            let Some(exe) = self.browser_exe.as_deref() else {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "only the OxideFox release can open a guest session".into(),
+                ));
+            };
+            let opened = crate::users::open_guest(exe).is_ok();
+            return Ok(Json::obj(vec![("opened", Json::Bool(opened))]));
+        }
+        let env = |name: &str| std::env::var(name).ok();
+        let target = if name.is_empty() || name.eq_ignore_ascii_case("default") {
+            None
+        } else {
+            let found = crate::launch::list_users(&env)
+                .into_iter()
+                .find(|u| u.eq_ignore_ascii_case(&name));
+            Some(found.ok_or((ERR_INVALID_PARAMS, format!("no profile named {name}")))?)
+        };
+        let Some(exe) = self.browser_exe.as_deref() else {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "only the OxideFox release can open another profile".into(),
+            ));
+        };
+        let opened = crate::users::open(exe, target.as_deref()).is_ok();
+        Ok(Json::obj(vec![("opened", Json::Bool(opened))]))
+    }
+
+    /// Where updates are staged: shared by all OxideFox profiles.
+    fn update_home(&self) -> PathBuf {
+        crate::launch::shared_dir(&self.data_dir())
+    }
+
+    /// Show the data folder (profile, config, backups, logs) or the launch
+    /// log in the system's file manager / text viewer.
+    fn open_folder(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let which = match params.get("which") {
+            Some(Json::String(s)) => s.as_str(),
+            _ => "data",
+        };
+        let path = match which {
+            "data" => self.data_dir(),
+            // The launch log of the bundled release (Windows GUI); elsewhere
+            // the folder holding the logs.
+            "log" => {
+                let log = self.data_dir().join("launch.log");
+                if log.is_file() {
+                    log
+                } else {
+                    self.data_dir()
+                }
+            }
+            // The bookmarks as HTML (the copy Gecko writes in the profile at
+            // every exit), saved in the Downloads folder; its folder opens.
+            "bookmarks" => {
+                let profile = match self.info.get("profile") {
+                    Some(Json::String(p)) => PathBuf::from(p),
+                    _ => self.data_dir().join("profile"),
+                };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default();
+                let day = crate::resilience::timestamp(now)[..10].to_string();
+                let into = downloads_dir().unwrap_or_else(|| self.data_dir());
+                let saved =
+                    export_bookmarks(&profile, &into, &day).map_err(|e| (ERR_SAVE_FAILED, e))?;
+                let opened = open_with_system(&into).is_ok();
+                return Ok(Json::obj(vec![
+                    ("opened", Json::Bool(opened)),
+                    ("path", Json::String(saved.display().to_string())),
+                ]));
+            }
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "which must be \"data\", \"log\" or \"bookmarks\"".into(),
+                ))
+            }
+        };
+        let opened = open_with_system(&path).is_ok();
+        Ok(Json::obj(vec![
+            ("opened", Json::Bool(opened)),
+            ("path", Json::String(path.display().to_string())),
+        ]))
+    }
+
+    fn backups(&self) -> Json {
+        use crate::backup;
+        let dir = backup::backups_dir(&self.data_dir());
+        let list = backup::list(&dir)
+            .into_iter()
+            .map(|b| {
+                Json::obj(vec![
+                    ("label", Json::String(backup::label_of(&b.name).to_string())),
+                    ("name", Json::String(b.name)),
+                    ("taken", Json::Number(b.taken as f64)),
+                    ("bytes", Json::Number(b.bytes as f64)),
+                ])
+            })
+            .collect();
+        let pending = match backup::pending(&dir) {
+            None => Json::Null,
+            Some(backup::Pending::Backup) => {
+                Json::obj(vec![("action", Json::String("backup".into()))])
+            }
+            Some(backup::Pending::Restore(name)) => Json::obj(vec![
+                ("action", Json::String("restore".into())),
+                ("name", Json::String(name)),
+            ]),
+        };
+        Json::obj(vec![
+            ("backups", Json::Array(list)),
+            ("pending", pending),
+            (
+                "lastError",
+                backup::last_error(&dir).map_or(Json::Null, Json::String),
+            ),
+        ])
+    }
+
+    fn backup_request(&self, params: &Json) -> Result<Json, (i64, String)> {
+        use crate::backup;
+        let dir = backup::backups_dir(&self.data_dir());
+        let text = |key: &str| match params.get(key) {
+            Some(Json::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let action = match text("action").as_deref() {
+            Some("backup") => backup::Pending::Backup,
+            Some("restore") => backup::Pending::Restore(text("name").unwrap_or_default()),
+            Some("cancel") => {
+                backup::cancel(&dir);
+                return Ok(self.backups());
+            }
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "action must be \"backup\", \"restore\" or \"cancel\"".into(),
+                ))
+            }
+        };
+        backup::request(&dir, &action).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => (ERR_INVALID_PARAMS, err.to_string()),
+            _ => (ERR_SAVE_FAILED, err.to_string()),
+        })?;
+        Ok(self.backups())
+    }
+
+    fn update_get(&self) -> Json {
+        let (state, message) = self
+            .update
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| ("error".into(), String::new()));
+        let pending = crate::update::pending(&self.update_home());
+        let progress = match self.download.lock().ok().and_then(|g| g.clone()) {
+            Some((asset, total)) if state == "downloading" => {
+                let (_, received) = crate::update::downloaded(&asset, &self.update_home());
+                let percent = if total > 0 {
+                    (received.min(total) * 100 / total) as f64
+                } else {
+                    0.0
+                };
+                Json::obj(vec![
+                    ("received", Json::Number(received as f64)),
+                    ("total", Json::Number(total as f64)),
+                    ("percent", Json::Number(percent)),
+                ])
+            }
+            _ => Json::Null,
+        };
+        Json::obj(vec![
+            ("progress", progress),
+            (
+                "state",
+                Json::String(if pending.is_some() && state == "idle" {
+                    "ready".into()
+                } else {
+                    state
+                }),
+            ),
+            ("message", Json::String(message)),
+            // Another OxideFox profile runs from this folder: the update
+            // installs only once every profile is closed.
+            (
+                "waitingFor",
+                pending
+                    .as_ref()
+                    .and_then(|_| crate::launch::running_profile(&|n| std::env::var(n).ok()))
+                    .map_or(Json::Null, Json::String),
+            ),
+            ("pending", pending.map_or(Json::Null, Json::String)),
+            (
+                "history",
+                Json::Array(
+                    crate::update::history(&self.update_home())
+                        .into_iter()
+                        .take(10)
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
+            (
+                "current",
+                Json::String(crate::personalize::release_version().into()),
+            ),
+            (
+                "supported",
+                Json::Bool(self.browser_exe.is_some() && crate::update::asset_suffix().is_some()),
+            ),
+        ])
+    }
+
+    fn update_start(&self) -> Result<Json, (i64, String)> {
+        if self.browser_exe.is_none() || crate::update::asset_suffix().is_none() {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "self-update needs the OxideFox release for Windows or Linux".into(),
+            ));
+        }
+        {
+            let mut state = self
+                .update
+                .lock()
+                .map_err(|_| (ERR_SAVE_FAILED, "busy".to_string()))?;
+            if state.0 == "checking" || state.0 == "downloading" {
+                return Ok(self.update_get_locked(&state));
+            }
+            // Already downloaded and verified: nothing more to fetch.
+            if let Some(tag) = crate::update::pending(&self.update_home()) {
+                *state = ("ready".into(), tag);
+                return Ok(self.update_get_locked(&state));
+            }
+            *state = ("checking".into(), String::new());
+        }
+        let shared = Arc::clone(&self.update);
+        let download = Arc::clone(&self.download);
+        let data = self.update_home();
+        crate::update::clear_cancel();
+        let stable_only = crate::config::load(&crate::config::config_path(&self.data_dir()))
+            .config
+            .update_channel
+            == "stable";
+        let set = move |state: &str, message: String| {
+            if let Ok(mut g) = shared.lock() {
+                *g = (state.to_string(), message);
+            }
+        };
+        std::thread::Builder::new()
+            .name("oxidefox-update".into())
+            .spawn(move || {
+                match crate::update::check(crate::personalize::release_version(), stable_only) {
+                    // Cancelled while checking: do not start the download.
+                    Ok(Some(_)) if crate::update::take_cancel() => set("cancelled", String::new()),
+                    Ok(Some(release)) => {
+                        if let Ok(mut g) = download.lock() {
+                            *g = Some((release.asset.clone(), release.size));
+                        }
+                        set("downloading", release.tag.clone());
+                        let mut ignore = |_: &str| {};
+                        match crate::update::stage(&release, &data, &mut ignore) {
+                            Ok(_) => set("ready", release.tag),
+                            Err(err) if err == crate::update::CANCELLED => {
+                                set("cancelled", String::new())
+                            }
+                            Err(err) => set("error", err),
+                        }
+                    }
+                    Ok(None) => {
+                        crate::update::record(&data, "checked: up to date");
+                        set("uptodate", String::new())
+                    }
+                    Err(err) => {
+                        crate::update::record(&data, &format!("check failed: {err}"));
+                        set("error", err)
+                    }
+                }
+            })
+            .map_err(|e| (ERR_SAVE_FAILED, e.to_string()))?;
+        Ok(Json::obj(vec![("state", Json::String("checking".into()))]))
+    }
+
+    /// The memory of the running browser (see [`crate::memory`]).
+    fn memory(&self) -> Json {
+        let text = |key: &str| match &self.info[key] {
+            Json::String(s) => Some(PathBuf::from(s)),
+            _ => None,
+        };
+        let profile = text("profile").unwrap_or_else(|| self.data_dir().join("profile"));
+        let engine = text("engine");
+        match crate::memory::browser_usage(&profile, engine.as_deref()) {
+            Some(u) => Json::obj(vec![
+                ("running", Json::Bool(true)),
+                ("processes", Json::Number(u.processes as f64)),
+                ("bytes", Json::Number(u.bytes as f64)),
+                ("measure", Json::String(u.measure.into())),
+            ]),
+            None => Json::obj(vec![("running", Json::Bool(false))]),
+        }
+    }
+
+    /// Free space on the disk holding the profile: `low` under
+    /// [`crate::resilience::LOW_DISK_BYTES`], `critical` under a fifth of it
+    /// (the profile, its backups and the session may fail to save).
+    fn disk(&self) -> Json {
+        let profile = match self.info.get("profile") {
+            Some(Json::String(s)) => PathBuf::from(s),
+            _ => self.data_dir().join("profile"),
+        };
+        let free = crate::resilience::free_space(&profile);
+        let low = crate::resilience::LOW_DISK_BYTES;
+        Json::obj(vec![
+            (
+                "freeBytes",
+                free.map_or(Json::Null, |b| Json::Number(b as f64)),
+            ),
+            ("low", Json::Bool(free.map_or(false, |b| b < low))),
+            ("critical", Json::Bool(free.map_or(false, |b| b < low / 5))),
+        ])
+    }
+
+    /// Stop the download in progress (the partial archive stays, so the
+    /// next `browser.update.start` resumes it).
+    fn update_cancel(&self) -> Json {
+        let downloading = self
+            .update
+            .lock()
+            .map(|g| g.0 == "downloading" || g.0 == "checking")
+            .unwrap_or(false);
+        if downloading {
+            crate::update::cancel();
+        }
+        Json::obj(vec![("cancelled", Json::Bool(downloading))])
+    }
+
+    fn update_get_locked(&self, state: &(String, String)) -> Json {
+        Json::obj(vec![
+            ("state", Json::String(state.0.clone())),
+            ("message", Json::String(state.1.clone())),
+        ])
+    }
+
+    /// The desktop entry point (`OxideFox.exe`) offered as the default
+    /// browser; without one, `browser.default.*` report "unsupported".
+    pub fn with_browser_exe(mut self, exe: Option<PathBuf>) -> Self {
+        self.browser_exe = exe;
+        self
+    }
+
+    /// Record whether the running browser was started in safe mode.
+    pub fn set_safe_mode(&self, on: bool) {
+        self.safe_mode.store(on, Ordering::SeqCst);
+    }
+
+    fn default_get(&self) -> Json {
+        let supported = self.browser_exe.is_some() && !cfg!(target_os = "macos");
+        let is_default = if supported {
+            default_browser::is_default()
+        } else {
+            None
+        };
+        Json::obj(vec![
+            ("supported", Json::Bool(supported)),
+            ("isDefault", is_default.map_or(Json::Null, Json::Bool)),
+        ])
+    }
+
+    fn default_set(&self) -> Result<Json, (i64, String)> {
+        let exe = self.browser_exe.as_deref().ok_or((
+            ERR_INVALID_PARAMS,
+            "only the OxideFox release (OxideFox.exe) can become the default browser".to_string(),
+        ))?;
+        let icon = exe
+            .parent()
+            .map(|d| d.join("gecko/browser/chrome/icons/default/default128.png"))
+            .filter(|p| p.is_file());
+        match default_browser::register(exe, icon.as_deref().map(Path::new)) {
+            Ok(done) => Ok(Json::obj(vec![
+                ("isDefault", Json::Bool(done == Registered::Default)),
+                (
+                    "confirmInSettings",
+                    Json::Bool(done == Registered::ConfirmInSettings),
+                ),
+            ])),
+            Err(err) => Err((ERR_SAVE_FAILED, err.to_string())),
+        }
+    }
+
+    /// Whether `browser.restart` was called; clears the flag.
+    pub fn take_restart(&self) -> bool {
+        self.restart.swap(false, Ordering::SeqCst)
+    }
+
+    /// Record the config the (re)started browser now runs with.
+    pub fn set_applied(&self, config: Config) {
+        if let Ok(mut applied) = self.applied.lock() {
+            *applied = config;
+        }
+    }
+
+    /// Everything the settings page needs: path, values, warnings, the key
+    /// reference with selectable options, and whether a restart is pending.
+    pub fn snapshot(&self) -> Json {
+        let loaded = config::load(&self.config_file);
+        let values: Vec<(&str, Json)> = KEYS
+            .iter()
+            .filter_map(|doc| config::get(&loaded.config, doc.key).map(|v| (doc.key, v)))
+            .collect();
+        let defaults = config::Config::default();
+        let keys = KEYS
+            .iter()
+            .map(|doc| {
+                let mut entry = vec![
+                    ("key", Json::String(doc.key.into())),
+                    ("values", Json::String(doc.values.into())),
+                    ("help", Json::String(doc.help.into())),
+                ];
+                if let Some(default) = config::get(&defaults, doc.key) {
+                    entry.push(("default", default));
+                }
+                if let Some(options) = options(doc.key) {
+                    entry.push(("options", options));
+                }
+                Json::obj(entry)
+            })
+            .collect();
+        let restart_needed = self
+            .applied
+            .lock()
+            .map(|applied| *applied != loaded.config)
+            .unwrap_or(false);
+        Json::obj(vec![
+            ("path", Json::String(self.config_file.display().to_string())),
+            ("config", Json::obj(values)),
+            (
+                "warnings",
+                Json::Array(loaded.warnings.into_iter().map(Json::String).collect()),
+            ),
+            ("keys", Json::Array(keys)),
+            ("restartNeeded", Json::Bool(restart_needed)),
+            (
+                "history",
+                Json::Array(
+                    config::history(&self.config_file)
+                        .into_iter()
+                        .take(15)
+                        .map(Json::String)
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
+    fn set(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let values = match params.get("values") {
+            Some(Json::Object(map)) if !map.is_empty() => map,
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "expected { \"values\": { key: value, … } }".into(),
+                ))
+            }
+        };
+        let mut next = config::load(&self.config_file).config;
+        let mut errors = Vec::new();
+        for (key, value) in values {
+            if let Err(err) = config::apply(&mut next, key, value) {
+                errors.push(format!("{key}: {err}"));
+            }
+        }
+        if next.daemon_port == next.rdp_port {
+            errors.push("daemon_port and rdp_port must differ".into());
+        }
+        if !errors.is_empty() {
+            return Err((ERR_INVALID_PARAMS, errors.join("; ")));
+        }
+        config::save(&self.config_file, &next).map_err(|e| (ERR_SAVE_FAILED, e))?;
+        Ok(self.snapshot())
+    }
+}
+
+/// Selectable options for enumerated keys: `[{ value, label }]`.
+fn options(key: &str) -> Option<Json> {
+    let pairs: Vec<(String, String)> = match key {
+        "search" => SEARCH_ENGINES
+            .iter()
+            .map(|e| (e.id.into(), e.name.into()))
+            .collect(),
+        "theme" => vec![
+            ("dark".into(), "Obsidian (dark)".into()),
+            ("light".into(), "Paper (light)".into()),
+            ("system".into(), "System".into()),
+        ],
+        "privacy" => vec![
+            ("balanced".into(), "Balanced".into()),
+            ("strict".into(), "Strict".into()),
+            ("paranoid".into(), "Paranoid".into()),
+        ],
+        "blocker" => vec![
+            ("standard".into(), "uBlock Origin defaults".into()),
+            ("max".into(), "Maximum".into()),
+        ],
+        "doh" => std::iter::once(("off".to_string(), "Off".to_string()))
+            .chain(
+                DOH_RESOLVERS
+                    .iter()
+                    .map(|(id, _)| (id.to_string(), id.to_string())),
+            )
+            .collect(),
+        "memory" => vec![
+            ("standard".into(), "Standard".into()),
+            ("saver".into(), "Saver".into()),
+            ("extreme".into(), "Extreme".into()),
+        ],
+        "tab_sleep" => vec![
+            ("off".into(), "Never".into()),
+            ("10m".into(), "After 10 minutes".into()),
+            ("30m".into(), "After 30 minutes".into()),
+            ("1h".into(), "After 1 hour".into()),
+            ("4h".into(), "After 4 hours".into()),
+        ],
+        "autoplay" => vec![
+            ("allow".into(), "Allow".into()),
+            ("block_audio".into(), "Silent until clicked".into()),
+            ("block_all".into(), "Block".into()),
+        ],
+        "site_theme" => vec![
+            ("browser".into(), "Like OxideFox".into()),
+            ("system".into(), "Like the system".into()),
+            ("dark".into(), "Dark".into()),
+            ("light".into(), "Light".into()),
+        ],
+        "density" => vec![
+            ("normal".into(), "Normal".into()),
+            ("compact".into(), "Compact".into()),
+            ("touch".into(), "Touch".into()),
+        ],
+        "bookmarks_bar" => vec![
+            ("always".into(), "Always".into()),
+            ("newtab".into(), "On new tabs".into()),
+            ("never".into(), "Never".into()),
+        ],
+        "update_channel" => vec![
+            ("preview".into(), "Every release (previews included)".into()),
+            ("stable".into(), "Stable releases only".into()),
+        ],
+        "notifications" => vec![
+            ("ask".into(), "Sites may ask".into()),
+            ("block".into(), "Block the requests".into()),
+        ],
+        "clear_on_exit" => vec![
+            ("none".into(), "Nothing".into()),
+            ("cookies".into(), "Cookies and site data".into()),
+            ("history".into(), "History and session".into()),
+            ("all".into(), "Everything".into()),
+        ],
+        "language" => LANGUAGES
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect(),
+        _ => return None,
+    };
+    Some(Json::Array(
+        pairs
+            .into_iter()
+            .map(|(value, label)| {
+                Json::obj(vec![
+                    ("value", Json::String(value)),
+                    ("label", Json::String(label)),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+impl HostMethods for BrowserHost {
+    fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+        Some(match method {
+            "browser.info" => {
+                let mut info = self.info.clone();
+                info["restartNeeded"] = self.snapshot()["restartNeeded"].clone();
+                info["safeMode"] = Json::Bool(self.safe_mode.load(Ordering::SeqCst));
+                Ok(info)
+            }
+            "browser.config.get" => Ok(self.snapshot()),
+            "browser.config.set" => self.set(params),
+            "browser.config.reset" => config::save(&self.config_file, &Config::default())
+                .map(|_| self.snapshot())
+                .map_err(|e| (ERR_SAVE_FAILED, e)),
+            "browser.restart" => {
+                self.restart.store(true, Ordering::SeqCst);
+                Ok(Json::obj(vec![("restarting", Json::Bool(true))]))
+            }
+            "browser.default.get" => Ok(self.default_get()),
+            "browser.default.set" => self.default_set(),
+            "browser.update.get" => Ok(self.update_get()),
+            "browser.backup.list" => Ok(self.backups()),
+            "browser.folder.open" => self.open_folder(params),
+            "browser.tor.get" => Ok(tor_state()),
+            "browser.tor.open" => tor_open(params),
+            "browser.backup.request" => self.backup_request(params),
+            "browser.update.start" => self.update_start(),
+            "browser.update.cancel" => Ok(self.update_cancel()),
+            "browser.memory" => Ok(self.memory()),
+            "browser.disk" => Ok(self.disk()),
+            "browser.users.get" => Ok(self.users_get()),
+            "browser.users.create" => self.users_create(params),
+            "browser.users.open" => self.users_open(params),
+            "browser.users.remove" => self.users_remove(params),
+            "browser.users.duplicate" => self.users_duplicate(params),
+            _ => return None,
+        })
+    }
+}
+
+/// `browser.tor.get`: whether the official Tor Browser is installed.
+fn tor_state() -> Json {
+    let found = crate::tor::find();
+    Json::obj(vec![
+        ("found", Json::Bool(found.is_some())),
+        (
+            "path",
+            found.map_or(Json::Null, |p| Json::String(p.display().to_string())),
+        ),
+        ("download", Json::String(crate::tor::TOR_DOWNLOAD.into())),
+    ])
+}
+
+/// `browser.tor.open {url?}`: start Tor Browser with an `http(s)` address.
+fn tor_open(params: &Json) -> Result<Json, (i64, String)> {
+    let url = match params.get("url") {
+        None | Some(Json::Null) => None,
+        Some(Json::String(s)) => Some(s.as_str()),
+        Some(_) => return Err((ERR_INVALID_PARAMS, "url must be a string".into())),
+    };
+    if let Some(url) = url {
+        crate::tor::check_url(url).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+    }
+    let path = crate::tor::launch(url).map_err(|e| (ERR_TOR_MISSING, e))?;
+    Ok(Json::obj(vec![
+        ("opened", Json::Bool(true)),
+        ("path", Json::String(path.display().to_string())),
+    ]))
+}
+
+/// The user's Downloads folder, when it exists.
+fn downloads_dir() -> Option<PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    let dir = PathBuf::from(home).join("Downloads");
+    dir.is_dir().then_some(dir)
+}
+
+/// Copy the profile's `bookmarks.html` (written by Gecko at every exit,
+/// `browser.bookmarks.autoExportHTML`) to `into` as
+/// `OxideFox-bookmarks-<day>.html`, without replacing an existing file.
+pub fn export_bookmarks(profile: &Path, into: &Path, day: &str) -> Result<PathBuf, String> {
+    let source = profile.join("bookmarks.html");
+    if !source.is_file() {
+        return Err(format!(
+            "no bookmarks.html in {} yet: it is written when OxideFox closes",
+            profile.display()
+        ));
+    }
+    let mut target = into.join(format!("OxideFox-bookmarks-{day}.html"));
+    let mut n = 2;
+    while target.exists() {
+        target = into.join(format!("OxideFox-bookmarks-{day} ({n}).html"));
+        n += 1;
+    }
+    std::fs::copy(&source, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+    Ok(target)
+}
+
+/// Open `path` with the desktop's default handler (Explorer, Finder,
+/// xdg-open), without waiting for it.
+fn open_with_system(path: &Path) -> std::io::Result<()> {
+    let mut command = if cfg!(windows) {
+        Command::new("explorer.exe")
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    };
+    command
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bookmarks_are_exported_beside_earlier_exports() {
+        let root = std::env::temp_dir().join(format!("oxidefox-bm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (profile, into) = (root.join("profile"), root.join("Downloads"));
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::create_dir_all(&into).unwrap();
+        let err = export_bookmarks(&profile, &into, "2026-12-02").unwrap_err();
+        assert!(err.contains("written when OxideFox closes"), "{err}");
+        std::fs::write(
+            profile.join("bookmarks.html"),
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+        )
+        .unwrap();
+        let first = export_bookmarks(&profile, &into, "2026-12-02").unwrap();
+        let second = export_bookmarks(&profile, &into, "2026-12-02").unwrap();
+        assert!(first.ends_with("OxideFox-bookmarks-2026-12-02.html"));
+        assert!(second.ends_with("OxideFox-bookmarks-2026-12-02 (2).html"));
+        assert!(std::fs::read_to_string(second)
+            .unwrap()
+            .starts_with("<!DOCTYPE NETSCAPE"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_save_error_code_is_documented() {
+        let api = include_str!("../../../docs/API.md");
+        assert!(api.contains(&format!("| `{ERR_SAVE_FAILED}` |")));
+    }
+
+    fn host(tag: &str) -> (BrowserHost, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("oxidefox-host-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = config::config_path(&dir);
+        (
+            BrowserHost::new(
+                file.clone(),
+                Config::default(),
+                Json::obj(vec![("version", Json::String("x".into()))]),
+            ),
+            dir,
+        )
+    }
+
+    fn values(pairs: Vec<(&str, Json)>) -> Json {
+        Json::obj(vec![("values", Json::obj(pairs))])
+    }
+
+    #[test]
+    fn disk_reports_free_space_of_the_profile_disk() {
+        let (host, dir) = host("disk");
+        let disk = host.call("browser.disk", &Json::Null).unwrap().unwrap();
+        // Known on CI machines (df / dir); never negative, flags consistent.
+        if let Json::Number(free) = disk["freeBytes"] {
+            assert!(free > 0.0);
+            let low = free < crate::resilience::LOW_DISK_BYTES as f64;
+            assert_eq!(disk["low"], Json::Bool(low));
+        } else {
+            assert_eq!(disk["low"], Json::Bool(false));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_set_reset_round_trip_and_track_pending_restart() {
+        let (host, dir) = host("roundtrip");
+        let snap = host
+            .call("browser.config.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(snap["config"]["theme"], Json::String("dark".into()));
+        assert_eq!(snap["restartNeeded"], Json::Bool(false));
+        assert!(snap["keys"].to_string().contains("\"options\""));
+        assert!(snap["keys"].to_string().contains("\"default\":\"saver\""));
+
+        let after = host
+            .call(
+                "browser.config.set",
+                &values(vec![
+                    ("theme", Json::String("light".into())),
+                    ("accent", Json::String("#2563eb".into())),
+                ]),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(after["config"]["accent"], Json::String("#2563eb".into()));
+        assert_eq!(after["restartNeeded"], Json::Bool(true));
+
+        let info = host.call("browser.info", &Json::Null).unwrap().unwrap();
+        assert_eq!(info["restartNeeded"], Json::Bool(true));
+
+        let reset = host
+            .call("browser.config.reset", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reset["config"]["theme"], Json::String("dark".into()));
+        assert_eq!(reset["restartNeeded"], Json::Bool(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backups_are_listed_and_requests_validated() {
+        let (host, dir) = host("backups");
+        let profile = dir.join("profile");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        let backups = crate::backup::backups_dir(&dir);
+        let taken = crate::backup::create(&profile, &backups, "manual").unwrap();
+
+        let list = host
+            .call("browser.backup.list", &Json::Null)
+            .unwrap()
+            .unwrap();
+        let Json::Array(items) = &list["backups"] else {
+            panic!("backups is an array")
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["name"], Json::String(taken.name.clone()));
+        assert_eq!(items[0]["label"], Json::String("manual".into()));
+        assert_eq!(list["pending"], Json::Null);
+
+        let ask = |action: &str, name: &str| {
+            host.call(
+                "browser.backup.request",
+                &Json::obj(vec![
+                    ("action", Json::String(action.into())),
+                    ("name", Json::String(name.into())),
+                ]),
+            )
+            .unwrap()
+        };
+        assert_eq!(ask("restore", "../etc").unwrap_err().0, ERR_INVALID_PARAMS);
+        assert_eq!(ask("explode", "").unwrap_err().0, ERR_INVALID_PARAMS);
+        let queued = ask("restore", &taken.name).unwrap();
+        assert_eq!(queued["pending"]["action"], Json::String("restore".into()));
+        assert_eq!(queued["pending"]["name"], Json::String(taken.name.clone()));
+        assert_eq!(ask("cancel", "").unwrap()["pending"], Json::Null);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_requests_are_validated() {
+        let (host, dir) = host("folder");
+        let err = host
+            .call(
+                "browser.folder.open",
+                &Json::obj(vec![("which", Json::String("../../etc".into()))]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_status_without_a_bundled_engine() {
+        let (host, dir) = host("update");
+        let state = host
+            .call("browser.update.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state["state"], Json::String("idle".into()));
+        assert_eq!(state["supported"], Json::Bool(false));
+        assert_eq!(state["pending"], Json::Null);
+        let err = host
+            .call("browser.update.start", &Json::Null)
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
+        let cancel = host
+            .call("browser.update.cancel", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cancel["cancelled"], Json::Bool(false), "nothing to cancel");
+        // While downloading, the progress comes from the partial archive.
+        let staging = crate::update::update_dir(&host.update_home());
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(staging.join("OxideFox-v9-windows-x64.zip"), [0u8; 250]).unwrap();
+        *host.download.lock().unwrap() = Some(("OxideFox-v9-windows-x64.zip".into(), 1000));
+        *host.update.lock().unwrap() = ("downloading".into(), "v9".into());
+        let state = host
+            .call("browser.update.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state["progress"]["percent"], Json::Number(25.0));
+        assert_eq!(state["progress"]["total"], Json::Number(1000.0));
+        let _ = std::fs::remove_dir_all(&staging);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_values_write_nothing() {
+        let (host, dir) = host("invalid");
+        let err = host
+            .call(
+                "browser.config.set",
+                &values(vec![
+                    ("theme", Json::String("light".into())),
+                    ("accent", Json::String("red".into())),
+                ]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
+        assert!(err.1.contains("accent"));
+        assert!(!config::config_path(&dir).exists());
+        assert!(host
+            .call("browser.config.set", &Json::Null)
+            .unwrap()
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restart_flag_and_unknown_methods() {
+        let (host, _dir) = host("restart");
+        assert!(!host.take_restart());
+        host.call("browser.restart", &Json::Null).unwrap().unwrap();
+        assert!(host.take_restart());
+        assert!(!host.take_restart(), "the flag is consumed");
+        assert!(host.call("browser.nope", &Json::Null).is_none());
+    }
+}

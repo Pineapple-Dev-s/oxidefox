@@ -1,0 +1,433 @@
+//! `oxidefox profile-build` — assemble a hardened Firefox profile.
+//!
+//! The payloads are the files under `engine/`, embedded at compile time so the
+//! binary is self-contained and can never drift from the repository:
+//!
+//! | Profile path                             | Source                                         |
+//! |------------------------------------------|------------------------------------------------|
+//! | `user.js`                                | `engine/prefs/oxidefox-hardened.js` + ports    |
+//! | `chrome/userChrome.css`                  | `engine/chrome/userChrome.css` + m15 slot CSS  |
+//! | `chrome/userContent.css`                 | `engine/chrome/userContent.css`                |
+//! | `distribution/policies.json`             | `engine/policies/policies.json` (see below)    |
+//! | `extensions/oxidefox@oxidefox.dev`       | proxy file → the `browser-ui/` directory       |
+//! | `oxidefox-profile.json`                  | machine-readable build manifest                |
+//!
+//! Firefox reads enterprise policies from `<install dir>/distribution/`, not
+//! from the profile; the copy in the profile is what `scripts/launch-gecko.sh
+//! --install-policies` (or a packager) installs next to the binary.
+//!
+//! The extension proxy file is honoured by builds that allow unsigned add-ons
+//! (ESR, Developer Edition, Nightly, unbranded). Release Firefox gets the HUD
+//! as a temporary add-on over the Remote Debugging Protocol instead (see
+//! [`crate::rdp`]).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::config::Config;
+use crate::personalize;
+
+/// The HUD extension's Gecko ID (must match `browser-ui/manifest.json`).
+pub const EXTENSION_ID: &str = "oxidefox@oxidefox.dev";
+
+/// Default port of the OxideFox daemon.
+pub const DEFAULT_DAEMON_PORT: u16 = 9477;
+
+/// Default port of Firefox's Remote Debugging Protocol server.
+pub const DEFAULT_RDP_PORT: u16 = 9478;
+
+const HARDENED_PREFS: &str = include_str!("../../../engine/prefs/oxidefox-hardened.js");
+const USER_CHROME: &str = include_str!("../../../engine/chrome/userChrome.css");
+const M15_CHROME: &str = include_str!("../../../engine/chrome/slots/m15-vertical-zen-chrome.css");
+const USER_CONTENT: &str = include_str!("../../../engine/chrome/userContent.css");
+const POLICIES: &str = include_str!("../../../engine/policies/policies.json");
+
+/// Options for one profile build.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileOptions {
+    /// Target profile directory (created if missing).
+    pub target: PathBuf,
+    /// Port of the OxideFox daemon the HUD should talk to.
+    pub daemon_port: u16,
+    /// Port Firefox's debugger server listens on (`--start-debugger-server`).
+    pub rdp_port: u16,
+    /// The unpacked HUD extension to link via a proxy file, if any.
+    pub extension: Option<PathBuf>,
+    /// The user's settings (`config.json`).
+    pub config: Config,
+    /// Verbatim `user-overrides.js` content, appended last to `user.js`.
+    pub overrides: Option<String>,
+}
+
+impl ProfileOptions {
+    /// Defaults for `target`: standard ports and the repository's
+    /// `browser-ui/` directory when it exists next to this crate.
+    pub fn new(target: impl Into<PathBuf>) -> Self {
+        ProfileOptions {
+            target: target.into(),
+            daemon_port: DEFAULT_DAEMON_PORT,
+            rdp_port: DEFAULT_RDP_PORT,
+            extension: default_extension_dir(),
+            config: Config::default(),
+            overrides: None,
+        }
+    }
+}
+
+/// The HUD's `browser-ui/` directory: next to the executable (the layout of
+/// a release archive), else in the checkout this binary was built from.
+pub fn default_extension_dir() -> Option<PathBuf> {
+    let beside_exe = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("browser-ui")));
+    let in_checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../browser-ui");
+    beside_exe
+        .into_iter()
+        .chain(std::iter::once(in_checkout))
+        .find(|dir| dir.join("manifest.json").is_file())
+        .map(|dir| absolute_path(&dir).unwrap_or(dir))
+}
+
+/// `fs::canonicalize` without Windows' verbatim prefix: `\\?\C:\x` becomes
+/// `C:\x` and `\\?\UNC\host\share` becomes `\\host\share`, the forms
+/// Firefox accepts in proxy files and over the debugger protocol.
+pub fn absolute_path(path: &Path) -> std::io::Result<PathBuf> {
+    let canonical = fs::canonicalize(path)?;
+    Ok(PathBuf::from(strip_verbatim(
+        &canonical.display().to_string(),
+    )))
+}
+
+/// Strip a Windows verbatim (`\\?\`) prefix from a path string.
+pub fn strip_verbatim(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        path.to_string()
+    }
+}
+
+/// The complete `user.js`: the hardened prefs, the generated ports block,
+/// the personalisation block from `config.json`, then `user-overrides.js`.
+pub fn user_js(options: &ProfileOptions) -> String {
+    let mut js = base_user_js(options);
+    js.push_str(&personalize::user_js_section(&options.config));
+    if let Some(overrides) = &options.overrides {
+        js.push_str(
+            "\n/* =============================================================================\n \
+             * 11. user-overrides.js — your own prefs, applied last\n \
+             * =========================================================================== */\n",
+        );
+        js.push_str(overrides);
+        if !overrides.ends_with('\n') {
+            js.push('\n');
+        }
+    }
+    js
+}
+
+fn base_user_js(options: &ProfileOptions) -> String {
+    format!(
+        "{HARDENED_PREFS}\n\
+         /* =============================================================================\n \
+         * 9. GENERATED by `oxidefox profile-build` (v{version}) — do not edit\n \
+         * =========================================================================== */\n\
+         user_pref(\"devtools.debugger.remote-port\", {rdp});\n\
+         user_pref(\"oxidefox.daemon.port\", {daemon});\n",
+        version = env!("CARGO_PKG_VERSION"),
+        rdp = options.rdp_port,
+        daemon = options.daemon_port,
+    )
+}
+
+/// The complete `userChrome.css`: the Obsidian skin, the m15 slot
+/// stylesheet (inlined, so there is no `@import` ordering to get wrong), and
+/// the palette generated from `config.json` (last, so it wins).
+pub fn user_chrome_css(config: &Config) -> String {
+    format!(
+        "{USER_CHROME}\n\n/* ==== engine/chrome/slots/m15-vertical-zen-chrome.css (inlined by profile-build) ==== */\n\n{M15_CHROME}{}",
+        personalize::palette_css(config)
+    )
+}
+
+/// The `userContent.css` payload.
+pub fn user_content_css() -> &'static str {
+    USER_CONTENT
+}
+
+/// The enterprise policies payload: `engine/policies/policies.json` adapted
+/// to `config.json` (DRM, DNS over HTTPS, search engine, language, content
+/// blocker), plus a generated `3rdparty` block that hands the daemon port and
+/// the personalisation to the HUD through `browser.storage.managed` (a
+/// WebExtension cannot read `user.js` prefs).
+pub fn policies_json(options: &ProfileOptions) -> String {
+    let base = oxidefox_protocol::Json::parse(POLICIES)
+        .expect("engine/policies/policies.json is valid JSON");
+    personalize::pretty(&personalize::policies(
+        &base,
+        &options.config,
+        options.daemon_port,
+    ))
+}
+
+/// Escape a string for a JSON string literal.
+fn json_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The machine-readable build manifest (`oxidefox-profile.json`).
+pub fn manifest_json(options: &ProfileOptions) -> String {
+    let extension = match &options.extension {
+        Some(dir) => format!("\"{}\"", json_escape(&dir.display().to_string())),
+        None => "null".to_string(),
+    };
+    format!(
+        "{{\n  \"generator\": \"oxidefox profile-build\",\n  \"version\": \"{}\",\n  \"daemon_port\": {},\n  \"rdp_port\": {},\n  \"extension_id\": \"{EXTENSION_ID}\",\n  \"extension_dir\": {extension}\n}}\n",
+        env!("CARGO_PKG_VERSION"),
+        options.daemon_port,
+        options.rdp_port,
+    )
+}
+
+/// Write the profile; returns the written paths in order.
+pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
+    let root = &options.target;
+    let mut files: Vec<(PathBuf, String)> = vec![
+        (root.join("user.js"), user_js(options)),
+        (
+            root.join("chrome/userChrome.css"),
+            user_chrome_css(&options.config),
+        ),
+        (
+            root.join("chrome/userContent.css"),
+            user_content_css().to_string(),
+        ),
+        (
+            root.join("distribution/policies.json"),
+            policies_json(options),
+        ),
+        (root.join("oxidefox-profile.json"), manifest_json(options)),
+    ];
+    let proxy = root.join("extensions").join(EXTENSION_ID);
+    match &options.extension {
+        Some(dir) => {
+            if !dir.join("manifest.json").is_file() {
+                return Err(format!(
+                    "{} is not an unpacked extension (no manifest.json)",
+                    dir.display()
+                ));
+            }
+            let absolute = absolute_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            // A proxy file holds the absolute path of the unpacked add-on.
+            files.push((proxy, format!("{}\n", absolute.display())));
+        }
+        None => {
+            // A stale proxy from an earlier build would point at a moved tree.
+            let _ = fs::remove_file(&proxy);
+        }
+    }
+
+    let mut written = Vec::with_capacity(files.len());
+    for (path, body) in files {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        }
+        fs::write(&path, body).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        written.push(path);
+    }
+    // Firefox caches the add-on registry; drop it so a moved or re-pointed
+    // proxy file is re-read on next start.
+    let _ = fs::remove_file(root.join("extensions.json"));
+    Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "oxidefox-profile-test-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn user_js_enables_userchrome_and_records_ports() {
+        let mut options = ProfileOptions::new("/tmp/x");
+        options.rdp_port = 6000;
+        options.daemon_port = 7000;
+        let js = user_js(&options);
+        assert!(js
+            .contains("user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);"));
+        assert!(js.contains("user_pref(\"sidebar.verticalTabs\", true);"));
+        assert!(js.contains("user_pref(\"extensions.autoDisableScopes\", 0);"));
+        // The generated block comes last, so its port wins over the engine default.
+        let last = js.rfind("devtools.debugger.remote-port").unwrap();
+        assert!(js[last..].starts_with("devtools.debugger.remote-port\", 6000)"));
+        assert!(js.contains("user_pref(\"oxidefox.daemon.port\", 7000);"));
+    }
+
+    #[test]
+    fn profiles_build_in_folders_with_accents_and_spaces() {
+        // Windows user names like "Zoé Martin" end up in every path.
+        let root = temp_dir("Zoé Martin");
+        let dir = root.join("AppData Local").join("OxideFox").join("profile");
+        let mut options = ProfileOptions::new(&dir);
+        options.extension = None;
+        let written = build(&options).unwrap();
+        assert!(!written.is_empty());
+        for path in &written {
+            assert!(
+                path.starts_with(&dir) && path.exists(),
+                "{}",
+                path.display()
+            );
+        }
+        let user_js = fs::read_to_string(dir.join("user.js")).unwrap();
+        assert!(user_js.contains("oxidefox.daemon.port"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn daemon_and_debugger_ports_never_collide_by_default() {
+        assert_ne!(DEFAULT_DAEMON_PORT, DEFAULT_RDP_PORT);
+        assert!(!HARDENED_PREFS.contains(&format!(
+            "\"devtools.debugger.remote-port\", {DEFAULT_DAEMON_PORT}"
+        )));
+    }
+
+    #[test]
+    fn every_pref_line_is_well_formed() {
+        for line in HARDENED_PREFS.lines() {
+            let line = line.trim();
+            if line.starts_with("user_pref(") {
+                assert!(line.ends_with(");"), "{line}");
+                assert_eq!(line.matches('"').count() % 2, 0, "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn user_chrome_inlines_the_m15_slot() {
+        let css = user_chrome_css(&Config::default());
+        assert!(css.contains("--ox-obsidian"));
+        assert!(css.contains("--ox-zen-rail-width"));
+        assert!(!css.contains("@import"));
+    }
+
+    #[test]
+    fn verbatim_prefixes_are_stripped() {
+        assert_eq!(
+            strip_verbatim(r"\\?\C:\OxideFox\browser-ui"),
+            r"C:\OxideFox\browser-ui"
+        );
+        assert_eq!(strip_verbatim(r"\\?\UNC\nas\share\ui"), r"\\nas\share\ui");
+        assert_eq!(strip_verbatim("/home/a/browser-ui"), "/home/a/browser-ui");
+    }
+
+    #[test]
+    fn policies_are_valid_json_in_firefox_schema() {
+        let mut options = ProfileOptions::new(PathBuf::from("/tmp/x"));
+        options.daemon_port = 9555;
+        let parsed = oxidefox_protocol::Json::parse(&policies_json(&options)).unwrap();
+        let policies = &parsed["policies"];
+        assert_eq!(
+            policies["3rdparty"]["Extensions"][EXTENSION_ID]["daemonPort"],
+            oxidefox_protocol::Json::Number(9555.0)
+        );
+        assert_eq!(
+            policies["DisableTelemetry"],
+            oxidefox_protocol::Json::Bool(true)
+        );
+        assert!(policies["ExtensionSettings"].get(EXTENSION_ID).is_some());
+    }
+
+    #[test]
+    fn build_writes_the_full_profile_with_extension_proxy() {
+        let dir = temp_dir("full");
+        let ext = temp_dir("ext");
+        fs::create_dir_all(&ext).unwrap();
+        fs::write(ext.join("manifest.json"), "{}").unwrap();
+        let options = ProfileOptions {
+            target: dir.clone(),
+            daemon_port: 9477,
+            rdp_port: 9478,
+            extension: Some(ext.clone()),
+            config: Config::default(),
+            overrides: Some("user_pref(\"mine\", 1);".into()),
+        };
+        let written = build(&options).unwrap();
+        assert_eq!(written.len(), 6);
+        let proxy = fs::read_to_string(dir.join("extensions").join(EXTENSION_ID)).unwrap();
+        assert_eq!(
+            proxy.trim(),
+            absolute_path(&ext).unwrap().display().to_string()
+        );
+        assert!(dir.join("distribution/policies.json").is_file());
+        let js = fs::read_to_string(dir.join("user.js")).unwrap();
+        assert!(js.trim_end().ends_with("user_pref(\"mine\", 1);"));
+        assert!(!dir.join("policies.json").exists());
+        let manifest = oxidefox_protocol::Json::parse(
+            &fs::read_to_string(dir.join("oxidefox-profile.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            manifest["rdp_port"],
+            oxidefox_protocol::Json::Number(9478.0)
+        );
+
+        // Rebuilding without an extension removes the stale proxy.
+        let options = ProfileOptions {
+            extension: None,
+            ..options
+        };
+        build(&options).unwrap();
+        assert!(!dir.join("extensions").join(EXTENSION_ID).exists());
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&ext);
+    }
+
+    #[test]
+    fn build_refuses_a_directory_without_manifest() {
+        let dir = temp_dir("bad");
+        let options = ProfileOptions {
+            target: dir.clone(),
+            daemon_port: 9477,
+            rdp_port: 9478,
+            extension: Some(std::env::temp_dir()),
+            config: Config::default(),
+            overrides: None,
+        };
+        assert!(build(&options).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn repository_extension_is_found() {
+        let dir = default_extension_dir().expect("browser-ui/ next to the crate");
+        assert!(dir.join("manifest.json").is_file());
+    }
+
+    #[test]
+    fn json_escape_handles_windows_paths() {
+        assert_eq!(json_escape(r"C:\Users\ox"), r"C:\\Users\\ox");
+    }
+}

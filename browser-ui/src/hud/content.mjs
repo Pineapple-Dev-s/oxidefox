@@ -1,0 +1,532 @@
+/**
+ * content.mjs
+ *
+ * The HUD inside every web page. Loaded on demand by `content-loader.js`
+ * (content scripts cannot be ES modules, so the loader `import()`s this file).
+ *
+ * It runs the page-side capability slots on the live DOM:
+ *
+ * | Action          | Slot | What happens                                           |
+ * |-----------------|------|--------------------------------------------------------|
+ * | `command-bar`   | m11  | Raycast-style bar over the page                        |
+ * | `steal-element` | m01  | Alt+Click always; the command arms a plain click       |
+ * | `extract-skill` | m02  | SKILL.md from computed styles, saved to the m09 vault  |
+ * | `pipe-console`  | m03  | Deduplicated, redacted page errors for an AI           |
+ * | `tweak-vibe`    | m05  | Undoable CSS mutations + the prompt describing them    |
+ * | `shader-radar`  | m07  | Live frame timing of the page                          |
+ * | `open-vault`    | m09  | Fuzzy prompt vault; inserts into the focused field     |
+ * | `pilot-tabs`    | m10  | Opt-in accessibility tree, compressed by the daemon    |
+ * | `slop-xray`     | m12  | Contrast, CLS, tap targets, AI-slop tells              |
+ * | `test-armory`   | m14  | Deterministic fake data into the focused form          |
+ * | `copy-url`, `clear-console` | m11 | Browser conveniences                       |
+ */
+
+import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
+import { MSG } from "./protocol.mjs";
+
+/** `storage.local` key of the command bar's recently run commands. */
+const RECENT_KEY = "oxidefox.recentCommands";
+import { openVault, skillEntry } from "./vault-store.mjs";
+import { distillElement } from "../core/dom-distiller.mjs";
+import { installElementStealer } from "../capabilities/m01-element-stealer/index.mjs";
+import { scanDocument, extract } from "../capabilities/m02-skill-extractor/index.mjs";
+import { installConsolePipe } from "../capabilities/m03-console-error-pipe/index.mjs";
+import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs";
+import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
+import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
+import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { scanPage, audit, watchAudit, reportMarkdown } from "../capabilities/m12-anti-slop-xray/index.mjs";
+import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
+
+/** Whether the page is a local dev server (the HUD is more eager there). */
+export function isLocalOrigin(loc) {
+  const host = String(loc?.hostname ?? "").toLowerCase();
+  return loc?.protocol === "file:" || host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host === "::1" || /^127\.\d+\.\d+\.\d+$/.test(host);
+}
+
+/**
+ * Boot the HUD in `win` (idempotent per window).
+ * @param {{ win?: Window, browser?: any, listen?: boolean }} [env]  `listen:
+ *   false` when the loader routes page actions itself (through `handle`).
+ * @returns {{ actions: object, ui: object, local: boolean, handle: (message: object) => Promise<object> | undefined, stealAt: (element: Element) => object | null }}
+ */
+export function boot(env = {}) {
+  const win = env.win ?? globalThis.window;
+  const browser = env.browser ?? globalThis.browser;
+  const doc = win.document;
+  if (win.__oxidefoxHudBooted) return win.__oxidefoxHudBooted;
+
+  const ui = createOverlay(doc);
+  const send = (message) => browser.runtime.sendMessage(message);
+  const rpc = async (method, params) => {
+    const reply = await send({ type: MSG.RPC, method, params });
+    if (!reply?.ok) throw new Error(reply?.error ?? "daemon call failed");
+    return reply;
+  };
+  // The HUD may load after the user focused a field (lazy loading).
+  const focused = doc.activeElement;
+  let lastEditable = focused && (focused.isContentEditable || /^(INPUT|TEXTAREA)$/.test(focused.tagName ?? "")) ? focused : null;
+  let lastCaptureSelector = null;
+  let pipe = null;
+  let pipeView = null;
+  // New traps also go to the daemon's bounded log (`traps.push`), batched,
+  // so agents can poll them with `traps.recent`.
+  let outbox = [];
+  let flushTimer = null;
+  const flushTraps = () => {
+    flushTimer = null;
+    // Backpressure: at most the 64 newest traps per flush.
+    const traps = outbox.slice(-64);
+    outbox = [];
+    if (traps.length) rpc("traps.push", { traps, pageOrigin: win.location.origin }).catch(() => {});
+  };
+  const forwardTrap = (trap) => {
+    if (!trap || typeof trap !== "object") return;
+    outbox.push(trap);
+    flushTimer ??= setTimeout(flushTraps, 500);
+  };
+  const ensurePipe = () =>
+    (pipe ??= installConsolePipe({
+      target: win,
+      onTrap: (trap, forwarded) => {
+        if (forwarded) forwardTrap(trap);
+        pipeView?.();
+      },
+    }));
+  let tweaker = null;
+  let watcher = null;
+
+  doc.addEventListener(
+    "focusin",
+    (e) => {
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName ?? ""))) lastEditable = t;
+    },
+    true,
+  );
+
+  // --- m01: element stealer ----------------------------------------------------
+  const showCapture = (capture) => {
+    lastCaptureSelector = capture.deepSelector ?? capture.selector ?? lastCaptureSelector;
+    const prompt = capture.prompt ?? "";
+    copyText(prompt).then((copied) => ui.toast(copied ? "Element stolen — prompt copied to the clipboard" : "Element stolen", "ok"));
+    send({ type: MSG.CAPTURE, capture }).catch(() => {});
+    ui.panel({
+      slot: "m01",
+      title: capture.group ? `Stole ${capture.count} elements` : `Stole <${capture.tag ?? "element"}>`,
+      body: [
+        h(doc, "p", { class: "hint" }, capture.selectorGroup ?? capture.deepSelector ?? capture.selector ?? ""),
+        capture.palette?.length ? swatches(capture.palette) : null,
+        h(doc, "pre", {}, prompt),
+      ],
+      actions: [
+        { label: "Copy prompt", primary: true, onClick: () => copyText(prompt).then(() => ui.toast("Copied", "ok")) },
+        { label: "Tweak this element (m05)", onClick: () => actions["tweak-vibe"]() },
+      ],
+    });
+    return capture;
+  };
+  installElementStealer(doc, { onCapture: showCapture, highlightClass: "oxidefox-steal-group" });
+
+  const armSteal = () =>
+    new Promise((resolve) => {
+      const off = ui.armed("Click an element to steal it · Esc cancels");
+      const hl = ui.highlighter();
+      const cleanup = () => {
+        off();
+        hl.hide();
+        doc.removeEventListener("mousemove", onMove, true);
+        doc.removeEventListener("click", onClick, true);
+        doc.removeEventListener("keydown", onKey, true);
+      };
+      const onMove = (e) => {
+        if (!ui.owns(e.target) && e.target?.getBoundingClientRect) hl.show(e.target.getBoundingClientRect());
+      };
+      const onClick = (e) => {
+        if (ui.owns(e.target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup();
+        resolve({ ok: true, ...summary(showCapture(distillElement(e.target))) });
+      };
+      const onKey = (e) => {
+        if (e.key !== "Escape") return;
+        cleanup();
+        resolve({ ok: false, error: "cancelled" });
+      };
+      doc.addEventListener("mousemove", onMove, true);
+      doc.addEventListener("click", onClick, true);
+      doc.addEventListener("keydown", onKey, true);
+    });
+
+  const summary = (capture) => ({ tag: capture.tag ?? null, selector: capture.deepSelector ?? capture.selector ?? null, group: Boolean(capture.group) });
+
+  const swatches = (colors) =>
+    h(
+      doc,
+      "div",
+      { class: "swatches" },
+      colors.slice(0, 12).map((c) => {
+        const value = c?.oklch ?? c?.hex ?? c?.value ?? String(c);
+        return h(doc, "div", { class: "swatch", title: `${c?.role ?? ""} ${value}`, style: { background: value } }, c?.role ?? "");
+      }),
+    );
+
+  // --- page actions ---------------------------------------------------------------
+  const actions = {
+    "command-bar": async () => {
+      const store = browser.storage?.local;
+      const saved = await store?.get(RECENT_KEY).catch(() => null);
+      const recent = saved?.[RECENT_KEY] ?? [];
+      ui.commandBar({
+        recent,
+        onRun: (command) => {
+          store?.set({ [RECENT_KEY]: rememberCommand(recent, command) }).catch(() => {});
+          send({ type: MSG.RUN, command }).then((reply) => {
+            if (reply && reply.ok === false && reply.error !== "cancelled") ui.toast(reply.error, "warn", 5000);
+            else if (reply?.hint) ui.toast(reply.hint, "info", 5000);
+            else if (reply?.sidebar && reply.sidebar !== "opened") ui.toast(reply.sidebar, "info", 4000);
+          });
+        },
+      });
+      return { ok: true, opened: "command-bar" };
+    },
+
+    "steal-element": async (params = {}) => {
+      if (typeof params.targetElementId === "number" && browser.menus?.getTargetElement) {
+        const target = browser.menus.getTargetElement(params.targetElementId);
+        if (target) return { ok: true, ...summary(showCapture(distillElement(target))) };
+      }
+      return armSteal();
+    },
+
+    "extract-skill": async () => {
+      const scan = scanDocument(doc, { view: win });
+      const result = extract(scan);
+      ui.panel({
+        slot: "m02",
+        title: "Design skill",
+        body: [
+          h(doc, "p", { class: "hint" }, `${scan.samples.length} elements sampled · ${Object.keys(scan.variables ?? {}).length} CSS variables · ${result.colors.length} colors`),
+          swatches(result.colors),
+          h(doc, "pre", {}, result.markup),
+        ],
+        actions: [
+          { label: "Copy SKILL.md", primary: true, onClick: () => copyText(result.markup).then(() => ui.toast("SKILL.md copied", "ok")) },
+          {
+            label: "Save to vault (m09)",
+            onClick: async () => {
+              const entry = skillEntry(result, win.location.href);
+              const vault = await openVault(browser.storage);
+              const r = vault.add(entry);
+              // The daemon's vault too, where agents search it (`vault.search`).
+              const shared = await rpc("vault.upsert", { entry }).then(() => true, () => false);
+              ui.toast(r.ok ? `Saved “${r.entry.name}” to the vault${shared ? " (and the daemon)" : ""}` : `Not saved: ${r.reason}`, r.ok ? "ok" : "warn");
+            },
+          },
+        ],
+      });
+      return { ok: true, colors: result.colors.length, samples: scan.samples.length };
+    },
+
+    "pipe-console": async () => {
+      const installed = ensurePipe();
+      // Filter by level and group by source; the choice survives live updates.
+      const view = { level: "all", bySource: false };
+      const item = (t, withSource) =>
+        h(doc, "li", {}, h(doc, "span", { class: `pill ${t.level === "warn" ? "warn" : "fail"}` }, t.kind ?? t.level), " ", t.message, withSource && t.source ? h(doc, "span", { class: "muted" }, ` — ${t.source}${t.line ? `:${t.line}` : ""}`) : t.line && !withSource ? h(doc, "span", { class: "muted" }, ` — line ${t.line}`) : null);
+      const render = () => {
+        const pipe = installed;
+        const level = h(doc, "select", { "aria-label": "Level" }, [["all", "All levels"], ["error", "Errors only"], ["warn", "Warnings only"]].map(([v, label]) => h(doc, "option", { value: v }, label)));
+        level.value = view.level;
+        level.addEventListener("change", () => {
+          view.level = level.value;
+          render();
+        });
+        const group = h(doc, "label", { class: "check" }, h(doc, "input", { type: "checkbox" }), " Group by source");
+        const box = group.querySelector("input");
+        box.checked = view.bySource;
+        box.addEventListener("change", () => {
+          view.bySource = box.checked;
+          render();
+        });
+        const sections = pipeSections(pipe.feed, view);
+        const shown = sections.reduce((n, s) => n + s.count, 0);
+        handle.setBody(
+          h(doc, "p", { class: "hint" }, `${pipe.feed.length} unique error${pipe.feed.length === 1 ? "" : "s"} since the pipe was installed · repeats collapse, secrets are redacted. console.* calls are captured by the DevTools panel.`),
+          h(doc, "div", { class: "row" }, level, group),
+          shown === 0
+            ? h(doc, "p", { class: "muted" }, pipe.feed.length ? "Nothing at this level." : "No errors yet. Uncaught exceptions and unhandled rejections appear here live.")
+            : view.bySource
+              ? h(doc, "div", {}, sections.map((s) => h(doc, "details", { open: "" }, h(doc, "summary", {}, `${s.source ?? "inline / unknown source"} · ${s.count}`), h(doc, "ul", { class: "list" }, s.traps.map((t) => item(t, false))))))
+              : h(doc, "ul", { class: "list" }, sections[0].traps.map((t) => item(t, true))),
+        );
+      };
+      const handle = ui.panel({
+        slot: "m03",
+        title: "Console error pipe",
+        actions: [{ label: "Copy feed for an AI", primary: true, onClick: () => copyText(JSON.stringify(installed.feed, null, 2)).then(() => ui.toast("Error feed copied", "ok")) }],
+        onClose: () => {
+          pipeView = null;
+        },
+      });
+      pipeView = () => queueMicrotask(render);
+      render();
+      return { ok: true, traps: installed.feed.length };
+    },
+
+    "tweak-vibe": async () => {
+      tweaker ??= createTweaker(doc, { storage: null });
+      const selector = h(doc, "input", { type: "text", value: lastCaptureSelector ?? "body", "aria-label": "Selector" });
+      const property = h(doc, "input", { type: "text", placeholder: "property, e.g. border-radius", "aria-label": "Property" });
+      const value = h(doc, "input", { type: "text", placeholder: "value, e.g. 12px", "aria-label": "Value" });
+      const prompt = h(doc, "pre", {}, "No changes yet.");
+      const show = (r) => {
+        prompt.textContent = r?.prompt || "No changes yet.";
+        if (r?.rejected?.length) ui.toast(`Rejected: ${r.rejected[0].error ?? JSON.stringify(r.rejected[0])}`, "warn", 5000);
+      };
+      const apply = () => show(tweaker.set(selector.value.trim(), property.value.trim(), value.value.trim()));
+      value.addEventListener("keydown", (e) => e.key === "Enter" && apply());
+      ui.panel({
+        slot: "m05",
+        title: "Visual vibe tweaker",
+        body: [h(doc, "p", { class: "hint" }, "Validated, undoable CSS mutations on the live page; the prompt describes the exact code change."), selector, h(doc, "div", { class: "row" }, property, value), prompt],
+        actions: [
+          { label: "Apply", primary: true, onClick: apply },
+          { label: "Undo", onClick: () => show(tweaker.undo()) },
+          { label: "Redo", onClick: () => show(tweaker.redo()) },
+          { label: "Copy prompt", onClick: () => copyText(prompt.textContent).then(() => ui.toast("Copied", "ok")) },
+          {
+            label: "Reset",
+            onClick: () => {
+              tweaker.dispose();
+              tweaker = createTweaker(doc, { storage: null });
+              show(null);
+            },
+          },
+        ],
+      });
+      return { ok: true, selector: selector.value };
+    },
+
+    "shader-radar": async () => {
+      const profiler = createFrameProfiler(win);
+      const stats = h(doc, "pre", {}, "Collecting frames…");
+      const timer = setInterval(() => {
+        const p = profiler.snapshot();
+        if (!p.frames) return;
+        stats.textContent = [`${p.fps} fps`, `p50 ${p.frames.p50Ms} ms · p95 ${p.frames.p95Ms} ms`, `jitter ${p.frames.jitterMs} ms`, `long frames ${p.frames.longFrames ?? p.frames.long ?? 0}`].join("\n");
+      }, 500);
+      ui.panel({
+        slot: "m07",
+        title: "Frame radar",
+        body: [h(doc, "p", { class: "hint" }, "Live frame timing of this page against a 120 Hz budget. Shader dumps of the page's own WebGL contexts are in the DevTools panel."), stats],
+        actions: [
+          { label: "Copy report", onClick: () => copyText(JSON.stringify(profiler.snapshot(), null, 2)).then(() => ui.toast("Report copied", "ok")) },
+          {
+            label: "Copy as Markdown",
+            onClick: () =>
+              copyText(profileMarkdown(profiler.snapshot(), { url: win.location.href, date: new Date().toISOString().slice(0, 10) })).then(() => ui.toast("Markdown report copied", "ok")),
+          },
+        ],
+        onClose: () => {
+          clearInterval(timer);
+          profiler.stop();
+        },
+      });
+      return { ok: true };
+    },
+
+    "open-vault": async () => {
+      const vault = await openVault(browser.storage);
+      const target = lastEditable;
+      const input = h(doc, "input", { type: "search", placeholder: "Search skills, rules, snippets…", "aria-label": "Search the vault" });
+      const list = h(doc, "ul", { class: "list" });
+      const preview = h(doc, "pre", {}, "Pick a result.");
+      let current = null;
+      const search = () => {
+        const out = vault.search(input.value, { limit: 8 });
+        list.replaceChildren(
+          ...out.results.map((r) =>
+            h(
+              doc,
+              "li",
+              {
+                tabindex: "0",
+                onclick: () => {
+                  current = vault.get(r.name);
+                  preview.textContent = current?.body ?? "";
+                },
+              },
+              h(doc, "span", { class: "pill" }, r.kind),
+              " ",
+              r.name,
+              h(doc, "span", { class: "muted" }, ` — ${r.preview}`),
+            ),
+          ),
+        );
+      };
+      input.addEventListener("input", search);
+      ui.panel({
+        slot: "m09",
+        title: "Prompt vault",
+        body: [input, list, preview],
+        actions: [
+          {
+            label: target ? "Insert into field" : "Insert (focus a field first)",
+            primary: true,
+            onClick: () => {
+              if (!current) return ui.toast("Pick an entry first", "warn");
+              if (!target?.isConnected) return ui.toast("Focus a text field on the page, then reopen the vault", "warn");
+              vault.insertSnippet(target, current.name);
+              ui.toast(`Inserted “${current.name}”`, "ok");
+            },
+          },
+          { label: "Copy", onClick: () => current && copyText(current.body).then(() => ui.toast("Copied", "ok")) },
+        ],
+      });
+      search();
+      input.focus();
+      return { ok: true, entries: vault.size };
+    },
+
+    "pilot-tabs": async () => {
+      const prompt = buildOptInPrompt({ tabId: 0, origin: win.location.origin, scope: { maxActions: 12, maxDepth: 6, expiresInMs: 60000 } });
+      return new Promise((resolve) => {
+        const decide = async (action) => {
+          if (action.params?.optIn !== true) {
+            handle.close();
+            resolve({ ok: true, optIn: false });
+            return;
+          }
+          const tree = captureAccessibilityTree(doc.body, { maxNodes: 2000 });
+          let result;
+          let via = "in-process";
+          try {
+            const reply = await rpc("capability.execute", { id: "m10", ...action.params, tree });
+            result = reply.result;
+            via = reply.via;
+          } catch (err) {
+            ui.toast(String(err.message ?? err), "err");
+            resolve({ ok: false, error: String(err.message ?? err) });
+            return;
+          }
+          const json = JSON.stringify(result, null, 2);
+          handle.setBody(h(doc, "p", { class: "hint" }, `Compressed by ${via === "daemon" ? "the Rust daemon" : "the in-process slot"}.`), h(doc, "pre", {}, json));
+          copyText(json).then((ok) => ok && ui.toast("Agent payload copied", "ok"));
+          resolve({ ok: true, optIn: true, via });
+        };
+        const handle = ui.panel({
+          slot: "m10",
+          title: prompt.title,
+          body: [h(doc, "p", {}, prompt.message), h(doc, "ul", {}, prompt.details.map((d) => h(doc, "li", { class: "hint" }, d)))],
+          actions: prompt.actions.map((a) => ({ label: a.label, primary: a.id === "allow", onClick: () => decide(a) })),
+          onClose: () => resolve({ ok: true, optIn: false }),
+        });
+      });
+    },
+
+    "slop-xray": async () => {
+      const render = (report) => {
+        handle.setBody(
+          h(doc, "div", { class: "row" }, h(doc, "span", { class: "score" }, String(report.score)), h(doc, "span", { class: `pill ${report.severity === "pass" ? "pass" : report.severity === "warn" ? "warn" : "fail"}` }, report.severity), h(doc, "span", { class: "hint" }, report.summary)),
+          h(
+            doc,
+            "table",
+            {},
+            h(doc, "tr", {}, ["rule", "value", "threshold", ""].map((t) => h(doc, "th", {}, t))),
+            report.checks.map((c) => h(doc, "tr", {}, h(doc, "td", {}, c.rule), h(doc, "td", {}, String(c.value)), h(doc, "td", {}, String(c.threshold)), h(doc, "td", {}, h(doc, "span", { class: `pill ${c.pass ? "pass" : "fail"}` }, c.pass ? "pass" : "fail")))),
+          ),
+          report.signals?.length ? h(doc, "ul", {}, report.signals.map((s) => h(doc, "li", { class: "hint" }, `${s.signal}: ${s.detail}`))) : null,
+        );
+        last = report;
+      };
+      let last = null;
+      const handle = ui.panel({
+        slot: "m12",
+        title: "Anti-slop X-Ray",
+        actions: [
+          {
+            label: "Watch live",
+            primary: true,
+            onClick: () => {
+              watcher?.stop();
+              watcher = watchAudit(doc, { view: win, debounceMs: 300, onReport: render });
+              ui.toast("Re-auditing on every DOM change", "ok");
+            },
+          },
+          { label: "Copy report", onClick: () => copyText(JSON.stringify(last, null, 2)).then(() => ui.toast("Report copied", "ok")) },
+          {
+            label: "Copy as Markdown",
+            onClick: () =>
+              copyText(reportMarkdown(last, { url: win.location.href, date: new Date().toISOString().slice(0, 10) })).then(() => ui.toast("Markdown report copied", "ok")),
+          },
+        ],
+        onClose: () => {
+          watcher?.stop();
+          watcher = null;
+        },
+      });
+      const report = audit(scanPage(doc, { view: win }));
+      render(report);
+      return { ok: true, score: report.score, severity: report.severity };
+    },
+
+    "test-armory": async (params = {}) => {
+      const form = lastEditable?.closest?.("form") ?? doc.activeElement?.closest?.("form") ?? doc.forms?.[0] ?? null;
+      if (!form) {
+        ui.toast("No form on this page", "warn");
+        return { ok: false, error: "no form on this page" };
+      }
+      const r = fillForm(form, { seed: typeof params.seed === "string" ? params.seed : "oxidefox" });
+      ui.toast(`Filled ${r.filled} field${r.filled === 1 ? "" : "s"} with deterministic test data`, "ok");
+      return { ok: true, filled: r.filled };
+    },
+
+    "copy-url": async () => {
+      const copied = await copyText(win.location.href);
+      ui.toast(copied ? "URL copied" : "Clipboard unavailable", copied ? "ok" : "warn");
+      return { ok: copied, url: win.location.href };
+    },
+
+    "clear-console": async () => {
+      win.console.clear();
+      ui.toast("Console cleared", "ok");
+      return { ok: true };
+    },
+  };
+
+  const onMessage = (message) => {
+    if (!message || message.type !== MSG.ACTION) return undefined;
+    const action = actions[message.action];
+    if (!action) return Promise.resolve({ ok: false, error: `unknown page action '${message.action}'` });
+    return action(message.params ?? {}).catch((err) => {
+      ui.toast(`OxideFox: ${err?.message ?? err}`, "err", 5000);
+      return { ok: false, error: String(err?.message ?? err) };
+    });
+  };
+  if (env.listen !== false) browser.runtime.onMessage.addListener(onMessage);
+
+  // On local dev servers, Ctrl/Cmd+K opens the bar in-page too (elsewhere it
+  // would shadow the site's own shortcut; use Alt+K there).
+  const local = isLocalOrigin(win.location);
+  if (local) {
+    doc.addEventListener(
+      "keydown",
+      (e) => {
+        if (isToggleChord(e)) {
+          e.preventDefault();
+          actions["command-bar"]();
+        }
+      },
+      true,
+    );
+    // Dev servers get the error pipe from the first error on.
+    ensurePipe();
+  }
+
+  const stealAt = (element) => (element && element.nodeType === 1 ? showCapture(distillElement(element)) : null);
+  const api = { actions, ui, local, handle: onMessage, stealAt };
+  win.__oxidefoxHudBooted = api;
+  return api;
+}

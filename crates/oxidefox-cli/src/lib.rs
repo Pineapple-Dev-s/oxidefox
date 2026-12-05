@@ -1,0 +1,40 @@
+//! # oxidefox-cli (library)
+//!
+//! The pieces shared by the `oxidefox` command-line tool and the
+//! `oxidefox-browser` desktop entry point:
+//!
+//! - [`profile`] — writes the hardened Gecko profile.
+//! - [`rdp`] — a std-only Firefox Remote Debugging Protocol client.
+//! - [`config`] — the user's `config.json`.
+//! - [`personalize`] — turns the config into prefs, CSS and policies.
+//! - [`launch`] — finds the engine and runs the whole browser.
+//! - [`browser_host`] — the `browser.*` settings methods of the daemon.
+//! - [`shortcuts`] — Start-menu / application-menu integration.
+//! - [`default_browser`] — registers OxideFox as the default browser.
+//! - [`backup`] — automatic and manual profile backups.
+//! - [`update`] — self-update of the portable release.
+//! - [`resilience`] — crash guard (safe mode) and launch-log rotation.
+//! - [`firefox_import`] — copies bookmarks, history, passwords and cookies
+//!   from an existing Firefox profile.
+//! - [`users`] — the separate OxideFox profiles ("Work", "Personal"…).
+//! - [`install`] — per-user installation and uninstallation.
+//! - [`memory`] — memory used by the running browser.
+//! - [`term`] — terminal colours (`NO_COLOR` turns them off).
+
+pub mod backup;
+pub mod browser_host;
+pub mod config;
+pub mod default_browser;
+pub mod firefox_import;
+pub mod install;
+pub mod launch;
+pub mod memory;
+pub mod personalize;
+pub mod profile;
+pub mod rdp;
+pub mod resilience;
+pub mod shortcuts;
+pub mod term;
+pub mod tor;
+pub mod update;
+pub mod users;

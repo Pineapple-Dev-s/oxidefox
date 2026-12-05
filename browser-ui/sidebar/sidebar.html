@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox HUD</title>
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="sidebar.css" />
+    <script type="module" src="sidebar.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <img src="../icons/icon.svg" alt="" width="22" height="22" />
+      <h1>OxideFox</h1>
+      <span id="daemon" class="pill" title="Daemon status">…</span>
+    </header>
+
+    <main>
+      <section aria-labelledby="h-run">
+        <h2 id="h-run">Command</h2>
+        <input id="command" type="search" placeholder="Run a command… (m11)" autocomplete="off" spellcheck="false" aria-label="Command" />
+        <ul id="command-results" class="cmds" role="listbox"></ul>
+      </section>
+
+      <section aria-labelledby="h-tabs">
+        <h2 id="h-tabs">Tabs <span class="muted" id="tab-count"></span> <button id="rail-toggle" class="mini" type="button" title="Collapse the rail (m15)">⇤</button></h2>
+        <div id="tabbrowser-tabs" role="list"></div>
+      </section>
+
+      <section aria-labelledby="h-slots">
+        <h2 id="h-slots">Slots <span class="muted" id="slots-via"></span></h2>
+        <div id="slots" class="slots"></div>
+      </section>
+
+      <section id="panel-m04" aria-labelledby="h-m04" class="panel">
+        <h2 id="h-m04">m04 · Onion skin</h2>
+        <p class="hint">Capture a reference — the visible tab, or any address (cross-origin sites too) — change your code, then compare. Orange = changed, green = match.</p>
+        <div class="row">
+          <input id="m04-url" type="url" placeholder="https://reference.example" aria-label="Reference address" />
+          <button id="m04-ref-url" type="button">Capture address</button>
+        </div>
+        <div class="row">
+          <button id="m04-ref" type="button">Capture reference</button>
+          <button id="m04-cmp" type="button" class="primary" disabled>Compare with now</button>
+          <label class="ctl">threshold <input id="m04-threshold" type="number" min="0" max="255" value="12" /></label>
+        </div>
+        <canvas id="m04-canvas" width="320" height="200" hidden></canvas>
+        <p id="m04-summary" class="hint"></p>
+      </section>
+
+      <section id="panel-m13" aria-labelledby="h-m13" class="panel">
+        <h2 id="h-m13">m13 · Workspaces</h2>
+        <div class="row"><button id="m13-refresh" type="button">Group open tabs</button></div>
+        <div id="m13-switcher"></div>
+        <ul id="m13-tabs" class="list"></ul>
+      </section>
+
+      <section aria-labelledby="h-captures">
+        <h2 id="h-captures">m01 · Stolen elements</h2>
+        <ul id="captures" class="list"><li class="muted">Alt+Click any element on a page.</li></ul>
+      </section>
+
+      <section aria-labelledby="h-out">
+        <h2 id="h-out">Output <span class="muted" id="out-label"></span></h2>
+        <pre id="out" class="out">Run a command or a slot.</pre>
+        <div class="row"><button id="out-copy" type="button">Copy JSON</button></div>
+      </section>
+
+      <section id="settings" aria-labelledby="h-settings">
+        <h2 id="h-settings">Settings</h2>
+        <div class="row"><button id="open-options" type="button">Open OxideFox settings</button></div>
+        <label class="ctl">Daemon port <input id="port" type="number" min="1" max="65535" /></label>
+        <p class="hint">Start the daemon with <code>oxidefox serve</code> (default 9477). Without it, every slot runs in-process with identical results.</p>
+      </section>
+    </main>
+
+    <footer id="ox-telemetry-status" aria-live="off"></footer>
+  </body>
+</html>

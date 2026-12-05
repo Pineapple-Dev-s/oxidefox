@@ -1,0 +1,149 @@
+# Changelog
+
+All notable changes to OxideFox. Versions are preview releases; the download
+for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases).
+
+## Unreleased
+
+## 0.8.0-preview.1
+
+- Protection is **Strict** by default, now built to keep signed-in sites (Google, GitHub) working: strict tracking protection, cross-site referrers trimmed to the origin, punycode for look-alike domains, no TLS early data, strict certificate pinning, no DNS/TCP pre-connections, insecure downloads blocked on HTTPS pages, and Firefox's tracking-protection allow-list off (no silent exceptions: a broken site is fixed only when you turn its shield off). Global Privacy Control is always sent. The former strict level (fingerprinting resistance, memory-only cache, DoH without fallback) is now **Paranoid**.
+- New `blocker` setting, **Maximum** by default: uBlock Origin also gets AdGuard Base, URL-tracking parameters, LAN-intrusion blocking, phishing domains, cookie notices, social widgets, annoyances and the regional list for your language (FRA-0 in French), re-applied at every start through managed storage; link prefetching, hyperlink auditing and CSP reports are off in uBlock too.
+- DNS over HTTPS is on by default with Quad9 (blocks known malware domains), falling back to the system DNS when Quad9 is unreachable.
+- Tabs are never unloaded by default (`tab_sleep` is `off`), and with `off` Firefox no longer unloads tabs when memory runs low either.
+- Agent Tab Pilot (m10) supervises agents: every name in the page, hidden text included, is scanned for prompt-injection phrasing (`injection` in the result); typing into a secret field, clicking a delete/pay/send/publish/merge/install… control, and any click or typing on a suspected page wait for the user (`confirm_secret`, `confirm_important`, `confirm_injection`) until `confirm` lists them; `buildConfirmPrompt()` gives the HUD prompt model.
+- Search reaches further: 19 address-bar keyword engines (`@gh`, `@grep`, `@sg`, `@mdn`, `@dd`, `@so`, `@crates`, `@docs`, `@npm`, `@pypi`, `@go`, `@docker`, `@hn`, `@arxiv`, `@wb`, `@ia`, `@marg`, `@mojeek`, `@onion`) and ten more start-page bangs (`!so`, `!code`, `!crates`, `!npm`, `!pypi`, `!hn`, `!wb`, `!ia`, `!marg`, `!onion`).
+- Tor Browser hand-off: `oxidefox tor [<url>] [--status]`, the `browser.tor.get` / `browser.tor.open` daemon methods (error `-32011` when it is missing), *Open link in Tor Browser* on links, and `.onion` pages opened in OxideFox go to the official Tor Browser (installed separately; `OXIDEFOX_TOR_BROWSER` for unusual places). OxideFox never routes traffic through Tor itself.
+
+## 0.7.0-preview.1
+
+- The launcher starts the engine again when it crashes mid-session (access violation, SIGSEGV…; not a normal close or a task-manager kill), at most twice in ten minutes; Gecko then offers to restore the tabs. On Unix, crash signals now show up as exit code 128 + signal.
+- Start page: a wrong system clock (before 2026, or 12 hours off GitHub's clock during the release check) gets a notice explaining the coming certificate errors and how to fix the time.
+- Settings > Skills vault: *SKILL.md* saves one folder per entry with its `SKILL.md` (YAML front matter `name`/`description`) in `Downloads/oxidefox-skills`; rows with many buttons keep room for their label.
+- New setting `auto_update` (*Update automatically*, off by default): 3 minutes after the start, a new release downloads in the background and installs at the next start, after the usual backup.
+- Browser frame: a loading tab shows an accent bar along its bottom edge and an accent spinner.
+- Colour-blind friendly states: HUD toasts and Settings banners carry ✓ / ! / ✕, and the start page shows "daemon offline" as a hollow ring instead of only a colour change.
+- `oxidefox doctor` checks that the Start-menu and desktop shortcuts open this copy of OxideFox (not an older folder); `--fix` recreates them.
+- Downloads: a finished program or script (`.exe`, `.msi`, `.bat`, `.ps1`, `.sh`, `.AppImage`…) gets a notification asking to open it only if its source is trusted.
+- Settings > System: *Export bookmarks (HTML)* copies the profile's `bookmarks.html` to the Downloads folder (`browser.folder.open` with `which: "bookmarks"`).
+- Help: clearing a time range (Ctrl+Shift+Del) and Work Offline.
+- Settings history: every saved change (Settings, `oxidefox config`, reset) is noted in `config-history.txt` beside `config.json` (60 lines) and listed at the bottom of the Settings page (`browser.config.get` → `history`).
+- Settings: picking a theme previews it on the page before saving (like the accent colour); *Discard changes* puts the saved theme back.
+- Start page: when the HUD cannot reach the daemon, the status pill links to *What to do?* (help, troubleshooting: `oxidefox-cli doctor`, `oxidefox-cli logs`).
+- HUD presentation mode: right-click > *OxideFox: presentation mode* hides every HUD overlay on all pages (open ones included) for screen sharing; the same menu shows it again.
+- Start page: *Customize > Light by day, dark at night* switches the page theme at 7:00 and 19:00 (the browser frame keeps its theme).
+- Start page: *Customize > Site size* (small, medium, large tiles) and *Sites as a list* (one column); the "Add a site" tile now matches the height of its neighbours.
+- Start page: the search box suggests your last 20 searches, kept on this computer only; *Customize > Suggest my past searches* turns it off and erases them.
+- The HUD can be turned off per site (page context menu): it then loads there only from a shortcut, a menu or the command bar, never on the Alt key or by itself; the same entry turns it back on.
+- Linux: updating a release older than 0.6.1 turns its stale `oxidefox` CLI into a link to `oxidefox-cli`, so scripts calling `oxidefox` keep working with the new version.
+- Update history: checks, downloads, installs and failures are recorded (`<data>/update/history.txt`, last 40) and the last 10 are shown under Settings > System > Updates (`browser.update.get` → `history`).
+- m01 captures in the sidebar show when they were taken and can be deleted one by one or all at once.
+- Many open tabs: at 60 tabs one notification points at tab sleep and the Shift+Esc task manager; it comes back only after dropping below 45.
+- m07 frame radar: "Copy report" (JSON) and "Copy as Markdown" (timing table, animation loops, GPU contexts and shaders without their sources, warnings) in the panel.
+- m14 form filler: French pages (`<html lang="fr">`, or `locale: "fr"`) get French labels understood ("Prénom", "Code postal", "Ville", "Date de naissance"…) and French data (names, `06 12 34 56 78` phones, five-digit postcodes, "12 rue Victor Hugo"); English output is unchanged.
+- Updates check the free disk space before downloading (archive plus about three times its size) and say how much is missing, instead of failing half-way.
+- A downloaded update that waits for another open OxideFox profile says so: `browser.update.get` → `waitingFor`, shown in Settings and on the start page's update pill.
+- Settings: removing or duplicating a profile, restoring a backup and resetting all settings ask in a styled in-page dialog (in OxideFox's language, with a red button for destructive actions) instead of the browser's blocking `confirm()`/`prompt()` boxes.
+- Backups survive power cuts: every file is flushed to disk before the backup becomes visible, and the `.partial` folders of interrupted backups are deleted (after an hour) instead of piling up.
+- Slow start-up steps (backup, requested restore, profile preparation) write a warning to `launch.log` with how long they took, their usual time and the likely cause.
+- Ghost profile locks (Linux): a `lock` whose pid now belongs to another program (after a reboot) is removed, so Gecko no longer says "already running, but is not responding".
+- Disk space: `browser.disk` (`{freeBytes, low, critical}` for the profile's disk) and a start-page notice under 1 GB free (stronger under 200 MB); the free-space probe no longer opens a console window on Windows.
+- `oxidefox repair`: downloads this very version again, checks it against `SHA256SUMS.txt` and reinstalls it over the release folder (files an antivirus removed, an interrupted extraction), profiles untouched; the start-failure dialog suggests it.
+- Port radar (`scan-ports`): each open port is named after the framework that actually answers (Vite, Next.js, Astro, SvelteKit, Angular…, read from its headers and page), and falls back to the port's usual owner.
+- Zen mode (Alt+Shift+Z) runs a Pomodoro: a notification after 25 minutes of focus and another when the 5-minute break is over; leaving Zen mode stops it. The help page describes Zen mode and what reader view keeps.
+- DevTools > OxideFox (m08): every captured request also replays as a `curl` command and a `fetch` call; headers the browser sets are left out and redacted ones (tokens, cookies) are listed for you to add.
+- Anti-slop X-Ray (m12): "Copy as Markdown" puts a ready-to-paste report (score, checks table, the first elements to fix, slop tells) on the clipboard for an issue or a pull request.
+- Skills vault: Settings > System exports your own entries to a JSON file and imports one (an exported vault, an array of entries or a single entry; invalid entries are counted and skipped), into the HUD and the daemon.
+- Help (F1): the task manager (Shift+Esc: memory per tab and extension), where to find the history by day, "Forget About This Site", the tab list after repeated crashes, and that uBlock Origin turns on the French list by itself in French.
+- Start page: "Add a site" opens an inline form (address, optional name, error shown in place) instead of blocking dialog boxes; settings buttons all start with a verb ("Read the release notes", "Reset all").
+- Robustness: guest-session folders left behind by a crash or a power cut are deleted at the next start (never one in use); a single `launch.log` stops at 1 MB; `oxidefox-cli /S` installs silently and `uninstall /S` removes silently, for deployment tools.
+- Backups: a new `backup_dir` setting (Settings > Backups) sends them to another folder, e.g. an external drive; each profile gets its own `OxideFox backups - <name>` folder there. It is not exported with the other settings.
+- Settings > System warns when the Gecko engine is more than four weeks old (it may miss security fixes), like `oxidefox-cli doctor`; `browser.info` gains `engineAgeDays`.
+- Tab sleep: a background tab where you typed something not yet sent (a text field, a draft in a rich editor; auto-filled fields do not count) is never put to sleep.
+- Polish: the pages use the system interface font (no web font is downloaded); every setting choice has an English label too; `oxidefox-cli help | more` no longer prints a "Broken pipe" panic when the pager closes early; the launcher's timeouts are named constants.
+- Installation: `oxidefox-cli install [--desktop]` (or the new *Installer OxideFox.cmd* in the Windows zip) copies OxideFox to `%LOCALAPPDATA%\Programs\OxideFox` without admin rights, with a Start-menu shortcut and an *Installed apps* entry; `oxidefox-cli uninstall [--delete-data] [--yes]` (the entry's *Uninstall* button) removes shortcuts, default-browser registration, the entry and the program, and the profiles only on request.
+- Settings: downloads folder, close a tab by double-click, separate search bar, interface text size (100–200 %), sites whose tabs never sleep, backup frequency and number kept, and an update channel (`stable` skips pre-releases); a new Backups section on the settings page.
+- Backups: every backup carries a `SHA256SUMS.txt`; a damaged backup is refused before a restore; `oxidefox-cli backup verify [name]`; `backup list` shows the total size.
+- `oxidefox-cli import-firefox [--list] [--from <dir>]`: bookmarks, history, passwords (with their key), cookies, form history, permissions and per-site zoom from a Firefox profile, after backing up the OxideFox profile.
+- CLI: `cache [size | clear]`, `help <command>`, "did you mean" for mistyped commands, `completions <bash | powershell>`; `doctor` reports portable mode.
+- Portable mode: an empty `portable.txt` next to `OxideFox.exe` keeps all data in a `data` folder beside it; `OXIDEFOX_HOME` moves it anywhere.
+- Enterprise: an `admin-policies.json` next to `OxideFox.exe` is merged over the generated policies at every start (website filter, locked preferences, proxy, certificates…); see `docs/ENTERPRISE.md`.
+- Daemon: `health.status` reports `api_version`, `errors_total`, `open_connections` and calls per method.
+- Browser: F1 opens a built-in help page (French and English, searchable); native Gecko features turned on: tab groups, tab hover previews, split view, open-tab suggestions, PDF highlight and signature, read aloud, full-page screenshots, media keys, password generator, an "insecure" label on HTTP pages, a warning before quitting with downloads running, automatic HTML export of bookmarks; Firefox accounts are turned off explicitly.
+- Docs and examples: `docs/API.md`, `docs/GUIDE.fr.md`, `docs/ENTERPRISE.md`, `docs/ROADMAP.md`, `THIRD-PARTY.md`; Python and Node clients and an MCP server for AI agents in `examples/` (also shipped in the release archives).
+- Smaller binaries: the release profile uses LTO and size optimisation (launcher 2.5 MB → 1.9 MB); `launch.log` uses CRLF on Windows.
+- Daemon hardening: WebSockets are pinged after 30 quiet seconds and closed (1001) after two unanswered pings, so dead peers are detected while an idle HUD stays connected; silent TCP connections close after 10 minutes; each connection is paced to 1000 requests per second, and fuzz/property tests cover the JSON, HTTP and WebSocket parsers.
+- Settings page: fields are checked as you type (addresses, folders, hosts, numbers) with the problem shown under the field, a "Discard changes" button, advanced settings folded by default, a "Preview" badge on pre-releases, and a note that settings apply on restart. New `reduce_motion` setting turns off interface animations.
+- CLI: `doctor --fix` rewrites a broken config, moves a taken daemon port and clears the crash counter; `doctor` also checks free disk space and warns when the engine is more than four weeks old; `--json` on `status`, `version`, `doctor`, `users list`, `backup list` and `cache size`; `users list` shows each profile's size.
+- Settings: an "About OxideFox" row with the release, Gecko, HUD and API versions. New Alt+Shift+D shortcut duplicates the tab; the shortcuts page and help list Ctrl+M (mute), `%` (search open tabs) and Shift+Esc (task manager). The HUD only polls the daemon while an OxideFox window has the focus.
+- A failed backup is remembered and shown on the settings page (and by `doctor`) until a backup succeeds; every daemon error code is checked against `docs/API.md` by a test.
+- Command bar (Alt+K): the five most recently run commands come first, and search ignores accents ("ecran" finds "Écran"), in the UI module and the Rust slot alike.
+- Help page: a "Recommended extensions" section (Bitwarden, Dark Reader, SponsorBlock, Multi-Account Containers) and the Shift safe mode; a test makes sure start-up never calls the network.
+- Guest sessions: `OxideFox --guest`, `oxidefox users guest`, Settings > System or the start page's profile menu open a throw-away profile (temporary folder, own ports, grey accent, no saved passwords or session) that is deleted when its window closes.
+- Start page: the profile pill opens a menu to start another OxideFox profile; Settings > About opens every release's notes inside the browser (`whats-new.html?all`).
+- Right-click a selection: "Search with" DuckDuckGo, Wikipedia, YouTube, OpenStreetMap, GitHub, MDN or Google (opens next to the tab).
+- Downloads: a "show in folder" button on the start page, and a system notification when a download finishes while OxideFox is in the background (new `notifications` permission).
+- Safe mode on request: hold Shift while OxideFox starts (Windows) or set `OXIDEFOX_SAFE_MODE=1`.
+- Docs: SECURITY.md explains every extension permission (a test keeps it complete); a test fails on any dead relative link in the Markdown files. The update check runs at most once a day.
+- Start page: recent downloads (opened in one click), a tip of the day, and a quiet daemon indicator (just a green dot while all is well).
+- Error pipe panel: filter by level and group by source file.
+- Settings: accent and theme apply at once to the OxideFox pages (start page, settings, open tabs included) and are marked so; the other settings say they wait for a restart.
+- Memory: `oxidefox memory [--json]` and a *Memory in use* row in Settings > System (`browser.memory`): the browser's total (PSS of the engine and its children on Linux, working set via `tasklist` on Windows) and the daemon's.
+- Daemon: read timeouts are set on the socket handle that is actually read; on Windows a cloned handle does not share them, so WebSocket pings never fired there (caught by the Windows CI, whose Rust test failures are now raised as an annotation).
+- CLI: `doctor` marks are coloured in a terminal (off with `NO_COLOR`, in pipes and with `TERM=dumb`; the Windows console's ANSI mode is switched on).
+- Updates: the start-page pill shows the download size, then the progress in percent, with a *Cancel* button; an interrupted or cancelled download resumes where it stopped (`browser.update.cancel`, `progress` in `browser.update.get`).
+- Profiles: *Duplicate* and *Remove* buttons in Settings > System (also `oxidefox users copy <from> <name>`); a removed profile's shortcuts go and its data moves to `removed-profiles/` instead of being erased (`--delete-data` erases it).
+- Private windows get a purple accent; checkboxes on every internal page use the accent colour; the debugger port moves to the next free one when taken.
+
+## 0.6.2-preview.1
+
+- Windows: a clear message (in French on French systems) when OxideFox is run from inside the `.zip` instead of an extracted folder; the most common start errors are explained in French in the error dialog.
+- CLI: `oxidefox-cli open <url>…` opens pages in the running window; `oxidefox-cli logs [--lines n] [--path]` prints the end of the launch log.
+- Daemon: request and header lines are bounded (no unbounded buffering of a newline-free stream), a new connection must finish its handshake within 10 seconds, at most 256 connections are served at once, and a failed accept no longer stops it.
+- Settings: "Dangerous site protection" (Safe Browsing with local lists, on), "Website notifications" (ask or block the requests) and "Show the full address"; every changed setting shows its default with a Reset button; Ctrl+, opens the settings.
+- Tab context menu: close duplicate tabs.
+- CLI: `oxidefox-cli version` and documented exit codes.
+- Privacy: tracking parameters (`fbclid`, `gclid`, …) are stripped from links, with "Copy Clean Link" in the context menu.
+- Memory saver: a fixed 256 MB disk cache and session saves every 30 seconds.
+- Middle-click autoscroll on every system.
+- Browser chrome: sleeping tabs are dimmed; visible keyboard focus rings; reduced motion and Windows high-contrast themes are honoured.
+- The launch log starts with the OxideFox version, the system and the program path.
+- README: a Windows troubleshooting table; live CI badge.
+- `docs/AUTOCRITIQUE.md`: a 510-point self-review of the browser, with what is done and what is open.
+
+## 0.6.1-preview.1
+
+- **Fix:** double-clicking `OxideFox.exe` flashed a console window and closed. Windows file names ignore case, so the command-line tool `oxidefox.exe` overwrote `OxideFox.exe` during extraction. The tool is now `oxidefox-cli.exe`; packaging refuses names that differ only by case and checks that `OxideFox.exe` is a GUI program; CI and the release workflow launch `OxideFox.exe` exactly as a double-click does.
+- Double-clicking `oxidefox-cli.exe` starts the browser instead of printing the help and closing.
+
+## 0.6.0-preview.1
+
+- Memory levels (standard, saver, extreme) and sleeping tabs, measured in CI on six real sites.
+- The HUD content script loads on demand.
+- A byte-based JSON parser (−37 % peak memory, 1.7× faster).
+- The daemon shares a trap log and a skills vault between the HUD and agents.
+- Updates are staged once for all profiles and installed only when every profile is closed.
+
+## 0.5.0-preview.1
+
+- Separate OxideFox profiles (`--user`, `oxidefox users`, Settings > System > Profiles), each with its own accent.
+- Container tabs and on-device page translation.
+- Autoplay, downloads and Picture-in-Picture settings; a sticky section bar in Settings.
+- Reorderable pinned sites; a What's new page after a feature update.
+
+## 0.4.0-preview.1
+
+- Welcome page on first start (theme, accent, search engine, background, default browser, language, protection level).
+- Self-update with SHA-256 verification; automatic profile backups.
+- Default-browser registration, crash guard with safe mode, log rotation.
+- Many settings: HTTPS-Only, clear on exit, custom search engines, density, bookmarks bar, text size, smooth scrolling, website dark mode, search suggestions.
+- Start page: pinned sites, recently closed tabs, notepad, quick-search bangs, keyboard-shortcuts sheet, custom backgrounds.
+- Start-failure dialog in French with an Open-the-log button.
+
+## 0.3.0-preview.1
+
+- The standalone browser: `oxidefox launch`, the `OxideFox` desktop entry point, a bundled unbranded Gecko engine and real-browser CI.
+
+## 0.2.0-preview.1
+
+- The 15 capability slots implemented for real, the WebSocket daemon, the hardened profile, the HUD extension and the first Windows release.

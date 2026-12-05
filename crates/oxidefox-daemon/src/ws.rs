@@ -1,0 +1,633 @@
+//! A minimal, std-only WebSocket (RFC 6455) server transport.
+//!
+//! Browser extensions cannot open raw TCP sockets, so the daemon also accepts
+//! WebSocket upgrades on its JSON-RPC port. Each text message carries one
+//! JSON-RPC request; each response is sent back as one text message.
+//!
+//! Only what the daemon needs is implemented: the opening handshake
+//! (SHA-1 + base64 by hand, no dependencies), masked client frames,
+//! fragmentation, ping/pong, and close. Binary messages are refused.
+//!
+//! Security: the daemon executes capabilities for whoever connects, so
+//! [`check_upgrade`] only accepts loopback `Host` headers (DNS-rebinding
+//! guard) and refuses `Origin`s that belong to ordinary websites. Extension
+//! origins (`moz-extension://`, `chrome-extension://`) and clients that send
+//! no `Origin` (CLI tools, agents) are allowed.
+
+use std::io::{self, Read, Write};
+
+/// The GUID appended to `Sec-WebSocket-Key` (RFC 6455 §1.3).
+const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+/// Largest accepted message (after reassembly), in bytes.
+pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+
+/// SHA-1 digest of `data` (FIPS 180-1). Used only for the handshake.
+pub fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut h: [u32; 5] = [
+        0x6745_2301,
+        0xEFCD_AB89,
+        0x98BA_DCFE,
+        0x1032_5476,
+        0xC3D2_E1F0,
+    ];
+    let mut msg = data.to_vec();
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 80];
+        for (i, word) in chunk.chunks(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
+        for (i, wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | (!b & d), 0x5A82_7999),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC),
+                _ => (b ^ c ^ d, 0xCA62_C1D6),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+    }
+    let mut out = [0u8; 20];
+    for (i, word) in h.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+/// Standard base64 (RFC 4648) with padding.
+pub fn base64(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// The `Sec-WebSocket-Accept` value for a client key.
+pub fn accept_key(client_key: &str) -> String {
+    base64(&sha1(
+        format!("{}{}", client_key.trim(), WS_GUID).as_bytes(),
+    ))
+}
+
+/// A parsed HTTP request head (request line + headers).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestHead {
+    pub method: String,
+    pub path: String,
+    /// Header names are lowercased; values are trimmed.
+    pub headers: Vec<(String, String)>,
+}
+
+impl RequestHead {
+    /// The first header named `name` (case-insensitive).
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let lower = name.to_ascii_lowercase();
+        self.headers
+            .iter()
+            .find(|(k, _)| *k == lower)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// Whether `line` looks like an HTTP/1.x request line (`GET / HTTP/1.1`).
+pub fn is_http_request_line(line: &str) -> bool {
+    let mut parts = line.trim_end().split(' ');
+    let method = parts.next().unwrap_or("");
+    let _path = parts.next();
+    let version = parts.next().unwrap_or("");
+    !method.is_empty()
+        && method.bytes().all(|b| b.is_ascii_uppercase())
+        && version.starts_with("HTTP/1.")
+}
+
+/// Parse a request line plus header lines (without the blank terminator).
+pub fn parse_head(request_line: &str, header_lines: &[String]) -> Option<RequestHead> {
+    let mut parts = request_line.trim_end().split(' ');
+    let method = parts.next()?.to_string();
+    let path = parts.next()?.to_string();
+    let mut headers = Vec::new();
+    for line in header_lines {
+        let (k, v) = line.split_once(':')?;
+        headers.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
+    }
+    Some(RequestHead {
+        method,
+        path,
+        headers,
+    })
+}
+
+/// Whether a `Host` header names a loopback interface (any port).
+pub fn is_loopback_host(host: &str) -> bool {
+    let host = host.trim().to_ascii_lowercase();
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        host.rsplit_once(':').map(|(h, _)| h).unwrap_or(&host)
+    };
+    name == "localhost"
+        || name == "::1"
+        || name.ends_with(".localhost")
+        || (name.starts_with("127.")
+            && name.split('.').count() == 4
+            && name.split('.').all(|o| o.parse::<u8>().is_ok()))
+}
+
+/// Whether an `Origin` may talk to the daemon. Clients that send no `Origin`
+/// (CLI tools, agents) and extension origins are allowed; everything else,
+/// including the opaque `null` origin and any `http(s)` website, is refused
+/// unless it is listed in `extra` (e.g. a local dashboard).
+pub fn origin_allowed(origin: Option<&str>, extra: &[String]) -> bool {
+    match origin {
+        None => true,
+        Some(o) => {
+            let o = o.trim();
+            o.starts_with("moz-extension://")
+                || o.starts_with("chrome-extension://")
+                || extra.iter().any(|e| e == o)
+        }
+    }
+}
+
+/// Why an upgrade was refused (mapped to an HTTP status).
+#[derive(Debug, Clone, PartialEq)]
+pub enum UpgradeError {
+    /// Not a WebSocket upgrade request (400).
+    NotWebSocket,
+    /// `Host` is not loopback (421 Misdirected Request).
+    BadHost,
+    /// `Origin` is a website (403).
+    ForbiddenOrigin,
+}
+
+/// Validate an upgrade request; returns the `Sec-WebSocket-Accept` value.
+pub fn check_upgrade(head: &RequestHead, extra_origins: &[String]) -> Result<String, UpgradeError> {
+    let upgrade = head.header("upgrade").unwrap_or("").to_ascii_lowercase();
+    let connection = head.header("connection").unwrap_or("").to_ascii_lowercase();
+    let key = head.header("sec-websocket-key");
+    if head.method != "GET"
+        || upgrade != "websocket"
+        || !connection.split(',').any(|t| t.trim() == "upgrade")
+        || key.is_none()
+    {
+        return Err(UpgradeError::NotWebSocket);
+    }
+    if !head.header("host").map_or(false, is_loopback_host) {
+        return Err(UpgradeError::BadHost);
+    }
+    if !origin_allowed(head.header("origin"), extra_origins) {
+        return Err(UpgradeError::ForbiddenOrigin);
+    }
+    Ok(accept_key(key.unwrap_or("")))
+}
+
+/// The `101 Switching Protocols` response.
+pub fn handshake_response(accept: &str) -> String {
+    format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+    )
+}
+
+/// A plain HTTP response with a body.
+pub fn http_response(status: &str, content_type: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// One decoded message.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
+    Text(String),
+    Binary(Vec<u8>),
+    Ping(Vec<u8>),
+    Pong(Vec<u8>),
+    Close,
+}
+
+fn read_exact_vec<R: Read>(r: &mut R, n: usize) -> io::Result<Vec<u8>> {
+    let mut buf = vec![0u8; n];
+    r.read_exact(&mut buf)?;
+    Ok(buf)
+}
+
+/// Read one frame: `(fin, opcode, payload)`. Client frames must be masked.
+fn read_frame<R: Read>(r: &mut R) -> io::Result<(bool, u8, Vec<u8>)> {
+    let mut head = [0u8; 2];
+    r.read_exact(&mut head)?;
+    let fin = head[0] & 0x80 != 0;
+    if head[0] & 0x70 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "reserved bits set",
+        ));
+    }
+    let opcode = head[0] & 0x0F;
+    let masked = head[1] & 0x80 != 0;
+    let mut len = (head[1] & 0x7F) as u64;
+    if len == 126 {
+        let b = read_exact_vec(r, 2)?;
+        len = u16::from_be_bytes([b[0], b[1]]) as u64;
+    } else if len == 127 {
+        let b = read_exact_vec(r, 8)?;
+        let mut a = [0u8; 8];
+        a.copy_from_slice(&b);
+        len = u64::from_be_bytes(a);
+    }
+    if !masked {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "client frame not masked",
+        ));
+    }
+    if len > MAX_MESSAGE as u64 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "frame too large",
+        ));
+    }
+    let mask = read_exact_vec(r, 4)?;
+    let mut payload = read_exact_vec(r, len as usize)?;
+    for (i, byte) in payload.iter_mut().enumerate() {
+        *byte ^= mask[i % 4];
+    }
+    Ok((fin, opcode, payload))
+}
+
+/// Read one complete message, reassembling fragments. Control frames that
+/// arrive between fragments are returned immediately.
+pub fn read_message<R: Read>(r: &mut R) -> io::Result<Message> {
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut kind: Option<u8> = None;
+    loop {
+        let (fin, opcode, payload) = read_frame(r)?;
+        match opcode {
+            0x8 => return Ok(Message::Close),
+            0x9 => return Ok(Message::Ping(payload)),
+            0xA => return Ok(Message::Pong(payload)),
+            0x1 | 0x2 => {
+                if kind.is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "interleaved message",
+                    ));
+                }
+                kind = Some(opcode);
+                buffer = payload;
+            }
+            0x0 => {
+                if kind.is_none() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "orphan continuation",
+                    ));
+                }
+                buffer.extend_from_slice(&payload);
+            }
+            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unknown opcode")),
+        }
+        if buffer.len() > MAX_MESSAGE {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "message too large",
+            ));
+        }
+        if fin {
+            return match kind {
+                Some(0x1) => String::from_utf8(buffer)
+                    .map(Message::Text)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid UTF-8")),
+                _ => Ok(Message::Binary(buffer)),
+            };
+        }
+    }
+}
+
+/// Encode one unmasked server frame.
+pub fn encode_frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(payload.len() + 10);
+    out.push(0x80 | (opcode & 0x0F));
+    let len = payload.len();
+    if len < 126 {
+        out.push(len as u8);
+    } else if len <= u16::MAX as usize {
+        out.push(126);
+        out.extend_from_slice(&(len as u16).to_be_bytes());
+    } else {
+        out.push(127);
+        out.extend_from_slice(&(len as u64).to_be_bytes());
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
+/// Send one text message.
+pub fn write_text<W: Write>(w: &mut W, text: &str) -> io::Result<()> {
+    w.write_all(&encode_frame(0x1, text.as_bytes()))?;
+    w.flush()
+}
+
+/// Encode a masked client frame (used by tests and by Rust clients).
+pub fn encode_client_frame(opcode: u8, fin: bool, payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(payload.len() + 14);
+    out.push(if fin { 0x80 } else { 0 } | (opcode & 0x0F));
+    let len = payload.len();
+    if len < 126 {
+        out.push(0x80 | len as u8);
+    } else if len <= u16::MAX as usize {
+        out.push(0x80 | 126);
+        out.extend_from_slice(&(len as u16).to_be_bytes());
+    } else {
+        out.push(0x80 | 127);
+        out.extend_from_slice(&(len as u64).to_be_bytes());
+    }
+    out.extend_from_slice(&mask);
+    out.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fuzz_frames_and_request_heads_never_panic() {
+        let mut state: u64 = 0x0bad_f00d;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..20000 {
+            // Random frames, sometimes starting with a valid header byte.
+            let len = (next() % 40) as usize;
+            let mut bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            if !bytes.is_empty() && next() % 2 == 0 {
+                bytes[0] = [0x81, 0x82, 0x88, 0x89, 0x8A, 0x01, 0x80][(next() % 7) as usize];
+            }
+            let _ = read_message(&mut &bytes[..]);
+            // Random request lines and headers.
+            let words = [
+                "GET",
+                "/",
+                "HTTP/1.1",
+                "Host:",
+                "Upgrade:",
+                "websocket",
+                "\u{0}",
+                "é",
+                ":",
+                " ",
+                "Origin:",
+                "moz-extension://x",
+            ];
+            let line: String = (0..next() % 6)
+                .map(|_| words[(next() % words.len() as u64) as usize])
+                .collect::<Vec<_>>()
+                .join(" ");
+            let headers: Vec<String> = (0..next() % 4)
+                .map(|_| {
+                    (0..next() % 4)
+                        .map(|_| words[(next() % words.len() as u64) as usize])
+                        .collect::<Vec<_>>()
+                        .join("")
+                })
+                .collect();
+            let _ = is_http_request_line(&line);
+            if let Some(head) = parse_head(&line, &headers) {
+                let _ = check_upgrade(&head, &[]);
+            }
+        }
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn sha1_known_vectors() {
+        assert_eq!(hex(&sha1(b"")), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+        assert_eq!(
+            hex(&sha1(b"abc")),
+            "a9993e364706816aba3e25717850c26c9cd0d89d"
+        );
+        assert_eq!(
+            hex(&sha1(
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+            )),
+            "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+        );
+        let million = vec![b'a'; 1_000_000];
+        assert_eq!(
+            hex(&sha1(&million)),
+            "34aa973cd4c4daa4f61eeb2bdbad27316534016f"
+        );
+    }
+
+    #[test]
+    fn base64_known_vectors() {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(input.as_bytes()), expected);
+        }
+    }
+
+    #[test]
+    fn rfc6455_handshake_example() {
+        assert_eq!(
+            accept_key("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        );
+    }
+
+    fn head(headers: &[(&str, &str)]) -> RequestHead {
+        let lines: Vec<String> = headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        parse_head("GET / HTTP/1.1", &lines).unwrap()
+    }
+
+    fn upgrade_with(extra: &[(&str, &str)]) -> Vec<(&'static str, String)> {
+        let mut h: Vec<(&'static str, String)> = vec![
+            ("Host", "127.0.0.1:9477".into()),
+            ("Upgrade", "websocket".into()),
+            ("Connection", "keep-alive, Upgrade".into()),
+            ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==".into()),
+            ("Sec-WebSocket-Version", "13".into()),
+        ];
+        for (k, v) in extra {
+            if let Some(slot) = h.iter_mut().find(|(name, _)| name.eq_ignore_ascii_case(k)) {
+                slot.1 = v.to_string();
+            } else {
+                let name: &'static str = Box::leak(k.to_string().into_boxed_str());
+                h.push((name, v.to_string()));
+            }
+        }
+        h
+    }
+
+    fn check(extra: &[(&str, &str)]) -> Result<String, UpgradeError> {
+        let pairs = upgrade_with(extra);
+        let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        check_upgrade(&head(&refs), &[])
+    }
+
+    #[test]
+    fn upgrade_accepts_extensions_and_originless_clients() {
+        assert_eq!(check(&[]).unwrap(), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+        assert!(check(&[("Origin", "moz-extension://4b2e-uuid")]).is_ok());
+        assert!(check(&[("Origin", "chrome-extension://abc")]).is_ok());
+        assert!(check(&[("Host", "localhost:9477")]).is_ok());
+        assert!(check(&[("Host", "[::1]:9477")]).is_ok());
+    }
+
+    #[test]
+    fn upgrade_refuses_websites_and_rebinding() {
+        assert_eq!(
+            check(&[("Origin", "https://evil.example")]),
+            Err(UpgradeError::ForbiddenOrigin)
+        );
+        assert_eq!(
+            check(&[("Origin", "null")]),
+            Err(UpgradeError::ForbiddenOrigin)
+        );
+        assert_eq!(
+            check(&[("Origin", "http://localhost:3000")]),
+            Err(UpgradeError::ForbiddenOrigin)
+        );
+        assert_eq!(
+            check(&[("Host", "evil.example:9477")]),
+            Err(UpgradeError::BadHost)
+        );
+        assert_eq!(
+            check(&[("Host", "127.0.0.1.evil.example")]),
+            Err(UpgradeError::BadHost)
+        );
+        assert_eq!(
+            check(&[("Upgrade", "h2c")]),
+            Err(UpgradeError::NotWebSocket)
+        );
+    }
+
+    #[test]
+    fn extra_origins_are_opt_in() {
+        let pairs = upgrade_with(&[("Origin", "http://localhost:8000")]);
+        let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let h = head(&refs);
+        assert!(check_upgrade(&h, &["http://localhost:8000".to_string()]).is_ok());
+        assert!(check_upgrade(&h, &[]).is_err());
+    }
+
+    #[test]
+    fn http_request_line_detection() {
+        assert!(is_http_request_line("GET / HTTP/1.1"));
+        assert!(is_http_request_line("POST /x HTTP/1.0\r\n"));
+        assert!(!is_http_request_line(
+            r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#
+        ));
+        assert!(!is_http_request_line("get / HTTP/1.1"));
+    }
+
+    #[test]
+    fn frames_round_trip_with_fragmentation_and_control() {
+        let mut wire = Vec::new();
+        wire.extend(encode_client_frame(0x1, false, b"{\"a\":", [1, 2, 3, 4]));
+        wire.extend(encode_client_frame(0x9, true, b"hi", [9, 9, 9, 9]));
+        wire.extend(encode_client_frame(0x0, true, b"1}", [5, 6, 7, 8]));
+        let big = "x".repeat(70_000);
+        wire.extend(encode_client_frame(
+            0x1,
+            true,
+            big.as_bytes(),
+            [0xAA, 0xBB, 0xCC, 0xDD],
+        ));
+        wire.extend(encode_client_frame(0x8, true, b"", [0, 0, 0, 0]));
+        let mut r = &wire[..];
+        // The ping interleaved between fragments is surfaced first; the
+        // fragment buffer restarts with the continuation (we reject it).
+        assert!(matches!(read_message(&mut r), Ok(Message::Ping(p)) if p == b"hi"));
+        assert!(read_message(&mut r).is_err());
+
+        let mut wire = Vec::new();
+        wire.extend(encode_client_frame(0x1, false, b"{\"a\":", [1, 2, 3, 4]));
+        wire.extend(encode_client_frame(0x0, true, b"1}", [5, 6, 7, 8]));
+        wire.extend(encode_client_frame(
+            0x1,
+            true,
+            big.as_bytes(),
+            [0xAA, 0xBB, 0xCC, 0xDD],
+        ));
+        wire.extend(encode_client_frame(0x8, true, b"", [0, 0, 0, 0]));
+        let mut r = &wire[..];
+        assert_eq!(
+            read_message(&mut r).unwrap(),
+            Message::Text("{\"a\":1}".into())
+        );
+        assert_eq!(read_message(&mut r).unwrap(), Message::Text(big));
+        assert_eq!(read_message(&mut r).unwrap(), Message::Close);
+    }
+
+    #[test]
+    fn unmasked_client_frames_are_refused() {
+        let frame = encode_frame(0x1, b"hello");
+        assert!(read_message(&mut &frame[..]).is_err());
+    }
+
+    #[test]
+    fn server_frame_lengths() {
+        assert_eq!(encode_frame(0x1, &[0; 125])[1], 125);
+        assert_eq!(&encode_frame(0x1, &[0; 126])[1..4], &[126, 0, 126]);
+        assert_eq!(encode_frame(0x1, &[0; 70_000])[1], 127);
+    }
+}

@@ -90,3 +90,80 @@ toolbarbutton:hover {
   background: var(--ox-rust) !important;
   color: var(--ox-obsidian) !important;
 }
+
+/* ---- Sleeping tabs ---- */
+/* A tab put to sleep (unloaded to save memory) is dimmed with an italic
+   title until it is clicked and reloads. */
+.tabbrowser-tab[pending] .tab-label,
+.tabbrowser-tab[pending] .tab-icon-image {
+  opacity: 0.55;
+}
+
+.tabbrowser-tab[pending] .tab-label {
+  font-style: italic;
+}
+
+/* ---- Loading ---- */
+/* A loading tab gets an accent bar along its bottom edge and an accent
+   spinner, so a slow page is visible at a glance, even among many tabs. */
+.tabbrowser-tab[busy] .tab-background {
+  box-shadow: inset 0 -2px 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+.tab-throbber[busy] {
+  -moz-context-properties: fill;
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Keyboard focus ---- */
+/* A visible focus ring on every toolbar control for keyboard users. */
+toolbarbutton:focus-visible,
+.tabbrowser-tab:focus-visible,
+#urlbar:focus-within {
+  outline: 2px solid var(--ox-amber) !important;
+  outline-offset: -2px;
+}
+
+/* ---- Reduced motion ---- */
+/* Honour the system "reduce animations" setting in the browser chrome. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+/* ---- High contrast ---- */
+/* Windows high-contrast themes keep their own colours. */
+@media (forced-colors: active) {
+  #browser,
+  #navigator-toolbox,
+  #tabbrowser-tabs,
+  #tabs-toolbox,
+  .tabbrowser-tab,
+  #urlbar,
+  #searchbar {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+  }
+
+  .tabbrowser-tab[selected="true"] {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+}
+
+/* ---- Private windows ----
+   A distinct accent so a private window is never mistaken for a normal one
+   (the attribute selector outranks the palette block appended at launch). */
+:root[privatebrowsingmode="temporary"] {
+  --ox-rust: #a855f7;
+  --ox-accent: #a855f7;
+  --ox-zen-accent: #a855f7;
+  --ox-on-accent: #ffffff;
+}
+
+:root[privatebrowsingmode="temporary"] #navigator-toolbox {
+  border-top: 2px solid #a855f7 !important;
+}

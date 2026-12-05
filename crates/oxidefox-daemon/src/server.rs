@@ -1,54 +1,425 @@
-//! Line-oriented TCP JSON-RPC server. Each request is one JSON document on a
-//! line; each response is one JSON document on a line. Connections are handled
-//! on a dedicated thread pool backed by the standard library only.
+//! The daemon's JSON-RPC server.
+//!
+//! One loopback TCP port speaks three framings of the same JSON-RPC 2.0
+//! contract, selected by sniffing the first line of each connection:
+//!
+//! - **Line-oriented TCP** — one JSON document per line, both ways. Used by
+//!   the CLI, agents, and scripts (`nc 127.0.0.1 9477`).
+//! - **WebSocket** — `GET` + `Upgrade: websocket`; one JSON document per text
+//!   message. Used by the HUD WebExtension, which cannot open raw sockets.
+//! - **HTTP** — `GET /health` for liveness probes and `POST /rpc` with a JSON
+//!   body for one-shot calls.
+//!
+//! Browser-originated traffic is guarded in [`crate::ws::check_upgrade`]:
+//! only loopback `Host`s and extension (or explicitly allowed) `Origin`s are
+//! served. Connections are handled on their own threads, std only.
 
-use std::io::{BufRead, BufReader, Write};
+use std::collections::BTreeMap;
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Instant;
 
 use oxidefox_protocol::{Json, RpcRequest, RpcResponse};
 
-use crate::CapabilityRegistry;
+use crate::capabilities::m03_console_error_pipe as m03;
+use crate::capabilities::m09_skills_prompt_vault as m09;
+use crate::params::Args;
+use crate::ws::{self, Message, UpgradeError};
+use crate::{CapabilityRegistry, DaemonState};
 
 /// Error codes (JSON-RPC 2.0 subset).
 pub const ERR_PARSE_ERROR: i64 = -32700;
 pub const ERR_METHOD_NOT_FOUND: i64 = -32601;
 pub const ERR_INVALID_PARAMS: i64 = -32602;
 
-/// Shared, thread-safe server state.
+/// The default daemon port (`oxidefox serve`, the HUD, and the launcher).
+pub const DEFAULT_PORT: u16 = 9477;
+
+/// Most header lines accepted in one HTTP request head.
+const MAX_HEADER_LINES: usize = 64;
+
+/// Longest HTTP request or header line accepted, in bytes.
+const MAX_HEADER_LINE: usize = 8 * 1024;
+
+/// How long a new connection may take to send its first line and headers
+/// (an idle half-open socket must not hold a thread forever).
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A line-protocol (TCP) connection that sends nothing for this long is
+/// closed, so a dead peer (a laptop that slept, a killed agent) never holds
+/// a thread forever. WebSockets use pings instead ([`PING_EVERY`]).
+pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// A WebSocket that sends nothing for this long gets a ping; browsers
+/// answer by themselves, so a live HUD stays connected even when idle.
+pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Pings in a row a WebSocket peer may leave unanswered before it is
+/// considered dead (a laptop that slept, a killed tab) and closed.
+pub const MAX_UNANSWERED_PINGS: u32 = 2;
+
+/// Requests one connection may send per second before it is slowed down.
+/// Far above what the HUD or an agent needs; a runaway loop gets
+/// back-pressure instead of starving the other clients.
+pub const MAX_REQUESTS_PER_SEC: u32 = 1000;
+
+/// Per-connection request pacing (see [`MAX_REQUESTS_PER_SEC`]).
+#[derive(Debug)]
+pub struct Pacer {
+    window: Instant,
+    count: u32,
+    limit: u32,
+}
+
+impl Pacer {
+    /// A pacer allowing `limit` requests per second.
+    pub fn new(limit: u32) -> Self {
+        Pacer::starting_at(limit, Instant::now())
+    }
+
+    /// [`Pacer::new`] with its first window starting at `now`.
+    pub fn starting_at(limit: u32, now: Instant) -> Self {
+        Pacer {
+            window: now,
+            count: 0,
+            limit: limit.max(1),
+        }
+    }
+
+    /// Count one request at `now`; returns how long to wait before
+    /// serving it (zero while under the limit).
+    pub fn delay(&mut self, now: Instant) -> std::time::Duration {
+        let second = std::time::Duration::from_secs(1);
+        if now.duration_since(self.window) >= second {
+            self.window = now;
+            self.count = 0;
+        }
+        self.count += 1;
+        if self.count <= self.limit {
+            std::time::Duration::ZERO
+        } else {
+            // Wait for the next window, which then counts this request.
+            let wait = second.saturating_sub(now.duration_since(self.window));
+            self.window += second;
+            self.count = 1;
+            wait
+        }
+    }
+
+    /// [`Pacer::delay`] and sleep for it.
+    fn pace(&mut self) {
+        let wait = self.delay(Instant::now());
+        if !wait.is_zero() {
+            thread::sleep(wait);
+        }
+    }
+}
+
+/// `read_line` that refuses lines longer than `limit` bytes instead of
+/// buffering whatever the peer sends (a newline-free stream would otherwise
+/// grow without bound).
+fn read_line_limited<R: BufRead>(
+    reader: &mut R,
+    buf: &mut String,
+    limit: usize,
+) -> io::Result<usize> {
+    let n = reader.by_ref().take(limit as u64 + 1).read_line(buf)?;
+    if n > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("line longer than {limit} bytes"),
+        ));
+    }
+    Ok(n)
+}
+
+/// Static server configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerConfig {
+    /// The port the server reports in `health.status`.
+    pub port: u16,
+    /// Extra browser origins (besides extensions) allowed to connect, e.g.
+    /// `http://localhost:8000` for a local dashboard. Empty by default.
+    pub allowed_origins: Vec<String>,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        ServerConfig {
+            port: DEFAULT_PORT,
+            allowed_origins: Vec::new(),
+        }
+    }
+}
+
+/// Methods provided by the program hosting the daemon (the browser
+/// launcher), e.g. `browser.config.get`. They are consulted only for methods
+/// the daemon itself does not know, so they can never shadow the built-in
+/// wire contract.
+pub trait HostMethods: Send + Sync {
+    /// Handle `method`; `None` means "not mine" (method not found).
+    /// `Err((code, message))` becomes a JSON-RPC error.
+    fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>>;
+}
+
+/// Connection and request counters reported by `health.status`.
+#[derive(Debug, Default)]
+pub struct Stats {
+    line: AtomicU64,
+    websocket: AtomicU64,
+    http: AtomicU64,
+    extension: AtomicU64,
+    requests: AtomicU64,
+    errors: AtomicU64,
+    /// Connections open right now (shared with the accept loop).
+    open: Arc<AtomicUsize>,
+    methods: Mutex<BTreeMap<String, u64>>,
+}
+
+/// Version of the JSON-RPC contract (methods and their shapes), bumped only
+/// for an incompatible change; additions keep it.
+pub const API_VERSION: &str = "1.0";
+
+/// Distinct method names counted in `health.status`; anything beyond is
+/// counted under `"other"` so a misbehaving client cannot grow the map.
+const MAX_COUNTED_METHODS: usize = 64;
+
+impl Stats {
+    /// Count one call of `method` (and an error when `failed`).
+    fn record(&self, method: &str, failed: bool) {
+        if failed {
+            Stats::bump(&self.errors);
+        }
+        let Ok(mut methods) = self.methods.lock() else {
+            return;
+        };
+        let known = methods.contains_key(method);
+        let key = if known || methods.len() < MAX_COUNTED_METHODS {
+            method
+        } else {
+            "other"
+        };
+        *methods.entry(key.to_string()).or_insert(0) += 1;
+    }
+
+    fn method_counts(&self) -> Json {
+        let Ok(methods) = self.methods.lock() else {
+            return Json::obj(vec![]);
+        };
+        Json::Object(
+            methods
+                .iter()
+                .map(|(k, v)| (k.clone(), Json::Number(*v as f64)))
+                .collect(),
+        )
+    }
+
+    fn bump(counter: &AtomicU64) {
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn get(counter: &AtomicU64) -> f64 {
+        counter.load(Ordering::Relaxed) as f64
+    }
+}
+
+/// Shared, thread-safe server state. Cloning is cheap (all fields are shared).
+#[derive(Clone)]
 pub struct Server {
     registry: Arc<CapabilityRegistry>,
+    config: Arc<ServerConfig>,
+    stats: Arc<Stats>,
+    started: Instant,
+    host: Option<Arc<dyn HostMethods>>,
+    state: DaemonState,
 }
 
 impl Server {
-    /// Build a server around an existing registry.
+    /// Build a server around an existing registry with the default config.
     pub fn new(registry: Arc<CapabilityRegistry>) -> Self {
-        Server { registry }
+        Server::with_config(registry, ServerConfig::default())
     }
 
-    /// Route a parsed request to the correct handler. Pure and side-effect
-    /// free so it is trivial to unit-test.
+    /// Build a server with an explicit configuration.
+    pub fn with_config(registry: Arc<CapabilityRegistry>, config: ServerConfig) -> Self {
+        Server {
+            registry,
+            config: Arc::new(config),
+            stats: Arc::new(Stats::default()),
+            started: Instant::now(),
+            host: None,
+            state: DaemonState::default(),
+        }
+    }
+
+    /// The shared state (trap log, vault) behind `traps.*` and `vault.*`.
+    pub fn state(&self) -> &DaemonState {
+        &self.state
+    }
+
+    /// `traps.push { traps: [...] }` (or `{ trap }`): redact and deduplicate
+    /// through m03 against the traps already stored, then keep the new ones.
+    fn traps_push(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let a = Args::new(params);
+        let mut raw: Vec<Json> = a.array("traps").cloned().unwrap_or_default();
+        if let Some(t) = a.get("trap") {
+            raw.push(t.clone());
+        }
+        if raw.is_empty() || raw.iter().any(|t| !matches!(t, Json::Object(_))) {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "traps must be a non-empty array of objects".into(),
+            ));
+        }
+        let (stored, _, _) = self.state.traps_after(0, crate::TRAP_CAPACITY);
+        let seen: Vec<String> = stored
+            .iter()
+            .filter_map(|t| t.get("fingerprint").and_then(Json::as_string).cloned())
+            .collect();
+        let mut input = vec![("traps", Json::Array(raw)), ("seen", Json::strings(seen))];
+        if let Some(origin) = a.str("pageOrigin") {
+            input.push(("pageOrigin", Json::String(origin.into())));
+        }
+        let out = m03::pipe(&Json::obj(input));
+        let mut seq = 0;
+        let feed = out
+            .get("feed")
+            .and_then(Json::as_array)
+            .cloned()
+            .unwrap_or_default();
+        for trap in &feed {
+            seq = self.state.push_trap(trap.clone());
+        }
+        Ok(Json::obj(vec![
+            ("stored", Json::Number(feed.len() as f64)),
+            (
+                "collapsed",
+                out.get("collapsed").cloned().unwrap_or(Json::Number(0.0)),
+            ),
+            (
+                "dropped",
+                out.get("dropped").cloned().unwrap_or(Json::Number(0.0)),
+            ),
+            ("seq", Json::Number(seq as f64)),
+        ]))
+    }
+
+    /// `traps.recent { after?, limit? }`: traps newer than `after`.
+    fn traps_recent(&self, params: &Json) -> Json {
+        let a = Args::new(params);
+        let after = a.num("after").unwrap_or(0.0).max(0.0) as u64;
+        let limit = a
+            .num("limit")
+            .map_or(50, |n| n.clamp(1.0, crate::TRAP_CAPACITY as f64) as usize);
+        let (traps, seq, evicted) = self.state.traps_after(after, limit);
+        Json::obj(vec![
+            ("traps", Json::Array(traps)),
+            ("seq", Json::Number(seq as f64)),
+            ("evicted", Json::Number(evicted as f64)),
+        ])
+    }
+
+    /// `vault.upsert { entry }`: add or replace a vault entry (an m02
+    /// skill's `vaultEntry` works as is).
+    fn vault_upsert(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let raw = Args::new(params)
+            .get("entry")
+            .ok_or((ERR_INVALID_PARAMS, "entry is required".to_string()))?;
+        let (entry, warnings) = m09::Entry::from_json(raw).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+        let name = entry.name.clone();
+        self.state.vault.upsert(entry);
+        Ok(Json::obj(vec![
+            ("name", Json::String(name)),
+            ("count", Json::Number(self.state.vault.len() as f64)),
+            ("warnings", Json::strings(warnings)),
+        ]))
+    }
+
+    /// `vault.remove { name }`.
+    fn vault_remove(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = Args::new(params)
+            .str("name")
+            .ok_or((ERR_INVALID_PARAMS, "name is required".to_string()))?;
+        let removed = self.state.vault.remove(name);
+        Ok(Json::obj(vec![
+            ("removed", Json::Bool(removed)),
+            ("count", Json::Number(self.state.vault.len() as f64)),
+        ]))
+    }
+
+    /// `vault.search { query, kind?, limit? }` over the persistent vault.
+    fn vault_search(&self, params: &Json) -> Json {
+        let a = Args::new(params);
+        self.state.vault.search(&m09::Query {
+            text: a.str("query").unwrap_or_default().to_string(),
+            kind: a.str("kind").map(str::to_string),
+            limit: a
+                .num("limit")
+                .map_or(m09::DEFAULT_LIMIT, |n| n.max(1.0) as usize),
+            pinned: a.strings("pinned").unwrap_or_default(),
+            unpinned: Vec::new(),
+            recent: a.strings("recent").unwrap_or_default(),
+        })
+    }
+
+    /// Add host-provided methods (see [`HostMethods`]).
+    pub fn with_host_methods(mut self, host: Arc<dyn HostMethods>) -> Self {
+        self.host = Some(host);
+        self
+    }
+
+    /// The `health.status` report.
+    pub fn health(&self) -> Json {
+        let s = &self.stats;
+        Json::obj(vec![
+            ("daemon_up", Json::Bool(true)),
+            ("version", Json::String(env!("CARGO_PKG_VERSION").into())),
+            ("api_version", Json::String(API_VERSION.into())),
+            ("port", Json::Number(self.config.port as f64)),
+            ("capability_count", Json::Number(self.registry.len() as f64)),
+            ("memory_mb", Json::Number(resident_memory_mb())),
+            (
+                "uptime_secs",
+                Json::Number(self.started.elapsed().as_secs() as f64),
+            ),
+            (
+                "transports",
+                Json::Array(vec![
+                    Json::String("line".into()),
+                    Json::String("websocket".into()),
+                    Json::String("http".into()),
+                ]),
+            ),
+            (
+                "clients",
+                Json::obj(vec![
+                    ("line", Json::Number(Stats::get(&s.line))),
+                    ("websocket", Json::Number(Stats::get(&s.websocket))),
+                    ("http", Json::Number(Stats::get(&s.http))),
+                    ("extension", Json::Number(Stats::get(&s.extension))),
+                ]),
+            ),
+            ("requests_total", Json::Number(Stats::get(&s.requests))),
+            ("errors_total", Json::Number(Stats::get(&s.errors))),
+            (
+                "open_connections",
+                Json::Number(s.open.load(Ordering::Relaxed) as f64),
+            ),
+            ("methods", s.method_counts()),
+        ])
+    }
+
+    /// Route a parsed request to the correct handler. Pure apart from the
+    /// health counters, so it is trivial to unit-test.
     pub fn dispatch(&self, request: &RpcRequest) -> RpcResponse {
         let id = request.id;
         match request.method.as_str() {
             "ping" => RpcResponse::ok(id, Json::String("pong".into())),
-            "health.status" => {
-                let report = Json::obj(vec![
-                    ("daemon_up", Json::Bool(true)),
-                    ("port", Json::Number(9477.0)),
-                    (
-                        "capability_count",
-                        Json::Number(self.registry.len() as f64),
-                    ),
-                    ("memory_mb", Json::Number(0.0)),
-                    ("uptime_secs", Json::Number(0.0)),
-                ]);
-                RpcResponse::ok(id, report)
-            }
-            "capability.list" => {
-                RpcResponse::ok(id, Json::Array(self.registry.describe_all()))
-            }
+            "health.status" => RpcResponse::ok(id, self.health()),
+            "capability.list" => RpcResponse::ok(id, Json::Array(self.registry.describe_all())),
             "capability.describe" => {
                 let slot = request
                     .params
@@ -81,58 +452,372 @@ impl Server {
                     None => RpcResponse::err(request.id, ERR_METHOD_NOT_FOUND, "slot not found"),
                 }
             }
-            other => RpcResponse::err(id, ERR_METHOD_NOT_FOUND, format!("unknown method '{}'", other)),
+            "traps.push" => match self.traps_push(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "traps.recent" => RpcResponse::ok(id, self.traps_recent(&request.params)),
+            "vault.upsert" => match self.vault_upsert(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "vault.remove" => match self.vault_remove(&request.params) {
+                Ok(result) => RpcResponse::ok(id, result),
+                Err((code, message)) => RpcResponse::err(id, code, message),
+            },
+            "vault.search" => RpcResponse::ok(id, self.vault_search(&request.params)),
+            other => match self
+                .host
+                .as_ref()
+                .and_then(|h| h.call(other, &request.params))
+            {
+                Some(Ok(result)) => RpcResponse::ok(id, result),
+                Some(Err((code, message))) => RpcResponse::err(id, code, message),
+                None => RpcResponse::err(
+                    id,
+                    ERR_METHOD_NOT_FOUND,
+                    format!("unknown method '{}'", other),
+                ),
+            },
         }
     }
 
+    /// Parse, dispatch, and serialize one JSON-RPC text frame.
+    pub fn handle_text(&self, text: &str) -> String {
+        Stats::bump(&self.stats.requests);
+        let response = match Json::parse(text.trim()).and_then(|v| RpcRequest::from_json(&v)) {
+            Ok(request) => {
+                let response = self.dispatch(&request);
+                self.stats.record(&request.method, response.error.is_some());
+                response
+            }
+            Err(err) => {
+                Stats::bump(&self.stats.errors);
+                RpcResponse::err(0, ERR_PARSE_ERROR, err)
+            }
+        };
+        response.to_json().to_string()
+    }
+
     /// Serve requests on `listener` until the socket is closed. Each
-    /// connection is handled on its own thread.
-    pub fn serve(&self, listener: TcpListener) -> std::io::Result<()> {
+    /// connection is handled on its own thread, with a
+    /// [`CONNECTION_STACK`]-byte stack.
+    pub fn serve(&self, listener: TcpListener) -> io::Result<()> {
+        let open = Arc::clone(&self.stats.open);
         for stream in listener.incoming() {
-            let stream = stream?;
-            let registry = Arc::clone(&self.registry);
-            thread::spawn(move || {
-                let server = Server { registry };
-                let _ = handle_connection(stream, &server);
-            });
+            let stream = match stream {
+                Ok(stream) => stream,
+                // A failed accept (out of file handles, a connection reset
+                // before it was accepted) must not stop the daemon.
+                Err(_) => {
+                    thread::sleep(std::time::Duration::from_millis(50));
+                    continue;
+                }
+            };
+            if !ConnectionSlot::available(&open) {
+                // Too many connections at once: refuse this one politely.
+                let mut stream = stream;
+                let _ = stream.write_all(
+                    ws::http_response(
+                        "503 Service Unavailable",
+                        "text/plain",
+                        "too many connections",
+                    )
+                    .as_bytes(),
+                );
+                continue;
+            }
+            let slot = ConnectionSlot::take(&open);
+            let server = self.clone();
+            let spawned = thread::Builder::new()
+                .name("oxidefox-conn".into())
+                .stack_size(CONNECTION_STACK)
+                .spawn(move || {
+                    let _slot = slot;
+                    let _ = handle_connection(stream, &server);
+                });
+            // Out of threads: drop this connection, keep serving the others.
+            drop(spawned);
         }
         Ok(())
     }
 }
 
+/// Most connections served at once (the HUD needs one or two, agents a few).
+pub const MAX_CONNECTIONS: usize = 256;
+
+/// One open connection, counted until it is dropped.
+struct ConnectionSlot(Arc<AtomicUsize>);
+
+impl ConnectionSlot {
+    fn available(open: &Arc<AtomicUsize>) -> bool {
+        open.load(Ordering::Relaxed) < MAX_CONNECTIONS
+    }
+
+    fn take(open: &Arc<AtomicUsize>) -> Self {
+        open.fetch_add(1, Ordering::Relaxed);
+        ConnectionSlot(Arc::clone(open))
+    }
+}
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Stack size of a connection thread. Rust's default is 2 MiB; requests are
+/// bounded (`Json::parse` refuses more than 128 levels of nesting), so a
+/// quarter of that is plenty and keeps many idle connections cheap.
+pub const CONNECTION_STACK: usize = 512 * 1024;
+
 fn id_of(request: &RpcRequest) -> u64 {
     request.id
 }
 
-fn handle_connection(mut stream: TcpStream, server: &Server) -> std::io::Result<()> {
-    let _ = stream.set_nodelay(true);
-    let mut reader = BufReader::new(stream.try_clone()?);
+/// Resident set size in MiB (Linux `/proc`), or 0 where unavailable.
+fn resident_memory_mb() -> f64 {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return 0.0;
+    };
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|kb| kb.parse::<f64>().ok())
+        .map(|kb| (kb / 1024.0 * 10.0).round() / 10.0)
+        .unwrap_or(0.0)
+}
 
+fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
+    let _ = stream.set_nodelay(true);
+    let reader_handle = stream.try_clone()?;
+    let _ = reader_handle.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+    let mut reader = BufReader::new(reader_handle);
+
+    let mut first = String::new();
+    if read_line_limited(&mut reader, &mut first, ws::MAX_MESSAGE)? == 0 {
+        return Ok(());
+    }
+    if ws::is_http_request_line(&first) {
+        return handle_http(&first, reader, stream, server);
+    }
+
+    // Line protocol: agents may keep the connection open between calls.
+    // Timeouts go on the handle that is read: on Windows a cloned socket
+    // handle does not share them.
+    let _ = reader.get_ref().set_read_timeout(Some(IDLE_TIMEOUT));
+    Stats::bump(&server.stats.line);
+    let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
+    let mut line = first;
     loop {
-        let mut line = String::new();
-        let read = reader.read_line(&mut line)?;
-        if read == 0 {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() {
+            pacer.pace();
+            let out = format!("{}\n", server.handle_text(trimmed));
+            stream.write_all(out.as_bytes())?;
+            stream.flush()?;
+        }
+        line.clear();
+        if read_line_limited(&mut reader, &mut line, ws::MAX_MESSAGE)? == 0 {
             break;
         }
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let response = match Json::parse(line).and_then(|v| RpcRequest::from_json(&v)) {
-            Ok(request) => server.dispatch(&request),
-            Err(err) => RpcResponse::err(0, ERR_PARSE_ERROR, err),
-        };
-        let out = format!("{}\n", response.to_json().to_string());
-        stream.write_all(out.as_bytes())?;
-        stream.flush()?;
     }
     Ok(())
 }
 
-/// Bind a server to the given port and serve in a background thread.
-pub fn spawn(registry: Arc<CapabilityRegistry>, port: u16) -> std::io::Result<thread::JoinHandle<()>> {
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
-    let server = Server::new(registry);
+fn handle_http(
+    request_line: &str,
+    mut reader: BufReader<TcpStream>,
+    mut stream: TcpStream,
+    server: &Server,
+) -> io::Result<()> {
+    let mut header_lines = Vec::new();
+    loop {
+        let mut line = String::new();
+        if read_line_limited(&mut reader, &mut line, MAX_HEADER_LINE)? == 0 {
+            return Ok(());
+        }
+        let line = line.trim_end_matches(['\r', '\n']).to_string();
+        if line.is_empty() {
+            break;
+        }
+        if header_lines.len() >= MAX_HEADER_LINES {
+            return respond(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "too many headers",
+            );
+        }
+        header_lines.push(line);
+    }
+    let Some(head) = ws::parse_head(request_line, &header_lines) else {
+        return respond(&mut stream, "400 Bad Request", "malformed request head");
+    };
+    let origin = head.header("origin").map(str::to_string);
+    let from_extension = origin.as_deref().map_or(false, |o| {
+        o.starts_with("moz-extension://") || o.starts_with("chrome-extension://")
+    });
+
+    if head.header("upgrade").is_some() {
+        let accept = match ws::check_upgrade(&head, &server.config.allowed_origins) {
+            Ok(accept) => accept,
+            Err(UpgradeError::NotWebSocket) => {
+                return respond(
+                    &mut stream,
+                    "400 Bad Request",
+                    "expected a WebSocket upgrade",
+                )
+            }
+            Err(UpgradeError::BadHost) => {
+                return respond(
+                    &mut stream,
+                    "421 Misdirected Request",
+                    "loopback hosts only",
+                )
+            }
+            Err(UpgradeError::ForbiddenOrigin) => {
+                return respond(&mut stream, "403 Forbidden", "origin not allowed")
+            }
+        };
+        stream.write_all(ws::handshake_response(&accept).as_bytes())?;
+        stream.flush()?;
+        Stats::bump(&server.stats.websocket);
+        if from_extension {
+            Stats::bump(&server.stats.extension);
+        }
+        // The HUD's socket stays open for the whole session; the loop
+        // pings a silent peer and drops it when the pings go unanswered.
+        return websocket_loop(reader, stream, server, PING_EVERY);
+    }
+
+    // Plain HTTP: same Host/Origin guard as WebSocket upgrades.
+    if !head.header("host").map_or(false, ws::is_loopback_host) {
+        return respond(
+            &mut stream,
+            "421 Misdirected Request",
+            "loopback hosts only",
+        );
+    }
+    if !ws::origin_allowed(origin.as_deref(), &server.config.allowed_origins) {
+        return respond(&mut stream, "403 Forbidden", "origin not allowed");
+    }
+    Stats::bump(&server.stats.http);
+    let path = head.path.split('?').next().unwrap_or("");
+    match (head.method.as_str(), path) {
+        ("GET", "/health") | ("GET", "/") => {
+            let body = server.health().to_string();
+            stream.write_all(ws::http_response("200 OK", "application/json", &body).as_bytes())
+        }
+        ("POST", "/rpc") => {
+            let length = head
+                .header("content-length")
+                .and_then(|v| v.parse::<usize>().ok());
+            let Some(length) = length.filter(|n| *n <= ws::MAX_MESSAGE) else {
+                return respond(
+                    &mut stream,
+                    "411 Length Required",
+                    "content-length required",
+                );
+            };
+            let mut body = vec![0u8; length];
+            reader.read_exact(&mut body)?;
+            let text = String::from_utf8_lossy(&body);
+            let out = server.handle_text(&text);
+            stream.write_all(ws::http_response("200 OK", "application/json", &out).as_bytes())
+        }
+        _ => respond(&mut stream, "404 Not Found", "unknown route"),
+    }
+}
+
+fn respond(stream: &mut TcpStream, status: &str, message: &str) -> io::Result<()> {
+    stream.write_all(ws::http_response(status, "text/plain; charset=utf-8", message).as_bytes())?;
+    stream.flush()
+}
+
+fn websocket_loop(
+    mut reader: BufReader<TcpStream>,
+    mut stream: TcpStream,
+    server: &Server,
+    ping_every: std::time::Duration,
+) -> io::Result<()> {
+    let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
+    let mut unanswered = 0u32;
+    loop {
+        // Wait for the next frame without consuming anything, so a quiet
+        // spell never cuts a frame in half.
+        // On the handle that is read (Windows clones do not share timeouts).
+        let _ = reader.get_ref().set_read_timeout(Some(ping_every));
+        match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(_) => {}
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                if unanswered >= MAX_UNANSWERED_PINGS {
+                    // 1001: going away (the peer stopped answering).
+                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    break;
+                }
+                unanswered += 1;
+                stream.write_all(&ws::encode_frame(0x9, b"oxidefox"))?;
+                stream.flush()?;
+                continue;
+            }
+            Err(_) => break,
+        }
+        // A frame has started: it must arrive in full promptly.
+        let _ = reader.get_ref().set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+        let message = ws::read_message(&mut reader);
+        if message.is_ok() {
+            unanswered = 0;
+        }
+        match message {
+            Ok(Message::Text(text)) => {
+                pacer.pace();
+                let out = server.handle_text(&text);
+                ws::write_text(&mut stream, &out)?;
+            }
+            Ok(Message::Ping(payload)) => {
+                stream.write_all(&ws::encode_frame(0xA, &payload))?;
+                stream.flush()?;
+            }
+            Ok(Message::Pong(_)) => {}
+            Ok(Message::Binary(_)) => {
+                // 1003: unsupported data.
+                let _ = stream.write_all(&ws::encode_frame(0x8, &1003u16.to_be_bytes()));
+                break;
+            }
+            Ok(Message::Close) => {
+                let _ = stream.write_all(&ws::encode_frame(0x8, &1000u16.to_be_bytes()));
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    Ok(())
+}
+
+/// Bind a loopback listener (`port` 0 picks a free port).
+pub fn bind_loopback(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind(("127.0.0.1", port))
+}
+
+/// Bind a server to the given loopback port and serve in a background thread.
+pub fn spawn(registry: Arc<CapabilityRegistry>, port: u16) -> io::Result<thread::JoinHandle<()>> {
+    let listener = bind_loopback(port)?;
+    let port = listener.local_addr()?.port();
+    let server = Server::with_config(
+        registry,
+        ServerConfig {
+            port,
+            ..ServerConfig::default()
+        },
+    );
     Ok(thread::spawn(move || {
         let _ = server.serve(listener);
     }))
@@ -141,10 +826,181 @@ pub fn spawn(registry: Arc<CapabilityRegistry>, port: u16) -> std::io::Result<th
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Echo;
+
+    impl HostMethods for Echo {
+        fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+            match method {
+                "host.echo" => Some(Ok(params.clone())),
+                "host.fail" => Some(Err((ERR_INVALID_PARAMS, "nope".into()))),
+                "ping" => Some(Ok(Json::String("shadowed".into()))),
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn host_methods_extend_but_never_shadow_the_contract() {
+        let server = Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+            .with_host_methods(Arc::new(Echo));
+        let echo = server.dispatch(&RpcRequest::new(
+            1,
+            "host.echo",
+            Json::obj(vec![("a", Json::Bool(true))]),
+        ));
+        assert_eq!(echo.to_json()["result"]["a"], Json::Bool(true));
+        let fail = server.dispatch(&RpcRequest::new(2, "host.fail", Json::Null));
+        assert_eq!(
+            fail.to_json()["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
+        let ping = server.dispatch(&RpcRequest::new(3, "ping", Json::Null));
+        assert_eq!(ping.to_json()["result"], Json::String("pong".into()));
+        let missing = server.dispatch(&RpcRequest::new(4, "host.nothing", Json::Null));
+        assert_eq!(
+            missing.to_json()["error"]["code"],
+            Json::Number(ERR_METHOD_NOT_FOUND as f64)
+        );
+    }
     use crate::CapabilityRegistry;
 
     fn server() -> Server {
         Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+    }
+
+    fn call(server: &Server, method: &str, params: &str) -> Json {
+        let params = Json::parse(params).unwrap();
+        server
+            .dispatch(&RpcRequest::new(1, method, params))
+            .to_json()
+    }
+
+    #[test]
+    fn traps_are_redacted_deduplicated_and_polled_by_sequence() {
+        let s = server();
+        let pushed = call(
+            &s,
+            "traps.push",
+            r#"{"traps":[{"level":"error","message":"boom token=sk_live_abcdef123456"},{"level":"error","message":"boom token=sk_live_abcdef123456"}]}"#,
+        );
+        assert_eq!(pushed["result"]["stored"], Json::Number(1.0));
+        assert_eq!(pushed["result"]["seq"], Json::Number(1.0));
+        // The same error again is collapsed against the stored log.
+        let again = call(
+            &s,
+            "traps.push",
+            r#"{"trap":{"level":"error","message":"boom token=sk_live_zz9988776655"}}"#,
+        );
+        assert_eq!(again["result"]["stored"], Json::Number(0.0));
+        call(
+            &s,
+            "traps.push",
+            r#"{"trap":{"level":"warn","message":"other"}}"#,
+        );
+        let all = call(&s, "traps.recent", "{}");
+        let traps = all["result"]["traps"].as_array().unwrap().clone();
+        assert_eq!(traps.len(), 2);
+        assert!(traps[0]["message"]
+            .as_string()
+            .unwrap()
+            .contains("[REDACTED]"));
+        let newer = call(&s, "traps.recent", r#"{"after":1}"#);
+        assert_eq!(newer["result"]["traps"].as_array().unwrap().len(), 1);
+        assert_eq!(newer["result"]["seq"], Json::Number(2.0));
+        let bad = call(&s, "traps.push", r#"{"traps":[1]}"#);
+        assert_eq!(
+            bad["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
+    }
+
+    #[test]
+    fn connection_stacks_survive_the_deepest_requests() {
+        // Every method, with params nested as deep as the parser allows, on
+        // a thread with the connection stack size (debug frames are bigger
+        // than release ones, so this is the worst case).
+        let s = server();
+        let depth = oxidefox_protocol::json::MAX_DEPTH - 4;
+        let nested = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        let worker = thread::Builder::new()
+            .stack_size(CONNECTION_STACK)
+            .spawn(move || {
+                let mut methods: Vec<String> = [
+                    "traps.push",
+                    "traps.recent",
+                    "vault.upsert",
+                    "vault.search",
+                    "health.status",
+                ]
+                .iter()
+                .map(|m| m.to_string())
+                .collect();
+                for id in crate::SLOT_IDS {
+                    let params = format!(
+                        r#"{{"id":"{id}","params":{{"element":{nested},"x":{nested}}}}}"#
+                    );
+                    let line = format!(
+                        r#"{{"jsonrpc":"2.0","id":1,"method":"capability.execute","params":{params}}}"#
+                    );
+                    assert!(s.handle_text(&line).contains("\"id\":1"));
+                }
+                for m in methods.drain(..) {
+                    let line = format!(
+                        r#"{{"jsonrpc":"2.0","id":2,"method":"{m}","params":{{"traps":{nested},"entry":{nested},"query":{nested}}}}}"#
+                    );
+                    assert!(s.handle_text(&line).contains("\"id\":2"));
+                }
+            })
+            .unwrap();
+        worker
+            .join()
+            .expect("a request overflowed the connection stack");
+    }
+
+    #[test]
+    fn the_vault_persists_between_calls() {
+        let s = server();
+        let before = s.state().vault.len();
+        let saved = call(
+            &s,
+            "vault.upsert",
+            r##"{"entry":{"vaultEntry":{"name":"Acme design skill","kind":"skill","body":"# Acme\nUse #ff4f00 for calls to action.","tags":["acme"]}}}"##,
+        );
+        assert_eq!(saved["result"]["count"], Json::Number((before + 1) as f64));
+        let found = call(&s, "vault.search", r#"{"query":"acme"}"#);
+        let text = found["result"].to_string();
+        assert!(text.contains("Acme design skill"), "{text}");
+        let removed = call(&s, "vault.remove", r#"{"name":"acme design skill"}"#);
+        assert_eq!(removed["result"]["removed"], Json::Bool(true));
+        assert_eq!(s.state().vault.len(), before);
+        let bad = call(&s, "vault.upsert", "{}");
+        assert_eq!(
+            bad["error"]["code"],
+            Json::Number(ERR_INVALID_PARAMS as f64)
+        );
+    }
+
+    #[test]
+    fn overlong_lines_are_refused_without_buffering_them() {
+        let mut ok = io::Cursor::new(b"short\nnext".to_vec());
+        let mut buf = String::new();
+        assert_eq!(read_line_limited(&mut ok, &mut buf, 16).unwrap(), 6);
+        let mut endless = io::Cursor::new(vec![b'a'; 100_000]);
+        let mut big = String::new();
+        let err = read_line_limited(&mut endless, &mut big, 1024).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(big.len() <= 1025, "read at most limit + 1 bytes");
+    }
+
+    #[test]
+    fn connection_slots_are_counted_and_released() {
+        let open = Arc::new(AtomicUsize::new(MAX_CONNECTIONS - 1));
+        assert!(ConnectionSlot::available(&open));
+        let slot = ConnectionSlot::take(&open);
+        assert!(!ConnectionSlot::available(&open), "full at the limit");
+        drop(slot);
+        assert!(ConnectionSlot::available(&open));
     }
 
     #[test]
@@ -162,6 +1018,51 @@ mod tests {
     }
 
     #[test]
+    fn the_pacer_slows_a_flood_down_without_rejecting_it() {
+        let start = Instant::now();
+        let mut pacer = Pacer::starting_at(3, start);
+        for _ in 0..3 {
+            assert!(pacer.delay(start).is_zero());
+        }
+        let wait = pacer.delay(start + std::time::Duration::from_millis(400));
+        assert_eq!(wait, std::time::Duration::from_millis(600));
+        // The next window already counts the delayed request.
+        let later = start + std::time::Duration::from_millis(1000);
+        assert!(pacer.delay(later).is_zero());
+        assert!(pacer.delay(later).is_zero());
+        assert!(!pacer.delay(later).is_zero());
+        // After a quiet second everything is allowed again.
+        assert!(pacer
+            .delay(start + std::time::Duration::from_secs(5))
+            .is_zero());
+    }
+
+    #[test]
+    fn health_counts_methods_errors_and_caps_distinct_names() {
+        let srv = server();
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#);
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":3,"method":"no.such"}"#);
+        srv.handle_text("not json");
+        let h = srv.health();
+        assert_eq!(h["api_version"], Json::String(API_VERSION.into()));
+        assert_eq!(h["methods"]["ping"], Json::Number(2.0));
+        assert_eq!(h["methods"]["no.such"], Json::Number(1.0));
+        assert_eq!(h["errors_total"], Json::Number(2.0));
+        assert_eq!(h["open_connections"], Json::Number(0.0));
+        for i in 0..100 {
+            srv.handle_text(&format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"junk.{i}"}}"#
+            ));
+        }
+        let Json::Object(methods) = &srv.health()["methods"] else {
+            panic!("methods is an object");
+        };
+        assert!(methods.len() <= MAX_COUNTED_METHODS + 1);
+        assert!(methods.contains_key("other"));
+    }
+
+    #[test]
     fn capability_list_returns_15() {
         let req = RpcRequest::new(3, "capability.list", Json::Null);
         let res = server().dispatch(&req);
@@ -170,7 +1071,11 @@ mod tests {
 
     #[test]
     fn describe_known_slot() {
-        let req = RpcRequest::new(4, "capability.describe", Json::obj(vec![("id", Json::String("m01".into()))]));
+        let req = RpcRequest::new(
+            4,
+            "capability.describe",
+            Json::obj(vec![("id", Json::String("m01".into()))]),
+        );
         let res = server().dispatch(&req);
         assert!(res.error.is_none());
         assert_eq!(res.result.unwrap()["id"], Json::String("m01".into()));
@@ -178,7 +1083,11 @@ mod tests {
 
     #[test]
     fn unknown_slot_errors() {
-        let req = RpcRequest::new(5, "capability.describe", Json::obj(vec![("id", Json::String("m99".into()))]));
+        let req = RpcRequest::new(
+            5,
+            "capability.describe",
+            Json::obj(vec![("id", Json::String("m99".into()))]),
+        );
         let res = server().dispatch(&req);
         assert!(res.error.is_some());
     }
@@ -187,7 +1096,10 @@ mod tests {
     fn unknown_method_errors() {
         let req = RpcRequest::new(6, "nope.do", Json::Null);
         let res = server().dispatch(&req);
-        assert_eq!(res.error.unwrap()["code"], Json::Number(ERR_METHOD_NOT_FOUND as f64));
+        assert_eq!(
+            res.error.unwrap()["code"],
+            Json::Number(ERR_METHOD_NOT_FOUND as f64)
+        );
     }
 
     #[test]
@@ -200,5 +1112,227 @@ mod tests {
         let res = server().dispatch(&req);
         assert!(res.error.is_none());
         assert!(res.result.is_some());
+    }
+
+    /// Start a real server on a free loopback port; returns its address.
+    fn live() -> (std::net::SocketAddr, Server) {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = Server::with_config(
+            Arc::new(CapabilityRegistry::with_builtin_slots()),
+            ServerConfig {
+                port: addr.port(),
+                ..ServerConfig::default()
+            },
+        );
+        let background = srv.clone();
+        thread::spawn(move || {
+            let _ = background.serve(listener);
+        });
+        (addr, srv)
+    }
+
+    fn read_http(stream: &mut TcpStream) -> String {
+        let mut out = String::new();
+        let _ = stream.read_to_string(&mut out);
+        out
+    }
+
+    #[test]
+    fn health_reports_real_port_and_transports() {
+        let srv = Server::with_config(
+            Arc::new(CapabilityRegistry::with_builtin_slots()),
+            ServerConfig {
+                port: 12345,
+                ..ServerConfig::default()
+            },
+        );
+        let h = srv.health();
+        assert_eq!(h["port"], Json::Number(12345.0));
+        assert!(matches!(h["transports"], Json::Array(ref a) if a.len() == 3));
+    }
+
+    #[test]
+    fn line_protocol_still_works_over_tcp() {
+        let (addr, _) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(line.contains("\"pong\""), "{line}");
+    }
+
+    #[test]
+    fn every_error_code_is_documented_in_the_api_reference() {
+        let api = include_str!("../../../docs/API.md");
+        for code in [ERR_PARSE_ERROR, ERR_METHOD_NOT_FOUND, ERR_INVALID_PARAMS] {
+            assert!(
+                api.contains(&format!("| `{code}` |")),
+                "{code} missing from docs/API.md"
+            );
+        }
+    }
+
+    #[test]
+    fn a_silent_websocket_peer_is_pinged_then_dropped() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = TcpStream::connect(addr).unwrap();
+        let (served, _) = listener.accept().unwrap();
+        let srv = Server::with_config(
+            Arc::new(CapabilityRegistry::with_builtin_slots()),
+            ServerConfig::default(),
+        );
+        let ping_every = std::time::Duration::from_millis(80);
+        let loop_thread_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = Arc::clone(&loop_thread_done);
+        let loop_thread = thread::spawn(move || {
+            let reader = BufReader::new(served.try_clone().unwrap());
+            let result = websocket_loop(reader, served, &srv, ping_every);
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+            eprintln!("server loop ended: {result:?}");
+            result
+        });
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(client.try_clone().unwrap());
+        let mut writer = client;
+        let started = std::time::Instant::now();
+        let frame = |reader: &mut BufReader<TcpStream>| {
+            let mut read = || -> io::Result<(u8, Vec<u8>)> {
+                let mut head = [0u8; 2];
+                reader.read_exact(&mut head)?;
+                let mut body = vec![0u8; (head[1] & 0x7f) as usize];
+                reader.read_exact(&mut body)?;
+                Ok((head[0], body))
+            };
+            read().unwrap_or_else(|err| {
+                panic!(
+                    "no frame after {:?} (server loop finished: {}): {err}",
+                    started.elapsed(),
+                    loop_thread_done.load(std::sync::atomic::Ordering::SeqCst)
+                )
+            })
+        };
+        // A live peer answers the ping with a pong and stays connected.
+        assert_eq!(frame(&mut reader), (0x89, b"oxidefox".to_vec()));
+        writer
+            .write_all(&ws::encode_client_frame(
+                0xA,
+                true,
+                b"oxidefox",
+                [1, 2, 3, 4],
+            ))
+            .unwrap();
+        assert_eq!(
+            frame(&mut reader).0,
+            0x89,
+            "pinged again after a quiet spell"
+        );
+        // Then it falls silent: one more ping, then a 1001 close.
+        assert_eq!(frame(&mut reader).0, 0x89);
+        assert_eq!(frame(&mut reader), (0x88, 1001u16.to_be_bytes().to_vec()));
+        assert!(loop_thread.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn websocket_round_trip_from_an_extension_origin() {
+        let (addr, srv) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let request = format!(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: moz-extension://0d9f-test\r\n\r\n",
+            addr.port()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut status = String::new();
+        reader.read_line(&mut status).unwrap();
+        assert!(status.starts_with("HTTP/1.1 101"), "{status}");
+        let mut saw_accept = false;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") {
+                saw_accept = true;
+            }
+            if line == "\r\n" {
+                break;
+            }
+        }
+        assert!(saw_accept);
+        let payload =
+            br#"{"jsonrpc":"2.0","id":7,"method":"capability.execute","params":{"id":"m11"}}"#;
+        stream
+            .write_all(&ws::encode_client_frame(0x1, true, payload, [3, 1, 4, 1]))
+            .unwrap();
+        let mut head = [0u8; 2];
+        reader.read_exact(&mut head).unwrap();
+        assert_eq!(head[0], 0x81);
+        let len = match head[1] {
+            126 => {
+                let mut b = [0u8; 2];
+                reader.read_exact(&mut b).unwrap();
+                u16::from_be_bytes(b) as usize
+            }
+            127 => {
+                let mut b = [0u8; 8];
+                reader.read_exact(&mut b).unwrap();
+                u64::from_be_bytes(b) as usize
+            }
+            n => n as usize,
+        };
+        let mut body = vec![0u8; len];
+        reader.read_exact(&mut body).unwrap();
+        let reply = Json::parse(std::str::from_utf8(&body).unwrap()).unwrap();
+        assert_eq!(reply["id"], Json::Number(7.0));
+        assert!(reply.get("result").is_some());
+        let clients = &srv.health()["clients"];
+        assert_eq!(clients["websocket"], Json::Number(1.0));
+        assert_eq!(clients["extension"], Json::Number(1.0));
+    }
+
+    #[test]
+    fn websocket_from_a_website_is_forbidden() {
+        let (addr, _) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let request = format!(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: x3JJHMbDL1EzLkh9GBhXDw==\r\nOrigin: https://evil.example\r\n\r\n",
+            addr.port()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        assert!(read_http(&mut stream).starts_with("HTTP/1.1 403"));
+    }
+
+    #[test]
+    fn http_health_and_rpc() {
+        let (addr, _) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let reply = read_http(&mut stream);
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert!(reply.contains("\"capability_count\":15"), "{reply}");
+
+        let body = r#"{"jsonrpc":"2.0","id":3,"method":"capability.list"}"#;
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let request = format!(
+            "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let reply = read_http(&mut stream);
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert!(reply.contains("\"m15\""), "{reply}");
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: rebind.example\r\n\r\n")
+            .unwrap();
+        assert!(read_http(&mut stream).starts_with("HTTP/1.1 421"));
     }
 }

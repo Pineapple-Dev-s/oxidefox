@@ -1,0 +1,818 @@
+//! Profile backups: bookmarks, history, passwords, cookies, session and
+//! site permissions, copied to `<data dir>/backups/<stamp>[-label]/`.
+//!
+//! The launcher takes one automatically before starting the engine when the
+//! newest backup is older than [`AUTO_INTERVAL`], and before the first run
+//! of a different Gecko version (an engine update migrates the profile, so
+//! the copy is the way back). Only [`KEEP`] backups are kept.
+//! `oxidefox backup` lists, takes and restores them.
+//!
+//! Backups are only taken and restored while the engine is stopped, so the
+//! SQLite databases are consistent (their `-wal` journals are copied too).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::resilience;
+
+/// Profile files worth saving (missing ones are skipped).
+pub const FILES: &[&str] = &[
+    "places.sqlite",
+    "favicons.sqlite",
+    "logins.json",
+    "logins-backup.json",
+    "key4.db",
+    "cert9.db",
+    "cookies.sqlite",
+    "permissions.sqlite",
+    "content-prefs.sqlite",
+    "formhistory.sqlite",
+    "storage.sqlite",
+    "sessionstore.jsonlz4",
+    "prefs.js",
+    "handlers.json",
+    "search.json.mozlz4",
+    "containers.json",
+    "extension-settings.json",
+    "xulstore.json",
+    "compatibility.ini",
+];
+
+/// Profile folders worth saving.
+pub const DIRS: &[&str] = &["bookmarkbackups", "sessionstore-backups"];
+
+/// Backups kept (oldest removed first).
+pub const KEEP: usize = 5;
+
+/// Automatic backup period.
+pub const AUTO_INTERVAL: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// Marker file written into every backup.
+const MANIFEST: &str = "oxidefox-backup.txt";
+
+/// One backup on disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backup {
+    /// Folder name (`2026-12-03_041500-auto`).
+    pub name: String,
+    /// Folder path.
+    pub path: PathBuf,
+    /// Seconds since the Unix epoch when it was taken.
+    pub taken: u64,
+    /// Total size in bytes.
+    pub bytes: u64,
+    /// Milliseconds since the epoch (orders backups taken in one second).
+    taken_ms: u128,
+}
+
+/// Where the backups of the profile in `data_dir` go: `<data dir>/backups`,
+/// or, when `backup_dir` is set in its `config.json` (an external drive),
+/// a folder there named after the profile, so that several profiles can
+/// share the drive without pruning each other's copies.
+pub fn backups_dir(data_dir: &Path) -> PathBuf {
+    let chosen = crate::config::load(&crate::config::config_path(data_dir))
+        .config
+        .backup_dir;
+    backups_dir_in(data_dir, &chosen)
+}
+
+/// [`backups_dir`] with the `backup_dir` setting given.
+pub fn backups_dir_in(data_dir: &Path, backup_dir: &str) -> PathBuf {
+    if backup_dir.trim().is_empty() {
+        return data_dir.join("backups");
+    }
+    let profile = data_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "OxideFox".into());
+    Path::new(backup_dir.trim()).join(format!("OxideFox backups - {profile}"))
+}
+
+fn now() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+fn now_secs() -> u64 {
+    now().as_secs()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
+    let mut bytes = 0;
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            bytes += copy_tree(&entry.path(), &target)?;
+        } else {
+            bytes += fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(bytes)
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| match e.file_type() {
+                    Ok(t) if t.is_dir() => dir_size(&e.path()),
+                    _ => e.metadata().map(|m| m.len()).unwrap_or(0),
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// Whether `profile` holds anything worth backing up.
+pub fn has_user_data(profile: &Path) -> bool {
+    ["places.sqlite", "logins.json", "cookies.sqlite"]
+        .iter()
+        .any(|f| profile.join(f).is_file())
+}
+
+/// Copy the important files of `profile` into a new backup; prunes old
+/// backups to [`KEEP`]. `label` is appended to the folder name.
+pub fn create(profile: &Path, dir: &Path, label: &str) -> io::Result<Backup> {
+    create_keeping(profile, dir, label, KEEP)
+}
+
+/// File listing the SHA-256 of every file of a backup.
+pub const CHECKSUMS: &str = "SHA256SUMS.txt";
+
+/// Every file under `dir`, as `/`-separated paths relative to `root`.
+fn files_under(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            files_under(root, &path, out)?;
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if rel != CHECKSUMS {
+                out.push(rel);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Write `SHA256SUMS.txt` for the files of `backup`.
+fn write_checksums(backup: &Path) -> io::Result<()> {
+    let mut files = Vec::new();
+    files_under(backup, backup, &mut files)?;
+    files.sort();
+    let mut text = String::new();
+    for rel in files {
+        let sum = crate::update::sha256_file(&backup.join(&rel))?;
+        text.push_str(&format!("{sum}  {rel}\n"));
+    }
+    fs::write(backup.join(CHECKSUMS), text)
+}
+
+/// Check a backup against its `SHA256SUMS.txt`: `Ok(n)` files verified, or
+/// the files that are missing or altered. Backups made before checksums
+/// existed report `Ok(0)`.
+pub fn verify(backup: &Path) -> Result<usize, Vec<String>> {
+    let Ok(text) = fs::read_to_string(backup.join(CHECKSUMS)) else {
+        return Ok(0);
+    };
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for line in text.lines() {
+        let Some((sum, rel)) = line.split_once("  ") else {
+            continue;
+        };
+        match crate::update::sha256_file(&backup.join(rel)) {
+            Ok(actual) if actual == sum => n += 1,
+            Ok(_) => bad.push(format!("{rel} (altered)")),
+            Err(_) => bad.push(format!("{rel} (missing)")),
+        }
+    }
+    if bad.is_empty() {
+        Ok(n)
+    } else {
+        Err(bad)
+    }
+}
+
+/// Total size of the backups in `dir`, in bytes.
+pub fn total_size(dir: &Path) -> u64 {
+    list(dir).iter().map(|b| b.bytes).sum()
+}
+
+/// [`create`], keeping the `keep` newest backups.
+pub fn create_keeping(profile: &Path, dir: &Path, label: &str, keep: usize) -> io::Result<Backup> {
+    let at = now();
+    let (taken, taken_ms) = (at.as_secs(), at.as_millis());
+    let stamp = resilience::timestamp(Duration::from_secs(taken))
+        .replace(' ', "_")
+        .replace(':', "");
+    let name = if label.is_empty() {
+        stamp
+    } else {
+        format!("{stamp}-{label}")
+    };
+    let base = name;
+    let mut name = base.clone();
+    let mut path = dir.join(&name);
+    let mut n = 2;
+    while path.exists() {
+        name = format!("{base}-{n}");
+        path = dir.join(&name);
+        n += 1;
+    }
+    let partial = dir.join(format!(".{name}.partial"));
+    let _ = fs::remove_dir_all(&partial);
+    fs::create_dir_all(&partial)?;
+    let mut bytes = 0;
+    for file in FILES {
+        for suffix in ["", "-wal"] {
+            let src = profile.join(format!("{file}{suffix}"));
+            if src.is_file() {
+                bytes += fs::copy(&src, partial.join(format!("{file}{suffix}")))?;
+            }
+        }
+    }
+    for sub in DIRS {
+        let src = profile.join(sub);
+        if src.is_dir() {
+            bytes += copy_tree(&src, &partial.join(sub))?;
+        }
+    }
+    fs::write(
+        partial.join(MANIFEST),
+        format!(
+            "OxideFox profile backup\ntaken {taken}\ntaken_ms {taken_ms}\nprofile {}\nversion {}\n",
+            profile.display(),
+            env!("CARGO_PKG_VERSION")
+        ),
+    )?;
+    write_checksums(&partial)?;
+    // On disk before the rename makes the backup visible: a power cut can
+    // then only leave a `.partial` folder, never a backup with empty files.
+    sync_tree(&partial)?;
+    fs::rename(&partial, &path)?;
+    prune(dir, keep.max(1));
+    Ok(Backup {
+        name,
+        path,
+        taken,
+        bytes,
+        taken_ms,
+    })
+}
+
+/// Every backup in `dir`, newest first.
+pub fn list(dir: &Path) -> Vec<Backup> {
+    let mut out: Vec<Backup> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.path().join(MANIFEST).is_file())
+                .map(|e| {
+                    let path = e.path();
+                    let manifest = fs::read_to_string(path.join(MANIFEST)).unwrap_or_default();
+                    let field = |key: &str| -> Option<u128> {
+                        manifest
+                            .lines()
+                            .find_map(|l| l.strip_prefix(key)?.trim().parse().ok())
+                    };
+                    let taken = field("taken ").unwrap_or(0) as u64;
+                    let taken_ms = field("taken_ms ").unwrap_or(u128::from(taken) * 1000);
+                    Backup {
+                        name: e.file_name().to_string_lossy().into_owned(),
+                        bytes: dir_size(&path),
+                        path,
+                        taken,
+                        taken_ms,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| {
+        b.taken_ms
+            .cmp(&a.taken_ms)
+            .then_with(|| b.name.cmp(&a.name))
+    });
+    out
+}
+
+/// Keep the `keep` newest backups.
+pub fn prune(dir: &Path, keep: usize) {
+    for old in list(dir).into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(old.path);
+    }
+    remove_interrupted(dir, PARTIAL_GRACE);
+}
+
+/// How old a `.partial` folder must be before it counts as the leftover of
+/// an interrupted backup (and not one being written right now).
+const PARTIAL_GRACE: Duration = Duration::from_secs(3600);
+
+/// Delete the `.<name>.partial` folders that interrupted backups (power cut,
+/// crash, full disk) left behind, once older than `grace`. Returns how
+/// many were removed.
+pub fn remove_interrupted(dir: &Path, grace: Duration) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with('.') && name.ends_with(".partial")) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map_or(false, |age| age >= grace);
+        if old && fs::remove_dir_all(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Flush every file under `dir` to the disk.
+fn sync_tree(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            sync_tree(&path)?;
+        } else {
+            // Write access: Windows only flushes handles opened for writing.
+            fs::OpenOptions::new().write(true).open(&path)?.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether an automatic backup is due (none yet, or the newest is older
+/// than `interval`).
+pub fn due(dir: &Path, interval: Duration) -> bool {
+    match list(dir).first() {
+        Some(newest) => now_secs().saturating_sub(newest.taken) >= interval.as_secs(),
+        None => true,
+    }
+}
+
+/// Copy `backup` back into `profile`. The engine must be stopped. Stale
+/// SQLite journals of the restored databases are removed.
+pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
+    if !backup.join(MANIFEST).is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not an OxideFox backup", backup.display()),
+        ));
+    }
+    // Never restore a damaged copy over a working profile.
+    if let Err(bad) = verify(backup) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} is damaged ({}); choose another backup",
+                backup.display(),
+                bad.join(", ")
+            ),
+        ));
+    }
+    fs::create_dir_all(profile)?;
+    let mut bytes = 0;
+    for file in FILES {
+        let src = backup.join(file);
+        if !src.is_file() {
+            continue;
+        }
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(profile.join(format!("{file}{suffix}")));
+        }
+        bytes += fs::copy(&src, profile.join(file))?;
+        let wal = backup.join(format!("{file}-wal"));
+        if wal.is_file() {
+            bytes += fs::copy(&wal, profile.join(format!("{file}-wal")))?;
+        }
+    }
+    for sub in DIRS {
+        let src = backup.join(sub);
+        if src.is_dir() {
+            let _ = fs::remove_dir_all(profile.join(sub));
+            bytes += copy_tree(&src, &profile.join(sub))?;
+        }
+    }
+    Ok(bytes)
+}
+
+/// File (in the backups folder) holding an action requested while the
+/// browser runs, carried out by the launcher before the next engine start.
+const PENDING: &str = "pending.txt";
+
+/// A backup action waiting for the engine to stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pending {
+    /// Take a `manual` backup.
+    Backup,
+    /// Restore the named backup (after a `before-restore` safety copy).
+    Restore(String),
+}
+
+/// Queue `action` for the next engine start (replacing any earlier one).
+pub fn request(dir: &Path, action: &Pending) -> io::Result<()> {
+    if let Pending::Restore(name) = action {
+        let valid = !name.is_empty()
+            && !name.contains(['/', '\\', '\n'])
+            && !name.starts_with('.')
+            && dir.join(name).join(MANIFEST).is_file();
+        if !valid {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no backup named {name:?}"),
+            ));
+        }
+    }
+    fs::create_dir_all(dir)?;
+    let text = match action {
+        Pending::Backup => "backup\n".to_string(),
+        Pending::Restore(name) => format!("restore {name}\n"),
+    };
+    fs::write(dir.join(PENDING), text)
+}
+
+/// Where the last failed backup is recorded until one succeeds.
+const LAST_ERROR: &str = "last-error.txt";
+
+/// Remember how the last backup ended: `Some(error)` is shown on the
+/// settings page until a later backup succeeds (`None`).
+pub fn record_outcome(dir: &Path, error: Option<&str>) {
+    match error {
+        Some(err) => {
+            let _ = fs::create_dir_all(dir);
+            let stamp = crate::resilience::now_stamp();
+            let _ = fs::write(dir.join(LAST_ERROR), format!("{stamp} {err}\n"));
+        }
+        None => {
+            let _ = fs::remove_file(dir.join(LAST_ERROR));
+        }
+    }
+}
+
+/// The last backup failure (`"<when> <why>"`), if no backup succeeded since.
+pub fn last_error(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join(LAST_ERROR)).ok()?;
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| line.to_string())
+}
+
+/// The queued action, if any.
+pub fn pending(dir: &Path) -> Option<Pending> {
+    let text = fs::read_to_string(dir.join(PENDING)).ok()?;
+    let line = text.lines().next()?.trim();
+    match line.split_once(' ') {
+        Some(("restore", name)) if !name.trim().is_empty() => {
+            Some(Pending::Restore(name.trim().to_string()))
+        }
+        _ if line == "backup" => Some(Pending::Backup),
+        _ => None,
+    }
+}
+
+/// Cancel the queued action.
+pub fn cancel(dir: &Path) {
+    let _ = fs::remove_file(dir.join(PENDING));
+}
+
+/// Carry out the queued action (the engine must be stopped); returns a
+/// one-line report for the launch log.
+pub fn run_pending(profile: &Path, dir: &Path) -> Option<Result<String, String>> {
+    let action = pending(dir);
+    cancel(dir);
+    let outcome = match action? {
+        Pending::Backup => {
+            let made = create(profile, dir, "manual");
+            let error = made.as_ref().err().map(ToString::to_string);
+            record_outcome(dir, error.as_deref());
+            made.map(|b| format!("backup: {} ({})", b.path.display(), human_size(b.bytes)))
+                .map_err(|e| format!("backup failed ({e})"))
+        }
+        Pending::Restore(name) => {
+            let source = dir.join(&name);
+            let safety = if has_user_data(profile) {
+                create(profile, dir, "before-restore").map(|b| b.name)
+            } else {
+                Ok(String::new())
+            };
+            match safety {
+                Err(err) => Err(format!(
+                    "restore of {name} cancelled: the safety copy failed ({err})"
+                )),
+                Ok(saved) => restore(&source, profile)
+                    .map(|bytes| {
+                        let undo = if saved.is_empty() {
+                            String::new()
+                        } else {
+                            format!("; previous state saved as {saved}")
+                        };
+                        format!("backup: restored {name} ({}){undo}", human_size(bytes))
+                    })
+                    .map_err(|e| format!("restore of {name} failed ({e})")),
+            }
+        }
+    };
+    prune(dir, KEEP);
+    Some(outcome)
+}
+
+/// The label of a backup folder name (`2026-12-03_041500-manual` → `manual`).
+pub fn label_of(name: &str) -> &str {
+    name.splitn(3, '-')
+        .nth(2)
+        .and_then(|rest| rest.split_once('-').map(|(_, label)| label))
+        .unwrap_or("")
+}
+
+/// The Gecko version that last ran `profile` (`compatibility.ini`).
+pub fn profile_gecko_version(profile: &Path) -> Option<String> {
+    let ini = fs::read_to_string(profile.join("compatibility.ini")).ok()?;
+    ini.lines()
+        .find_map(|l| l.strip_prefix("LastVersion="))
+        .map(|v| v.split('_').next().unwrap_or(v).trim().to_string())
+}
+
+/// The version of the engine in `gecko_dir` (`application.ini`).
+pub fn engine_version(gecko_dir: &Path) -> Option<String> {
+    let ini = fs::read_to_string(gecko_dir.join("application.ini")).ok()?;
+    ini.lines()
+        .find_map(|l| l.strip_prefix("Version="))
+        .map(|v| v.trim().to_string())
+}
+
+/// Days after which `doctor` and the settings page warn that the engine may miss security fixes
+/// (Firefox ships one every four weeks).
+pub const ENGINE_STALE_DAYS: u64 = 28;
+
+/// Whole days since the Unix epoch.
+pub fn unix_days_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() / 86_400)
+        .unwrap_or(0)
+}
+
+/// Days from the engine's build (`BuildID=YYYYMMDDhhmmss` in
+/// `application.ini`) to `today` (days since the Unix epoch).
+pub fn engine_age_days(ini: &str, today: u64) -> Option<u64> {
+    let id = ini
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("BuildID="))?;
+    let year: i64 = id.get(0..4)?.parse().ok()?;
+    let month: u32 = id.get(4..6)?.parse().ok()?;
+    let day: u32 = id.get(6..8)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let built = days_from_civil(year, month, day);
+    u64::try_from(today as i64 - built).ok()
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's
+/// algorithm).
+pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Days since the engine in `gecko_dir` was built.
+pub fn engine_age(gecko_dir: &Path) -> Option<u64> {
+    let ini = fs::read_to_string(gecko_dir.join("application.ini")).ok()?;
+    engine_age_days(&ini, unix_days_now())
+}
+
+/// `1.2 MB`-style size.
+pub fn human_size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / (1u64 << 30) as f64),
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
+        b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / 1024.0),
+        b => format!("{b} B"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backups_can_go_to_an_external_drive() {
+        let data = Path::new("/home/ana/.local/share/oxidefox");
+        assert_eq!(backups_dir_in(data, ""), data.join("backups"));
+        assert_eq!(
+            backups_dir_in(data, "/media/usb"),
+            Path::new("/media/usb/OxideFox backups - oxidefox")
+        );
+        let work = Path::new("/home/ana/.local/share/oxidefox/users/Travail");
+        assert_eq!(
+            backups_dir_in(work, "/media/usb"),
+            Path::new("/media/usb/OxideFox backups - Travail")
+        );
+    }
+
+    #[test]
+    fn the_engine_age_comes_from_its_build_id() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+        let today = days_from_civil(2026, 12, 2) as u64;
+        let ini = "[App]\nVendor=Mozilla\nBuildID=20261104123456\n";
+        assert_eq!(engine_age_days(ini, today), Some(28));
+        assert_eq!(engine_age_days("BuildID=20261202000000", today), Some(0));
+        // A build "from the future" (clock off) or garbage is not an age.
+        assert_eq!(engine_age_days("BuildID=20270101000000", today), None);
+        assert_eq!(engine_age_days("BuildID=nonsense", today), None);
+        assert_eq!(engine_age_days("Version=140.0", today), None);
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("oxidefox-backup-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn interrupted_backups_are_cleaned_up_and_never_listed() {
+        let root = temp_dir("interrupted");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        // What a power cut in the middle of a backup leaves behind.
+        let leftover = dir.join(".2026-01-01_120000-auto.partial");
+        fs::create_dir_all(&leftover).unwrap();
+        fs::write(leftover.join("places.sqlite"), "").unwrap();
+        assert!(list(&dir).is_empty(), "a partial copy is not a backup");
+        // Too recent: it may be a backup being written right now.
+        assert_eq!(remove_interrupted(&dir, Duration::from_secs(3600)), 0);
+        assert_eq!(remove_interrupted(&dir, Duration::ZERO), 1);
+        assert!(!leftover.exists());
+        let taken = create_keeping(&profile, &dir, "after", 3).unwrap();
+        assert_eq!(verify(&taken.path).map(|n| n >= 2), Ok(true));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_backup_is_remembered_until_one_succeeds() {
+        let dir = temp_dir("last-error");
+        assert_eq!(last_error(&dir), None);
+        record_outcome(&dir, Some("disk full"));
+        let shown = last_error(&dir).unwrap();
+        assert!(shown.ends_with(" disk full"), "{shown}");
+        record_outcome(&dir, None);
+        assert_eq!(last_error(&dir), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn checksums_detect_altered_backups_and_restore_refuses_them() {
+        let root = temp_dir("checksums");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(profile.join("bookmarkbackups")).unwrap();
+        fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        fs::write(profile.join("bookmarkbackups/b.jsonlz4"), "bk").unwrap();
+        let taken = create_keeping(&profile, &dir, "sum", 2).unwrap();
+        assert!(taken.path.join(CHECKSUMS).is_file());
+        assert!(
+            verify(&taken.path).unwrap() >= 3,
+            "data files and the manifest"
+        );
+        assert!(total_size(&dir) >= taken.bytes);
+        fs::write(taken.path.join("places.sqlite"), "tampered").unwrap();
+        let bad = verify(&taken.path).unwrap_err();
+        assert!(bad[0].contains("places.sqlite"));
+        let err = restore(&taken.path, &profile).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "bookmarks"
+        );
+        for _ in 0..4 {
+            create_keeping(&profile, &dir, "n", 2).unwrap();
+        }
+        assert_eq!(list(&dir).len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn backup_restore_round_trip_and_pruning() {
+        let root = temp_dir("roundtrip");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(profile.join("bookmarkbackups")).unwrap();
+        assert!(!has_user_data(&profile));
+        fs::write(profile.join("places.sqlite"), "bookmarks v1").unwrap();
+        fs::write(profile.join("places.sqlite-wal"), "journal").unwrap();
+        fs::write(profile.join("logins.json"), "{}").unwrap();
+        fs::write(profile.join("bookmarkbackups/b.jsonlz4"), "bk").unwrap();
+        fs::write(profile.join("cache2"), "not saved").unwrap();
+        assert!(has_user_data(&profile));
+        assert!(due(&dir, AUTO_INTERVAL));
+
+        let first = create(&profile, &dir, "test").unwrap();
+        assert!(first.name.ends_with("-test"));
+        assert!(first.path.join("places.sqlite-wal").is_file());
+        assert!(!first.path.join("cache2").exists());
+        assert!(!due(&dir, AUTO_INTERVAL));
+        assert!(due(&dir, Duration::from_secs(0)));
+
+        fs::write(profile.join("places.sqlite"), "bookmarks v2 (broken)").unwrap();
+        fs::write(profile.join("places.sqlite-shm"), "stale").unwrap();
+        fs::remove_file(profile.join("bookmarkbackups/b.jsonlz4")).unwrap();
+        restore(&first.path, &profile).unwrap();
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "bookmarks v1"
+        );
+        assert!(!profile.join("places.sqlite-shm").exists());
+        assert!(profile.join("bookmarkbackups/b.jsonlz4").is_file());
+
+        for _ in 0..KEEP + 2 {
+            create(&profile, &dir, "").unwrap();
+        }
+        assert_eq!(list(&dir).len(), KEEP);
+        assert!(restore(&root, &profile).is_err(), "not a backup folder");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn versions_and_sizes() {
+        let root = temp_dir("versions");
+        fs::write(
+            root.join("compatibility.ini"),
+            "[Compatibility]\nLastVersion=140.0_20250101000000/20250101000000\n",
+        )
+        .unwrap();
+        fs::write(root.join("application.ini"), "[App]\nVersion=141.0\n").unwrap();
+        assert_eq!(profile_gecko_version(&root).as_deref(), Some("140.0"));
+        assert_eq!(engine_version(&root).as_deref(), Some("141.0"));
+        assert_eq!(human_size(512), "512 B");
+        assert_eq!(human_size(3 * 1024 * 1024), "3.0 MB");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn queued_actions_run_once_with_a_safety_copy() {
+        let root = temp_dir("pending");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("places.sqlite"), "v1").unwrap();
+        assert_eq!(run_pending(&profile, &dir), None, "nothing queued");
+
+        request(&dir, &Pending::Backup).unwrap();
+        assert_eq!(pending(&dir), Some(Pending::Backup));
+        let report = run_pending(&profile, &dir).unwrap().unwrap();
+        assert!(report.starts_with("backup: "), "{report}");
+        assert_eq!(pending(&dir), None, "an action runs once");
+        let first = list(&dir).remove(0);
+        assert_eq!(label_of(&first.name), "manual");
+
+        fs::write(profile.join("places.sqlite"), "v2").unwrap();
+        assert!(request(&dir, &Pending::Restore("nope".into())).is_err());
+        assert!(request(&dir, &Pending::Restore("../profile".into())).is_err());
+        request(&dir, &Pending::Restore(first.name.clone())).unwrap();
+        let report = run_pending(&profile, &dir).unwrap().unwrap();
+        assert!(report.contains("previous state saved as"), "{report}");
+        assert_eq!(
+            fs::read_to_string(profile.join("places.sqlite")).unwrap(),
+            "v1"
+        );
+        let labels: Vec<String> = list(&dir)
+            .iter()
+            .map(|b| label_of(&b.name).to_string())
+            .collect();
+        assert!(labels.contains(&"before-restore".to_string()), "{labels:?}");
+
+        request(&dir, &Pending::Backup).unwrap();
+        cancel(&dir);
+        assert_eq!(pending(&dir), None);
+        assert_eq!(
+            label_of("2026-12-03_041500-before-gecko-141.0"),
+            "before-gecko-141.0"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+}

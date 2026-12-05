@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""package-browser.py: assemble the standalone OxideFox browser (stdlib only).
+
+    python3 scripts/package-browser.py --target windows-x64 \
+        --cli target/release/oxidefox.exe \
+        --browser target/release/oxidefox-browser.exe \
+        --version v0.3.0 --out dist [--gecko-archive firefox.zip]
+
+Produces ``dist/OxideFox-<version>-<target>/`` and an archive next to it
+(``.zip`` on Windows, ``.tar.gz`` on Linux):
+
+    OxideFox(.exe)        double-click entry point (oxidefox-browser)
+    oxidefox-cli(.exe)    CLI and daemon (not "oxidefox.exe": Windows file
+                          names ignore case, so it would overwrite OxideFox.exe)
+    gecko/                the engine: Mozilla's official *unbranded* release
+                          build, renamed OxideFox, with policies in
+                          gecko/distribution/ and the oxidefox-engine.json marker
+    browser-ui/           the HUD extension
+    LISEZ-MOI.txt, LICENSE.txt
+    Installer OxideFox.cmd   Windows only: optional per-user installation
+
+The engine
+----------
+Mozilla publishes unbranded builds of every Firefox release for add-on
+developers ("add-on-devel" builds on Taskcluster). They are the same Gecko,
+built without the Firefox trademarks, and they honour
+``xpinstall.signatures.required = false``, so the unsigned HUD loads straight
+from the profile. The packager resolves the latest release build through the
+Taskcluster index, downloads it, and renames the brand strings inside
+``browser/omni.ja`` to OxideFox (window titles, menus, about dialog).
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TASKCLUSTER = "https://firefox-ci-tc.services.mozilla.com/api"
+# Platform suffix of the add-on-devel (unbranded) builds per release target.
+PLATFORM = {"windows-x64": "win64", "linux-x64": "linux64"}
+# Branches tried in order: the current release, then the ESR channels.
+BRANCHES = ["mozilla-release", "mozilla-esr140", "mozilla-esr128"]
+INDEX = {
+    target: [f"gecko.v2.{branch}.latest.firefox.{platform}-add-on-devel" for branch in BRANCHES]
+    for target, platform in PLATFORM.items()
+}
+TARGET_ARTIFACT = re.compile(r"^public/build/target\.(zip|tar\.bz2|tar\.xz)$")
+# Official Mozilla language packs bundled with the engine (installed into
+# new profiles from gecko/distribution/extensions/). English is built in.
+LANGPACKS = ["fr", "es-ES", "de", "it", "pt-BR", "nl", "pl"]
+ARCHIVE = "https://archive.mozilla.org/pub/firefox/releases"
+ARCHIVE_PLATFORM = {"windows-x64": "win64", "linux-x64": "linux-x86_64"}
+BRANDING = ROOT / "engine" / "branding"
+HUD_RUNTIME = ["manifest.json", "background", "sidebar", "devtools", "pages", "icons", "src"]
+BRAND = "OxideFox"
+
+# The CLI's name in the package. It must differ from "OxideFox" by more than
+# letter case: Windows file names are case-insensitive, and an
+# "oxidefox.exe" once silently replaced the double-click "OxideFox.exe".
+CLI_NAME = "oxidefox-cli"
+
+
+def check_case_collisions(root: Path) -> None:
+    """Fail when two entries of a folder differ only by letter case."""
+    for folder in [root, *(p for p in root.rglob("*") if p.is_dir())]:
+        seen = {}
+        for entry in folder.iterdir():
+            key = entry.name.casefold()
+            if key in seen:
+                raise SystemExit(f"package-browser: {seen[key]} and {entry.name} collide on Windows (case-insensitive names) in {folder}")
+            seen[key] = entry.name
+
+
+def pe_subsystem(path: Path) -> int:
+    """The PE optional header's Subsystem field (2: GUI, 3: console)."""
+    data = path.read_bytes()[:4096]
+    if data[:2] != b"MZ":
+        raise SystemExit(f"package-browser: {path} is not a Windows executable")
+    pe = int.from_bytes(data[0x3C:0x40], "little")
+    if data[pe : pe + 4] != b"PE\0\0":
+        raise SystemExit(f"package-browser: {path} has no PE header")
+    return int.from_bytes(data[pe + 24 + 68 : pe + 24 + 70], "little")
+
+
+def check_gui_subsystem(path: Path) -> None:
+    """The double-click entry point must be a GUI program (no console)."""
+    subsystem = pe_subsystem(path)
+    if subsystem != 2:
+        raise SystemExit(f"package-browser: {path.name} is not a GUI program (PE subsystem {subsystem}); was the CLI copied over it?")
+    log(f"entry point: {path.name} is a GUI program (no console window)")
+
+
+def log(message: str) -> None:
+    print(f"package-browser: {message}", flush=True)
+
+
+def get_json(url: str) -> dict:
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return json.load(response)
+
+
+def resolve_engine(target: str) -> tuple[str, str]:
+    """Return (download URL, description) of the newest unbranded build."""
+    errors = []
+    for namespace in INDEX[target]:
+        try:
+            task_id = get_json(f"{TASKCLUSTER}/index/v1/task/{namespace}")["taskId"]
+        except (OSError, ValueError, KeyError) as err:
+            errors.append(f"{namespace}: {err}")
+            continue
+        try:
+            url = find_target_artifact(task_id)
+        except (OSError, ValueError, KeyError, LookupError) as err:
+            errors.append(f"{namespace} (task {task_id}): {err}")
+            continue
+        return url, f"Mozilla Taskcluster task {task_id} ({namespace})"
+    raise SystemExit("no unbranded engine build found:\n  " + "\n  ".join(errors))
+
+
+def find_target_artifact(task_id: str) -> str:
+    """Return the URL of the build archive among a task's artifacts."""
+    token = None
+    while True:
+        url = f"{TASKCLUSTER}/queue/v1/task/{task_id}/artifacts"
+        if token:
+            url += f"?continuationToken={token}"
+        page = get_json(url)
+        for artifact in page.get("artifacts", []):
+            if TARGET_ARTIFACT.match(artifact["name"]):
+                return f"{TASKCLUSTER}/queue/v1/task/{task_id}/artifacts/{artifact['name']}"
+        token = page.get("continuationToken")
+        if not token:
+            raise LookupError("no public/build/target.* archive")
+
+
+def download(url: str, dest: Path) -> None:
+    log(f"downloading {url}")
+    with urllib.request.urlopen(url, timeout=600) as response, open(dest, "wb") as out:
+        shutil.copyfileobj(response, out, length=1 << 20)
+    log(f"downloaded {dest.stat().st_size / 1e6:.1f} MB")
+
+
+def extract_engine(archive: Path, dest: Path) -> None:
+    """Extract an engine archive whose top folder is `firefox/` into dest."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        name = archive.name
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(tmp_path)
+        else:
+            with tarfile.open(archive) as t:
+                t.extractall(tmp_path)
+        tops = [p for p in tmp_path.iterdir() if p.is_dir()]
+        top = next((p for p in tops if (p / "application.ini").exists()), None)
+        if top is None:
+            raise SystemExit(f"{archive} does not look like a Gecko build (no application.ini)")
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.move(str(top), str(dest))
+
+
+def rebrand_text(name: str, text: str) -> str:
+    """Replace the product names in brand.ftl / brand.properties."""
+    if name.endswith(".ftl"):
+        for key in ("-brand-shorter-name", "-brand-short-name", "-brand-full-name", "-brand-product-name"):
+            text = re.sub(rf"(?m)^({re.escape(key)}\s*=\s*).*$", rf"\g<1>{BRAND}", text)
+    else:
+        for key in ("brandShorterName", "brandShortName", "brandFullName", "brandProductName"):
+            text = re.sub(rf"(?m)^({key}\s*=\s*).*$", rf"\g<1>{BRAND}", text)
+    return text
+
+
+def rebrand_omni(omni: Path) -> int:
+    """Rewrite the brand files inside an omni.ja; returns how many changed."""
+    with zipfile.ZipFile(omni) as source:
+        entries = [(info, source.read(info.filename)) for info in source.infolist()]
+    changed = 0
+    rebuilt = io.BytesIO()
+    with zipfile.ZipFile(rebuilt, "w", zipfile.ZIP_DEFLATED) as target:
+        for info, data in entries:
+            if re.search(r"branding/brand\.(ftl|properties)$", info.filename):
+                new = rebrand_text(info.filename, data.decode("utf-8")).encode("utf-8")
+                if new != data:
+                    changed += 1
+                    data = new
+            clone = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+            clone.external_attr = info.external_attr
+            clone.compress_type = zipfile.ZIP_STORED if info.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED
+            target.writestr(clone, data)
+    if changed:
+        omni.write_bytes(rebuilt.getvalue())
+    return changed
+
+
+def install_icons(gecko: Path) -> int:
+    """Window and taskbar icons: Gecko looks them up in
+    browser/chrome/icons/default/ (main-window.ico on Windows, defaultNN.png
+    on Linux)."""
+    icons = gecko / "browser" / "chrome" / "icons" / "default"
+    icons.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for name in ("main-window.ico", "default.ico"):
+        shutil.copy(BRANDING / "oxidefox.ico", icons / name)
+        count += 1
+    for size in (16, 32, 48, 128):
+        shutil.copy(BRANDING / f"oxidefox-{size}.png", icons / f"default{size}.png")
+        count += 1
+    shutil.copy(BRANDING / "oxidefox-256.png", icons / "default256.png")
+    return count + 1
+
+
+def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | None) -> list[str]:
+    """Bundle Mozilla's signed language packs matching the engine version."""
+    dest = gecko / "distribution" / "extensions"
+    dest.mkdir(parents=True, exist_ok=True)
+    installed = []
+    for locale in LANGPACKS:
+        name = f"langpack-{locale}@firefox.mozilla.org.xpi"
+        try:
+            if local_dir is not None:
+                source = local_dir / f"{locale}.xpi"
+                if not source.exists():
+                    continue
+                shutil.copy(source, dest / name)
+            else:
+                url = f"{ARCHIVE}/{version}/{ARCHIVE_PLATFORM[target]}/xpi/{locale}.xpi"
+                with urllib.request.urlopen(url, timeout=120) as response:
+                    (dest / name).write_bytes(response.read())
+            installed.append(locale)
+        except OSError as err:
+            log(f"warning: language pack {locale} unavailable ({err})")
+    return installed
+
+
+def engine_version(gecko: Path) -> str:
+    ini = (gecko / "application.ini").read_text(encoding="utf-8", errors="replace")
+    match = re.search(r"(?m)^Version=(.+)$", ini)
+    return match.group(1).strip() if match else "unknown"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--target", required=True, choices=sorted(PLATFORM))
+    parser.add_argument("--cli", required=True, type=Path)
+    parser.add_argument("--browser", required=True, type=Path)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--gecko-archive", type=Path, help="use a local engine archive instead of downloading")
+    parser.add_argument("--langpacks-dir", type=Path, help="use local <locale>.xpi files instead of downloading")
+    parser.add_argument("--no-langpacks", action="store_true", help="ship English only")
+    args = parser.parse_args()
+
+    windows = args.target.startswith("windows")
+    exe = ".exe" if windows else ""
+    name = f"OxideFox-{args.version}-{args.target}"
+    stage = args.out / name
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+
+    # Engine.
+    engine_source = "local archive"
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = args.gecko_archive
+        if archive is None:
+            url, engine_source = resolve_engine(args.target)
+            archive = Path(tmp) / url.rsplit("/", 1)[-1]
+            download(url, archive)
+        extract_engine(archive, stage / "gecko")
+    gecko = stage / "gecko"
+    version = engine_version(gecko)
+    log(f"engine: Gecko {version} from {engine_source}")
+
+    omni = gecko / "browser" / "omni.ja"
+    try:
+        changed = rebrand_omni(omni) if omni.exists() else 0
+        log(f"brand: {changed} brand file(s) in browser/omni.ja renamed to {BRAND}")
+    except (zipfile.BadZipFile, UnicodeDecodeError, OSError) as err:
+        log(f"warning: brand strings left unchanged ({err})")
+
+    log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
+    languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
+    log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")
+
+    # Policies (written again at each launch, with the chosen daemon port) and
+    # the about-dialog customization line.
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([str(args.cli), "profile-build", tmp, "--no-extension"], check=True, stdout=subprocess.DEVNULL)
+        (gecko / "distribution").mkdir(exist_ok=True)
+        shutil.copy(Path(tmp) / "distribution" / "policies.json", gecko / "distribution" / "policies.json")
+    (gecko / "distribution" / "distribution.ini").write_text(
+        "[Global]\nid=oxidefox\nversion={}\nabout=OxideFox {} — Gecko {} by Mozilla\n".format(
+            args.version.lstrip("v"), args.version, version
+        ),
+        encoding="utf-8",
+    )
+    (gecko / "oxidefox-engine.json").write_text(
+        json.dumps(
+            {
+                "product": BRAND,
+                "gecko": version,
+                "source": engine_source,
+                "unbranded": True,
+                "accepts_unsigned": True,
+                "languages": ["en-US", *languages],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Executables, HUD, docs.
+    shutil.copy(args.browser, stage / f"OxideFox{exe}")
+    shutil.copy(args.cli, stage / f"{CLI_NAME}{exe}")
+    if windows:
+        check_gui_subsystem(stage / f"OxideFox{exe}")
+    if not windows:
+        for f in (stage / "OxideFox", stage / CLI_NAME):
+            f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    for entry in HUD_RUNTIME:
+        src = ROOT / "browser-ui" / entry
+        dst = stage / "browser-ui" / entry
+        if src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, dst)
+    shutil.copy(ROOT / "LICENSE", stage / "LICENSE.txt")
+    shutil.copy(ROOT / "THIRD-PARTY.md", stage / "THIRD-PARTY.md")
+    # Agent integrations and their documentation travel with the browser.
+    shutil.copytree(ROOT / "examples", stage / "examples", ignore=shutil.ignore_patterns("__pycache__"))
+    (stage / "docs").mkdir(exist_ok=True)
+    for doc in ("API.md", "GUIDE.fr.md", "ENTERPRISE.md"):
+        shutil.copy(ROOT / "docs" / doc, stage / "docs" / doc)
+    shutil.copytree(BRANDING, stage / "branding", ignore=shutil.ignore_patterns("*.md"))
+    langs = ", ".join(["en-US", *languages])
+    start = "Double-cliquez sur OxideFox.exe" if windows else "Lancez ./OxideFox"
+    start_en = "Double-click OxideFox.exe" if windows else "Run ./OxideFox"
+    smartscreen = (
+        "Au premier lancement, Windows SmartScreen peut afficher « Windows a\n"
+        "protégé votre ordinateur » (OxideFox n'est pas encore signé) : cliquez\n"
+        "sur « Informations complémentaires » puis « Exécuter quand même ».\n\n"
+        if windows
+        else ""
+    )
+    install_fr = (
+        "3. Facultatif : « Installer OxideFox.cmd » le copie dans\n"
+        "   %LOCALAPPDATA%\\Programs\\OxideFox (sans droits admin), avec raccourcis\n"
+        "   et désinstallation depuis Paramètres > Applications.\n"
+        if windows
+        else ""
+    )
+    install_en = (
+        "3. Optional: \"Installer OxideFox.cmd\" copies it to\n"
+        "   %LOCALAPPDATA%\\Programs\\OxideFox (no admin rights), with shortcuts\n"
+        "   and an uninstaller in Settings > Apps.\n"
+        if windows
+        else ""
+    )
+    smartscreen_en = (
+        "Windows SmartScreen may warn on the first start (OxideFox is not signed\n"
+        "yet): click \"More info\", then \"Run anyway\".\n"
+        if windows
+        else ""
+    )
+    readme = f"""OxideFox {args.version} ({args.target}): Gecko {version}
+
+FRANÇAIS
+--------
+Navigateur complet : le moteur (Gecko, édition non marquée officielle de
+Mozilla), le panneau OxideFox (HUD) et le daemon Rust sont inclus. Rien à
+installer.
+
+1. Extrayez TOUTE l'archive dans un dossier (par ex. Documents\\OxideFox).
+2. {start}.
+{install_fr}
+{smartscreen}Votre profil OxideFox est séparé de tout autre navigateur.
+Langues incluses : {langs} (la langue du système est choisie
+automatiquement).
+
+Personnaliser : bouton « Réglages » de la page de démarrage (thème,
+couleur, moteur de recherche, bloqueur de pubs, DNS chiffré, vie privée…),
+ou en ligne de commande :
+  oxidefox config show            oxidefox config set theme light
+  oxidefox doctor --fix           diagnostic complet et réparations
+  oxidefox shortcuts --desktop    raccourci sur le bureau
+  oxidefox install                installer pour vous (sans droits admin)
+  oxidefox uninstall              désinstaller (profils gardés au choix)
+  oxidefox repair                 retélécharger et réinstaller cette version
+  oxidefox profile-reset          repartir d'un profil neuf (sauvegardé)
+  oxidefox default-browser        devenir le navigateur par défaut
+  oxidefox backup [list|now|restore <nom>]   sauvegardes du profil
+  oxidefox update                 installer la dernière version
+Les préférences Gecko personnelles vont dans user-overrides.js, à côté de
+config.json (%LOCALAPPDATA%\\OxideFox sous Windows).
+Raccourcis : Alt+K barre de commandes · Alt+Shift+H panneau HUD ·
+Alt+Clic voler un élément · Alt+X audit anti-slop · Alt+T remplir le
+formulaire · Alt+Shift+Z mode Zen · DevTools > onglet « OxideFox ».
+En cas de problème : le journal est dans %LOCALAPPDATA%\\OxideFox\\launch.log
+(Windows) ou affiché dans le terminal (Linux).
+
+Toujours inclus :
+- Mises à jour en un clic (page de démarrage ou Réglages > Système) : la
+  nouvelle version est téléchargée, vérifiée (SHA-256) puis installée au
+  redémarrage ; en cas d'échec, l'ancienne version est conservée.
+- Sauvegarde automatique du profil chaque semaine et avant chaque changement
+  de moteur (favoris, historique, mots de passe, cookies, session) ; les 5
+  dernières sont gardées.
+- Mode sans échec : après deux plantages au démarrage, les préférences
+  avancées sont mises de côté et un bandeau l'indique.
+- Page de démarrage : épinglez vos sites (★), masquez-en (×), ajoutez-en (+).
+- Bouton ⚙ de la page de démarrage : fonds (aurore, océan…) ou votre photo,
+  et choix des sections affichées.
+- Au premier lancement, une page d'accueil propose thème, couleur, langue,
+  protection, moteur de recherche, fond et navigateur par défaut.
+- « Récemment fermés » sur la page de démarrage : rouvrez un onglet ou une
+  fenêtre fermés en un clic. Touche ? : tous les raccourcis clavier.
+- Bloc-notes sur la page de démarrage : à activer dans ⚙. Glissez les sites
+  épinglés pour les réordonner.
+- Recherche rapide : « !w Guadeloupe » cherche sur Wikipédia, !yt sur
+  YouTube, !gh sur GitHub, !m sur la carte OpenStreetMap.
+- Réglages > Système > « Ouvrir le dossier » / « Voir le journal » : profil,
+  sauvegardes et journaux en un clic ; « Copier le diagnostic » pour
+  signaler un problème.
+- Plusieurs profils (Perso, Travail…) : Réglages > Système > Profils
+  OxideFox. Chacun a ses favoris, mots de passe et réglages, et son
+  raccourci « OxideFox (Travail) ». En ligne de commande :
+  « oxidefox users new Travail ».
+- Onglets conteneurs (clic droit sur +) et traduction des pages sur
+  l'ordinateur, sans rien envoyer en ligne.
+- Venir de Firefox : fermez les deux navigateurs puis lancez
+  « oxidefox import-firefox » (favoris, mots de passe, cookies…).
+- Aide : touche F1 dans le navigateur, et docs/GUIDE.fr.md dans ce dossier.
+  Agents IA : docs/API.md et examples/mcp. Entreprise : docs/ENTERPRISE.md.
+
+ENGLISH
+-------
+A complete browser: the engine (Gecko, Mozilla's official unbranded build),
+the OxideFox HUD and the Rust daemon are included. Nothing to install.
+
+1. Extract the WHOLE archive into a folder.
+2. {start_en}.
+{install_en}
+{smartscreen_en}
+Languages: {langs}. Settings: the start page's "Settings" button, or
+`oxidefox config`, `oxidefox doctor`, `oxidefox shortcuts --desktop`,
+`oxidefox profile-reset`, `oxidefox default-browser`, `oxidefox backup`,
+`oxidefox update`, `oxidefox repair`, `oxidefox users new Work` (separate profiles, each with
+its own shortcut; also in Settings > System), `oxidefox import-firefox`
+(bookmarks, passwords, cookies from Firefox). Personal Gecko prefs:
+user-overrides.js next to config.json. Built in: one-click verified updates
+(installed at restart, rolled back on failure), verified profile backups
+(weekly by default), a safe mode after two start-up crashes, and pinned
+sites on the start page. Help: F1 in the browser, docs/GUIDE.fr.md,
+docs/API.md (daemon API), examples/mcp (MCP server for AI agents),
+docs/ENTERPRISE.md (admin-policies.json).
+
+Engine: Gecko {version} from {engine_source}. Gecko is licensed under the
+Mozilla Public License 2.0, like OxideFox.
+"""
+    readme = re.sub(r"\boxidefox (?=(config|doctor|shortcuts|profile-reset|default-browser|backup|update|users|import-firefox|install|uninstall)\b)", f"{CLI_NAME} ", readme)
+    (stage / "LISEZ-MOI.txt").write_text(readme.replace("\n", "\r\n") if windows else readme, encoding="utf-8", newline="")
+    if windows:
+        # Double-click installer: per-user copy, no admin rights (see
+        # `oxidefox install`). `pause` keeps the result readable.
+        (stage / "Installer OxideFox.cmd").write_text(
+            "@echo off\r\nchcp 65001 >nul\r\n"
+            f'"%~dp0{CLI_NAME}.exe" install --desktop\r\n'
+            "pause\r\n",
+            encoding="utf-8",
+            newline="",
+        )
+
+    check_case_collisions(stage)
+
+    # Archive.
+    if windows:
+        archive_path = args.out / f"{name}.zip"
+        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for path in sorted(stage.rglob("*")):
+                if path.is_file():
+                    z.write(path, Path(name) / path.relative_to(stage))
+    else:
+        archive_path = args.out / f"{name}.tar.gz"
+        with tarfile.open(archive_path, "w:gz", compresslevel=9) as t:
+            t.add(stage, arcname=name)
+    log(f"archive: {archive_path} ({archive_path.stat().st_size / 1e6:.1f} MB)")
+    print(stage)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

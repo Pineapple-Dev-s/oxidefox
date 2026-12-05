@@ -1,16 +1,24 @@
 [package]
 name = "oxidefox-cli"
-description = "The OxideFox command-line interface: status, capabilities, profile-build, and serve."
+description = "The OxideFox command-line interface and desktop launcher."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+default-run = "oxidefox"
 
 [dependencies]
 oxidefox-protocol = { path = "../oxidefox-protocol" }
 oxidefox-daemon = { path = "../oxidefox-daemon" }
 
+[lib]
+path = "src/lib.rs"
+
 [[bin]]
 name = "oxidefox"
 path = "src/main.rs"
+
+[[bin]]
+name = "oxidefox-browser"
+path = "src/bin/oxidefox-browser.rs"

@@ -7,6 +7,10 @@
 #   2. JS / UI unit tests (node --test browser-ui/tests/*.test.mjs)
 #   3. Rust workspace tests (cargo test --workspace --offline)
 #   4. CLI smoke test (oxidefox profile-build, then cleanup)
+#   5. Rust <-> UI parity (node scripts/parity.mjs against `oxidefox exec`)
+#   6. HUD <-> daemon end to end over a real WebSocket (scripts/hud-e2e.mjs)
+#   7. Launcher dry run (scripts/launch-gecko.sh --dry-run)
+#   8. Workbench static site build and link check (node scripts/build-site.mjs)
 #
 # On machines without a system Rust toolchain, this script transparently uses
 # the zero-network /tmp/oxidefox-rust shim documented in AGENTS.md.
@@ -38,7 +42,7 @@ else
 fi
 
 # --- 1. Slot boundaries -----------------------------------------------------
-step "1/4  Slot-boundary integrity"
+step "1/8  Slot-boundary integrity"
 if command -v node >/dev/null 2>&1; then
   if node scripts/check-slot-boundaries.mjs; then pass "slot boundaries intact"; else fail "slot-boundary check failed"; fi
 else
@@ -46,7 +50,7 @@ else
 fi
 
 # --- 2. JS / UI tests -------------------------------------------------------
-step "2/4  JS / UI unit tests"
+step "2/8  JS / UI unit tests"
 if command -v node >/dev/null 2>&1; then
   if node --test browser-ui/tests/*.test.mjs; then pass "JS / UI tests passed"; else fail "JS / UI tests failed"; fi
 else
@@ -54,7 +58,7 @@ else
 fi
 
 # --- 3. Rust workspace tests ------------------------------------------------
-step "3/4  Rust workspace tests"
+step "3/8  Rust workspace tests"
 if "${RUST_ENV[@]}" cargo test --workspace --offline; then
   pass "Rust workspace tests passed"
 else
@@ -62,11 +66,13 @@ else
 fi
 
 # --- 4. CLI smoke test ------------------------------------------------------
-step "4/4  CLI profile-build smoke test"
+step "4/8  CLI profile-build smoke test"
 PROFILE_DIR="/tmp/oxidefox-prof-test-$$"
-if "${RUST_ENV[@]}" cargo run -q -p oxidefox-cli --offline -- profile-build "$PROFILE_DIR"; then
-  if [[ -f "$PROFILE_DIR/user.js" && -f "$PROFILE_DIR/chrome/userChrome.css" && -f "$PROFILE_DIR/chrome/userContent.css" && -f "$PROFILE_DIR/policies.json" ]]; then
-    pass "profile-build produced user.js, userChrome.css, userContent.css, policies.json"
+if "${RUST_ENV[@]}" cargo run -q -p oxidefox-cli --offline -- profile-build "$PROFILE_DIR" >/dev/null; then
+  if [[ -f "$PROFILE_DIR/user.js" && -f "$PROFILE_DIR/chrome/userChrome.css" && -f "$PROFILE_DIR/chrome/userContent.css" \
+     && -f "$PROFILE_DIR/distribution/policies.json" && -f "$PROFILE_DIR/oxidefox-profile.json" \
+     && -f "$PROFILE_DIR/extensions/oxidefox@oxidefox.dev" ]]; then
+    pass "profile-build produced user.js, userChrome.css, userContent.css, distribution/policies.json, the HUD proxy"
   else
     fail "profile-build did not produce all expected files"
   fi
@@ -75,10 +81,50 @@ else
   fail "CLI profile-build smoke test failed"
 fi
 
-# --- Optional formatting check ---------------------------------------------
+# --- 5. Rust <-> UI parity --------------------------------------------------
+step "5/8  parity: Rust daemon vs UI executeSample (scripts/parity.mjs)"
+if "${RUST_ENV[@]}" cargo build -q -p oxidefox-cli --offline && node scripts/parity.mjs; then
+  pass "Rust and UI slots return identical JSON"
+else
+  fail "Rust/UI parity check failed"
+fi
+
+# --- HUD <-> daemon end to end ----------------------------------------------
+step "6/8  e2e: HUD daemon client <-> oxidefox serve over WebSocket (scripts/hud-e2e.mjs)"
+if node scripts/hud-e2e.mjs; then
+  pass "the HUD reaches the Rust daemon; origin and host guards hold"
+else
+  fail "HUD <-> daemon end-to-end check failed"
+fi
+
+# --- Launcher ---------------------------------------------------------------
+step "7/8  launch: scripts/launch-gecko.sh --dry-run"
+if bash -n scripts/launch-gecko.sh && bash scripts/launch-gecko.sh --dry-run --binary firefox >/dev/null 2>&1; then
+  pass "launcher parses and plans profile-build, serve, Gecko, install-addon"
+else
+  fail "launcher dry run failed"
+fi
+
+# --- Static site build ------------------------------------------------------
+step "8/8  site: Workbench static build + link check (scripts/build-site.mjs)"
+if node scripts/build-site.mjs --out target/site-verify; then
+  pass "workbench site builds and every relative link resolves"
+  rm -rf target/site-verify
+else
+  fail "workbench site build failed"
+fi
+
+# --- Formatting check ------------------------------------------------------
+# Optional locally (the PyPI shim ships no rustfmt; see scripts/bootstrap-rust.sh
+# --fmt), mandatory when OXIDEFOX_REQUIRE_FMT=1 (CI sets it).
 if "${RUST_ENV[@]}" cargo fmt --version >/dev/null 2>&1; then
-  step "bonus  cargo fmt --check"
-  if "${RUST_ENV[@]}" cargo fmt --check; then pass "rustfmt clean"; else fail "rustfmt reported formatting differences"; fi
+  step "fmt  cargo fmt --check"
+  if "${RUST_ENV[@]}" cargo fmt --check; then pass "rustfmt clean"; else fail "rustfmt reported formatting differences (run: cargo fmt)"; fi
+elif [[ "${OXIDEFOX_REQUIRE_FMT:-0}" == "1" ]]; then
+  step "fmt  cargo fmt --check"
+  fail "rustfmt is required (OXIDEFOX_REQUIRE_FMT=1) but not installed"
+else
+  echo; echo "    - rustfmt not installed; skipping format check (bash scripts/bootstrap-rust.sh --fmt)"
 fi
 
 echo

@@ -12,6 +12,6 @@ pub mod types;
 
 pub use json::Json;
 pub use types::{
-    AuditIssue, CapabilityInfo, CssRuleSlice, ConsoleTrap, DomNodeCapture, HealthReport,
+    AuditIssue, CapabilityInfo, ConsoleTrap, CssRuleSlice, DomNodeCapture, HealthReport,
     NetworkRecord, RpcRequest, RpcResponse, SkillBlueprint,
 };

@@ -14,7 +14,7 @@ isolated capability slots** that both humans and AI agents can drive.
 │ 2 · Privileged Browser HUD & 15 UI Capabilities         │
 │    browser-ui/ · manifest.json · content · devtools    │
 └─────────────────────────────────────────────────────────┘
-                          ↕  JSON-RPC (line-oriented TCP)
+                          ↕  JSON-RPC 2.0 · WebSocket / HTTP / line TCP on 127.0.0.1:9477
 ┌─────────────────────────────────────────────────────────┐
 │ 3 · Zero-Dep Multi-Threaded Rust Daemon                │
 │    CapabilityRegistry · RingBuffer<T> · m01–m15        │
@@ -28,22 +28,78 @@ isolated capability slots** that both humans and AI agents can drive.
 
 ## Layer 1 — Hardened Gecko Runtime (`engine/`)
 
-- `engine/prefs/oxidefox-hardened.js` applies
-  60+ documented preferences: zero telemetry/studies/Pocket/ads, WebRender
-  pinned to 120 Hz, WebGPU enabled, remote DevTools restricted to loopback.
-- `engine/policies/policies.json` enforces enterprise anti-bloat policies.
+- `engine/prefs/oxidefox-hardened.js` applies documented preferences: zero
+  telemetry/studies/Pocket/ads, WebRender pinned to 120 Hz, WebGPU enabled,
+  `userChrome.css` enabled, the Remote Debugging Protocol enabled without a
+  prompt (it only listens when launched with `--start-debugger-server`, on
+  loopback), and unsigned side-loading allowed where the channel permits it.
+- `engine/policies/policies.json` enforces enterprise anti-bloat policies and
+  allows the HUD extension.
 - `engine/chrome/userChrome.css` and
   `engine/chrome/slots/m15-vertical-zen-chrome.css` provide the Obsidian /
-  Rust Oxide industrial chrome.
-- `scripts/launch-gecko.sh` generates a profile via the CLI and launches an
-  isolated `--no-remote --profile` Firefox instance.
+  Rust Oxide industrial chrome; `engine/chrome/userContent.css` styles
+  internal pages.
+- `oxidefox profile-build <dir>` (`crates/oxidefox-cli/src/profile.rs`) writes
+  a complete profile from those sources: `user.js` (+ a generated block with
+  the RDP and daemon ports), `chrome/userChrome.css` with the m15 sheet
+  inlined, `chrome/userContent.css`, `distribution/policies.json` (with a
+  `3rdparty` block that hands the daemon port to the HUD through
+  `browser.storage.managed`), `oxidefox-profile.json`, and an
+  `extensions/oxidefox@oxidefox.dev` proxy file pointing at `browser-ui/`.
+- `scripts/launch-gecko.sh` runs the whole browser: build the CLI, build the
+  profile, start the daemon (unless one already answers), launch an isolated
+  `--no-remote --profile` Gecko with `--start-debugger-server 9478`
+  (loopback-only through `devtools.debugger.force-local`), install the HUD as a temporary add-on over RDP
+  (`oxidefox install-addon`, `crates/oxidefox-cli/src/rdp.rs`), and stop the
+  daemon when the browser exits. `--install-policies` copies the policies
+  next to the binary, the only place Firefox reads them from.
+
+### Ports
+
+| Port | Owner | Transports |
+| --- | --- | --- |
+| 9477 | `oxidefox serve` | JSON-RPC over line TCP, WebSocket (`ws://127.0.0.1:9477/`), HTTP (`GET /health`, `POST /rpc`) |
+| 9478 | Gecko | Remote Debugging Protocol (`--start-debugger-server`), used by `install-addon` |
 
 ## Layer 2 — Privileged Browser HUD (`browser-ui/`)
 
-A Gecko-compatible WebExtension plus a standalone workbench.
+A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
 
-- `browser-ui/manifest.json` declares background, content script, devtools
-  panel, sidebar, and keyboard commands.
+- `browser-ui/manifest.json` declares the background page, the content
+  script, the sidebar (also the options page), the DevTools page, the
+  browser action, and the keyboard commands (Alt+K command bar,
+  Alt+Shift+H sidebar, Alt+Shift+C steal, Alt+Shift+S skill, Alt+X X-ray,
+  Alt+T test data, Alt+Shift+Z zen).
+- `browser-ui/src/hud/` is the HUD runtime:
+  - `protocol.mjs` — the message types and the run plan that routes each of
+    the 24 m11 commands to the page, the background, a panel, or DevTools.
+  - `daemon-client.mjs` — `HudDaemon`, a resilient WebSocket JSON-RPC client
+    with back-off reconnects, latency and health tracking, and an
+    in-process fallback (`localDispatch`, the same table as `server.rs`), so
+    every slot keeps working when the daemon is down.
+  - `background.mjs` (loaded by `background/background.html`) — the hub:
+    owns the daemon link, runs privileged commands (origin nuke via
+    `browsingData`, port scan, zen fullscreen, screenshots), forwards page
+    commands to the tab (injecting the content script on demand), stores
+    m01 captures and settings in `storage.local`, groups real tabs for m13,
+    and installs the context menus.
+  - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
+    root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
+    into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05
+    tweaks, the m07 frame radar, m09 snippet insertion, the m10 opt-in
+    consent flow, the m12 live X-ray, m14 form filling, and the m11 command
+    bar (Ctrl/Cmd+K on local origins, Alt+K everywhere).
+  - `devtools-bridge.mjs` — HAR → m08 `NetworkRecord` conversion and the
+    page-world console hook used by the DevTools panel.
+- `browser-ui/sidebar/` — daemon status, the m11 command list, the m15 tab
+  rail and telemetry bar (fed by a real one-second IPC ping), the 15 slots,
+  the m04 onion skin (from `tabs.captureVisibleTab`), m13 workspaces, m01
+  captures, and settings.
+- `browser-ui/devtools/` — the OxideFox DevTools panel: m08 code generation
+  from real network traffic, the m03 console pipe on the inspected page, and
+  a raw daemon console.
+- `browser-ui/pages/sync-wall.html` — the m06 responsive wall for the active
+  tab.
 - `browser-ui/src/core/` holds the shared engine:
   - `daemon-bridge.mjs` — transport-agnostic JSON-RPC client (WebSocket or
     in-process).
@@ -53,8 +109,17 @@ A Gecko-compatible WebExtension plus a standalone workbench.
   - `slot-registry.mjs` — imports and validates the 15 UI capability modules.
 - `browser-ui/src/capabilities/m01-*/index.mjs` … `m15-*/index.mjs` — one
   module per slot, each with `ping`, `describe`, and `execute_sample`.
-- `browser-ui/workbench/index.html` — a self-contained, openable demo of the
-  full OxideFox interface.
+- `browser-ui/workbench/` — the live site (deployed to GitHub Pages). It has
+  no build step and no dependencies: `index.html` loads `app.mjs`, which
+  imports the slot registry and routes JSON-RPC frames through
+  `DaemonBridge` + `InProcessTransport` with the same dispatch as
+  `server.rs`. Its chrome is m15 (`createZenChrome`), its telemetry is m07
+  (`createFrameProfiler`) and m12, and Cmd/Ctrl+K is the m11 `CommandBar`.
+  `demos.mjs` mounts one live demo per slot from the slot's exported API;
+  `highlights.mjs` holds the pure, tested summary logic; `demo-page.html`
+  and `fixtures/` are same-origin targets for the demos.
+  `scripts/serve-workbench.mjs` serves it locally and
+  `scripts/build-site.mjs` builds and link-checks the Pages artifact.
 
 ## Layer 3 — Zero-Dep Rust Daemon (`crates/`)
 
@@ -62,18 +127,26 @@ A Gecko-compatible WebExtension plus a standalone workbench.
   strongly-typed message structs: `RpcRequest`, `RpcResponse`,
   `DomNodeCapture`, `CssRuleSlice`, `ConsoleTrap`, `NetworkRecord`,
   `SkillBlueprint`, `AuditIssue`, `CapabilityInfo`, `HealthReport`.
-- `oxidefox-daemon` — a `std::net` TCP server with:
+- `oxidefox-daemon` — a `std::net` server (`server.rs`) that sniffs each
+  connection: line-delimited JSON-RPC, an RFC 6455 WebSocket upgrade
+  (`ws.rs`, std-only SHA-1/base64), or plain HTTP. Every non-line request
+  must carry a loopback `Host` (else `421`, against DNS rebinding) and either
+  no `Origin`, a `moz-extension://`/`chrome-extension://` origin, or one
+  passed with `--allow-origin` (else `403`). It also has:
   - `CapabilityRegistry` — stores `Arc<dyn CapabilityHandler>` keyed by slot
     ID. The `CapabilityHandler` trait is `Send + Sync`.
   - `RingBuffer<T>` — a bounded, thread-safe buffer (`Arc<Mutex<...>>`) that
     guarantees a flat memory footprint.
   - `capabilities/m01_*.rs` … `m15_*.rs` — the 15 pre-wired slots, each
     answering `ping`, `describe`, and `execute_sample`.
-- `oxidefox-cli` — `status`, `capabilities`, `profile-build`, and `serve`.
+- `oxidefox-cli` — `status`, `capabilities`, `profile-build`, `serve`
+  (loopback-only `--bind`), `call` (one JSON-RPC request, `--wait` for a
+  starting daemon), `install-addon` (a std-only RDP client), and `exec`.
 
 ### The JSON-RPC contract
 
-Requests and responses are single-line JSON documents:
+Requests and responses are single JSON documents (one per line on raw TCP,
+one per text frame on WebSocket, one per body on HTTP):
 
 ```jsonc
 // Request
@@ -86,6 +159,100 @@ Requests and responses are single-line JSON documents:
 Methods: `ping`, `health.status`, `capability.list`, `capability.describe`,
 `capability.ping`, `capability.execute`. Error codes follow JSON-RPC 2.0
 (`-32700` parse error, `-32601` method not found, `-32602` invalid params).
+
+#### Shared daemon state
+
+Two slot features keep state in the daemon (`DaemonState` in `lib.rs`),
+shared by every connection and lost when the daemon stops:
+
+| Method | Params | Result |
+|---|---|---|
+| `traps.push` | `{ traps: [trap, …] }` or `{ trap }`, optional `pageOrigin` | `{ stored, collapsed, dropped, seq }` — the HUD's m03 pipe forwards each new error; the m03 pipeline redacts secrets and collapses repeats against what is already stored |
+| `traps.recent` | `{ after?, limit? }` (default 50) | `{ traps: [{ …, seq }], seq, evicted }` — agents poll with `after` set to the last `seq` they saw; the log is a 256-entry ring buffer |
+| `vault.upsert` | `{ entry }` (an m02 `{ vaultEntry }` is accepted) | `{ name, count, warnings }` — adds or replaces an m09 entry; the HUD's "Save to vault" also lands here |
+| `vault.remove` | `{ name }` (case-insensitive) | `{ removed, count }` |
+| `vault.search` | `{ query, kind?, limit?, pinned?, recent? }` | the m09 search result (fuzzy-ranked built-in and saved entries) |
+
+#### Host methods (launcher only)
+
+An embedding program can add methods through `Server::with_host_methods`.
+They are consulted only for names the contract above does not define, so
+they extend the wire contract but never change it. The OxideFox launcher
+(`oxidefox launch`, `OxideFox.exe`) uses this to serve the settings page
+(`crates/oxidefox-cli/src/browser_host.rs`):
+
+| Method | Params | Result |
+|---|---|---|
+| `browser.info` | — | version, engine, bundled, profile, config path, daemon port, `restartNeeded`, `safeMode` |
+| `browser.config.get` | — | `{ path, config, warnings, keys: [{ key, values, help, options? }], restartNeeded }` |
+| `browser.config.set` | `{ "values": { key: value, … } }` | the same snapshot; `-32602` and nothing written when a value is invalid |
+| `browser.config.reset` | — | the snapshot with the defaults |
+| `browser.restart` | — | `{ "restarting": true }`: the HUD then closes the windows and the launcher starts Gecko again with the new settings |
+| `browser.default.get` | — | `{ supported, isDefault }` |
+| `browser.default.set` | — | `{ isDefault, confirmInSettings }` |
+| `browser.backup.list` | — | `{ backups: [{ name, label, taken, bytes }], pending }` (newest first) |
+| `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; the action runs before the next engine start, while the SQLite files are closed |
+| `browser.update.get` | — | `{ state, message, pending, current, supported }`; `state` is `idle`, `checking`, `downloading`, `ready`, `uptodate` or `error` |
+| `browser.update.start` | — | starts check → download → SHA-256 check → staging in the background; poll `browser.update.get` |
+| `browser.folder.open` | `{ which: "data" \| "log" }` | `{ opened, path }` — shows the data folder or the launch log in the system file manager |
+| `browser.tor.get` · `browser.tor.open` | — · `{ url? }` | `{ found, path, download }` · `{ opened, path }` — hands an `http(s)` page to the separately installed, official Tor Browser |
+| `browser.users.get` | — | `{ current, users, canOpen }` — the OxideFox profiles (`current: null` is the main one) |
+| `browser.users.create` | `{ name }` | like `browser.users.get` plus `created` — a new profile with free ports and Start-menu / desktop shortcuts |
+| `browser.users.open` | `{ name }` (`"default"`: the main profile) | `{ opened }` — starts OxideFox on that profile |
+
+`-32010` means the settings file could not be written. A daemon started with
+`oxidefox serve` has no host methods and answers `-32601`.
+
+### The m01 selector algorithm
+
+`selectorFromPath` (`browser-ui/src/core/dom-distiller.mjs`) and its Rust
+twin (`m01_element_stealer.rs`) give the same selector for the same capture,
+which the parity test checks. The walk starts at the stolen element and goes
+up at most six levels, stopping at `body`:
+
+1. A **stable id** anchors the selector and ends the walk. An id is stable
+   when it is at most 64 characters long, has no `:` (React `useId`), does
+   not start with a digit and has no run of four or more digits.
+2. Otherwise the level uses up to **two stable classes**, skipping `ox-*`
+   (the HUD's own), CSS-in-JS hashes (`css-`, `sc-`, `jsx-`, `emotion-`,
+   `svelte-`, `astro-` followed by a token with a digit) and CSS-module
+   suffixes (`Card__3xk9P`).
+3. With no stable class, a **test hook** pins the level: `data-testid`,
+   `data-test`, `data-cy`, `data-qa`, then `data-id`.
+4. Without a test hook, `:nth-of-type(n)` is added when the parent has
+   several children with the same tag.
+
+The levels are joined with `>`. Inside shadow DOM the selector is computed
+within the shadow root and prefixed with the host's own selector and `>>>`
+(`deepSelector`), so agents know where to pierce.
+
+## Memory
+
+OxideFox is tuned to use less memory than a stock Firefox, without
+breaking sites. The `memory` setting (`standard`, `saver` by default,
+`extreme`) writes Gecko prefs through `personalize::memory_prefs`:
+
+- **saver** — no spare pre-launched content process, no preloaded new tab,
+  no tab warming, no page thumbnails, no local AI engine or Firefox Suggest
+  data, a back/forward cache of two pages, shorter undo lists, no process
+  kept alive for closed sites, no link prefetching or speculative
+  connections, the refresh driver at the display's rate, and tabs unloaded
+  early when the system runs low on memory.
+- **extreme** — also two shared content processes (none kept idle), site
+  isolation only for high-value sites (those you log in to, as on Android),
+  no back/forward page cache, no background reader-mode parsing and a 256 MB
+  image cache.
+
+`tab_sleep` (`off`, `10m`, `30m` by default, `1h`, `4h`) makes the HUD
+discard background tabs that have not been used for that long — never the
+pinned ones, those playing sound or those sharing the camera, microphone or
+screen. They reload on click.
+
+The HUD itself costs almost nothing per tab: the background page registers a
+small loader (`content-loader.js`) that imports the HUD modules only on
+local dev servers or on first use (a shortcut, a menu, the Alt key), and in
+`extreme` only on local dev servers. The daemon is a single std-only process
+whose threads use small stacks; `health.status` reports its resident memory.
 
 ## Layer 4 — AI Coding Agents
 

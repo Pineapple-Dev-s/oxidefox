@@ -1,0 +1,528 @@
+/* OxideFox settings page (on top of start.css). */
+
+main.settings {
+  align-items: stretch;
+  gap: var(--ox-space-4);
+  margin-top: 4vh;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+fieldset {
+  border: 1px solid var(--ox-hairline);
+  border-radius: 12px;
+  background: var(--ox-carbon);
+  margin: 0 0 var(--ox-space-4);
+  padding: var(--ox-space-2) var(--ox-space-4);
+}
+
+legend {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ox-muted);
+  padding: 0 6px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr minmax(180px, 260px);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row label {
+  font-size: 14px;
+}
+
+.row small {
+  display: block;
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.row.wide {
+  grid-template-columns: 1fr;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ox-titanium);
+  background: var(--ox-obsidian);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 7px 9px;
+}
+
+textarea {
+  font-family: var(--ox-font-mono);
+  min-height: 90px;
+}
+
+select:focus,
+input:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+}
+
+.colour {
+  display: flex;
+  gap: 8px;
+}
+
+.colour input[type="color"] {
+  width: 44px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-obsidian);
+}
+
+.switch {
+  justify-self: end;
+  width: 42px;
+  height: 24px;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--ox-hairline);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ox-titanium);
+  transition: transform 0.15s;
+}
+
+.switch:checked {
+  background: var(--ox-accent);
+}
+
+.switch:checked::after {
+  transform: translateX(18px);
+  background: var(--ox-on-accent);
+}
+
+.row.invalid input,
+.row.invalid textarea {
+  border-color: #ef4444;
+}
+
+.row small.problem {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.badge {
+  border: 1px solid var(--ox-accent);
+  border-radius: 999px;
+  color: var(--ox-accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+#advanced-details > summary {
+  cursor: pointer;
+  padding: var(--ox-space-2) 0;
+  color: var(--ox-muted);
+}
+
+#advanced-details > summary:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--ox-obsidian);
+}
+
+.actions .spacer {
+  flex: 1;
+}
+
+.actions button {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.actions button.primary {
+  background: var(--ox-accent);
+  border-color: var(--ox-accent);
+  color: var(--ox-on-accent);
+  font-weight: 600;
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.row small.warning {
+  color: var(--ox-amber);
+}
+
+.banner {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  font-size: 13px;
+}
+
+.banner[data-kind="error"] {
+  border-color: #ef4444;
+}
+
+.banner[data-kind="ok"] {
+  border-color: var(--ox-green);
+}
+
+/* The state is never told by colour alone (colour-blind users). */
+.banner[data-kind="error"]::before {
+  content: "✕ ";
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.banner[data-kind="ok"]::before {
+  content: "✓ ";
+  color: var(--ox-green);
+  font-weight: 700;
+}
+
+.banner code {
+  font-family: var(--ox-font-mono);
+  user-select: all;
+  white-space: pre-line;
+}
+
+button.inline {
+  justify-self: end;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-accent);
+  background: transparent;
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+button.inline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stack {
+  display: grid;
+  gap: 6px;
+}
+
+#backups .hint {
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+
+.backups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.backups li strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.backups li small {
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.backups li.pending small {
+  color: var(--ox-accent);
+}
+
+.backups li.empty {
+  color: var(--ox-muted);
+  font-size: 13px;
+}
+
+#backups .row small {
+  margin: 0;
+}
+
+.actions .file-button {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.actions .file-button:hover,
+.actions .file-button:focus-within {
+  border-color: var(--ox-accent);
+}
+
+.actions .file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+#filter {
+  margin-left: auto;
+  width: min(260px, 45vw);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+#filter:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+}
+
+/* While filtering, the last visible row of a section has no separator. */
+.row:not(:has(~ .row:not([hidden]))) {
+  border-bottom: 0;
+}
+
+.row.with-buttons {
+  /* The label keeps room for its text when there are many buttons. */
+  grid-template-columns: minmax(12em, 1fr) minmax(0, auto);
+}
+
+.row .buttons {
+  justify-self: end;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.row .buttons button {
+  white-space: nowrap;
+}
+
+.row .vault-import {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+/* Visually hidden but still reachable with the keyboard. */
+.row .vault-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.row .vault-import:hover,
+.row .vault-import:focus-within {
+  border-color: var(--ox-accent);
+}
+
+.row .buttons button.inline {
+  justify-self: auto;
+}
+
+.row small a {
+  color: var(--ox-accent);
+}
+
+/* ---- Section jump bar ---- */
+
+.jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0;
+  margin: 8px 0 12px;
+  background: color-mix(in srgb, var(--ox-obsidian) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.jump:empty {
+  display: none;
+}
+
+.jump a {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.jump a:hover,
+.jump a.current {
+  color: var(--ox-titanium);
+  border-color: var(--ox-accent);
+}
+
+fieldset[id] {
+  scroll-margin-top: 64px;
+}
+
+/* ---- Profiles ---- */
+
+.row.profiles {
+  grid-template-columns: 1fr;
+}
+
+.row.profiles .buttons {
+  justify-self: start;
+  justify-content: flex-start;
+}
+
+.row.profiles .buttons select,
+.row.profiles .buttons input {
+  width: auto;
+  min-width: 0;
+}
+
+.row.profiles .buttons input {
+  width: 15em;
+}
+
+/* A setting that takes effect without a restart. */
+.row small.live {
+  color: var(--ox-accent);
+}
+
+/* A changed setting: its default and a one-click reset. */
+.row small.default {
+  color: var(--ox-muted);
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ox-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.link:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 2px;
+}
+
+/* ---- In-page confirmations (instead of confirm()/prompt()) ---- */
+
+.ask p {
+  margin: 0 0 var(--ox-space-3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ask input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.ask .primary.danger {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+
+/* ---- Update history (Settings > System > Updates) ---- */
+
+.update-history {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.update-history summary {
+  cursor: pointer;
+}
+
+.update-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-family: var(--ox-mono, ui-monospace, monospace);
+}

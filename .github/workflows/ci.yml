@@ -15,15 +15,213 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Rust (stable, no network crates needed)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Verify
         run: bash scripts/verify.sh
+        env:
+          OXIDEFOX_REQUIRE_FMT: "1"
+
+  windows:
+    name: Windows (Rust tests · release build · launcher dry run)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Rust tests
+        shell: bash
+        run: |
+          # Failures are also raised as one annotation, readable from the
+          # checks API without downloading the job log.
+          if ! cargo test --workspace --offline --no-fail-fast > "$RUNNER_TEMP/rust-tests.log" 2>&1; then
+            cat "$RUNNER_TEMP/rust-tests.log"
+            summary=$(grep -E -A6 "^---- |panicked at|^error(\[|:)" "$RUNNER_TEMP/rust-tests.log" | head -80 | sed -e 's/%/%25/g' -e 's/\r//' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Rust tests failed on Windows::${summary}"
+            exit 1
+          fi
+          tail -n 3 "$RUNNER_TEMP/rust-tests.log"
+
+      - name: JS / UI tests
+        shell: bash
+        run: node --test browser-ui/tests/*.test.mjs
+
+      - name: Release build and smoke test
+        shell: bash
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          ./target/release/oxidefox.exe capabilities
+          ./target/release/oxidefox.exe profile-build "$RUNNER_TEMP/profile"
+          test -f "$RUNNER_TEMP/profile/distribution/policies.json"
+          node scripts/hud-e2e.mjs target/release/oxidefox.exe
+
+      - name: Stage and dry-run the Windows launcher
+        shell: powershell
+        run: |
+          node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/release/oxidefox.exe --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
+
+  browser:
+    permissions:
+      contents: read
+      checks: write
+    name: Real browser · ${{ matrix.target }} (system Firefox + standalone OxideFox)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            exe: ""
+          - os: windows-latest
+            target: windows-x64
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: cargo build --release --offline -p oxidefox-cli
+
+      - name: HUD inside the runner's Firefox (installed over RDP)
+        shell: bash
+        run: |
+          ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
+          node scripts/browser-e2e.mjs --launcher target/release/oxidefox${{ matrix.exe }}
+
+      - name: Package the standalone browser (Mozilla unbranded Gecko)
+        shell: bash
+        run: |
+          python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
+          cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
+
+      - name: HUD inside the bundled engine (no system Firefox involved)
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
+          grep -q "bundled OxideFox engine" launch-plan.txt
+          set +e
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}" \
+            --screenshots screenshots-${{ matrix.target }} --expect-start-page 2>&1 | tee e2e.log
+          status=${PIPESTATUS[0]}
+          # Surface the summary as an annotation (readable without the logs).
+          summary=$(grep -E "browser-e2e|warning|error" e2e.log | tail -30 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
+          exit $status
+
+      - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          # The package must hold two distinct programs: the GUI entry point
+          # and the CLI (Windows names ignore case; they once collided).
+          test -f "$stage/OxideFox${{ matrix.exe }}" && test -f "$stage/oxidefox-cli${{ matrix.exe }}"
+          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=double-click ${{ matrix.target }}::$summary"
+          exit $status
+
+      - name: Memory with six real sites, per memory level (Linux)
+        if: matrix.target == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          # Stock engine settings without a blocker, then OxideFox as shipped.
+          run() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
+          run --memory standard --adblock off
+          run --memory saver --adblock off
+          run --memory saver --adblock on
+          run --memory extreme --adblock on
+          summary=$(grep -E "memory-bench|failed" bench.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=memory-bench ${{ matrix.target }}::$summary"
+
+      - name: Screenshots of the real browser (start page, settings, web page, window)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OxideFox-screenshots-${{ matrix.target }}
+          path: screenshots-${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Screenshot previews (small JPEGs in neutral check runs, readable through the API)
+        # ubuntu-24.04 images ship no ImageMagick: Pillow (CI-only) shrinks the
+        # PNGs; each JPEG is published base64-encoded in <= 60 000-char chunks.
+        if: always() && matrix.target == 'linux-x64'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set +e
+          report() { echo "$*"; notes="$notes$*%0A"; }
+          notes=""
+          dir=screenshots-${{ matrix.target }}
+          report "files: $(ls "$dir" 2>&1 | tr '\n' ' ')"
+          python -m pip install --quiet --disable-pip-version-check pillow > /tmp/pip.log 2>&1 \
+            || report "pip: $(tail -c 300 /tmp/pip.log | tr '\n' ' ')"
+          for f in "$dir"/*.png; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .png)
+            out=$(python scripts/ci-preview.py "$f" "/tmp/$name.jpg" 2>&1) || { report "$name: $out"; continue; }
+            # fold leaves the last line unterminated: add the newline `read` needs.
+            { base64 -w0 "/tmp/$name.jpg" | fold -w 60000; echo; } | sed '/^$/d' > "/tmp/$name.b64"
+            total=$(wc -l < "/tmp/$name.b64"); part=0
+            while IFS= read -r chunk; do
+              part=$((part + 1))
+              if res=$(gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name="screenshot · $name · $part/$total" -f head_sha="$HEAD_SHA" \
+                -f status=completed -f conclusion=neutral -f "output[title]=$name $part/$total" \
+                -f "output[summary]=JPEG preview of the real browser (base64 in the text field)" -f "output[text]=$chunk" 2>&1); then
+                report "published $name $part/$total ($(stat -c %s "/tmp/$name.jpg") bytes, id $(echo "$res" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])'))"
+              else
+                report "$name: $(echo "$res" | tail -c 300 | tr '\n' ' ')"
+              fi
+            done < "/tmp/$name.b64"
+          done
+          echo "::notice title=screenshot-preview::$notes"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+          path: dist/OxideFox-ci-${{ matrix.target }}/
+          retention-days: 14

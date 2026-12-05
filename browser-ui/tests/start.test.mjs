@@ -1,0 +1,375 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  movePin,
+  bangTarget,
+  cleanNote,
+  MAX_NOTE_CHARS,
+  parseBang,
+  KEY_SHEET,
+  shortcutKeys,
+  opensKeySheet,
+  START_DEFAULTS,
+  normalizeSettings,
+  resolveInput,
+  pickLanguage,
+  greeting,
+  compareVersions,
+  newerRelease,
+  updateSize,
+  withLiveLook,
+  profileChoices,
+  searchWithUrl,
+  SEARCH_WITH,
+  BANGS,
+  TIPS,
+  tipOfTheDay,
+  recentDownloads,
+  LIVE_KEYS,
+  downloadText,
+  onAccent,
+  tiles,
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, themeAt, clockNotice, CLOCK_FLOOR } from "../src/hud/start-model.mjs";
+
+test("settings: defaults, valid overrides, invalid values dropped", () => {
+  assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
+  const s = normalizeSettings({
+    theme: "light",
+    accent: "#00AAFF",
+    homepage: "https://example.org/",
+    searchName: "Qwant",
+    searchUrl: "https://www.qwant.com/?q={q}",
+    checkUpdates: false,
+    version: "v0.4.0-preview.1",
+  });
+  assert.equal(s.theme, "light");
+  assert.equal(s.accent, "#00aaff");
+  assert.equal(s.homepage, "https://example.org/");
+  assert.equal(s.searchUrl, "https://www.qwant.com/?q={q}");
+  assert.equal(s.checkUpdates, false);
+  assert.equal(s.version, "v0.4.0-preview.1");
+  const bad = normalizeSettings({ theme: "neon", accent: "red", homepage: "javascript:alert(1)", searchUrl: "https://x.example/search", checkUpdates: "yes" });
+  assert.equal(bad.theme, "dark");
+  assert.equal(bad.accent, START_DEFAULTS.accent);
+  assert.equal(bad.homepage, "start");
+  assert.equal(bad.searchUrl, START_DEFAULTS.searchUrl, "a template without {q} is refused");
+  assert.equal(bad.checkUpdates, true);
+});
+
+test("omnibox: URLs and domains open, everything else is searched", () => {
+  const ddg = START_DEFAULTS.searchUrl;
+  assert.equal(resolveInput("   ", ddg), null);
+  assert.equal(resolveInput("https://mozilla.org/a?b=1"), "https://mozilla.org/a?b=1");
+  assert.equal(resolveInput("github.com/Pineapple-Dev-s"), "https://github.com/Pineapple-Dev-s");
+  assert.equal(resolveInput("localhost:3000/app"), "http://localhost:3000/app");
+  assert.equal(resolveInput("192.168.1.10:8080"), "http://192.168.1.10:8080");
+  assert.equal(resolveInput("about:config"), "about:config");
+  assert.equal(resolveInput("météo à Pointe-à-Pitre"), "https://duckduckgo.com/?q=m%C3%A9t%C3%A9o%20%C3%A0%20Pointe-%C3%A0-Pitre");
+  assert.equal(resolveInput("3.14"), "https://duckduckgo.com/?q=3.14", "numbers are searched");
+  assert.equal(resolveInput("rust lang", "https://www.qwant.com/?q={q}"), "https://www.qwant.com/?q=rust%20lang");
+});
+
+test("language and greeting", () => {
+  assert.equal(pickLanguage("auto", "fr-FR"), "fr");
+  assert.equal(pickLanguage("auto", "en-US"), "en");
+  assert.equal(pickLanguage("fr", "en-US"), "fr");
+  assert.equal(pickLanguage("de", "fr"), "en");
+  assert.equal(greeting(new Date(2026, 11, 2, 8), "fr"), "Bonjour");
+  assert.equal(greeting(new Date(2026, 11, 2, 20), "fr"), "Bonsoir");
+  assert.equal(greeting(new Date(2026, 11, 2, 2), "en"), "Good night");
+  assert.deepEqual(Object.keys(STRINGS.fr).sort(), Object.keys(STRINGS.en).sort(), "both languages have every string");
+});
+
+test("versions: semver with pre-releases", () => {
+  assert.ok(compareVersions("v0.4.0", "0.3.9") > 0);
+  assert.ok(compareVersions("v0.4.0-preview.1", "v0.4.0") < 0);
+  assert.ok(compareVersions("v0.4.0-preview.10", "v0.4.0-preview.2") > 0);
+  assert.equal(compareVersions("v1.0.0", "1.0"), 0);
+  assert.ok(compareVersions("garbage", "0.0.1") < 0);
+});
+
+test("update notice: newer releases only, pre-releases for preview builds", () => {
+  const feed = [
+    { tag_name: "v0.5.0-preview.1", prerelease: true, html_url: "https://g/5p1" },
+    { tag_name: "v0.4.0", prerelease: false, html_url: "https://g/4" },
+    { tag_name: "v0.9.0", draft: true },
+    { tag_name: "nightly" },
+  ];
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1"), { tag: "v0.5.0-preview.1", url: "https://g/5p1" });
+  assert.equal(newerRelease(feed, "0.4.0"), null, "stable builds ignore pre-releases");
+  assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4" });
+  assert.equal(newerRelease({ message: "rate limited" }, "0.1.0"), null);
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1", "stable"), { tag: "v0.4.0", url: "https://g/4" }, "the stable channel skips previews");
+});
+
+test("update size and download progress", () => {
+  const feed = [{ tag_name: "v0.7.0", assets: [{ name: "OxideFox-v0.7.0-windows-x64.zip", size: 90 << 20 }, { name: "OxideFox-v0.7.0-linux-x64.tar.gz", size: 80 << 20 }] }];
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), 90 << 20);
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (X11; Linux x86_64)"), 80 << 20);
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (Macintosh)"), 0);
+  assert.equal(updateSize(feed, "v0.8.0", "Windows"), 0);
+  assert.equal(updateSize(null, "v0.7.0", "Windows"), 0);
+  assert.equal(downloadText("Téléchargement…", { percent: 41.6 }), "Téléchargement… 42 %");
+  assert.equal(downloadText("Téléchargement…", null), "Téléchargement…");
+  assert.equal(downloadText("x", { percent: 130 }), "x 100 %");
+});
+
+test("accent contrast matches the Rust side", () => {
+  assert.equal(onAccent("#ff4f00"), "#09090b");
+  assert.equal(onAccent("#1e3a8a"), "#ffffff");
+  assert.equal(onAccent("nope"), "#09090b");
+});
+
+test("top-site tiles: http(s), one per host, safe favicons", () => {
+  const list = tiles([
+    { url: "https://www.youtube.com/", title: "YouTube", favicon: "data:image/png;base64,AA" },
+    { url: "https://www.youtube.com/feed", title: "dup" },
+    { url: "javascript:alert(1)", title: "x" },
+    { url: "file:///etc/passwd" },
+    { url: "http://localhost:3000/", favicon: "javascript:x" },
+    { url: "not a url" },
+  ]);
+  assert.deepEqual(list.map((t) => t.host), ["youtube.com", "localhost:3000"]);
+  assert.equal(list[0].favicon, "data:image/png;base64,AA");
+  assert.equal(list[1].favicon, null);
+  assert.equal(list[1].title, "localhost:3000");
+  assert.equal(tiles(Array.from({ length: 20 }, (_, i) => ({ url: `https://s${i}.example/` })), 8).length, 8);
+});
+
+test("manifest wires the start page as new tab and home page", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.chrome_url_overrides.newtab, "pages/start.html");
+  assert.equal(manifest.chrome_settings_overrides.homepage, "pages/start.html?home=1");
+  assert.ok(manifest.permissions.includes("topSites"));
+  const html = readFileSync(new URL("../pages/start.html", import.meta.url), "utf8");
+  assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), "no inline scripts (extension CSP)");
+  for (const id of ["search", "sites", "daemon", "update", "open-hud", "open-wall", "open-private", "open-settings"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+});
+
+test("pins: typed addresses, merge with top sites, hidden hosts, replacement", async () => {
+  const { makePin, mergeTiles, addPin, MAX_PINS } = await import("../src/hud/start-model.mjs");
+  assert.deepEqual(makePin("example.org"), { url: "https://example.org/", title: "example.org" });
+  assert.deepEqual(makePin("http://www.site.fr/a", " Mon site "), { url: "http://www.site.fr/a", title: "Mon site" });
+  assert.equal(makePin("not a url"), null);
+  assert.equal(makePin("javascript:alert(1)"), null);
+  assert.equal(makePin("intranet"), null);
+  assert.ok(makePin("localhost:3000"));
+
+  const top = [
+    { url: "https://www.youtube.com/", title: "YouTube" },
+    { url: "https://example.org/", title: "Example" },
+    { url: "https://news.site/", title: "News" },
+  ];
+  const merged = mergeTiles([{ url: "https://example.org/x", title: "Pinned example" }], top, ["news.site"]);
+  assert.deepEqual(
+    merged.map((t) => [t.title, t.pinned]),
+    [
+      ["Pinned example", true],
+      ["YouTube", false],
+    ],
+  );
+  let pins = [];
+  for (let i = 0; i < MAX_PINS + 3; i += 1) pins = addPin(pins, { url: `https://s${i}.org/`, title: `s${i}` });
+  assert.equal(pins.length, MAX_PINS);
+  pins = addPin(pins, { url: "https://s5.org/new", title: "again" });
+  assert.equal(pins.filter((p) => p.url.includes("s5.org")).length, 1);
+  assert.equal(pins.at(-1).title, "again");
+});
+
+test("start-page look: validation, photo fallback and CSS", () => {
+  assert.deepEqual(normalizeLook(null), LOOK_DEFAULTS);
+  assert.deepEqual(normalizeLook({ background: "plaid", blur: "yes", showSites: false }), { ...LOOK_DEFAULTS, showSites: false });
+  // A photo background needs a usable photo.
+  assert.equal(normalizeLook({ background: "image" }).background, "accent");
+  assert.equal(normalizeLook({ background: "image", image: "javascript:alert(1)" }).image, "");
+  assert.equal(normalizeLook({ background: "image", image: "data:image/svg+xml;base64,PHN2Zz4=" }).image, "", "no SVG");
+  assert.equal(normalizeLook({ background: "image", image: 'data:image/png;base64,AA") , url("https://x' }).image, "", "no CSS break-out");
+  const big = "data:image/jpeg;base64," + "A".repeat(MAX_IMAGE_CHARS);
+  assert.equal(normalizeLook({ background: "image", image: big }).background, "accent", "too large");
+  const photo = normalizeLook({ background: "image", image: "data:image/jpeg;base64,/9j/AA==", dim: false });
+  assert.equal(photo.background, "image");
+  assert.equal(backgroundCss(photo), 'url("data:image/jpeg;base64,/9j/AA==") center / cover no-repeat fixed');
+  assert.match(backgroundCss({ ...photo, dim: true }), /^linear-gradient\(/);
+  assert.equal(backgroundCss(normalizeLook({})), "", "accent keeps the stylesheet glow");
+  assert.equal(backgroundCss(normalizeLook({ background: "none" })), "none");
+  for (const id of ["aurora", "sunset", "ocean", "forest", "ember"]) assert.match(BACKGROUNDS[id], /gradient/);
+  assert.deepEqual(fitWithin(4000, 3000), { width: 1920, height: 1440 });
+  assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 }, "never scaled up");
+  assert.deepEqual(fitWithin(1000, 4000, 1000), { width: 250, height: 1000 });
+});
+
+test("recently closed: web pages only, windows counted, limited", () => {
+  const sessions = [
+    { lastModified: 9, tab: { sessionId: "t1", url: "https://www.lemonde.fr/article", title: "Le Monde" } },
+    { lastModified: 8, tab: { sessionId: "t2", url: "moz-extension://abc/pages/start.html", title: "OxideFox" } },
+    { lastModified: 7, window: { sessionId: "w1", tabs: [{ url: "about:blank" }, { url: "https://github.com/", title: "GitHub" }, { url: "http://localhost:3000/" }] } },
+    { lastModified: 6, window: { sessionId: "w2", tabs: [{ url: "about:config" }] } },
+    { lastModified: 5, tab: { sessionId: "t3", url: "https://example.org/", title: "" } },
+    { lastModified: 4, tab: { url: "https://no-id.example/" } },
+  ];
+  assert.deepEqual(recentClosed(sessions), [
+    { sessionId: "t1", kind: "tab", title: "Le Monde", host: "lemonde.fr", count: 1 },
+    { sessionId: "w1", kind: "window", title: "GitHub", host: "github.com", count: 2 },
+    { sessionId: "t3", kind: "tab", title: "example.org", host: "example.org", count: 1 },
+  ]);
+  assert.equal(recentClosed(sessions, 1).length, 1);
+  assert.deepEqual(recentClosed(undefined), []);
+  assert.equal(normalizeLook({ showRecent: false }).showRecent, false);
+});
+
+test("key sheet: same groups in every language, keys split for display", () => {
+  assert.equal(KEY_SHEET.fr.length, KEY_SHEET.en.length);
+  KEY_SHEET.fr.forEach((group, i) => assert.equal(group.rows.length, KEY_SHEET.en[i].rows.length));
+  assert.deepEqual(shortcutKeys("Ctrl+Maj+T"), ["Ctrl", "Maj", "T"]);
+  assert.deepEqual(shortcutKeys("Ctrl++"), ["Ctrl", "+"]);
+  assert.deepEqual(shortcutKeys("Ctrl+T", true), ["⌘", "T"]);
+  assert.deepEqual(shortcutKeys("Alt+K", true), ["Alt", "K"]);
+  assert.deepEqual(shortcutKeys("?"), ["?"]);
+});
+
+test("key sheet: '?' opens it, but not while typing", () => {
+  const body = { tagName: "BODY" };
+  assert.equal(opensKeySheet({ key: "?" }, body), true);
+  assert.equal(opensKeySheet({ key: "?" }, { tagName: "INPUT" }), false);
+  assert.equal(opensKeySheet({ key: "?" }, { tagName: "DIV", isContentEditable: true }), false);
+  assert.equal(opensKeySheet({ key: "?", ctrlKey: true }, body), false);
+  assert.equal(opensKeySheet({ key: "/" }, body), false);
+});
+
+test("bangs search another site, before or after the words", () => {
+  assert.equal(resolveInput("!w Pointe-à-Pitre"), "https://fr.wikipedia.org/w/index.php?search=Pointe-%C3%A0-Pitre");
+  assert.equal(resolveInput("rust traits !GH"), "https://github.com/search?q=rust%20traits");
+  assert.equal(resolveInput("!yt  lofi  "), "https://www.youtube.com/results?search_query=lofi");
+  // Unknown bangs and lone bangs are plain searches.
+  assert.equal(parseBang("!nope cats"), null);
+  assert.equal(parseBang("!w"), null);
+  assert.equal(resolveInput("!nope cats", "https://s.example/?q={q}"), "https://s.example/?q=!nope%20cats");
+  // A URL is never mistaken for a bang.
+  assert.equal(resolveInput("https://example.org/!w x"), "https://example.org/!w x");
+});
+
+test("notepad: off by default, notes are trimmed and bounded", () => {
+  assert.equal(normalizeLook({}).showNotes, false);
+  assert.equal(normalizeLook({ showNotes: true }).showNotes, true);
+  assert.equal(cleanNote("courses\n- pain\n  \n"), "courses\n- pain");
+  assert.equal(cleanNote(42), "");
+  assert.equal(cleanNote("x".repeat(MAX_NOTE_CHARS + 10)).length, MAX_NOTE_CHARS);
+});
+
+test("bang chip: shown as soon as a known bang is typed", () => {
+  assert.equal(bangTarget("!yt"), "YouTube");
+  assert.equal(bangTarget("rust traits !GH"), "GitHub");
+  assert.equal(bangTarget("!w Guadeloupe"), "Wikipédia");
+  assert.equal(bangTarget("!y"), null);
+  assert.equal(bangTarget("hello!w"), null);
+  assert.equal(bangTarget(""), null);
+});
+
+test("pins: move keeps the others in order, clamps, ignores unknown URLs", () => {
+  const pins = ["a", "b", "c", "d"].map((x) => ({ url: `https://${x}.example/`, title: x }));
+  const titles = (list) => list.map((p) => p.title).join("");
+  assert.equal(titles(movePin(pins, "https://d.example/", 0)), "dabc");
+  assert.equal(titles(movePin(pins, "https://a.example/", 2)), "bcad");
+  assert.equal(titles(movePin(pins, "https://b.example/", -5)), "bacd");
+  assert.equal(titles(movePin(pins, "https://b.example/", 99)), "acdb");
+  assert.equal(titles(movePin(pins, "https://zzz.example/", 0)), "abcd");
+  assert.equal(titles(pins), "abcd", "the input is not mutated");
+});
+
+test("help: both languages have the same sections, search folds accents", async () => {
+  const { HELP, filterHelp } = await import("../src/hud/help-model.mjs");
+  const ids = (lang) => HELP[lang].sections.map((s) => s.id);
+  assert.deepEqual(ids("fr"), ids("en"));
+  assert.equal(filterHelp(HELP.fr.sections, "").length, HELP.fr.sections.length);
+  const hits = filterHelp(HELP.fr.sections, "donnees");
+  assert.ok(hits.some((s) => s.id === "data"), "« données » found without its accent");
+  assert.deepEqual(filterHelp(HELP.en.sections, "zzzz-nothing"), []);
+});
+
+test("the live look overrides the managed accent and theme, valid values only", () => {
+  const managed = { accent: "#ff4f00", theme: "dark", language: "fr" };
+  assert.deepEqual(withLiveLook(managed, { accent: "#2563EB", theme: "light" }), { accent: "#2563EB", theme: "light", language: "fr" });
+  assert.deepEqual(withLiveLook(managed, { accent: "red", theme: "neon" }), managed);
+  assert.deepEqual(withLiveLook(managed, null), managed);
+  assert.deepEqual(withLiveLook(null, { theme: "system" }), { theme: "system" });
+  assert.deepEqual([...LIVE_KEYS], ["accent", "theme"]);
+});
+
+test("tip of the day: same all day, both languages aligned", () => {
+  assert.equal(TIPS.fr.length, TIPS.en.length);
+  const morning = new Date(2026, 11, 2, 8, 0);
+  const evening = new Date(2026, 11, 2, 22, 0);
+  const tomorrow = new Date(2026, 11, 3, 8, 0);
+  assert.equal(tipOfTheDay("fr", morning), tipOfTheDay("fr", evening));
+  assert.notEqual(tipOfTheDay("fr", morning), tipOfTheDay("fr", tomorrow));
+  assert.equal(TIPS.en.indexOf(tipOfTheDay("en", morning)), TIPS.fr.indexOf(tipOfTheDay("fr", morning)));
+});
+
+test("recent downloads: complete files only, newest first", () => {
+  const items = [
+    { id: 1, state: "complete", filename: "C:\\Users\\a\\Downloads\\old.pdf", url: "https://www.example.com/old.pdf", endTime: "2026-12-01T10:00:00Z" },
+    { id: 2, state: "in_progress", filename: "/home/a/big.iso", url: "https://x.org/big.iso" },
+    { id: 3, state: "complete", filename: "/home/a/new.zip", url: "https://github.com/new.zip", endTime: "2026-12-02T10:00:00Z", exists: false },
+  ];
+  assert.deepEqual(recentDownloads(items), [
+    { id: 3, name: "new.zip", host: "github.com", exists: false },
+    { id: 1, name: "old.pdf", host: "example.com", exists: true },
+  ]);
+  assert.deepEqual(recentDownloads(null), []);
+});
+
+test("search with: a menu entry and a selection give the engine's results page", () => {
+  assert.equal(searchWithUrl("search-with:w", "  Pointe-à-Pitre\n carnaval "), "https://fr.wikipedia.org/w/index.php?search=Pointe-%C3%A0-Pitre%20carnaval");
+  assert.equal(searchWithUrl("search-with:w", "   "), null);
+  assert.equal(searchWithUrl("search-with:nope", "x"), null);
+  assert.equal(searchWithUrl("steal-element", "x"), null);
+  for (const key of SEARCH_WITH) assert.ok(BANGS[key], key);
+});
+
+test("profile switch: the other profiles, the main one when on an extra profile", () => {
+  assert.deepEqual(profileChoices({ current: null, users: ["Perso", "Travail"] }), ["Perso", "Travail"]);
+  assert.deepEqual(profileChoices({ current: "travail", users: ["Perso", "Travail"] }), ["default", "Perso"]);
+  assert.deepEqual(profileChoices({ current: null, users: [] }), []);
+  assert.deepEqual(profileChoices(null), []);
+});
+
+test("the start page warns when the profile's disk is nearly full", () => {
+  assert.equal(diskNotice({ freeBytes: 50e9, low: false, critical: false }, STRINGS.en), "");
+  assert.equal(diskNotice({ freeBytes: null, low: false }, STRINGS.en), "");
+  assert.equal(diskNotice(null, STRINGS.fr), "");
+  assert.match(diskNotice({ freeBytes: 600 * 1048576, low: true, critical: false }, STRINGS.fr), /presque plein \(600 MB libres\)/);
+  assert.match(diskNotice({ freeBytes: 80 * 1048576, low: true, critical: true }, STRINGS.en), /^Disk full \(80 MB free\)/);
+});
+
+test("start-page searches are remembered newest first, without duplicates", () => {
+  assert.deepEqual(rememberSearch(undefined, "  rust book "), ["rust book"]);
+  assert.deepEqual(rememberSearch(["rust book", "météo"], "Météo"), ["Météo", "rust book"]);
+  assert.deepEqual(rememberSearch(["a", 3, "", "b"], ""), ["a", "b"]);
+  const many = Array.from({ length: 40 }, (_, i) => `q${i}`);
+  const kept = rememberSearch(many, "new");
+  assert.equal(kept.length, MAX_SEARCHES);
+  assert.equal(kept[0], "new");
+  assert.equal(normalizeLook({}).searchHistory, true);
+  assert.equal(normalizeLook({ searchHistory: false }).searchHistory, false);
+  assert.equal(normalizeLook({ tileSize: "large" }).tileSize, "large");
+  assert.equal(normalizeLook({ tileSize: "huge" }).tileSize, "medium");
+  assert.equal(normalizeLook({}).siteList, false);
+  assert.equal(normalizeLook({ siteList: true }).siteList, true);
+  assert.equal(normalizeLook({}).themeByHour, false);
+  assert.deepEqual([0, 6, 7, 12, 18, 19, 23].map(themeAt), ["dark", "dark", "light", "light", "light", "dark", "dark"]);
+});
+
+test("a wrong system clock gets a notice", () => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  for (const s of [STRINGS.fr, STRINGS.en]) {
+    assert.equal(clockNotice(now, "Wed, 02 Dec 2026 11:00:00 GMT", s), "");
+    assert.equal(clockNotice(now, null, s), "");
+    assert.equal(clockNotice(now, "not a date", s), "");
+    assert.equal(clockNotice(now, "Fri, 04 Dec 2026 12:00:00 GMT", s), s.clockWrong);
+    assert.equal(clockNotice(CLOCK_FLOOR - 1, null, s), s.clockWrong);
+    assert.ok(s.clockWrong.length > 40);
+  }
+});

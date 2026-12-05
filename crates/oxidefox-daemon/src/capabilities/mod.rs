@@ -11,13 +11,13 @@ use crate::CapabilityHandler;
 
 mod m01_element_stealer;
 mod m02_skill_extractor;
-mod m03_console_error_pipe;
+pub mod m03_console_error_pipe;
 mod m04_onion_skin_split;
 mod m05_visual_vibe_tweaker;
 mod m06_responsive_sync_wall;
 mod m07_webgl_shader_radar;
 mod m08_network_to_code;
-mod m09_skills_prompt_vault;
+pub mod m09_skills_prompt_vault;
 mod m10_agent_tab_pilot;
 mod m11_raycast_command_bar;
 mod m12_anti_slop_xray;

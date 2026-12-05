@@ -1,0 +1,1092 @@
+//! Self-update for the portable release.
+//!
+//! 1. **Check**: the GitHub releases feed is read with the system's `curl`
+//!    (built into Windows 10 1803+ and every Linux desktop); OxideFox itself
+//!    has no TLS stack, by the zero-dependency rule.
+//! 2. **Download and stage** (allowed while OxideFox runs): the archive for
+//!    this platform is fetched into `<data dir>/update/`, checked against the
+//!    release's `SHA256SUMS.txt` with the std-only [`sha256`] below, and
+//!    extracted with the system `tar` (bsdtar on Windows reads `.zip`).
+//! 3. **Apply** (only while the engine is stopped, so at the next launch or
+//!    from `oxidefox update` when OxideFox is closed): every top-level entry
+//!    of the install folder is renamed to `<name>.old-update` and replaced by
+//!    the staged one; any failure renames everything back. Windows allows
+//!    renaming a running executable, so the launcher can update itself. The
+//!    `.old-update` leftovers are removed at the following launch.
+//!
+//! Profiles and settings live in the data folder and are never touched.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use oxidefox_protocol::json::Json;
+
+use crate::personalize::RELEASES_API;
+
+/// Top-level entries of a release folder that an update replaces.
+pub const ENTRIES: &[&str] = &[
+    "OxideFox.exe",
+    "oxidefox-cli.exe",
+    "OxideFox",
+    "oxidefox-cli",
+    // The CLI's name before 0.6.1 (Linux; on Windows it collided with
+    // OxideFox.exe, which is listed above).
+    "oxidefox",
+    "gecko",
+    "browser-ui",
+    "branding",
+    "LICENSE.txt",
+    "LISEZ-MOI.txt",
+];
+
+/// Suffix of the entries an update replaced.
+pub const OLD_SUFFIX: &str = ".old-update";
+
+/// The archive name suffix for this platform.
+pub fn asset_suffix() -> Option<&'static str> {
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        Some("-windows-x64.zip")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("-linux-x64.tar.gz")
+    } else {
+        None
+    }
+}
+
+/// A parsed `v1.2.3-pre.4` version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Version {
+    core: [u64; 3],
+    pre: Vec<String>,
+}
+
+fn parse_version(text: &str) -> Option<Version> {
+    let text = text.trim().trim_start_matches('v');
+    let (core, pre) = match text.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (text, None),
+    };
+    let mut parts = core.split('.');
+    let mut nums = [0u64; 3];
+    for (i, slot) in nums.iter_mut().enumerate() {
+        match parts.next() {
+            Some(p) => *slot = p.parse().ok()?,
+            None if i == 2 => *slot = 0,
+            None => return None,
+        }
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(Version {
+        core: nums,
+        pre: pre
+            .map(|p| p.split('.').map(str::to_string).collect())
+            .unwrap_or_default(),
+    })
+}
+
+/// SemVer ordering of two tags (unparseable tags sort first).
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (x, y) = match (parse_version(a), parse_version(b)) {
+        (Some(x), Some(y)) => (x, y),
+        (x, y) => return x.is_some().cmp(&y.is_some()),
+    };
+    match x.core.cmp(&y.core) {
+        Ordering::Equal => {}
+        other => return other,
+    }
+    match (x.pre.is_empty(), y.pre.is_empty()) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        _ => {}
+    }
+    for (p, q) in x.pre.iter().zip(&y.pre) {
+        let ord = match (p.parse::<u64>(), q.parse::<u64>()) {
+            (Ok(m), Ok(n)) => m.cmp(&n),
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            _ => p.cmp(q),
+        };
+        if ord != Ordering::Equal {
+            return ord;
+        }
+    }
+    x.pre.len().cmp(&y.pre.len())
+}
+
+/// A release that can be installed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Release {
+    /// Tag, e.g. `v0.4.0-preview.1`.
+    pub tag: String,
+    /// Release page.
+    pub page: String,
+    /// Archive file name.
+    pub asset: String,
+    /// Archive download URL.
+    pub url: String,
+    /// Archive size in bytes.
+    pub size: u64,
+    /// `SHA256SUMS.txt` download URL, when published.
+    pub sums_url: Option<String>,
+}
+
+/// The newest release strictly newer than `current` that ships an archive
+/// ending in `suffix`. Pre-releases count only when `current` is one.
+pub fn pick_release(feed: &Json, current: &str, suffix: &str) -> Option<Release> {
+    pick_release_on(feed, current, suffix, false)
+}
+
+/// [`pick_release`]; `stable_only` (the `"stable"` update channel) also
+/// skips pre-releases when `current` is one.
+pub fn pick_release_on(
+    feed: &Json,
+    current: &str,
+    suffix: &str,
+    stable_only: bool,
+) -> Option<Release> {
+    pick(
+        feed,
+        current,
+        suffix,
+        stable_only,
+        std::cmp::Ordering::Greater,
+    )
+}
+
+/// The release that is exactly `current` (to download it again and repair
+/// a damaged folder).
+pub fn pick_same_release(feed: &Json, current: &str, suffix: &str) -> Option<Release> {
+    pick(feed, current, suffix, false, std::cmp::Ordering::Equal)
+}
+
+fn pick(
+    feed: &Json,
+    current: &str,
+    suffix: &str,
+    stable_only: bool,
+    wanted: std::cmp::Ordering,
+) -> Option<Release> {
+    let allow_pre = wanted == std::cmp::Ordering::Equal
+        || (!stable_only && parse_version(current).map_or(true, |v| !v.pre.is_empty()));
+    let Json::Array(releases) = feed else {
+        return None;
+    };
+    let mut best: Option<Release> = None;
+    for r in releases {
+        let text = |key: &str| match r.get(key) {
+            Some(Json::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let flag = |key: &str| matches!(r.get(key), Some(Json::Bool(true)));
+        let Some(tag) = text("tag_name") else {
+            continue;
+        };
+        if flag("draft") || (flag("prerelease") && !allow_pre) || parse_version(&tag).is_none() {
+            continue;
+        }
+        if compare_versions(&tag, current) != wanted {
+            continue;
+        }
+        if let Some(b) = &best {
+            if compare_versions(&tag, &b.tag) != std::cmp::Ordering::Greater {
+                continue;
+            }
+        }
+        let Some(Json::Array(assets)) = r.get("assets") else {
+            continue;
+        };
+        let asset_field = |a: &Json, key: &str| match a.get(key) {
+            Some(Json::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let archive = assets.iter().find(|a| {
+            asset_field(a, "name")
+                .map_or(false, |n| n.starts_with("OxideFox-") && n.ends_with(suffix))
+        });
+        let Some(archive) = archive else {
+            continue;
+        };
+        let sums_url = assets
+            .iter()
+            .find(|a| asset_field(a, "name").as_deref() == Some("SHA256SUMS.txt"))
+            .and_then(|a| asset_field(a, "browser_download_url"));
+        best = Some(Release {
+            tag,
+            page: text("html_url").unwrap_or_default(),
+            asset: asset_field(archive, "name").unwrap_or_default(),
+            url: asset_field(archive, "browser_download_url").unwrap_or_default(),
+            size: match archive.get("size") {
+                Some(Json::Number(n)) => *n as u64,
+                _ => 0,
+            },
+            sums_url,
+        });
+    }
+    best.filter(|r| r.url.starts_with("https://"))
+}
+
+/// The expected hash of `file` in a `SHA256SUMS.txt` document.
+pub fn expected_sum(sums: &str, file: &str) -> Option<String> {
+    sums.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        (name == file && hash.len() == 64).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// SHA-256 of `data`, lowercase hex (FIPS 180-4).
+pub fn sha256(data: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.hex()
+}
+
+/// SHA-256 of a file, streamed.
+pub fn sha256_file(path: &Path) -> io::Result<String> {
+    use std::io::Read;
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.hex())
+}
+
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+struct Sha256 {
+    state: [u32; 8],
+    buffer: Vec<u8>,
+    length: u64,
+}
+
+impl Sha256 {
+    fn new() -> Self {
+        Sha256 {
+            state: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            buffer: Vec::with_capacity(64),
+            length: 0,
+        }
+    }
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.length = self.length.wrapping_add(data.len() as u64);
+        if !self.buffer.is_empty() {
+            let take = (64 - self.buffer.len()).min(data.len());
+            self.buffer.extend_from_slice(&data[..take]);
+            data = &data[take..];
+            if self.buffer.len() == 64 {
+                let block: [u8; 64] = self.buffer[..].try_into().expect("64 bytes");
+                self.compress(&block);
+                self.buffer.clear();
+            }
+        }
+        let mut chunks = data.chunks_exact(64);
+        for chunk in &mut chunks {
+            self.compress(chunk.try_into().expect("64 bytes"));
+        }
+        self.buffer.extend_from_slice(chunks.remainder());
+    }
+
+    fn compress(&mut self, block: &[u8; 64]) {
+        let mut w = [0u32; 64];
+        for (i, word) in block.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, v) in self.state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *slot = slot.wrapping_add(v);
+        }
+    }
+
+    fn hex(mut self) -> String {
+        let bits = self.length.wrapping_mul(8);
+        let mut tail = vec![0x80u8];
+        while (self.buffer.len() + tail.len()) % 64 != 56 {
+            tail.push(0);
+        }
+        tail.extend_from_slice(&bits.to_be_bytes());
+        let length = self.length;
+        self.update(&tail);
+        self.length = length;
+        self.state.iter().map(|v| format!("{v:08x}")).collect()
+    }
+}
+
+/// `<data dir>/update`.
+pub fn update_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("update")
+}
+
+/// A system tool: on Windows the copy in `%SystemRoot%\System32` (Git for
+/// Windows ships a GNU `tar` that cannot read `.zip`), started without a
+/// console window since the launcher is a GUI program.
+fn system_tool(name: &str) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let exe = PathBuf::from(root)
+            .join("System32")
+            .join(format!("{name}.exe"));
+        let mut command = Command::new(if exe.is_file() {
+            exe
+        } else {
+            PathBuf::from(format!("{name}.exe"))
+        });
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(name)
+    }
+}
+
+/// Set to stop the archive download in progress (see [`cancel`]).
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Message of the error returned by a cancelled download.
+pub const CANCELLED: &str = "update cancelled";
+
+/// Stop the archive download in progress, if any. The partial file is kept
+/// so the next attempt resumes where this one stopped.
+pub fn cancel() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Whether [`cancel`] was called since the last check (and forget it).
+pub fn take_cancel() -> bool {
+    CANCEL.swap(false, Ordering::SeqCst)
+}
+
+/// Forget an earlier [`cancel`]; called before a new update attempt.
+pub fn clear_cancel() {
+    CANCEL.store(false, Ordering::SeqCst);
+}
+
+/// Download `url` into `dest`, resuming a partial file (`curl -C -`); a
+/// call to [`cancel`] stops it within a quarter of a second.
+pub fn download(url: &str, dest: &Path) -> io::Result<()> {
+    let mut child = system_tool("curl")
+        .args([
+            "-fsSL",
+            "--retry",
+            "2",
+            "--connect-timeout",
+            "20",
+            "-C",
+            "-",
+            "-A",
+            "OxideFox-updater",
+            "-o",
+        ])
+        .arg(dest)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                format!("curl is needed to download updates ({err})"),
+            )
+        })?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::Other,
+                    format!("download failed ({url}, curl exit {status}); try again to resume"),
+                ))
+            };
+        }
+        if CANCEL.swap(false, Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::Interrupted, CANCELLED));
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// The archive of `release` being downloaded (or partially downloaded) in
+/// `data_dir`, and the bytes already on disk.
+pub fn downloaded(release_asset: &str, data_dir: &Path) -> (PathBuf, u64) {
+    let path = update_dir(data_dir).join(release_asset);
+    let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    (path, bytes)
+}
+
+/// Download `url` with the system `curl` into `dest` (or return the body
+/// when `dest` is `None`).
+pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
+    let mut command = system_tool("curl");
+    command.args([
+        "-fsSL",
+        "--retry",
+        "2",
+        "--connect-timeout",
+        "20",
+        "-A",
+        "OxideFox-updater",
+    ]);
+    if let Some(path) = dest {
+        command.arg("-o").arg(path);
+    }
+    command.arg(url).stdin(Stdio::null());
+    let output = command.output().map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!("curl is needed to download updates ({err})"),
+        )
+    })?;
+    if !output.status.success() {
+        return Err(io::Error::new(
+            io::ErrorKind::Other,
+            format!(
+                "download failed ({}): {}",
+                url,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Ask GitHub for the newest release newer than `current`; `stable_only`
+/// ignores pre-releases (the `"stable"` update channel).
+pub fn check(current: &str, stable_only: bool) -> Result<Option<Release>, String> {
+    let suffix = asset_suffix().ok_or("self-update is available on Windows and Linux x64")?;
+    let body = fetch(RELEASES_API, None).map_err(|e| e.to_string())?;
+    let feed =
+        Json::parse(body.trim()).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
+    Ok(pick_release_on(&feed, current, suffix, stable_only))
+}
+
+/// Ask GitHub for the release that is exactly `current`.
+pub fn same_release(current: &str) -> Result<Option<Release>, String> {
+    let suffix = asset_suffix().ok_or("repair is available on Windows and Linux x64")?;
+    let body = fetch(RELEASES_API, None).map_err(|e| e.to_string())?;
+    let feed =
+        Json::parse(body.trim()).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
+    Ok(pick_same_release(&feed, current, suffix))
+}
+
+/// Disk space an update needs in the data folder: the rest of the archive,
+/// the extracted release (about three times the archive) and a margin.
+pub fn space_needed(archive_size: u64, already_downloaded: u64) -> u64 {
+    archive_size.saturating_sub(already_downloaded) + archive_size * 3 + (100 << 20)
+}
+
+/// The error for a disk with `free` bytes when `needed` are required, or
+/// `None` when there is room (or the free space is unknown).
+pub fn disk_full_error(free: Option<u64>, needed: u64) -> Option<String> {
+    let free = free?;
+    (free < needed).then(|| {
+        format!(
+            "not enough disk space for the update: {} MB free, about {} MB needed; make room (or empty the cache: oxidefox cache clear) and try again",
+            free >> 20,
+            needed >> 20
+        )
+    })
+}
+
+/// Lines kept in the update history (`<update dir>/history.txt`).
+const HISTORY_LINES: usize = 40;
+
+/// Append `event` to the update history, with the time; the oldest lines
+/// go beyond [`HISTORY_LINES`]. Best effort.
+pub fn record(data_dir: &Path, event: &str) {
+    let dir = update_dir(data_dir);
+    let path = dir.join("history.txt");
+    let mut lines: Vec<String> = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let event = event.replace(['\r', '\n'], " ");
+    lines.push(format!("{} {event}", crate::resilience::timestamp(now)));
+    let skip = lines.len().saturating_sub(HISTORY_LINES);
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(&path, lines[skip..].join("\n") + "\n");
+}
+
+/// The update history, newest first.
+pub fn history(data_dir: &Path) -> Vec<String> {
+    let text = fs::read_to_string(update_dir(data_dir).join("history.txt")).unwrap_or_default();
+    text.lines().rev().map(str::to_string).collect()
+}
+
+/// Download, verify and extract `release` into the staging folder; returns
+/// the staged release folder. The outcome goes to the [`history`].
+pub fn stage(
+    release: &Release,
+    data_dir: &Path,
+    log: &mut dyn FnMut(&str),
+) -> Result<PathBuf, String> {
+    let out = stage_inner(release, data_dir, log);
+    match &out {
+        Ok(_) => record(
+            data_dir,
+            &format!("{} downloaded and verified", release.tag),
+        ),
+        Err(err) if err == CANCELLED => {
+            record(data_dir, &format!("{} download paused", release.tag))
+        }
+        Err(err) => record(data_dir, &format!("{} download failed: {err}", release.tag)),
+    }
+    out
+}
+
+fn stage_inner(
+    release: &Release,
+    data_dir: &Path,
+    log: &mut dyn FnMut(&str),
+) -> Result<PathBuf, String> {
+    let dir = update_dir(data_dir);
+    let _ = fs::remove_dir_all(dir.join("staged"));
+    fs::create_dir_all(dir.join("staged")).map_err(|e| e.to_string())?;
+    let archive = dir.join(&release.asset);
+    log(&format!(
+        "downloading {} ({} MB)",
+        release.asset,
+        release.size / (1 << 20)
+    ));
+    // A complete archive from an interrupted earlier attempt is reused;
+    // a partial one is resumed.
+    let have = fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
+    // Refuse up front rather than fail half-way with a truncated archive.
+    if let Some(err) = disk_full_error(
+        crate::resilience::free_space(&dir),
+        space_needed(release.size, have),
+    ) {
+        return Err(err);
+    }
+    if release.size == 0 || have != release.size {
+        if have > release.size && release.size > 0 {
+            let _ = fs::remove_file(&archive);
+        } else if have > 0 {
+            log(&format!("resuming at {} MB", have / (1 << 20)));
+        }
+        download(&release.url, &archive).map_err(|e| e.to_string())?;
+    }
+    if let Some(sums_url) = &release.sums_url {
+        let sums = fetch(sums_url, None).map_err(|e| e.to_string())?;
+        let expected = expected_sum(&sums, &release.asset)
+            .ok_or_else(|| format!("{} is missing from SHA256SUMS.txt", release.asset))?;
+        let actual = sha256_file(&archive).map_err(|e| e.to_string())?;
+        if actual != expected {
+            let _ = fs::remove_file(&archive);
+            return Err(format!(
+                "checksum mismatch for {} (expected {expected}, got {actual}); nothing was installed",
+                release.asset
+            ));
+        }
+        log("checksum verified (SHA-256)");
+    } else {
+        log("warning: the release has no SHA256SUMS.txt; the archive is not verified");
+    }
+    let status = system_tool("tar")
+        .stdin(Stdio::null())
+        .arg("-xf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(dir.join("staged"))
+        .status()
+        .map_err(|e| format!("tar is needed to extract updates ({e})"))?;
+    let _ = fs::remove_file(&archive);
+    if !status.success() {
+        return Err(format!("could not extract {}", release.asset));
+    }
+    let root = staged_root(&dir).ok_or("the archive does not contain an OxideFox folder")?;
+    fs::write(
+        dir.join("ready.txt"),
+        format!("{}\n{}\n", release.tag, root.display()),
+    )
+    .map_err(|e| e.to_string())?;
+    log(&format!(
+        "{} is ready; it is installed at the next start",
+        release.tag
+    ));
+    Ok(root)
+}
+
+/// The staged release folder (the one holding `gecko/`), if any.
+fn staged_root(dir: &Path) -> Option<PathBuf> {
+    let staged = dir.join("staged");
+    if staged.join("gecko").is_dir() {
+        return Some(staged);
+    }
+    fs::read_dir(&staged)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.join("gecko").is_dir())
+}
+
+/// The tag of a staged update waiting to be installed.
+pub fn pending(data_dir: &Path) -> Option<String> {
+    let dir = update_dir(data_dir);
+    let ready = fs::read_to_string(dir.join("ready.txt")).ok()?;
+    staged_root(&dir)?;
+    ready.lines().next().map(str::to_string)
+}
+
+fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        // Another volume: copy, then remove.
+        Err(_) if from.is_dir() => {
+            copy_dir(from, to)?;
+            fs::remove_dir_all(from)
+        }
+        Err(_) => {
+            fs::copy(from, to)?;
+            fs::remove_file(from)
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Install a staged update into `install_dir` (the folder holding `gecko/`).
+/// The engine must be stopped. Returns the installed tag. The outcome goes
+/// to the [`history`].
+pub fn apply(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
+    let out = apply_inner(data_dir, install_dir);
+    match &out {
+        Ok(Some(tag)) => record(data_dir, &format!("{tag} installed")),
+        Ok(None) => {}
+        Err(err) => record(
+            data_dir,
+            &format!("install failed, previous version kept: {err}"),
+        ),
+    }
+    out
+}
+
+fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
+    let Some(tag) = pending(data_dir) else {
+        return Ok(None);
+    };
+    let dir = update_dir(data_dir);
+    let root = staged_root(&dir).ok_or("no staged update")?;
+    let mut done: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
+    let rollback = |done: &[(PathBuf, Option<PathBuf>)]| {
+        for (target, old) in done.iter().rev() {
+            if target.is_dir() {
+                let _ = fs::remove_dir_all(target);
+            } else {
+                let _ = fs::remove_file(target);
+            }
+            if let Some(old) = old {
+                let _ = fs::rename(old, target);
+            }
+        }
+    };
+    for name in ENTRIES {
+        let new = root.join(name);
+        if !new.exists() {
+            continue;
+        }
+        let target = install_dir.join(name);
+        let old = install_dir.join(format!("{name}{OLD_SUFFIX}"));
+        let _ = if old.is_dir() {
+            fs::remove_dir_all(&old)
+        } else {
+            fs::remove_file(&old)
+        };
+        let saved = if target.exists() {
+            if let Err(err) = fs::rename(&target, &old) {
+                rollback(&done);
+                return Err(format!("could not replace {} ({err})", target.display()));
+            }
+            Some(old)
+        } else {
+            None
+        };
+        if let Err(err) = move_entry(&new, &target) {
+            done.push((target.clone(), saved));
+            rollback(&done);
+            return Err(format!("could not install {} ({err})", target.display()));
+        }
+        done.push((target, saved));
+    }
+    let _ = fs::remove_dir_all(dir.join("staged"));
+    let _ = fs::remove_file(dir.join("ready.txt"));
+    migrate_legacy_cli(install_dir);
+    Ok(Some(tag))
+}
+
+/// Linux releases before 0.6.1 named the CLI `oxidefox`; newer ones ship
+/// `oxidefox-cli`. After an update the old binary would linger, stale: it
+/// becomes a link to `oxidefox-cli`, so scripts and shortcuts calling
+/// `oxidefox` keep working with the new version. Returns whether it did.
+pub fn migrate_legacy_cli(install_dir: &Path) -> bool {
+    // Windows and macOS file names ignore case: `oxidefox` is `OxideFox`.
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    let legacy = install_dir.join("oxidefox");
+    let cli = install_dir.join("oxidefox-cli");
+    let stale = fs::symlink_metadata(&legacy).map_or(false, |m| m.is_file());
+    if !stale || !cli.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let _ = fs::remove_file(&legacy);
+        std::os::unix::fs::symlink("oxidefox-cli", &legacy).is_ok()
+    }
+    #[cfg(not(unix))]
+    false
+}
+
+/// Remove the `.old-update` leftovers of a previous update (best effort:
+/// an executable that is still running stays until next time).
+pub fn cleanup(install_dir: &Path) {
+    for name in ENTRIES {
+        let old = install_dir.join(format!("{name}{OLD_SUFFIX}"));
+        let _ = if old.is_dir() {
+            fs::remove_dir_all(&old)
+        } else {
+            fs::remove_file(&old)
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cmp::Ordering;
+
+    #[test]
+    fn sha256_matches_the_standard_vectors() {
+        assert_eq!(
+            sha256(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        let million = vec![b'a'; 1_000_000];
+        assert_eq!(
+            sha256(&million),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+        // Streaming in odd chunk sizes gives the same digest.
+        let mut h = Sha256::new();
+        for chunk in million.chunks(997) {
+            h.update(chunk);
+        }
+        assert_eq!(h.hex(), sha256(&million));
+    }
+
+    #[test]
+    fn versions_order_like_semver() {
+        assert_eq!(
+            compare_versions("v0.4.0", "v0.4.0-preview.1"),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("v0.4.0-preview.2", "v0.4.0-preview.10"),
+            Ordering::Less
+        );
+        assert_eq!(compare_versions("0.10.0", "v0.9.9"), Ordering::Greater);
+        assert_eq!(compare_versions("v1.0", "1.0.0"), Ordering::Equal);
+        assert_eq!(compare_versions("nightly", "v0.1.0"), Ordering::Less);
+    }
+
+    fn feed() -> Json {
+        Json::parse(
+            r#"[
+              {"tag_name": "v0.5.0-preview.1", "prerelease": true, "draft": false, "html_url": "https://h/5",
+               "assets": [{"name": "OxideFox-v0.5.0-preview.1-windows-x64.zip", "size": 150000000, "browser_download_url": "https://d/5.zip"},
+                          {"name": "OxideFox-v0.5.0-preview.1-linux-x64.tar.gz", "size": 130000000, "browser_download_url": "https://d/5.tgz"},
+                          {"name": "SHA256SUMS.txt", "size": 400, "browser_download_url": "https://d/5.sums"}]},
+              {"tag_name": "v0.6.0", "draft": true, "assets": []},
+              {"tag_name": "v0.4.1", "prerelease": false, "assets": [{"name": "oxidefox-hud-v0.4.1.xpi", "browser_download_url": "https://d/x"}]},
+              {"tag_name": "v0.3.0-preview.1", "prerelease": true, "assets": [{"name": "OxideFox-v0.3.0-preview.1-windows-x64.zip", "browser_download_url": "https://d/3.zip"}]}
+            ]"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_stable_channel_skips_pre_releases() {
+        let feed = Json::parse(
+            r#"[{"tag_name": "v0.9.0-preview.1", "prerelease": true,
+                 "assets": [{"name": "OxideFox-v0.9.0-preview.1-windows-x64.zip", "browser_download_url": "https://d/9"}]},
+                {"tag_name": "v0.8.0", "prerelease": false,
+                 "assets": [{"name": "OxideFox-v0.8.0-windows-x64.zip", "browser_download_url": "https://d/8"}]}]"#,
+        )
+        .unwrap();
+        let suffix = "-windows-x64.zip";
+        let preview = pick_release_on(&feed, "0.7.0-preview.1", suffix, false).unwrap();
+        assert_eq!(preview.tag, "v0.9.0-preview.1");
+        let stable = pick_release_on(&feed, "0.7.0-preview.1", suffix, true).unwrap();
+        assert_eq!(stable.tag, "v0.8.0");
+    }
+
+    #[test]
+    fn picks_the_newest_installable_release() {
+        let r = pick_release(&feed(), "v0.4.0-preview.1", "-windows-x64.zip").unwrap();
+        assert_eq!(r.tag, "v0.5.0-preview.1");
+        assert_eq!(r.url, "https://d/5.zip");
+        assert_eq!(r.sums_url.as_deref(), Some("https://d/5.sums"));
+        assert_eq!(r.size, 150_000_000);
+        // A stable build ignores pre-releases; v0.4.1 has no archive.
+        assert_eq!(pick_release(&feed(), "v0.4.0", "-windows-x64.zip"), None);
+        // Up to date.
+        assert_eq!(
+            pick_release(&feed(), "v0.5.0-preview.1", "-linux-x64.tar.gz"),
+            None
+        );
+        assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_pre_0_6_1_cli_name_becomes_a_link_to_the_new_one() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-legacy-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("oxidefox"), "old").unwrap();
+        // Without the new CLI nothing changes.
+        assert!(!migrate_legacy_cli(&dir));
+        fs::write(dir.join("oxidefox-cli"), "new").unwrap();
+        assert!(migrate_legacy_cli(&dir));
+        assert_eq!(fs::read_to_string(dir.join("oxidefox")).unwrap(), "new");
+        assert!(fs::symlink_metadata(dir.join("oxidefox"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        // Already a link: left alone.
+        assert!(!migrate_legacy_cli(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_update_history_keeps_the_newest_lines_first() {
+        let data =
+            std::env::temp_dir().join(format!("oxidefox-update-history-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        assert!(history(&data).is_empty());
+        for i in 0..(HISTORY_LINES + 5) {
+            record(&data, &format!("event {i}\nsecond line"));
+        }
+        let lines = history(&data);
+        assert_eq!(lines.len(), HISTORY_LINES);
+        assert!(
+            lines[0].ends_with(&format!(" event {} second line", HISTORY_LINES + 4)),
+            "{}",
+            lines[0]
+        );
+        assert!(lines.last().unwrap().ends_with(" event 5 second line"));
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_full_disk_stops_the_update_before_the_download() {
+        let mb = 1u64 << 20;
+        assert_eq!(space_needed(150 * mb, 0), 700 * mb);
+        // Resuming needs only the rest of the archive.
+        assert_eq!(space_needed(150 * mb, 150 * mb), 550 * mb);
+        assert_eq!(disk_full_error(Some(10_000 * mb), 700 * mb), None);
+        assert_eq!(disk_full_error(None, 700 * mb), None);
+        let err = disk_full_error(Some(300 * mb), 700 * mb).unwrap();
+        assert!(err.contains("300 MB free, about 700 MB needed"), "{err}");
+    }
+
+    #[test]
+    fn repair_picks_the_very_same_release() {
+        let r = pick_same_release(&feed(), "0.5.0-preview.1", "-linux-x64.tar.gz").unwrap();
+        assert_eq!(r.url, "https://d/5.tgz");
+        // Only the exact version, and only with an archive.
+        assert_eq!(
+            pick_same_release(&feed(), "0.4.1", "-windows-x64.zip"),
+            None
+        );
+        assert_eq!(
+            pick_same_release(&feed(), "0.5.0", "-windows-x64.zip"),
+            None
+        );
+    }
+
+    #[test]
+    fn checksum_lines_are_found_by_file_name() {
+        let sums = "aa  other.zip\nABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789 *OxideFox-v1-windows-x64.zip\n";
+        assert_eq!(
+            expected_sum(sums, "OxideFox-v1-windows-x64.zip").unwrap(),
+            "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        );
+        assert_eq!(
+            expected_sum(sums, "other.zip"),
+            None,
+            "short hashes are rejected"
+        );
+    }
+
+    #[test]
+    fn apply_replaces_entries_and_keeps_the_old_ones_until_cleanup() {
+        let root = std::env::temp_dir().join(format!("oxidefox-update-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let install = root.join("install");
+        let staged = update_dir(&data)
+            .join("staged")
+            .join("OxideFox-v9-linux-x64");
+        for (dir, version) in [(&install, "old"), (&staged, "new")] {
+            fs::create_dir_all(dir.join("gecko")).unwrap();
+            fs::write(dir.join("gecko/application.ini"), version).unwrap();
+            fs::write(dir.join("oxidefox"), version).unwrap();
+        }
+        fs::write(staged.join("LISEZ-MOI.txt"), "new readme").unwrap();
+        fs::write(install.join("notes.txt"), "user file").unwrap();
+        assert_eq!(apply(&data, &install).unwrap(), None, "nothing staged yet");
+        fs::write(update_dir(&data).join("ready.txt"), "v9\n").unwrap();
+        assert_eq!(pending(&data).as_deref(), Some("v9"));
+
+        assert_eq!(apply(&data, &install).unwrap().as_deref(), Some("v9"));
+        assert_eq!(
+            fs::read_to_string(install.join("gecko/application.ini")).unwrap(),
+            "new"
+        );
+        assert_eq!(fs::read_to_string(install.join("oxidefox")).unwrap(), "new");
+        assert_eq!(
+            fs::read_to_string(install.join("LISEZ-MOI.txt")).unwrap(),
+            "new readme"
+        );
+        assert_eq!(
+            fs::read_to_string(install.join("notes.txt")).unwrap(),
+            "user file"
+        );
+        assert!(install.join("gecko.old-update").is_dir());
+        assert_eq!(pending(&data), None);
+        cleanup(&install);
+        assert!(!install.join("gecko.old-update").exists());
+        assert!(!install.join("oxidefox.old-update").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Manual check against a local server (`OXIDEFOX_UPDATE_TEST_URL`).
+    #[test]
+    fn stage_and_apply_from_a_local_server() {
+        let Ok(base) = std::env::var("OXIDEFOX_UPDATE_TEST_URL") else {
+            return;
+        };
+        let root = std::env::temp_dir().join("oxidefox-update-live");
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let install = root.join("install");
+        fs::create_dir_all(install.join("gecko")).unwrap();
+        fs::write(install.join("oxidefox"), "old").unwrap();
+        let release = Release {
+            tag: "v9.9.9".into(),
+            page: String::new(),
+            asset: "OxideFox-v9.9.9-linux-x64.tar.gz".into(),
+            url: format!("{base}/OxideFox-v9.9.9-linux-x64.tar.gz"),
+            size: 0,
+            sums_url: Some(format!("{base}/SHA256SUMS.txt")),
+        };
+        let mut log = |line: &str| eprintln!("{line}");
+        stage(&release, &data, &mut log).unwrap();
+        assert_eq!(apply(&data, &install).unwrap().as_deref(), Some("v9.9.9"));
+        assert_eq!(
+            fs::read_to_string(install.join("oxidefox")).unwrap(),
+            "new\n"
+        );
+        // A tampered checksum is refused before anything is extracted.
+        let bad = Release {
+            sums_url: Some(format!("{base}/BAD-SUMS.txt")),
+            ..release
+        };
+        let err = stage(&bad, &data, &mut log).unwrap_err();
+        assert!(err.contains("checksum mismatch"), "{err}");
+        assert_eq!(pending(&data), None);
+        let _ = fs::remove_dir_all(root);
+    }
+}

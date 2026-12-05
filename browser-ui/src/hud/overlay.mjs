@@ -1,0 +1,364 @@
+/**
+ * overlay.mjs
+ *
+ * The in-page HUD surface: one `<oxidefox-hud>` host per page with a closed
+ * shadow root, so page CSS never leaks in and HUD CSS never leaks out. It
+ * offers toasts, a right-hand drawer panel, and the m11 command bar.
+ *
+ * DOM is built with `createElement`/`textContent` only (no `innerHTML`), so
+ * untrusted page text can never become markup.
+ */
+
+import { CommandBar, renderModel, COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
+
+/** The HUD stylesheet (scoped to the shadow root). */
+export const OVERLAY_CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; }
+.root { position: fixed; inset: 0; pointer-events: none; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #f4f4f6; }
+.toasts { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
+.toast { pointer-events: auto; background: #121216; border: 1px solid #27272a; border-left: 3px solid #ff4f00; padding: 8px 14px; border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); max-width: 560px; }
+.toast.ok { border-left-color: #10b981; } .toast.warn { border-left-color: #ffb000; } .toast.err { border-left-color: #ef4444; }
+.toast.ok::before { content: "✓ "; color: #10b981; font-weight: 700; } .toast.warn::before { content: "! "; color: #ffb000; font-weight: 700; } .toast.err::before { content: "✕ "; color: #ef4444; font-weight: 700; }
+.panel { pointer-events: auto; position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); background: #09090b; border: 1px solid #27272a; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgb(0 0 0 / .55); overflow: hidden; }
+.panel header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #27272a; background: #121216; }
+.panel header .slot { font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #09090b; background: #ff4f00; border-radius: 4px; padding: 1px 6px; }
+.panel header h2 { all: unset; font-weight: 600; font-size: 13px; flex: 1; }
+.panel .body { padding: 12px; overflow: auto; flex: 1; display: grid; gap: 10px; align-content: start; }
+.panel footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #27272a; flex-wrap: wrap; }
+button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 6px; border: 1px solid #27272a; background: #121216; color: #f4f4f6; font-size: 12px; }
+button:hover { border-color: #ff4f00; } button:focus-visible { outline: 2px solid #ff4f00; outline-offset: 1px; }
+button.primary { background: #ff4f00; color: #09090b; border-color: #ff4f00; font-weight: 600; }
+button.icon { padding: 2px 8px; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #121216; border: 1px solid #27272a; border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+p { margin: 0; } .muted { color: #a1a1aa; } .hint { color: #a1a1aa; font-size: 12px; }
+input, select, textarea { all: unset; box-sizing: border-box; width: 100%; background: #121216; border: 1px solid #27272a; border-radius: 6px; padding: 6px 8px; color: #f4f4f6; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+input:focus, textarea:focus, select:focus { border-color: #ff4f00; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatch { width: 44px; height: 44px; border-radius: 8px; border: 1px solid #27272a; display: grid; align-items: end; font: 9px ui-monospace, monospace; padding: 2px; color: #fff; text-shadow: 0 1px 2px #000; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; } td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #27272a; } th { color: #a1a1aa; font-weight: 500; }
+.pill { display: inline-block; font: 600 10.5px ui-monospace, monospace; padding: 1px 6px; border-radius: 999px; background: #27272a; }
+.pill.pass { background: #10b98133; color: #34d399; } .pill.fail { background: #ef444433; color: #f87171; } .pill.warn { background: #ffb00033; color: #fbbf24; }
+.score { font: 700 40px/1 ui-monospace, Menlo, monospace; }
+ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+ul.list li { background: #121216; border: 1px solid #27272a; border-radius: 8px; padding: 6px 8px; }
+ul.list li.active { border-color: #ff4f00; }
+.bar { pointer-events: auto; position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); background: #09090b; border: 1px solid #27272a; border-radius: 12px; box-shadow: 0 24px 64px rgb(0 0 0 / .6); overflow: hidden; }
+.bar input { border: 0; border-bottom: 1px solid #27272a; border-radius: 0; padding: 14px 16px; font-size: 15px; font-family: inherit; }
+.bar ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+.bar li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.bar li.active { background: #ff4f00; color: #09090b; } .bar li .cat { margin-left: auto; font: 11px ui-monospace, monospace; opacity: .7; }
+.bar mark { background: none; color: inherit; text-decoration: underline; text-decoration-color: #ffb000; text-underline-offset: 2px; font-weight: 700; }
+.bar .empty { padding: 14px 16px; color: #a1a1aa; }
+.bar .foot { display: flex; justify-content: space-between; padding: 6px 12px; border-top: 1px solid #27272a; color: #a1a1aa; font: 11px ui-monospace, monospace; }
+.armed { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; background: #ff4f00; color: #09090b; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+.hl { position: absolute; pointer-events: none; outline: 2px solid #ff4f00; background: rgb(255 79 0 / .12); border-radius: 2px; transition: all 40ms linear; }
+`;
+
+/**
+ * Build an element in `doc`. Keys starting with `on` become listeners;
+ * `class` and `text` are special-cased; `style` accepts an object; other
+ * keys become attributes. Children may be nodes, strings, arrays, or empty.
+ * @param {Document} doc
+ * @param {string} tag
+ * @param {Record<string, unknown>} [attrs]
+ * @param {...unknown} children
+ * @returns {HTMLElement}
+ */
+/** How many recently run commands the command bar remembers. */
+export const RECENT_COMMANDS = 5;
+
+/**
+ * Commands with the recently run ones first (most recent first), the rest
+ * in their usual order: an empty query lists them on top, and they win ties.
+ * @template {{ id: string }} T
+ * @param {readonly T[]} commands
+ * @param {unknown} recent command ids, most recent first
+ * @returns {T[]}
+ */
+export function orderByRecent(commands, recent) {
+  const ids = Array.isArray(recent) ? recent.filter((id) => typeof id === "string") : [];
+  const rank = (c) => {
+    const i = ids.indexOf(c.id);
+    return i < 0 ? ids.length : i;
+  };
+  return commands
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
+/**
+ * What the error-pipe panel shows: the newest traps first, filtered by
+ * level and optionally grouped by source file (biggest groups first).
+ * @param {Array<{ level?: string, source?: string | null }>} feed
+ * @param {{ level?: "all" | "error" | "warn", bySource?: boolean, limit?: number }} [options]
+ * @returns {Array<{ source: string | null, count: number, traps: any[] }>}
+ */
+export function pipeSections(feed, { level = "all", bySource = false, limit = 20 } = {}) {
+  const wanted = (t) => level === "all" || (level === "warn" ? t?.level === "warn" : t?.level !== "warn");
+  const newest = (Array.isArray(feed) ? feed : []).filter(wanted).reverse();
+  if (!bySource) return [{ source: null, count: newest.length, traps: newest.slice(0, limit) }];
+  const groups = new Map();
+  for (const t of newest) {
+    const key = typeof t?.source === "string" && t.source ? t.source : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([source, traps]) => ({ source: source || null, count: traps.length, traps: traps.slice(0, limit) }));
+}
+
+/**
+ * The recent list after running `id`: it moves to the front, at most
+ * {@link RECENT_COMMANDS} kept.
+ * @param {unknown} recent
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function rememberCommand(recent, id) {
+  const ids = Array.isArray(recent) ? recent.filter((r) => typeof r === "string" && r !== id) : [];
+  return [id, ...ids].slice(0, RECENT_COMMANDS);
+}
+
+export function h(doc, tag, attrs = {}, ...children) {
+  const el = doc.createElement(tag);
+  for (const [key, value] of Object.entries(attrs ?? {})) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key === "class") el.className = String(value);
+    else if (key === "text") el.textContent = String(value);
+    else if (key === "style" && typeof value === "object") for (const [k, v] of Object.entries(value)) el.style.setProperty(k, String(v));
+    else el.setAttribute(key, value === true ? "" : String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(typeof child === "object" ? child : doc.createTextNode(String(child)));
+  }
+  return el;
+}
+
+/**
+ * Copy text to the clipboard (content scripts hold `clipboardWrite`).
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyText(text) {
+  try {
+    await globalThis.navigator.clipboard.writeText(String(text));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Create the page overlay. Nothing touches the page until first use.
+ * @param {Document} doc
+ */
+export function createOverlay(doc) {
+  let host = null;
+  let root = null;
+  let toasts = null;
+  let panelEl = null;
+  let barEl = null;
+
+  const ensure = () => {
+    if (host && host.isConnected) return root;
+    host = doc.createElement("oxidefox-hud");
+    host.setAttribute("style", "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; pointer-events: none !important;");
+    const shadow = host.attachShadow({ mode: "closed" });
+    let styled = false;
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(OVERLAY_CSS);
+      shadow.adoptedStyleSheets = [sheet];
+      styled = true;
+    } catch {
+      // Older Gecko or Xray restrictions: fall back to a <style> element.
+    }
+    if (!styled) shadow.append(h(doc, "style", { text: OVERLAY_CSS }));
+    root = h(doc, "div", { class: "root" });
+    toasts = h(doc, "div", { class: "toasts", role: "status", "aria-live": "polite" });
+    root.append(toasts);
+    shadow.append(root);
+    // Presentation mode (content-loader.js): created hidden.
+    if (doc.defaultView?.__oxidefoxHudLoader?.presenting?.()) host.style.setProperty("display", "none", "important");
+    (doc.documentElement ?? doc.body).append(host);
+    return root;
+  };
+
+  /**
+   * Show a transient message.
+   * @param {string} text
+   * @param {"info" | "ok" | "warn" | "err"} [level]
+   * @param {number} [ms]
+   */
+  function toast(text, level = "info", ms = 2800) {
+    ensure();
+    const el = h(doc, "div", { class: `toast ${level}` }, text);
+    toasts.append(el);
+    setTimeout(() => el.remove(), ms);
+    return el;
+  }
+
+  /** Close the drawer panel. */
+  function closePanel() {
+    panelEl?.dispatchEvent(new CustomEvent("oxidefox-close"));
+    panelEl?.remove();
+    panelEl = null;
+  }
+
+  /**
+   * Open the drawer panel (replacing any open one).
+   * @param {{ slot: string, title: string, body?: unknown[], actions?: { label: string, onClick: () => void, primary?: boolean }[], onClose?: () => void }} spec
+   * @returns {{ body: HTMLElement, close: () => void, setBody: (...nodes: unknown[]) => void }}
+   */
+  function panel(spec) {
+    ensure();
+    closePanel();
+    const body = h(doc, "div", { class: "body" }, spec.body ?? []);
+    const footer = spec.actions?.length
+      ? h(doc, "footer", {}, spec.actions.map((a) => h(doc, "button", { class: a.primary ? "primary" : "", type: "button", onclick: a.onClick }, a.label)))
+      : null;
+    panelEl = h(
+      doc,
+      "section",
+      { class: "panel", role: "dialog", "aria-label": spec.title },
+      h(doc, "header", {}, h(doc, "span", { class: "slot" }, spec.slot), h(doc, "h2", {}, spec.title), h(doc, "button", { class: "icon", type: "button", title: "Close (Esc)", onclick: closePanel }, "✕")),
+      body,
+      footer,
+    );
+    if (spec.onClose) panelEl.addEventListener("oxidefox-close", spec.onClose, { once: true });
+    panelEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closePanel();
+      e.stopPropagation();
+    });
+    root.append(panelEl);
+    return {
+      body,
+      close: closePanel,
+      setBody: (...nodes) => body.replaceChildren(...nodes.flat(Infinity).filter(Boolean)),
+    };
+  }
+
+  /** Close the command bar. */
+  function closeBar() {
+    barEl?.remove();
+    barEl = null;
+  }
+
+  /**
+   * Open the m11 command bar; `onRun` receives the chosen command id.
+   * @param {{ onRun: (commandId: string) => void, isOpen?: boolean }} options
+   */
+  function commandBar({ onRun, recent = [] }) {
+    ensure();
+    if (barEl) {
+      closeBar();
+      return null;
+    }
+    const bar = new CommandBar(orderByRecent(COMMANDS, recent));
+    bar.open();
+    const input = h(doc, "input", { type: "text", placeholder: "Type a command…  (↑↓ to move, Enter to run, Esc to close)", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
+    const list = h(doc, "ul", { role: "listbox" });
+    const foot = h(doc, "div", { class: "foot" });
+    const paint = () => {
+      const model = renderModel(bar);
+      list.replaceChildren(
+        ...(model.emptyState
+          ? [h(doc, "li", { class: "empty" }, model.emptyState)]
+          : model.items.map((item, i) =>
+              h(
+                doc,
+                "li",
+                { class: item.active ? "active" : "", role: "option", "aria-selected": item.active ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => run(i) },
+                h(doc, "span", {}, item.title),
+                h(doc, "span", { class: "muted" }, item.segments.map((s) => (s.match ? h(doc, "mark", {}, s.text) : s.text))),
+                h(doc, "span", { class: "cat" }, item.category),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      foot.replaceChildren(h(doc, "span", {}, `${bar.matches.length} of ${COMMANDS.length} commands`), h(doc, "span", {}, "m11 · OxideFox"));
+    };
+    const run = (i) => {
+      const match = bar.matches[i];
+      if (!match) return;
+      closeBar();
+      onRun(bar.commands[match.index].id);
+    };
+    input.addEventListener("input", () => {
+      bar.setQuery(input.value);
+      paint();
+    });
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === "Escape") return closeBar();
+        if (e.key === "Enter") return run(bar.active);
+        bar.press(e.key);
+        paint();
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(() => doc.activeElement !== host && closeBar(), 0));
+    barEl = h(doc, "div", { class: "bar", role: "dialog", "aria-label": "OxideFox command bar" }, input, list, foot);
+    root.append(barEl);
+    paint();
+    input.focus();
+    return bar;
+  }
+
+  /**
+   * A banner shown while a one-shot mode (e.g. click-to-steal) is armed.
+   * @param {string} text
+   * @returns {() => void} remove
+   */
+  function armed(text) {
+    ensure();
+    const el = h(doc, "div", { class: "armed" }, text);
+    root.append(el);
+    return () => el.remove();
+  }
+
+  /**
+   * A highlight box over a page element (viewport coordinates).
+   * @returns {{ show: (rect: DOMRect) => void, hide: () => void }}
+   */
+  function highlighter() {
+    ensure();
+    const el = h(doc, "div", { class: "hl", style: { display: "none" } });
+    root.append(el);
+    return {
+      show(rect) {
+        el.style.display = "block";
+        el.style.left = `${rect.left}px`;
+        el.style.top = `${rect.top}px`;
+        el.style.width = `${rect.width}px`;
+        el.style.height = `${rect.height}px`;
+      },
+      hide() {
+        el.remove();
+      },
+    };
+  }
+
+  return {
+    toast,
+    panel,
+    closePanel,
+    commandBar,
+    closeBar,
+    armed,
+    highlighter,
+    /** @param {EventTarget | null} node */
+    owns: (node) => node === host,
+    destroy() {
+      host?.remove();
+      host = null;
+    },
+  };
+}

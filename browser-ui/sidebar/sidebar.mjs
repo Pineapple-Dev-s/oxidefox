@@ -1,0 +1,351 @@
+/**
+ * sidebar.mjs
+ *
+ * The HUD sidebar (also the options page): daemon status, the m11 command
+ * list, an m15 vertical tab rail with the Rust telemetry bar, the 15 slots,
+ * the m04 onion-skin and m13 workspace panels, m01 captures, and settings.
+ */
+
+import { h } from "../src/hud/overlay.mjs";
+import { MSG, planCommand } from "../src/hud/protocol.mjs";
+import { COMMANDS, rank } from "../src/capabilities/m11-raycast-command-bar/index.mjs";
+import { createZenChrome } from "../src/capabilities/m15-vertical-zen-chrome/index.mjs";
+import { analyzeImageData, renderOverlay } from "../src/capabilities/m04-onion-skin-split/index.mjs";
+import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
+
+const browser = globalThis.browser;
+const $ = (sel) => document.querySelector(sel);
+const send = (message) => browser.runtime.sendMessage(message);
+const el = (tag, attrs, ...children) => h(document, tag, attrs, ...children);
+
+let lastOutput = null;
+
+/**
+ * Show a result in the output pane.
+ * @param {unknown} value
+ * @param {string} label
+ */
+function show(value, label) {
+  lastOutput = value;
+  $("#out-label").textContent = label ? `· ${label}` : "";
+  $("#out").textContent = JSON.stringify(value, (_, v) => (v instanceof Uint8Array ? `Uint8Array(${v.length})` : v), 2);
+}
+
+$("#out-copy").addEventListener("click", () => navigator.clipboard.writeText(JSON.stringify(lastOutput, null, 2)));
+// The browser's own settings (theme, search, privacy…) live on the options page.
+$("#open-options")?.addEventListener("click", () => globalThis.browser?.runtime?.openOptionsPage?.());
+
+// --- daemon status --------------------------------------------------------------
+
+let zen = null;
+let lastVia = null;
+
+function paintStatus(status) {
+  const pill = $("#daemon");
+  pill.className = `pill ${status.state}`;
+  pill.textContent = status.state === "online" ? `daemon · ${status.latencyMs ?? "…"} ms` : status.state === "connecting" ? "connecting…" : "in-process";
+  pill.title = status.state === "online" ? `${status.url} · v${status.health?.version ?? "?"} · up ${status.health?.uptime_secs ?? 0}s` : `${status.url} unreachable — slots run in-process (${status.lastError ?? "offline"})`;
+  const via = status.state === "online" ? "daemon" : "in-process";
+  if (lastVia && via !== lastVia) paintSlots();
+  lastVia = via;
+}
+
+/**
+ * Feed m15's telemetry bar with a real round trip every second: sidebar →
+ * background hub → daemon (WebSocket) → back. Paused while hidden, so the
+ * bar honestly turns "stale" if the hub stops answering.
+ */
+async function pulse() {
+  if (document.hidden || !zen) return;
+  const started = performance.now();
+  const reply = await send({ type: MSG.RPC, method: "ping" }).catch(() => null);
+  if (!reply?.ok) return;
+  const ipcMs = Math.round((performance.now() - started) * 10) / 10;
+  zen.setTelemetry({ ipcMs: reply.via === "daemon" ? ipcMs : 0, slots: { ready: 15, total: 15 } });
+}
+
+browser.runtime.onMessage.addListener((message) => {
+  if (message?.type === MSG.STATUS_CHANGED) paintStatus(message.status);
+  if (message?.type === MSG.CAPTURES_CHANGED) paintCaptures(message.captures);
+});
+
+// --- commands (m11) ---------------------------------------------------------------
+
+async function run(commandId, params) {
+  const plan = planCommand(commandId);
+  show({ running: commandId, where: plan?.where }, plan?.title ?? commandId);
+  const reply = await send({ type: MSG.RUN, command: commandId, params });
+  show(reply, plan?.title ?? commandId);
+  return reply;
+}
+
+function paintCommands() {
+  const query = $("#command").value;
+  const ids = COMMANDS.map((c) => c.id);
+  const { matches } = rank(query, ids);
+  const list = $("#command-results");
+  const visible = query ? matches.slice(0, 8) : [];
+  list.replaceChildren(
+    ...visible.map((m, i) => {
+      const c = COMMANDS[m.index];
+      return el("li", { class: i === 0 ? "active" : "", role: "option", onclick: () => run(c.id) }, el("span", {}, c.title), el("span", { class: "cat" }, c.category));
+    }),
+  );
+  return visible;
+}
+
+$("#command").addEventListener("input", paintCommands);
+$("#command").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const [first] = paintCommands();
+  if (first) run(COMMANDS[first.index].id);
+});
+
+// --- tab rail (m15) -----------------------------------------------------------------
+
+const rail = $("#tabbrowser-tabs");
+
+async function paintTabs() {
+  const tabs = await browser.tabs.query({ currentWindow: true });
+  $("#tab-count").textContent = String(tabs.length);
+  rail.replaceChildren(
+    ...tabs.map((t) =>
+      el(
+        "div",
+        { class: "tabbrowser-tab", role: "listitem", selected: t.active ? "true" : "false", title: t.url ?? "", onclick: () => browser.tabs.update(t.id, { active: true }) },
+        t.favIconUrl && /^(https?|data):/.test(t.favIconUrl) ? el("img", { src: t.favIconUrl, alt: "" }) : el("img", { src: "../icons/icon.svg", alt: "" }),
+        el("span", { class: "tab-label-container" }, t.title || t.url || "New tab"),
+        el(
+          "button",
+          {
+            class: "close",
+            type: "button",
+            title: "Close tab",
+            onclick: (e) => {
+              e.stopPropagation();
+              browser.tabs.remove(t.id);
+            },
+          },
+          "✕",
+        ),
+      ),
+    ),
+  );
+}
+
+for (const event of ["onCreated", "onRemoved", "onActivated", "onMoved", "onAttached", "onDetached"]) browser.tabs[event]?.addListener(() => paintTabs());
+browser.tabs.onUpdated?.addListener((_, change) => {
+  if (change.title || change.status === "complete" || change.favIconUrl || change.url) paintTabs();
+});
+
+// The sidebar *is* the rail, so m15's narrow-window auto-collapse does not
+// apply here: labels hide only when the user collapses the rail explicitly.
+$("#rail-toggle").addEventListener("click", () => {
+  zen?.toggleRail();
+  const collapsed = rail.dataset.rail !== "collapsed";
+  rail.dataset.rail = collapsed ? "collapsed" : "expanded";
+  $("#rail-toggle").setAttribute("aria-pressed", String(collapsed));
+});
+
+// --- slots ------------------------------------------------------------------------
+
+/** The m11 command that runs a slot on the page, if any. */
+const commandForSlot = (slot) => COMMANDS.find((c) => c.action?.type === "slot" && c.action.target === slot);
+
+async function paintSlots() {
+  const reply = await send({ type: MSG.RPC, method: "capability.list" });
+  if (!reply?.ok) return;
+  $("#slots-via").textContent = reply.via === "daemon" ? "· via Rust daemon" : "· in-process";
+  $("#slots").replaceChildren(
+    ...reply.result.map((slot) => {
+      const command = commandForSlot(slot.id);
+      return el(
+        "article",
+        { class: "slot" },
+        el("header", {}, el("b", {}, slot.id), el("span", {}, slot.name), el("kbd", {}, slot.keyboard_shortcut ?? slot.keyboardShortcut ?? "")),
+        el("p", {}, slot.summary),
+        el(
+          "div",
+          { class: "row" },
+          command ? el("button", { type: "button", class: "primary", onclick: () => run(command.id) }, command.title) : null,
+          el(
+            "button",
+            {
+              type: "button",
+              onclick: async () => {
+                const r = await send({ type: MSG.RPC, method: "capability.execute", params: { id: slot.id } });
+                show(r?.ok ? r.result : r, `${slot.id} sample via ${r?.via ?? "?"}`);
+              },
+            },
+            "Run sample",
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+// --- m04 onion skin -------------------------------------------------------------------
+
+let reference = null;
+
+async function captureImageData(dataUrl) {
+  const url = dataUrl ?? (await browser.tabs.captureVisibleTab(undefined, { format: "png" }));
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  // Cap the analysis size; the slot itself bounds its pixel budget too.
+  const scale = Math.min(1, 640 / img.naturalWidth);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+$("#m04-ref").addEventListener("click", async () => {
+  try {
+    reference = await captureImageData();
+    $("#m04-cmp").disabled = false;
+    $("#m04-summary").textContent = `Reference captured (${reference.width}×${reference.height}).`;
+  } catch (err) {
+    $("#m04-summary").textContent = `Capture failed: ${err.message ?? err}`;
+  }
+});
+
+$("#m04-ref-url").addEventListener("click", async () => {
+  const address = $("#m04-url").value.trim();
+  $("#m04-summary").textContent = `Capturing ${address}…`;
+  const reply = await send({ type: MSG.CAPTURE_URL, url: address });
+  if (!reply?.ok) {
+    $("#m04-summary").textContent = `Capture failed: ${reply?.error ?? "no answer"}`;
+    return;
+  }
+  try {
+    reference = await captureImageData(reply.dataUrl);
+    $("#m04-cmp").disabled = false;
+    $("#m04-summary").textContent = `Reference captured from ${reply.title || reply.url} (${reference.width}×${reference.height}). Now open your build and compare.`;
+  } catch (err) {
+    $("#m04-summary").textContent = `Capture failed: ${err.message ?? err}`;
+  }
+});
+
+$("#m04-cmp").addEventListener("click", async () => {
+  if (!reference) return;
+  try {
+    const now = await captureImageData();
+    const result = analyzeImageData(reference, now, { mode: "diff", threshold: Number($("#m04-threshold").value) || 12 });
+    const canvas = $("#m04-canvas");
+    canvas.width = result.width;
+    canvas.height = result.height;
+    canvas.hidden = false;
+    renderOverlay(canvas.getContext("2d"), result);
+    const diff = result.fields?.diff;
+    $("#m04-summary").textContent = diff
+      ? `${diff.verdict}: ${diff.match}% match, ${diff.changedPixels} of ${diff.comparedPixels} px changed in ${diff.regionCount} region(s) (threshold ${diff.threshold}).`
+      : "No comparable pixels.";
+    show({ fields: result.fields, warnings: result.warnings }, "m04 onion skin");
+  } catch (err) {
+    $("#m04-summary").textContent = `Compare failed: ${err.message ?? err}`;
+  }
+});
+
+// --- m13 workspaces ---------------------------------------------------------------------
+
+let switcher = null;
+
+$("#m13-refresh").addEventListener("click", async () => {
+  const reply = await send({ type: MSG.WORKSPACES });
+  if (!reply?.ok) return show(reply, "m13 workspaces");
+  const { result, tabs } = reply;
+  switcher?.destroy?.();
+  const box = $("#m13-switcher");
+  box.replaceChildren();
+  const showWorkspace = (name) => {
+    const w = result.workspaces.find((x) => x.name === name);
+    if (!w) return;
+    $("#m13-tabs").replaceChildren(
+      ...result.tabs
+        .filter((t) => w.tabs.includes(t.id))
+        .map((t) => {
+          const index = Number(String(t.id).replace(/^tab-/, "")) - 1;
+          const real = tabs[index];
+          return el("li", { onclick: () => real && browser.tabs.update(real.id, { active: true }), style: { cursor: "pointer" } }, real?.title || t.url || t.id, el("span", { class: "muted" }, ` · ${t.via ?? ""}`));
+        }),
+    );
+  };
+  switcher = createWorkspaceSwitcher(box, result, { onSwitch: showWorkspace });
+  showWorkspace(result.active);
+  show(result, "m13 workspaces");
+});
+
+// --- m01 captures ---------------------------------------------------------------------
+
+function paintCaptures(captures) {
+  const list = $("#captures");
+  if (!captures?.length) {
+    list.replaceChildren(el("li", { class: "muted" }, "Alt+Click any element on a page."));
+    return;
+  }
+  // Captures stay on this computer (browser.storage.local) until deleted.
+  const forget = async (message) => {
+    const reply = await send({ type: MSG.CAPTURES, ...message });
+    if (reply?.ok) paintCaptures(reply.captures);
+  };
+  list.replaceChildren(
+    ...captures.slice(0, 12).map((c) =>
+      el(
+        "li",
+        {},
+        el("b", {}, c.selector ?? c.tag ?? "element"),
+        el("div", { class: "muted" }, `${c.title ?? c.url ?? ""}${c.at ? ` · ${new Date(c.at).toLocaleString()}` : ""}`),
+        el(
+          "div",
+          { class: "row" },
+          el("button", { type: "button", onclick: () => navigator.clipboard.writeText(c.prompt) }, "Copy prompt"),
+          el("button", { type: "button", onclick: () => show(c, "m01 capture") }, "Show"),
+          el("button", { type: "button", title: "Delete this capture", onclick: () => forget({ removeAt: c.at }) }, "Delete"),
+        ),
+      ),
+    ),
+    el("li", { class: "row" }, el("button", { type: "button", onclick: () => forget({ clear: true }) }, `Delete all ${captures.length} captures`)),
+  );
+}
+
+// --- settings ---------------------------------------------------------------------------
+
+$("#port").addEventListener("change", async (e) => {
+  const reply = await send({ type: MSG.SETTINGS, update: { daemonPort: Number(e.target.value) } });
+  show(reply, "settings");
+});
+
+// --- boot -------------------------------------------------------------------------------
+
+async function boot() {
+  paintStatus(await send({ type: MSG.STATUS }));
+  const settings = await send({ type: MSG.SETTINGS });
+  if (settings?.ok) $("#port").value = String(settings.settings.daemonPort);
+  await paintTabs();
+  zen = createZenChrome(document, { zen: false, collapsed: false, fps: 120 });
+  await pulse();
+  setInterval(pulse, 1000);
+  paintStatus(await send({ type: MSG.STATUS }));
+  await paintSlots();
+  const captures = await send({ type: MSG.CAPTURES });
+  if (captures?.ok) paintCaptures(captures.captures);
+  // A command may have asked for a panel before the sidebar was open.
+  const { "oxidefox:panel": panel } = await browser.storage.local.get("oxidefox:panel");
+  if (panel) {
+    await browser.storage.local.remove("oxidefox:panel");
+    const target = document.querySelector(`#panel-${panel}`);
+    if (target) {
+      target.dataset.highlight = "true";
+      target.scrollIntoView({ block: "start" });
+      if (panel === "m13") $("#m13-refresh").click();
+    }
+  }
+  if (location.hash === "#settings") $("#settings").scrollIntoView();
+}
+
+boot().catch((err) => show({ error: String(err?.message ?? err) }, "sidebar boot"));

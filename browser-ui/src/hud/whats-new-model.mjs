@@ -1,0 +1,144 @@
+// What's new in each OxideFox feature release, shown once after an update
+// (`runtime.onInstalled`, reason "update") by `pages/whats-new.html`.
+
+/**
+ * Release highlights, newest first. `version` is a feature version
+ * (`major.minor`); patch releases add nothing here.
+ */
+export const RELEASE_NOTES = Object.freeze([
+  {
+    version: "0.8",
+    fr: [
+      "Protection Stricte par défaut, compatible avec votre compte Google : anti-pistage renforcé, Global Privacy Control, aucune exception silencieuse. L'anti-empreinte total devient le niveau Paranoïaque.",
+      "Bloqueur Maximum : uBlock Origin bloque aussi le pistage par URL, les attaques du réseau local, l'hameçonnage, les bannières de cookies et les gênes. DNS chiffré Quad9 par défaut.",
+      "Vos onglets ne sont plus jamais déchargés par défaut, même quand la mémoire manque.",
+      "Agents IA surveillés : injections de prompt détectées (même en texte caché) ; mots de passe, suppressions, paiements et publications attendent votre accord.",
+      "Recherche élargie (@gh, @mdn, @so, @wb, @onion… dans la barre d'adresse) et liens .onion ouverts dans le Tor Browser officiel.",
+    ],
+    en: [
+      "Strict protection by default that keeps your Google account working: stronger anti-tracking, Global Privacy Control, no silent exceptions. Full anti-fingerprinting becomes the Paranoid level.",
+      "Maximum blocker: uBlock Origin also blocks URL tracking, local-network attacks, phishing, cookie notices and annoyances. Quad9 encrypted DNS by default.",
+      "Your tabs are never unloaded by default, even when memory runs low.",
+      "Supervised AI agents: prompt injections are detected (hidden text included); passwords, deletions, payments and posts wait for your approval.",
+      "Wider search (@gh, @mdn, @so, @wb, @onion… in the address bar) and .onion links opened in the official Tor Browser.",
+    ],
+  },
+  {
+    version: "0.7",
+    fr: [
+      "Plus solide : le moteur est relancé tout seul s'il plante, les sauvegardes résistent aux coupures de courant, les mises à jour vérifient la place libre, et « oxidefox-cli repair » réinstalle la version abîmée.",
+      "Mises à jour automatiques en option (Réglages > Vie privée), avec un historique des mises à jour et un historique de vos réglages.",
+      "Page de démarrage : vos recherches passées, taille des sites ou affichage en liste, clair le jour et sombre la nuit, alerte si l'horloge de l'ordinateur est fausse.",
+      "Session invité, installation dans le menu Démarrer (Installer OxideFox.cmd), import depuis Firefox, mode portable et export des favoris en HTML.",
+      "Outils : HUD désactivable par site ou partout (mode présentation), coffre exportable en SKILL.md, rapports en Markdown, requêtes rejouées en curl ou fetch, Pomodoro du mode Zen.",
+    ],
+    en: [
+      "Sturdier: the engine restarts by itself after a crash, backups survive power cuts, updates check the free space, and \"oxidefox-cli repair\" reinstalls a damaged copy.",
+      "Optional automatic updates (Settings > Privacy), with an update history and a history of your settings.",
+      "Start page: your past searches, site size or a list view, light by day and dark at night, a warning when the computer's clock is wrong.",
+      "Guest sessions, Start-menu installation (Installer OxideFox.cmd), import from Firefox, portable mode and bookmarks exported as HTML.",
+      "Tools: the HUD can be turned off per site or everywhere (presentation mode), the vault exports as SKILL.md, reports copy as Markdown, requests replay as curl or fetch, Zen mode runs a Pomodoro.",
+    ],
+  },
+  {
+    version: "0.6",
+    fr: [
+      "Moins de mémoire : le réglage « Utilisation de la mémoire » est sur Économe (processus de réserve, préchargements et IA locale retirés). Extrême réduit encore l'empreinte.",
+      "Onglets en veille : les onglets inutilisés depuis 30 minutes libèrent leur mémoire et se rechargent au clic (jamais les épinglés, ni ceux qui jouent du son).",
+      "Les outils OxideFox ne se chargent plus dans chaque page : seulement quand vous les utilisez.",
+      "Comparaison visuelle (m04) avec n'importe quel site de référence, même d'un autre domaine.",
+      "Les erreurs des pages et les compétences enregistrées sont partagées avec vos agents IA par le démon.",
+    ],
+    en: [
+      "Less memory: the \"Memory use\" setting is on Saver (spare processes, preloading and local AI removed). Extreme goes further.",
+      "Sleeping tabs: tabs unused for 30 minutes free their memory and reload when clicked (never pinned ones, nor those playing sound).",
+      "OxideFox's tools no longer load into every page: only when you use them.",
+      "Visual comparison (m04) against any reference site, even on another domain.",
+      "Page errors and saved skills are shared with your AI agents through the daemon.",
+    ],
+  },
+  {
+    version: "0.5",
+    fr: [
+      "Plusieurs profils (Perso, Travail…) : Réglages > Système > Profils OxideFox. Chacun a ses favoris, mots de passe et réglages, et son raccourci.",
+      "Onglets conteneurs (clic droit sur +) et traduction des pages sur l'ordinateur, sans rien envoyer en ligne.",
+      "Lecture automatique bloquée à votre choix, bouton Picture-in-Picture, choix du dossier de chaque téléchargement.",
+      "Réordonnez les sites épinglés en les glissant (ou Alt+← / Alt+→).",
+      "Une barre de sections en haut des Réglages, et cette page après chaque mise à jour.",
+    ],
+    en: [
+      "Separate profiles (Personal, Work…): Settings > System > OxideFox profiles. Each has its own bookmarks, passwords, settings and shortcut.",
+      "Container tabs (right-click +) and on-device page translation: nothing is sent online.",
+      "Autoplay blocking as you like, a Picture-in-Picture button, and a choice of folder for each download.",
+      "Reorder pinned sites by dragging them (or Alt+← / Alt+→).",
+      "A section bar at the top of Settings, and this page after every update.",
+    ],
+  },
+  {
+    version: "0.4",
+    fr: [
+      "Réglages dans le navigateur : thème, couleur, thème des sites, densité, langue, moteur de recherche, vie privée, lecture automatique, téléchargements… avec une recherche, l'export et l'import.",
+      "Page de démarrage à votre goût (bouton ⚙) : fonds ou votre photo, sites épinglés, « Récemment fermés », bloc-notes.",
+      "Recherche rapide : « !w Guadeloupe » cherche sur Wikipédia, !yt sur YouTube, !gh sur GitHub. Touche ? : tous les raccourcis.",
+      "Mises à jour intégrées, vérifiées (SHA-256) et annulées automatiquement en cas de problème.",
+      "Sauvegardes du profil chaque semaine et à la demande, mode sans échec après deux plantages au démarrage.",
+      "Navigateur par défaut en un clic, « Copier le diagnostic » pour signaler un problème.",
+    ],
+    en: [
+      "In-browser settings: theme, accent, website theme, density, language, search engine, privacy, autoplay, downloads… with search, export and import.",
+      "A start page made yours (⚙ button): backgrounds or your photo, pinned sites, Recently closed, a notepad.",
+      "Quick search: “!we Guadeloupe” searches Wikipedia, !yt YouTube, !gh GitHub. Press ? for every shortcut.",
+      "Built-in updates, verified (SHA-256) and rolled back automatically if something goes wrong.",
+      "Weekly and on-demand profile backups, safe mode after two start-up crashes.",
+      "Default browser in one click, Copy diagnostic for bug reports.",
+    ],
+  },
+]);
+
+/** Page strings. */
+export const WHATS_NEW_STRINGS = Object.freeze({
+  fr: {
+    title: "OxideFox est à jour",
+    subtitle: (version) => `Vous utilisez maintenant OxideFox ${version}. Voici les nouveautés.`,
+    heading: (version) => `Nouveau dans ${version}`,
+    settings: "Ouvrir les Réglages",
+    close: "Continuer",
+    all: "Toutes les notes de version",
+  },
+  en: {
+    title: "OxideFox is up to date",
+    subtitle: (version) => `You are now using OxideFox ${version}. Here is what's new.`,
+    heading: (version) => `New in ${version}`,
+    settings: "Open Settings",
+    close: "Continue",
+    all: "All release notes",
+  },
+});
+
+/**
+ * The feature version (`major.minor`) of a version string.
+ * @param {unknown} version e.g. `"0.4.2"`, `"v0.4.0-preview.1"`
+ * @returns {[number, number] | null}
+ */
+export function featureVersion(version) {
+  const match = /^v?(\d+)\.(\d+)/.exec(String(version ?? ""));
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+/**
+ * Notes for the feature releases after `previous`, up to `current`
+ * (newest first). Empty for a patch update, a downgrade or unknown versions.
+ * @param {unknown} previous version before the update
+ * @param {unknown} current version now installed
+ * @returns {typeof RELEASE_NOTES[number][]}
+ */
+export function notesSince(previous, current) {
+  const from = featureVersion(previous);
+  const to = featureVersion(current);
+  if (!from || !to) return [];
+  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1];
+  return RELEASE_NOTES.filter((note) => {
+    const v = featureVersion(note.version);
+    return v && cmp(v, from) > 0 && cmp(v, to) <= 0;
+  });
+}

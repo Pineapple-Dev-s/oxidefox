@@ -1,0 +1,606 @@
+#!/usr/bin/env node
+/**
+ * browser-e2e.mjs — run the real browser headless and prove the HUD is alive.
+ *
+ *   node scripts/browser-e2e.mjs --launcher target/release/oxidefox \
+ *     [--gecko /usr/bin/firefox] [--addon auto|rdp|profile] [--daemon-port 9477]
+ *     [--timeout 120]
+ *
+ * Starts `oxidefox launch` on a throwaway profile and a free RDP port with
+ * `--headless`, then polls the daemon's `GET /health` until the HUD's
+ * background page — running inside the real Gecko engine — has opened its
+ * WebSocket (`clients.extension >= 1`; the daemon classifies clients by their
+ * `moz-extension://` Origin). That single signal covers the engine start, the
+ * profile, the add-on install (profile proxy or RDP), the extension's
+ * background page booting, and the WebSocket handshake. It then sends an RPC
+ * through the daemon as a final liveness check and tears everything down.
+ *
+ * With `--screenshots <dir>` it also drives Gecko over Marionette (Firefox's
+ * automation protocol, spoken here in plain Node): it opens a new tab and
+ * checks that the OxideFox start page answers, reads the settings through
+ * the daemon (`browser.config.get`, as the settings page does), and saves
+ * PNG screenshots of the start page, the settings page, a web page and the
+ * whole browser window.
+ *
+ * With `--memory-bench` (Linux) it skips the tour: it opens the same six
+ * real sites in tabs over Marionette, lets them settle and prints the
+ * proportional memory of the whole process tree. `--memory standard|saver|
+ * extreme` picks the level, so one run per level compares OxideFox with the
+ * stock engine settings (`standard`). `--adblock on` keeps uBlock Origin as
+ * users get it (installed by policy; the run waits for it). It then puts the
+ * background tabs to sleep, as `tab_sleep` does, and measures again.
+ */
+
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:net";
+import { request } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+const launcher = opt("launcher", null);
+const gecko = opt("gecko", null);
+const addon = opt("addon", "auto");
+const timeoutMs = Number(opt("timeout", "120")) * 1000;
+const shotsDir = opt("screenshots", null);
+const expectStart = args.includes("--expect-start-page");
+const memoryBench = args.includes("--memory-bench");
+const memoryLevel = opt("memory", null);
+const benchAdblock = opt("adblock", "off") === "on";
+/** The memory benchmark's workload: six everyday sites, one per tab. */
+const BENCH_SITES = [
+  "https://en.wikipedia.org/wiki/Firefox",
+  "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+  "https://github.com/rust-lang/rust",
+  "https://www.rust-lang.org/",
+  "https://news.ycombinator.com/",
+  "https://www.bbc.com/news",
+];
+if (!launcher) {
+  console.error("usage: browser-e2e.mjs --launcher <oxidefox> [--gecko <firefox>] [--addon auto|rdp|profile]");
+  process.exit(2);
+}
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+
+const rpc = (port, method, params = null) =>
+  new Promise((resolve) => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+    const req = request(
+      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout: 5000, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
+      (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(text));
+          } catch {
+            resolve(null);
+          }
+        });
+      },
+    );
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => req.destroy());
+    req.end(body);
+  });
+
+/** A minimal Marionette client: `len:json` frames, `[0, id, name, params]` commands. */
+class Marionette {
+  static async open(port, deadline) {
+    while (Date.now() < deadline) {
+      try {
+        const m = new Marionette();
+        await m._connect(port);
+        return m;
+      } catch {
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    throw new Error(`Marionette did not answer on port ${port}`);
+  }
+  _connect(port) {
+    return new Promise((resolve, reject) => {
+      this.buf = Buffer.alloc(0);
+      this.waiters = [];
+      this.id = 0;
+      this.sock = connect(port, "127.0.0.1");
+      this.sock.on("error", reject);
+      this.sock.on("data", (chunk) => {
+        this.buf = Buffer.concat([this.buf, chunk]);
+        for (;;) {
+          const colon = this.buf.indexOf(58);
+          if (colon < 0) break;
+          const len = Number(this.buf.subarray(0, colon).toString());
+          if (this.buf.length < colon + 1 + len) break;
+          const msg = JSON.parse(this.buf.subarray(colon + 1, colon + 1 + len).toString());
+          this.buf = this.buf.subarray(colon + 1 + len);
+          const w = this.waiters.shift();
+          if (w) w(msg);
+        }
+      });
+      this.waiters.push(() => resolve());
+    });
+  }
+  send(name, params = {}) {
+    const id = ++this.id;
+    const body = Buffer.from(JSON.stringify([0, id, name, params]));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${name} timed out`)), 30000);
+      this.waiters.push((msg) => {
+        clearTimeout(timer);
+        if (msg[2]) reject(new Error(`${name}: ${msg[2].error ?? ""} ${msg[2].message ?? ""}`));
+        else resolve(msg[3]);
+      });
+      this.sock.write(`${body.length}:`);
+      this.sock.write(body);
+    });
+  }
+  close() {
+    this.sock?.destroy();
+  }
+}
+
+async function tour(port) {
+  const results = { startPage: false, settings: false, hiddenOk: true, panels: [], shots: [] };
+  mkdirSync(shotsDir, { recursive: true });
+  const m = await Marionette.open(port, Date.now() + 60000);
+  try {
+    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    await m.send("WebDriver:SetWindowRect", { width: 1366, height: 860 }).catch(() => {});
+    const shot = async (name) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      let value;
+      try {
+        ({ value } = await m.send("WebDriver:TakeScreenshot", { full: false }));
+      } catch (err) {
+        // Privileged page: capture the whole browser window instead.
+        console.log(`browser-e2e: ${name}: content screenshot refused (${err.message.trim()}), capturing the window`);
+        await m.send("Marionette:SetContext", { value: "chrome" });
+        ({ value } = await m.send("WebDriver:TakeScreenshot", { full: false }));
+        await m.send("Marionette:SetContext", { value: "content" });
+      }
+      writeFileSync(join(shotsDir, `${name}.png`), Buffer.from(value, "base64"));
+      results.shots.push(name);
+    };
+    // The new tab page must be the HUD's start page (chrome_url_overrides):
+    // ask the browser chrome which URL a new tab opens, then load it.
+    let startUrl = "";
+    let chrome = true;
+    try {
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      for (let i = 0; i < 15 && !startUrl.startsWith("moz-extension://"); i += 1) {
+        startUrl = String(
+          (
+            await m.send("WebDriver:ExecuteScript", {
+              script: 'const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs"); return AboutNewTab.newTabURL;',
+              args: [],
+            })
+          ).value ?? "",
+        );
+        if (!startUrl.startsWith("moz-extension://")) await new Promise((r) => setTimeout(r, 2000));
+      }
+      // On a fresh profile the HUD opens its welcome page by itself
+      // (runtime.onInstalled, reason "install"); required when the start
+      // page is expected.
+      await new Promise((r) => setTimeout(r, 1500));
+      const tabs = (
+        await m.send("WebDriver:ExecuteScript", {
+          script: "return [...gBrowser.tabs].map((t) => t.linkedBrowser.currentURI.spec);",
+          args: [],
+        })
+      ).value;
+      results.welcomeAuto = Array.isArray(tabs) && tabs.some((u) => String(u).includes("/pages/welcome.html"));
+      console.log(`browser-e2e: open tabs ${JSON.stringify(tabs)}; welcome opened by itself: ${results.welcomeAuto}`);
+      await m.send("Marionette:SetContext", { value: "content" });
+    } catch (err) {
+      chrome = false;
+      console.log(`browser-e2e: chrome context unavailable (${err.message.trim()}); using the fixed HUD UUID`);
+      await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+      startUrl = `moz-extension://${HUD_UUID}/pages/start.html`;
+    }
+    if (startUrl) await m.send("WebDriver:Navigate", { url: startUrl }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1500));
+    let title = "";
+    try {
+      title = (await m.send("WebDriver:GetTitle")).value;
+    } catch (err) {
+      if (!chrome) throw err;
+      // Privileged page: read the title from the browser chrome instead.
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      title = (await m.send("WebDriver:ExecuteScript", { script: "return gBrowser.selectedBrowser.contentTitle;", args: [] })).value;
+      await m.send("Marionette:SetContext", { value: "content" });
+    }
+    results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
+    console.log(`browser-e2e: new tab → ${startUrl || "(default)"} ("${title}")`);
+    await shot("01-start-page");
+    // Page script helper: returns null when the page refuses inspection.
+    const run = async (script) => {
+      try {
+        return (await m.send("WebDriver:ExecuteScript", { script, args: [] })).value;
+      } catch (err) {
+        console.log(`browser-e2e: script refused (${err.message.trim()})`);
+        return null;
+      }
+    };
+    // Regression guard: an element marked `hidden` must never be visible
+    // (a component `display` rule once showed an empty update pill).
+    const strayHidden = 'return [...document.querySelectorAll("[hidden]")].filter((e) => getComputedStyle(e).display !== "none").map((e) => e.id || e.className)';
+    const stray = await run(strayHidden);
+    if (Array.isArray(stray) && stray.length > 0) {
+      results.hiddenOk = false;
+      console.error(`browser-e2e: hidden elements are visible on the start page: ${stray.join(", ")}`);
+    }
+    // The Customize panel with a background preset, then back to the defaults.
+    const opened = await run(
+      'document.getElementById("customize").click(); document.querySelector(".swatch-aurora")?.click(); return document.getElementById("look").open && document.documentElement.classList.contains("custom-bg");',
+    );
+    if (opened) {
+      results.panels.push("customize");
+      await shot("05-customize");
+      await run('document.getElementById("look-reset").click(); document.getElementById("look").close(); return true;');
+    }
+    if (startUrl.startsWith("moz-extension://")) {
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
+      await new Promise((r) => setTimeout(r, 2000));
+      let rows = 0;
+      try {
+        rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;
+      } catch (err) {
+        console.log(`browser-e2e: could not inspect the settings page (${err.message.trim()})`);
+      }
+      results.settings = rows >= 10;
+      console.log(`browser-e2e: settings page shows ${rows} settings`);
+      await shot("02-settings");
+      const extras = await run(
+        'window.scrollTo(0, document.body.scrollHeight); return { backups: !!document.getElementById("backups"), update: !!document.getElementById("update-now"), defaultBrowser: !!document.getElementById("make-default"), profiles: !!document.getElementById("profile-name"), jump: document.querySelectorAll("#jump a").length > 3 };',
+      );
+      if (extras) {
+        for (const [name, present] of Object.entries(extras)) if (present) results.panels.push(name);
+        console.log(`browser-e2e: settings extras ${JSON.stringify(extras)}`);
+        await shot("06-settings-system");
+      }
+      // The first-run welcome page, with the launcher's choices.
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/welcome.html") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 2000));
+      const welcome = await run('return { look: !document.getElementById("look-card").hidden, search: !document.getElementById("search-card").hidden, engines: document.querySelectorAll("#engines button").length };');
+      console.log(`browser-e2e: welcome page ${JSON.stringify(welcome)}`);
+      if (welcome?.look && welcome.engines > 0) results.panels.push("welcome");
+      await shot("07-welcome");
+      // The page shown once after an update to a new feature release.
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/whats-new.html?from=0.3.0") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1000));
+      const news = await run('return document.querySelectorAll("#notes .news li").length;');
+      // m01 profile: the capture path (distillElement) inside a 120 Hz
+      // requestAnimationFrame loop, in the real engine. One capture per
+      // frame on a synthetic page of 400 elements; the budget is 8.3 ms.
+      try {
+        const { value } = await m.send("WebDriver:ExecuteAsyncScript", {
+          script: RAF_PROFILE,
+          args: [],
+          scriptTimeout: 30000,
+        });
+        results.rafCapture = value;
+        console.log(`browser-e2e: m01 capture under a RAF loop ${JSON.stringify(value)}`);
+      } catch (err) {
+        console.log(`browser-e2e: m01 RAF profile unavailable (${err.message.trim()})`);
+      }
+      console.log(`browser-e2e: what's new page lists ${news} items`);
+      if (news > 0) results.panels.push("whatsNew");
+      await shot("08-whats-new");
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
+      const strayInSettings = await run(strayHidden);
+      if (Array.isArray(strayInSettings) && strayInSettings.length > 0) {
+        results.hiddenOk = false;
+        console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
+      }
+    }
+    await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
+    await shot("03-web-page");
+    if (chrome) {
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      await shot("04-browser-window");
+    }
+  } finally {
+    m.close();
+  }
+  return results;
+}
+
+/** Async page script for the m01 RAF profile (runs in an extension page). */
+const RAF_PROFILE = `
+const done = arguments[arguments.length - 1];
+(async () => {
+  const { distillElement, captureToPrompt } = await import(browser.runtime.getURL("src/core/dom-distiller.mjs"));
+  const host = document.createElement("section");
+  host.style.cssText = "position:fixed;inset:0;opacity:0;pointer-events:none";
+  for (let i = 0; i < 100; i += 1) {
+    const card = document.createElement("article");
+    card.className = "card hero-" + (i % 7) + " css-1x2y" + i;
+    card.dataset.testid = "card-" + i;
+    card.style.transition = "transform 200ms ease";
+    card.innerHTML = '<h3 class="title">Card ' + i + '</h3><p class="body">Text <a href="#a' + i + '">link</a></p><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+    host.appendChild(card);
+  }
+  document.body.appendChild(host);
+  const targets = [...host.querySelectorAll("article, h3, a, circle")];
+  const times = [];
+  const gaps = [];
+  let last = 0;
+  let frame = 0;
+  await new Promise((resolve) => {
+    const tick = (t) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      const start = performance.now();
+      captureToPrompt(distillElement(targets[frame % targets.length]));
+      times.push(performance.now() - start);
+      frame += 1;
+      if (frame < 240) requestAnimationFrame(tick);
+      else resolve();
+    };
+    requestAnimationFrame(tick);
+  });
+  host.remove();
+  const pct = (list, p) => { const s = [...list].sort((a, b) => a - b); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(3); };
+  done({ frames: frame, elements: targets.length, captureP50Ms: pct(times, 0.5), captureP95Ms: pct(times, 0.95), captureMaxMs: +Math.max(...times).toFixed(3), frameP95Ms: pct(gaps, 0.95), withinBudget: pct(times, 0.95) < 8.3 });
+})().catch((err) => done({ error: String(err) }));
+`;
+
+/**
+ * Memory of the browser's process tree (Linux): the processes of the
+ * launcher's process group, with their proportional set size (shared pages
+ * split between the processes that map them, so the sum is honest).
+ * @param {number} pgid
+ * @returns {{ processes: number, pssMb: number, rssMb: number } | null}
+ */
+function treeMemory(pgid) {
+  if (process.platform !== "linux") return null;
+  let processes = 0;
+  let pss = 0;
+  let rss = 0;
+  for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (Number(fields[2]) !== pgid) continue;
+      const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
+      pss += Number(/^Pss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
+      rss += Number(/^Rss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
+      processes += 1;
+    } catch {
+      /* the process exited, or is not ours */
+    }
+  }
+  return { processes, pssMb: Math.round(pss / 1024), rssMb: Math.round(rss / 1024) };
+}
+
+const health = (port) =>
+  new Promise((resolve) => {
+    const req = request({ host: "127.0.0.1", port, path: "/health", timeout: 2000 }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => req.destroy());
+    req.end();
+  });
+
+// The HUD learns a non-default daemon port only from enterprise policies,
+// which a system Firefox does not read from the profile: default to 9477.
+const daemonPort = Number(opt("daemon-port", "9477"));
+let rdpPort = await freePort();
+while (rdpPort === daemonPort) rdpPort = await freePort();
+const marionettePort = shotsDir || memoryBench ? await freePort() : null;
+const HUD_ID = "oxidefox@oxidefox.dev";
+const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
+// --gui: start the double-click entry point (OxideFox.exe) exactly as a
+// user does — no subcommand, no flags but the engine's — on a throwaway
+// data folder (LOCALAPPDATA / XDG_DATA_HOME), with the ports in config.json.
+const gui = args.includes("--gui");
+const dataHome = gui ? mkdtempSync(join(tmpdir(), "oxidefox-home-")) : null;
+const dataRoot = gui ? join(dataHome, process.platform === "win32" ? "OxideFox" : "oxidefox") : null;
+if (gui) mkdirSync(dataRoot, { recursive: true });
+const profile = gui ? join(dataRoot, "profile") : mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
+const configFile = gui ? join(dataRoot, "config.json") : join(profile + "-config.json");
+// A config exercising the personalisation path; Marionette's "recommended
+// prefs" are turned off so the test sees the profile exactly as users do.
+writeFileSync(
+  configFile,
+  JSON.stringify({
+    theme: "dark",
+    accent: "#10b981",
+    adblock: memoryBench && benchAdblock,
+    shortcuts: false,
+    check_updates: false,
+    ...(gui ? { daemon_port: daemonPort, rdp_port: rdpPort } : {}),
+    ...(memoryLevel ? { memory: memoryLevel } : {}),
+    prefs: marionettePort
+      ? {
+          "marionette.port": marionettePort,
+          "remote.prefs.recommended": false,
+          // A fixed moz-extension:// UUID, so content pages can be opened
+          // even when chrome-context scripts are not allowed.
+          "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }),
+        }
+      : {},
+  }),
+);
+
+const launchArgs = gui ? [] : ["launch", "--profile", profile, "--config", configFile, "--daemon-port", String(daemonPort), "--rdp-port", String(rdpPort), "--addon", addon];
+if (gecko && !gui) launchArgs.push("--gecko", gecko);
+launchArgs.push(...(gui ? [] : ["--"]), "--headless");
+// Gecko 138+ also wants --remote-allow-system-access for chrome-context
+// scripts; older engines ignore the unknown flag.
+if (marionettePort) launchArgs.push("--marionette", "--remote-allow-system-access");
+launchArgs.push("about:blank");
+
+console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);
+const child = spawn(launcher, launchArgs, {
+  stdio: ["ignore", "inherit", "inherit"],
+  detached: process.platform !== "win32",
+  // Gecko 138+: Marionette needs system access for chrome-context scripts
+  // and for privileged (moz-extension://) pages.
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), MOZ_HEADLESS: "1", ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+});
+let exited = null;
+child.on("exit", (code) => (exited = code));
+
+const stop = () => {
+  if (exited !== null) return;
+  try {
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-child.pid, "SIGTERM");
+  } catch {
+    /* already gone */
+  }
+};
+
+let ok = false;
+let last = null;
+const started = Date.now();
+try {
+  while (Date.now() - started < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (exited !== null) {
+      console.error(`browser-e2e: the launcher exited early (code ${exited})`);
+      break;
+    }
+    last = await health(daemonPort);
+    if (last?.clients?.extension >= 1) {
+      ok = true;
+      break;
+    }
+  }
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  if (ok) {
+    console.log(`browser-e2e: the HUD connected to the daemon from inside Gecko after ${seconds}s`);
+    console.log(`browser-e2e: health ${JSON.stringify(last)}`);
+    const snapshot = await rpc(daemonPort, "browser.config.get");
+    const accent = snapshot?.result?.config?.accent;
+    console.log(`browser-e2e: browser.config.get → accent ${accent}, ${snapshot?.result?.keys?.length ?? 0} keys`);
+    // Idle memory once the start-up work has settled (memory: saver).
+    await new Promise((r) => setTimeout(r, 3000));
+    const memory = treeMemory(child.pid);
+    if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
+    // The shared daemon state: an error trap goes in, an agent reads it back.
+    await rpc(daemonPort, "traps.push", { trap: { level: "error", message: "e2e probe token=sk_live_0123456789ab" } });
+    const traps = await rpc(daemonPort, "traps.recent", {});
+    const probe = traps?.result?.traps?.at?.(-1)?.message ?? "";
+    console.log(`browser-e2e: traps.recent → ${JSON.stringify(probe)}`);
+    if (!probe.includes("[REDACTED]")) {
+      console.error("browser-e2e: the daemon's trap log did not redact or return the probe");
+      ok = false;
+    }
+    if (accent !== "#10b981") {
+      console.error("browser-e2e: the launcher's settings methods did not answer as expected");
+      ok = false;
+    }
+    if (ok && memoryBench) {
+      try {
+        const m = await Marionette.open(marionettePort, Date.now() + 60000);
+        await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+        const chromeScript = async (script) => {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          try {
+            return (await m.send("WebDriver:ExecuteScript", { script, args: [] })).value;
+          } finally {
+            await m.send("Marionette:SetContext", { value: "content" });
+          }
+        };
+        if (benchAdblock) {
+          // uBlock Origin is installed from addons.mozilla.org by policy.
+          let ready = false;
+          for (let i = 0; i < 40 && !ready; i += 1) {
+            ready = await chromeScript(`return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => Boolean(a?.isActive));`).catch(() => false);
+            if (!ready) await new Promise((r) => setTimeout(r, 1500));
+          }
+          console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+        for (const url of BENCH_SITES) {
+          const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+          await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+          await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
+        }
+        await new Promise((r) => setTimeout(r, 15000));
+        const usage = treeMemory(child.pid);
+        const label = `${memoryLevel ?? "saver"}${benchAdblock ? "+ublock" : ""}`;
+        console.log(`browser-e2e: memory-bench ${label} ${BENCH_SITES.length} sites ${JSON.stringify(usage)}`);
+        // Sleeping tabs: discard every background tab, as tabs.discard does.
+        const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
+        if (slept !== null) {
+          await new Promise((r) => setTimeout(r, 8000));
+          console.log(`browser-e2e: memory-bench ${label} after ${slept} tabs slept ${JSON.stringify(treeMemory(child.pid))}`);
+        }
+        m.close();
+      } catch (err) {
+        console.error(`browser-e2e: memory benchmark failed: ${err.message}`);
+        ok = false;
+      }
+    } else if (ok && marionettePort) {
+      try {
+        const t = await tour(marionettePort);
+        console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);
+        if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
+        if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");
+        console.log(`browser-e2e: panels ${t.panels.join(", ") || "(none)"}`);
+        if (t.rafCapture?.withinBudget === false) console.error("browser-e2e: m01 captures exceed the 120 Hz frame budget (p95 ≥ 8.3 ms)");
+        const after = treeMemory(child.pid);
+        if (after) console.log(`browser-e2e: memory after the tour ${JSON.stringify(after)}`);
+        // Through the launcher, the settings page must offer the backups.
+        if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
+        if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
+        if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false)) ok = false;
+      } catch (err) {
+        console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
+        if (expectStart) ok = false;
+      }
+    }
+  } else {
+    console.error(`browser-e2e: no extension client after ${seconds}s; last health: ${JSON.stringify(last)}`);
+  }
+} finally {
+  stop();
+  await new Promise((r) => setTimeout(r, 1500));
+  try {
+    if (gui && !ok) {
+      // The entry point logs to the data folder, not to the console.
+      try {
+        console.error(`browser-e2e: launch.log\n${readFileSync(join(dataRoot, "launch.log"), "utf8")}`);
+      } catch {
+        console.error("browser-e2e: no launch.log was written");
+      }
+    }
+    rmSync(gui ? dataHome : profile, { recursive: true, force: true });
+    rmSync(configFile, { force: true });
+  } catch {
+    /* Windows may keep files locked briefly */
+  }
+}
+
+console.log(ok ? "browser-e2e: PASS" : "browser-e2e: FAIL");
+process.exit(ok ? 0 : 1);

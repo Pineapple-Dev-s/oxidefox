@@ -1,0 +1,134 @@
+/**
+ * vault-store.mjs
+ *
+ * A synchronous `Storage`-shaped view over `browser.storage.local`, so the
+ * m09 vault (which expects `getItem`/`setItem`) persists into the extension's
+ * own storage — never into the visited site's `localStorage`.
+ */
+
+import { createVault } from "../capabilities/m09-skills-prompt-vault/index.mjs";
+
+/** The single storage key holding the vault's user entries, pins, recents. */
+export const VAULT_KEY = "oxidefox:m09:vault";
+
+/**
+ * Build a Storage shim from a snapshot; writes go through to `area`.
+ * @param {{ set: (items: object) => Promise<void> }} area  e.g. `browser.storage.local`
+ * @param {Record<string, string>} snapshot
+ * @returns {{ getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void }}
+ */
+export function storageShim(area, snapshot = {}) {
+  const data = { ...snapshot };
+  return {
+    getItem: (key) => (typeof data[key] === "string" ? data[key] : null),
+    setItem(key, value) {
+      data[key] = String(value);
+      area.set({ [key]: data[key] })?.catch?.(() => {});
+    },
+    removeItem(key) {
+      delete data[key];
+      area.remove?.(key)?.catch?.(() => {});
+    },
+  };
+}
+
+/**
+ * Open the shared HUD vault.
+ * @param {{ local: { get: (key: string) => Promise<object>, set: (items: object) => Promise<void> } }} storage  `browser.storage`
+ */
+export async function openVault(storage) {
+  const snapshot = (await storage.local.get(VAULT_KEY)) ?? {};
+  return createVault({ storage: storageShim(storage.local, snapshot), storageKey: VAULT_KEY });
+}
+
+/**
+ * Turn an m02 extraction into a vault entry (the m02 → m09 wiring).
+ * @param {{ markup: string }} result  An m02 `extract` result.
+ * @param {string} origin  Where the skill was extracted.
+ * @returns {{ name: string, kind: "skill", tags: string[], body: string }}
+ */
+export function skillEntry(result, origin) {
+  let host = "page";
+  try {
+    host = new URL(origin).host || host;
+  } catch {
+    // keep the generic name
+  }
+  return { name: `Design skill — ${host}`, kind: "skill", tags: ["design", "m02", host], body: String(result?.markup ?? "") };
+}
+
+/** The `format` tag of an exported vault file. */
+export const VAULT_FORMAT = "oxidefox-vault";
+
+/**
+ * The user's own vault entries (built-in ones excluded), from the stored
+ * `VAULT_KEY` value.
+ * @param {unknown} stored  the raw `storage.local` value (a JSON string)
+ * @returns {object[]}
+ */
+export function userEntries(stored) {
+  try {
+    const saved = typeof stored === "string" ? JSON.parse(stored) : null;
+    return Array.isArray(saved?.entries) ? saved.entries.filter((e) => e && typeof e === "object") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The document "Export" saves: the user's entries, tagged and dated.
+ * @param {unknown} stored  the raw `storage.local` value
+ * @param {Date} [now]
+ */
+export function exportVault(stored, now = new Date()) {
+  return { format: VAULT_FORMAT, version: 1, exported: now.toISOString(), entries: userEntries(stored) };
+}
+
+/**
+ * The user's entries as `SKILL.md` files (one folder per entry, YAML front
+ * matter with `name` and `description`), the layout agent tools load skills
+ * from. Folder names are unique, lowercase slugs.
+ * @param {unknown} stored  the raw `storage.local` value
+ * @returns {{ path: string, text: string }[]}
+ */
+export function skillFiles(stored) {
+  const used = new Set();
+  return userEntries(stored).map((entry, i) => {
+    const name = String(entry.name ?? "").trim() || `entry-${i + 1}`;
+    const base =
+      name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || `entry-${i + 1}`;
+    let slug = base;
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+    used.add(slug);
+    const body = String(entry.body ?? "").trim();
+    const firstLine = body.split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() ?? "";
+    const tags = Array.isArray(entry.tags) ? entry.tags.filter((t) => typeof t === "string") : [];
+    const description = (firstLine || [entry.kind, ...tags].filter(Boolean).join(", ") || name).replace(/\s+/g, " ").slice(0, 200);
+    const yaml = (s) => JSON.stringify(s);
+    const front = [`name: ${yaml(slug)}`, `description: ${yaml(description)}`];
+    if (entry.kind) front.push(`kind: ${yaml(String(entry.kind))}`);
+    if (tags.length) front.push(`tags: [${tags.map(yaml).join(", ")}]`);
+    const heading = body.startsWith("# ") ? "" : `# ${name}\n\n`;
+    return { path: `${slug}/SKILL.md`, text: `---\n${front.join("\n")}\n---\n\n${heading}${body}\n` };
+  });
+}
+
+/**
+ * The entries in an imported file: an exported vault, a bare array of
+ * entries, or a single entry. Throws on a file that is none of these.
+ * @param {string} text
+ * @returns {object[]}
+ */
+export function entriesToImport(text) {
+  const doc = JSON.parse(text);
+  if (Array.isArray(doc)) return doc;
+  if (doc && typeof doc === "object" && Array.isArray(doc.entries)) return doc.entries;
+  if (doc && typeof doc === "object" && typeof doc.name === "string") return [doc];
+  throw new Error("not a vault file");
+}

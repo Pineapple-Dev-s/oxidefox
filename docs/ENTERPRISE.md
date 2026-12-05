@@ -1,0 +1,80 @@
+# Deploying OxideFox in an organisation
+
+OxideFox is a portable folder: no installer, no administrator rights, no
+service. This page covers what an administrator can control.
+
+## Deploying
+
+- Copy the extracted release folder anywhere users can read it (for
+  example `C:\Program Files\OxideFox` or a network share mirrored locally),
+  and create shortcuts to `OxideFox.exe`. Each user's data lives in
+  `%LOCALAPPDATA%\OxideFox` (profile, `config.json`, backups, logs).
+- `oxidefox-cli shortcuts` creates the Start-menu entry for the current
+  user; `oxidefox-cli default-browser` registers OxideFox as a browser for
+  the current user (Windows then asks the user to confirm, by design).
+- The engine folder must be writable at start-up only if you want OxideFox
+  to manage its own policies (see below). In a read-only location, ship the
+  final `gecko/distribution/policies.json` yourself.
+
+## Policies
+
+OxideFox writes `gecko/distribution/policies.json` at each start from its
+own defaults (telemetry off, studies off, uBlock Origin, search engines…)
+and the user's settings. To add or override policies, put an
+**`admin-policies.json`** file next to `OxideFox.exe`, in Firefox's
+[policy format](https://mozilla.github.io/policy-templates/). It is merged
+over the generated document at every start: objects are merged key by key,
+other values replace OxideFox's. The launch log (`oxidefox-cli logs`)
+reports `admin policies: …` or the reason the file was ignored.
+
+```json
+{
+  "policies": {
+    "Homepage": { "URL": "https://intranet.example/", "Locked": true, "StartPage": "homepage" },
+    "WebsiteFilter": { "Block": ["https://*.casino.example/*"], "Exceptions": [] },
+    "DisableDeveloperTools": true,
+    "Proxy": { "Mode": "manual", "HTTPProxy": "proxy.example:3128", "UseHTTPProxyForAllProtocols": true, "Locked": true },
+    "Certificates": { "ImportEnterpriseRoots": true },
+    "Preferences": {
+      "browser.download.dir": { "Value": "H:\\Downloads", "Status": "locked" }
+    },
+    "ExtensionSettings": {
+      "*": { "installation_mode": "blocked" },
+      "uBlock0@raymondhill.net": { "installation_mode": "force_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi" }
+    }
+  }
+}
+```
+
+- **Locking settings:** use the policy that matches (Homepage, Proxy,
+  DNSOverHTTPS, SearchEngines…) with `"Locked": true`, or `Preferences`
+  with `"Status": "locked"` for any Gecko preference. Locked preferences
+  win over the user's OxideFox settings.
+- **Windows certificate store:** `Certificates.ImportEnterpriseRoots`
+  makes the engine trust the roots installed in Windows.
+- **Group Policy / registry:** Mozilla's ADMX templates target the
+  Firefox registry keys; whether the unbranded engine reads them has not
+  been verified for OxideFox, so prefer `admin-policies.json`.
+- **Updates:** the start page checks GitHub releases at most every 12
+  hours; a release is downloaded only when the user clicks it, verified
+  (SHA-256) and installed at the next start. To manage versions yourself,
+  set `"check_updates": false` in each user's `config.json` (for example
+  from a logon script: `oxidefox-cli config set check_updates false`) and
+  deploy new folders. `update_channel: "stable"` skips pre-releases.
+
+## Network
+
+The browser uses the system proxy settings by default (Gecko's own
+default). The OxideFox daemon only listens on `127.0.0.1`
+and never connects to the network. OxideFox's own requests are the update
+check to `api.github.com` and, when `adblock` is on, the uBlock Origin
+download from `addons.mozilla.org` (through the `ExtensionSettings`
+policy); everything else is the pages users visit and Gecko's own
+services (safe-browsing lists, certificate revocation).
+
+## Support data
+
+`oxidefox-cli doctor` checks a machine; `oxidefox-cli logs` shows the end of
+the launch log; the Settings page has "Copy diagnostic", which lists
+versions and the names (not values) of changed settings.

@@ -1,0 +1,847 @@
+/**
+ * settings-model.mjs — pure logic for the OxideFox settings page
+ * (`pages/settings.html`): field descriptions from the daemon's
+ * `browser.config.get` snapshot, labels in French and English, and the
+ * change set to send to `browser.config.set`.
+ */
+
+/** Select value that reveals a free-text field (custom search URL). */
+export const CUSTOM = "__custom";
+
+/** Where OxideFox releases are published. */
+export const RELEASES = "https://github.com/Pineapple-Dev-s/oxidefox/releases";
+
+/**
+ * The release-notes page of a tag, or the releases list for anything that
+ * does not look like a tag.
+ * @param {unknown} tag e.g. `"v0.5.0-preview.1"`
+ * @returns {string}
+ */
+export function releasePage(tag) {
+  return typeof tag === "string" && /^v\d+\.\d+\.\d+[\w.-]*$/.test(tag) ? `${RELEASES}/tag/${tag}` : RELEASES;
+}
+
+/**
+ * The "About OxideFox" line of the settings: release, engine, HUD and API
+ * versions, with what is unknown left out.
+ * @param {{ info?: Record<string, any> | null, health?: Record<string, any> | null, hud?: string }} parts
+ * @returns {string}
+ */
+export function aboutLine({ info = null, health = null, hud = "" } = {}) {
+  const parts = [];
+  if (info?.version) parts.push(`OxideFox ${info.version}`);
+  if (info?.engineVersion) parts.push(`Gecko ${info.engineVersion}${info.bundled ? "" : " (Firefox)"}`);
+  if (hud) parts.push(`HUD ${hud}`);
+  if (health?.api_version) parts.push(`API ${health.api_version}`);
+  parts.push("MPL-2.0");
+  return parts.join(" · ");
+}
+
+/** Days after which the engine may miss security fixes (a Firefox cycle). */
+export const ENGINE_STALE_DAYS = 28;
+
+/**
+ * A warning when the engine is older than a Firefox release cycle, or "".
+ * @param {{ engineAgeDays?: number | null, bundled?: boolean } | null} info `browser.info`
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function engineAgeWarning(info, lang) {
+  const days = info?.engineAgeDays;
+  if (typeof days !== "number" || !(days > ENGINE_STALE_DAYS)) return "";
+  const fix = info?.bundled ? (lang === "fr" ? "cherchez une mise à jour ci-dessus" : "check for an update above") : lang === "fr" ? "mettez Firefox à jour" : "update Firefox";
+  return lang === "fr"
+    ? `Le moteur Gecko a ${days} jours : il lui manque peut-être des correctifs de sécurité (${fix}).`
+    : `The Gecko engine is ${days} days old: it may miss security fixes (${fix}).`;
+}
+
+/**
+ * The "Memory in use" line: browser total and processes, plus the daemon.
+ * @param {{ running?: boolean, processes?: number, bytes?: number, measure?: string } | null} usage `browser.memory`
+ * @param {{ memory_mb?: number } | null} health `health.status`
+ * @param {"fr" | "en"} lang
+ */
+export function memoryLine(usage, health, lang) {
+  const fr = lang === "fr";
+  const parts = [];
+  if (usage?.running && Number.isFinite(usage.bytes)) {
+    const n = usage.processes ?? 0;
+    const what = usage.measure === "working set" ? (fr ? "mémoire de travail" : "working set") : usage.measure;
+    parts.push(`${humanSize(usage.bytes, lang)} · ${n} ${fr ? "processus" : n === 1 ? "process" : "processes"}${what ? ` (${what})` : ""}`);
+  } else {
+    parts.push(fr ? "mesure indisponible" : "not measurable");
+  }
+  if (Number.isFinite(health?.memory_mb)) parts.push(`${fr ? "démon" : "daemon"} ${health.memory_mb} ${fr ? "Mo" : "MB"}`);
+  return parts.join(" · ");
+}
+
+/**
+ * A plain-text report to paste into a bug report: versions, engine, state
+ * flags, settings warnings and the settings that differ from the defaults
+ * (only their names: values may be personal).
+ * @param {{ info?: Record<string, any> | null, snapshot?: Record<string, any> | null, update?: Record<string, any> | null, hud?: string, userAgent?: string, now?: Date }} parts
+ * @returns {string}
+ */
+export function diagnosticReport({ info = null, snapshot = null, update = null, hud = "", userAgent = "", now = new Date() } = {}) {
+  const yes = (b) => (b ? "yes" : "no");
+  const lines = [
+    "OxideFox diagnostic",
+    `date: ${now.toISOString()}`,
+    `release: ${info?.version ?? "?"} · HUD ${hud || "?"}`,
+    `engine: ${info?.bundled ? "bundled" : "system"} · ${userAgent || "?"}`,
+    `safe mode: ${yes(info?.safeMode)} · restart pending: ${yes(info?.restartNeeded)}`,
+  ];
+  if (update) lines.push(`update: ${update.state ?? "?"}${update.pending ? ` (${update.pending} ready)` : ""}`);
+  const warnings = Array.isArray(snapshot?.warnings) ? snapshot.warnings : [];
+  lines.push(`settings warnings: ${warnings.length === 0 ? "none" : ""}`);
+  for (const w of warnings) lines.push(`  - ${w}`);
+  const prefs = snapshot?.config?.prefs;
+  if (prefs && typeof prefs === "object") lines.push(`extra prefs: ${Object.keys(prefs).length}`);
+  return `${lines.join("\n")}\n`;
+}
+
+/** Display order and grouping of the settings. */
+export const GROUPS = Object.freeze([
+  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "language"] },
+  { id: "browsing", keys: ["homepage", "search", "restore_session", "passwords", "adblock", "blocker", "drm"] },
+  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations"] },
+  { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
+  { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "check_updates", "auto_update", "update_channel"] },
+  { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
+  { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
+]);
+
+/** Labels per language. */
+export const LABELS = Object.freeze({
+  fr: {
+    title: "Réglages OxideFox",
+    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", memory: "Mémoire et performances", privacy: "Vie privée et sécurité", backups: "Sauvegardes", advanced: "Avancé" },
+    keys: {
+      theme: "Thème",
+      accent: "Couleur d'accent",
+      vertical_tabs: "Onglets verticaux",
+      site_theme: "Thème des sites",
+      density: "Densité de la barre d'outils",
+      bookmarks_bar: "Barre personnelle (marque-pages)",
+      font_size: "Taille du texte des pages (px)",
+      smooth_scrolling: "Défilement fluide",
+      language: "Langue de l'interface",
+      homepage: "Page d'accueil (« start » = page OxideFox)",
+      search: "Moteur de recherche",
+      restore_session: "Rouvrir les onglets au démarrage",
+      warn_on_close: "Confirmer la fermeture de plusieurs onglets",
+      autoplay: "Lecture automatique des vidéos",
+      downloads_ask: "Demander où enregistrer les téléchargements",
+      pip_button: "Bouton Picture-in-Picture",
+      containers: "Onglets conteneurs",
+      memory: "Utilisation de la mémoire",
+      tab_sleep: "Mettre les onglets en veille",
+      translations: "Traduction des pages",
+      search_suggestions: "Suggestions de recherche",
+      ctrl_tab_recent: "Ctrl+Tab par ordre d'utilisation",
+      passwords: "Proposer d'enregistrer les mots de passe",
+      adblock: "Bloqueur de publicités (uBlock Origin)",
+      blocker: "Listes de blocage",
+      drm: "Contenus protégés DRM (Netflix, Spotify…)",
+      privacy: "Niveau de protection",
+      doh: "DNS chiffré (DNS over HTTPS)",
+      https_only: "Mode HTTPS uniquement",
+      safe_browsing: "Protection contre les sites dangereux",
+      notifications: "Notifications des sites",
+      full_urls: "Afficher l'adresse complète",
+      download_dir: "Dossier des téléchargements",
+      dblclick_close: "Fermer un onglet par double-clic",
+      search_bar: "Barre de recherche séparée",
+      ui_text_scale: "Taille du texte de l'interface (%)",
+      sleep_exceptions: "Sites jamais mis en veille",
+      backup_keep: "Sauvegardes conservées",
+      backup_every: "Sauvegarde automatique tous les … jours",
+      backup_dir: "Dossier des sauvegardes",
+      update_channel: "Versions proposées",
+      reduce_motion: "Réduire les animations",
+      clear_on_exit: "Effacer à la fermeture",
+      check_updates: "Signaler les nouvelles versions",
+      auto_update: "Mettre à jour automatiquement",
+      daemon_port: "Port du daemon",
+      rdp_port: "Port du débogueur",
+      shortcuts: "Raccourci dans le menu Démarrer",
+      prefs: "Préférences Gecko supplémentaires (JSON)",
+    },
+    descriptions: {
+      site_theme: "Les sites qui le proposent s'affichent en sombre ou en clair.",
+      density: "Espacement des boutons et des onglets : Compacte pour gagner de la place, Tactile pour les écrans tactiles.",
+      bookmarks_bar: "Quand afficher la barre de favoris sous la barre d'adresse.",
+      font_size: "Taille par défaut du texte des sites, en pixels (10 à 32). Le zoom (Ctrl +) reste disponible.",
+      smooth_scrolling: "Anime le défilement à la molette et au clavier.",
+      vertical_tabs: "Les onglets dans une barre latérale, à gauche.",
+      https_only: "Les sites non chiffrés (http) demandent une confirmation avant de s'ouvrir.",
+      safe_browsing: "Avertit avant les sites d'hameçonnage, les logiciels malveillants et les téléchargements dangereux (listes vérifiées sur l'ordinateur).",
+      notifications: "Les sites peuvent demander à vous envoyer des notifications, ou ne peuvent même pas le demander.",
+      full_urls: "Affiche https:// et www. dans la barre d'adresse.",
+      download_dir: "Chemin complet d'un dossier (ex. D:\\Téléchargements). Vide : le dossier Téléchargements de Windows.",
+      dblclick_close: "Un double-clic sur un onglet le ferme.",
+      search_bar: "Ajoute un champ de recherche à droite de la barre d'adresse.",
+      ui_text_scale: "Agrandit les menus, onglets et barres d'OxideFox (100 à 200). Les pages gardent leur zoom.",
+      sleep_exceptions: "Noms de sites séparés par des virgules (ex. mail.exemple.fr, musique.exemple) : leurs onglets restent chargés.",
+      backup_keep: "Les plus anciennes sont supprimées au-delà (1 à 30).",
+      backup_every: "Intervalle entre deux copies automatiques du profil (1 à 90 jours).",
+      backup_dir: "Chemin complet, par ex. un disque externe (E:\\Sauvegardes). Vide : le dossier de données d'OxideFox.",
+      update_channel: "Stable : ignore les préversions.",
+      reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
+      clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
+      privacy: "Strict (recommandé) : protection renforcée contre le pistage, les connexions (Google…) restent possibles. Paranoïaque ajoute la résistance totale aux empreintes et un cache en mémoire, au prix de sites cassés.",
+      restore_session: "Retrouver vos onglets au démarrage.",
+      warn_on_close: "Évite de fermer une fenêtre pleine d'onglets par erreur.",
+      autoplay: "Les vidéos qui démarrent seules : autorisées, muettes jusqu'au clic, ou bloquées.",
+      downloads_ask: "Sinon, tout va dans le dossier Téléchargements.",
+      pip_button: "Regarder une vidéo dans une petite fenêtre qui reste au premier plan.",
+      memory: "Économe : retire ce qui consomme sans servir (processus de réserve, préchargements, IA locale…). Extrême : la plus petite empreinte possible (moins de processus, isolation réservée aux sites sensibles). Standard : réglages de Firefox.",
+      tab_sleep: "Les onglets inutilisés sont déchargés de la mémoire et se rechargent au clic. Jamais pour les onglets épinglés, ceux qui jouent du son ou partagent la caméra.",
+      containers: "Séparez travail, achats, banque… : chaque conteneur a ses propres cookies et connexions (clic droit sur +).",
+      translations: "Propose de traduire les pages étrangères, sur l'ordinateur : rien n'est envoyé en ligne.",
+      search_suggestions: "Propositions du moteur pendant la saisie (ce que vous tapez lui est envoyé).",
+      ctrl_tab_recent: "Ctrl+Tab revient au dernier onglet consulté, avec aperçus.",
+      adblock: "Installe uBlock Origin au démarrage.",
+      blocker: "Maximum active aussi les listes anti-gêne, bannières de cookies, réseaux sociaux, pistage par URL, hameçonnage, attaques du réseau local et la liste de votre langue.",
+      check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
+      auto_update: "Télécharge la nouvelle version en arrière-plan (quelques minutes après le démarrage) ; elle s'installe au prochain lancement, après une sauvegarde.",
+    },
+    save: "Enregistrer",
+    discard: "Annuler les modifications",
+    about: "À propos d'OxideFox",
+    releaseNotes: "Lire les notes de version",
+    memoryInUse: "Mémoire utilisée",
+    refresh: "Actualiser",
+    advancedToggle: "Afficher les réglages avancés (ports, préférences Gecko)",
+    preview: "Préversion",
+    previewTitle: "Version de test : signalez ce qui ne va pas depuis « Copier le diagnostic ».",
+    restartHint: "Les réglages s'appliquent au redémarrage d'OxideFox (sauf ceux marqués « tout de suite ») ; « Enregistrer et redémarrer » le fait pour vous et rouvre vos onglets.",
+    appliesNow: "Tout de suite sur les pages OxideFox ; barre d'onglets au redémarrage",
+    saveRestart: "Enregistrer et redémarrer",
+    defaultIs: (v) => `Par défaut : ${v}`,
+    resetOne: "Rétablir",
+    resetOneTitle: "Remettre ce réglage à sa valeur par défaut (pensez à enregistrer)",
+    reset: "Tout rétablir",
+    saved: "Enregistré. Redémarrez OxideFox pour appliquer.",
+    restarting: "Redémarrage d'OxideFox… vos onglets seront restaurés.",
+    pending: "Des réglages enregistrés attendent un redémarrage.",
+    offline: "Les réglages passent par le lanceur OxideFox (OxideFox.exe), qui ne répond pas. Vous pouvez aussi modifier le fichier :",
+    noRestart: "Redémarrage automatique indisponible : fermez puis relancez OxideFox.",
+    file: "Fichier",
+    invalidJson: "JSON invalide",
+    confirmReset: "Remettre tous les réglages par défaut ?",
+    customSearch: "Autre (adresse avec {q})…",
+    system: "Système",
+    defaultBrowser: "Navigateur par défaut",
+    isDefault: "OxideFox est votre navigateur par défaut.",
+    notDefault: "Un autre navigateur ouvre vos liens.",
+    makeDefault: "Définir par défaut",
+    confirmInSettings: "Dans la page Paramètres de Windows qui vient de s'ouvrir, choisissez OxideFox.",
+    nowDefault: "OxideFox est maintenant votre navigateur par défaut.",
+    configWarnings: "config.json contient des erreurs ; les valeurs concernées sont remplacées par les valeurs par défaut. Si vous enregistrez, une copie du fichier illisible est gardée dans config.broken.json.",
+    filter: "Rechercher un réglage…",
+    noMatch: (q) => `Aucun réglage ne correspond à « ${q} ».`,
+    exportSettings: "Exporter",
+    importSettings: "Importer…",
+    imported: (n, ignored) => `${n} réglage(s) importé(s)${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}. Redémarrez pour appliquer.`,
+    importFailed: "Fichier de réglages illisible : un objet JSON est attendu (comme config.json).",
+    backups: "Sauvegardes du profil",
+    backupsHint: "Favoris, historique, mots de passe, cookies et session, avec une empreinte SHA-256 vérifiée avant toute restauration. Fréquence et nombre conservé : section Sauvegardes ci-dessus.",
+    backupNow: "Sauvegarder au redémarrage",
+    restore: "Restaurer",
+    cancel: "Annuler",
+    proceed: "Continuer",
+    updateHistory: "Historique des mises à jour",
+    configHistory: "Historique des réglages (dernières modifications)",
+    noBackups: "Aucune sauvegarde pour l'instant.",
+    backupFailed: (why) => `La dernière sauvegarde a échoué (${why}). Vérifiez l'espace disque, puis « Sauvegarder au redémarrage ».`,
+    backupQueued: "Une sauvegarde sera faite au prochain redémarrage d'OxideFox.",
+    restoreQueued: (n) => `${n} sera restaurée au prochain redémarrage (l'état actuel est sauvegardé d'abord).`,
+    confirmRestore: (n) => `Restaurer ${n} au prochain redémarrage ? L'état actuel sera sauvegardé avant.`,
+    backupLabels: { auto: "automatique", manual: "manuelle", "before-restore": "avant restauration", "before-import": "avant import Firefox", "before-gecko": "avant mise à jour du moteur" },
+    vault: "Coffre de compétences (HUD)",
+    vaultCount: (n) => (n === 0 ? "Aucune entrée personnelle pour l'instant." : n === 1 ? "1 entrée personnelle." : `${n} entrées personnelles.`),
+    vaultImported: (added, refused) => `${added} entrée(s) importée(s)${refused ? `, ${refused} refusée(s) (invalides)` : ""}.`,
+    vaultUnreadable: "Fichier illisible : un coffre exporté par OxideFox (JSON) est attendu.",
+    dataFolder: "Dossier OxideFox",
+    dataFolderHint: "Profil, réglages, sauvegardes et journaux.",
+    profiles: "Profils OxideFox",
+    profilesHint: (name) => `Vous êtes sur ${name ?? "le profil principal"}. Chaque profil a ses favoris, mots de passe, cookies et réglages.`,
+    mainProfile: "Profil principal",
+    openProfile: "Ouvrir",
+    removeProfile: "Retirer",
+    duplicateProfile: "Dupliquer",
+    guestSession: "Session invité",
+    guestHint: "Une fenêtre temporaire : historique, cookies et téléchargements de la session sont effacés à sa fermeture (les fichiers téléchargés restent).",
+    askCopyName: (n) => `Nom de la copie de ${n} (lettres, chiffres, - ou _) :`,
+    copyNeedsClosed: "Le profil copié doit être fermé ; pour copier celui-ci, utilisez « oxidefox-cli users copy » quand OxideFox est fermé.",
+    confirmRemoveProfile: (n) => `Retirer le profil ${n} d'OxideFox ? Ses raccourcis sont supprimés ; ses données sont gardées de côté (dossier removed-profiles) tant que vous ne les effacez pas.`,
+    profileRemoved: (n, where) => `Profil ${n} retiré. Données gardées dans ${where}.`,
+    newProfile: "Nouveau profil (ex. Travail)",
+    createProfile: "Créer",
+    profileCreated: (n) => `Profil ${n} créé : un raccourci « OxideFox (${n}) » est dans le menu Démarrer et sur le bureau.`,
+    profileOpening: (n) => `Ouverture de ${n}…`,
+    openFolder: "Ouvrir le dossier",
+    openLog: "Voir le journal",
+    exportBookmarks: "Exporter les favoris (HTML)",
+    vaultSkills: "SKILL.md",
+    vaultSkillsHint: "Un dossier par entrée avec son SKILL.md, dans Téléchargements/oxidefox-skills (format lu par les agents IA).",
+    vaultSkillsSaved: (saved, total) => (saved === total ? `${saved} fichier${saved > 1 ? "s" : ""} SKILL.md enregistré${saved > 1 ? "s" : ""} dans Téléchargements/oxidefox-skills.` : `${saved} SKILL.md enregistré${saved > 1 ? "s" : ""} sur ${total}.`),
+    exportBookmarksHint: "Copie dans Téléchargements le fichier HTML des favoris (état à la dernière fermeture d'OxideFox), importable dans tout navigateur.",
+    whatsNew: "Nouveautés",
+    copyReport: "Copier le diagnostic",
+    reportCopied: "Diagnostic copié : collez-le dans votre signalement.",
+    openedAt: (p) => `Ouvert : ${p}`,
+    updates: "Mises à jour",
+    version: (v) => `Version ${v}`,
+    checkUpdates: "Rechercher et installer",
+    checking: "Recherche…",
+    downloadingUpdate: (v) => `Téléchargement et vérification de ${v}…`,
+    upToDate: "OxideFox est à jour.",
+    updateReady: (v) => `OxideFox ${v} est prêt : il s'installe au prochain redémarrage.`,
+    updateWaits: (who) => `Fermez aussi le profil « ${who === "main" ? "principal" : who} » : la mise à jour s'installe quand tous les profils OxideFox sont fermés.`,
+    restartNow: "Redémarrer maintenant",
+    safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : les préférences avancées sont mises de côté pour cette session. Corrigez-les ci-dessous puis redémarrez.",
+    options: {
+      theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
+      privacy: { balanced: "Équilibré", strict: "Strict", paranoid: "Paranoïaque" },
+      blocker: { standard: "Celles d'uBlock Origin", max: "Maximum" },
+      doh: { off: "Désactivé" },
+      language: { auto: "Automatique (système)" },
+      density: { normal: "Normale", compact: "Compacte", touch: "Tactile" },
+      autoplay: { allow: "Autoriser", block_audio: "Muettes jusqu'au clic", block_all: "Bloquer" },
+      memory: { standard: "Standard", saver: "Économe (recommandé)", extreme: "Extrême" },
+      tab_sleep: { off: "Jamais", "10m": "Après 10 minutes", "30m": "Après 30 minutes", "1h": "Après 1 heure", "4h": "Après 4 heures" },
+      site_theme: { browser: "Comme OxideFox", system: "Comme le système", dark: "Sombre", light: "Clair" },
+      bookmarks_bar: { always: "Toujours", newtab: "Sur les nouveaux onglets", never: "Jamais" },
+      notifications: { ask: "Les sites peuvent demander", block: "Bloquer les demandes" },
+      update_channel: { preview: "Toutes (préversions comprises)", stable: "Stables uniquement" },
+      clear_on_exit: { none: "Rien", cookies: "Cookies et données de sites", history: "Historique et session", all: "Tout" },
+    },
+  },
+  en: {
+    title: "OxideFox settings",
+    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", memory: "Memory and performance", privacy: "Privacy & security", backups: "Backups", advanced: "Advanced" },
+    keys: {
+      theme: "Theme",
+      accent: "Accent colour",
+      vertical_tabs: "Vertical tabs",
+      site_theme: "Website theme",
+      density: "Toolbar density",
+      bookmarks_bar: "Bookmarks toolbar",
+      font_size: "Page text size (px)",
+      smooth_scrolling: "Smooth scrolling",
+      language: "Interface language",
+      homepage: "Home page (“start” = OxideFox page)",
+      search: "Search engine",
+      restore_session: "Reopen tabs at start",
+      warn_on_close: "Confirm before closing several tabs",
+      autoplay: "Video autoplay",
+      downloads_ask: "Ask where to save downloads",
+      pip_button: "Picture-in-Picture button",
+      containers: "Container tabs",
+      memory: "Memory use",
+      tab_sleep: "Put tabs to sleep",
+      translations: "Page translation",
+      search_suggestions: "Search suggestions",
+      ctrl_tab_recent: "Ctrl+Tab in recently used order",
+      passwords: "Offer to save passwords",
+      adblock: "Ad blocker (uBlock Origin)",
+      blocker: "Block lists",
+      drm: "DRM content (Netflix, Spotify…)",
+      privacy: "Protection level",
+      doh: "Encrypted DNS (DNS over HTTPS)",
+      https_only: "HTTPS-Only mode",
+      safe_browsing: "Dangerous site protection",
+      notifications: "Website notifications",
+      full_urls: "Show the full address",
+      download_dir: "Downloads folder",
+      dblclick_close: "Close a tab by double-clicking it",
+      search_bar: "Separate search bar",
+      ui_text_scale: "Interface text size (%)",
+      sleep_exceptions: "Sites that never sleep",
+      backup_keep: "Backups kept",
+      backup_every: "Automatic backup every … days",
+      backup_dir: "Backups folder",
+      update_channel: "Releases offered",
+      reduce_motion: "Reduce motion",
+      clear_on_exit: "Clear when closing",
+      check_updates: "Tell me about new releases",
+      auto_update: "Update automatically",
+      daemon_port: "Daemon port",
+      rdp_port: "Debugger port",
+      shortcuts: "Start-menu shortcut",
+      prefs: "Extra Gecko prefs (JSON)",
+    },
+    descriptions: {
+      site_theme: "Sites that support it are shown dark or light.",
+      density: "Spacing of buttons and tabs: Compact saves room, Touch suits touch screens.",
+      bookmarks_bar: "When the bookmarks toolbar shows below the address bar.",
+      font_size: "Default text size of websites, in pixels (10 to 32). Zoom (Ctrl +) still works.",
+      smooth_scrolling: "Animates scrolling with the wheel and the keyboard.",
+      vertical_tabs: "Tabs in a sidebar on the left.",
+      https_only: "Unencrypted (http) sites ask before they load.",
+      safe_browsing: "Warns before phishing, malware and dangerous downloads (lists checked on the computer).",
+      notifications: "Sites may ask to send you notifications, or cannot even ask.",
+      full_urls: "Shows https:// and www. in the address bar.",
+      download_dir: "Full path of a folder (e.g. D:\\Downloads). Empty: the system Downloads folder.",
+      dblclick_close: "Double-clicking a tab closes it.",
+      search_bar: "Adds a search box to the right of the address bar.",
+      ui_text_scale: "Enlarges OxideFox menus, tabs and toolbars (100 to 200). Pages keep their zoom.",
+      sleep_exceptions: "Site names separated by commas (e.g. mail.example.org, music.example): their tabs stay loaded.",
+      backup_keep: "Older ones are deleted beyond that (1 to 30).",
+      backup_every: "Time between two automatic profile copies (1 to 90 days).",
+      backup_dir: "Full path, e.g. an external drive (E:\\Backups). Empty: OxideFox's data folder.",
+      update_channel: "Stable: skips previews.",
+      reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
+      clear_on_exit: "What is erased when OxideFox closes.",
+      privacy: "Strict (recommended): stronger tracking protection; signing in (Google…) still works. Paranoid adds full fingerprinting resistance and a memory-only cache, at the cost of broken sites.",
+      restore_session: "Get your tabs back at start.",
+      warn_on_close: "Avoids closing a window full of tabs by mistake.",
+      autoplay: "Videos that start by themselves: allowed, silent until clicked, or blocked.",
+      downloads_ask: "Otherwise everything goes to the Downloads folder.",
+      pip_button: "Watch a video in a small window that stays on top.",
+      memory: "Saver: removes what costs memory for nothing (spare processes, preloading, local AI…). Extreme: the smallest footprint (fewer processes, isolation for sensitive sites only). Standard: Firefox's defaults.",
+      tab_sleep: "Unused tabs are unloaded from memory and reload when clicked. Never pinned tabs, tabs playing sound or sharing the camera.",
+      containers: "Keep work, shopping, banking… apart: each container has its own cookies and logins (right-click +).",
+      translations: "Offers to translate foreign pages, on the computer: nothing is sent online.",
+      search_suggestions: "Engine suggestions as you type (what you type is sent to it).",
+      ctrl_tab_recent: "Ctrl+Tab goes back to the last tab you viewed, with previews.",
+      adblock: "Installs uBlock Origin at start.",
+      blocker: "Maximum also turns on the annoyance, cookie-notice, social, URL-tracking, phishing, local-network-attack lists and the one for your language.",
+      check_updates: "Shows a button on the start page when a release is out.",
+      auto_update: "Downloads a new release in the background (a few minutes after the start); it installs at the next start, after a backup.",
+    },
+    save: "Save",
+    discard: "Discard changes",
+    about: "About OxideFox",
+    releaseNotes: "Read the release notes",
+    memoryInUse: "Memory in use",
+    refresh: "Refresh",
+    advancedToggle: "Show advanced settings (ports, Gecko prefs)",
+    preview: "Preview",
+    previewTitle: "Test release: report problems with \"Copy diagnostic\".",
+    restartHint: "Settings apply when OxideFox restarts (except those marked \"at once\"); \"Save and restart\" does it for you and reopens your tabs.",
+    appliesNow: "At once on the OxideFox pages; tab bar at the restart",
+    saveRestart: "Save and restart",
+    defaultIs: (v) => `Default: ${v}`,
+    resetOne: "Reset",
+    resetOneTitle: "Put this setting back to its default (then save)",
+    reset: "Reset all",
+    saved: "Saved. Restart OxideFox to apply.",
+    restarting: "Restarting OxideFox… your tabs will be restored.",
+    pending: "Saved settings are waiting for a restart.",
+    offline: "Settings go through the OxideFox launcher (OxideFox.exe), which is not answering. You can also edit the file:",
+    noRestart: "Automatic restart unavailable: close and reopen OxideFox.",
+    file: "File",
+    invalidJson: "invalid JSON",
+    confirmReset: "Reset every setting to its default?",
+    customSearch: "Other (address with {q})…",
+    system: "System",
+    defaultBrowser: "Default browser",
+    isDefault: "OxideFox is your default browser.",
+    notDefault: "Another browser opens your links.",
+    makeDefault: "Make default",
+    confirmInSettings: "In the Windows Settings page that just opened, choose OxideFox.",
+    nowDefault: "OxideFox is now your default browser.",
+    configWarnings: "config.json has errors; the affected values fall back to their defaults. If you save, an unreadable file is kept as config.broken.json.",
+    filter: "Search settings…",
+    noMatch: (q) => `No setting matches “${q}”.`,
+    exportSettings: "Export",
+    importSettings: "Import…",
+    imported: (n, ignored) => `${n} setting(s) imported${ignored.length ? `; ignored: ${ignored.join(", ")}` : ""}. Restart to apply.`,
+    importFailed: "Unreadable settings file: a JSON object is expected (like config.json).",
+    backups: "Profile backups",
+    backupsHint: "Bookmarks, history, passwords, cookies and session, with a SHA-256 fingerprint checked before any restore. Frequency and number kept: Backups section above.",
+    backupNow: "Back up at restart",
+    restore: "Restore",
+    cancel: "Cancel",
+    proceed: "Continue",
+    updateHistory: "Update history",
+    configHistory: "Settings history (latest changes)",
+    noBackups: "No backups yet.",
+    backupFailed: (why) => `The last backup failed (${why}). Check the free disk space, then "Back up at restart".`,
+    backupQueued: "A backup will be taken the next time OxideFox restarts.",
+    restoreQueued: (n) => `${n} will be restored at the next restart (the current state is saved first).`,
+    confirmRestore: (n) => `Restore ${n} at the next restart? The current state is saved first.`,
+    backupLabels: { auto: "automatic", manual: "manual", "before-restore": "before restore", "before-import": "before Firefox import", "before-gecko": "before engine update" },
+    vault: "Skills vault (HUD)",
+    vaultCount: (n) => (n === 0 ? "No entries of your own yet." : n === 1 ? "1 entry of your own." : `${n} entries of your own.`),
+    vaultImported: (added, refused) => `${added} entr${added === 1 ? "y" : "ies"} imported${refused ? `, ${refused} refused (invalid)` : ""}.`,
+    vaultUnreadable: "Unreadable file: a vault exported by OxideFox (JSON) is expected.",
+    dataFolder: "OxideFox folder",
+    dataFolderHint: "Profile, settings, backups and logs.",
+    profiles: "OxideFox profiles",
+    profilesHint: (name) => `You are on ${name ?? "the main profile"}. Each profile has its own bookmarks, passwords, cookies and settings.`,
+    mainProfile: "Main profile",
+    openProfile: "Open",
+    removeProfile: "Remove",
+    duplicateProfile: "Duplicate",
+    guestSession: "Guest session",
+    guestHint: "A temporary window: the session's history, cookies and download list are erased when it closes (downloaded files stay).",
+    askCopyName: (n) => `Name of the copy of ${n} (letters, digits, - or _):`,
+    copyNeedsClosed: "The copied profile must be closed; to copy this one, use \"oxidefox-cli users copy\" while OxideFox is closed.",
+    confirmRemoveProfile: (n) => `Remove the profile ${n} from OxideFox? Its shortcuts are deleted; its data is kept aside (removed-profiles folder) until you erase it.`,
+    profileRemoved: (n, where) => `Profile ${n} removed. Data kept in ${where}.`,
+    newProfile: "New profile (e.g. Work)",
+    createProfile: "Create",
+    profileCreated: (n) => `Profile ${n} created: an "OxideFox (${n})" shortcut is in the Start menu and on the desktop.`,
+    profileOpening: (n) => `Opening ${n}…`,
+    openFolder: "Open the folder",
+    openLog: "View the log",
+    exportBookmarks: "Export bookmarks (HTML)",
+    vaultSkills: "SKILL.md",
+    vaultSkillsHint: "One folder per entry with its SKILL.md, in Downloads/oxidefox-skills (the format AI agents load).",
+    vaultSkillsSaved: (saved, total) => (saved === total ? `${saved} SKILL.md file${saved === 1 ? "" : "s"} saved in Downloads/oxidefox-skills.` : `${saved} of ${total} SKILL.md files saved.`),
+    exportBookmarksHint: "Copies the bookmarks HTML file (as of the last time OxideFox closed) to Downloads; any browser can import it.",
+    whatsNew: "What's new",
+    copyReport: "Copy diagnostic",
+    reportCopied: "Diagnostic copied: paste it into your report.",
+    openedAt: (p) => `Opened: ${p}`,
+    updates: "Updates",
+    version: (v) => `Version ${v}`,
+    checkUpdates: "Check and install",
+    checking: "Checking…",
+    downloadingUpdate: (v) => `Downloading and verifying ${v}…`,
+    upToDate: "OxideFox is up to date.",
+    updateReady: (v) => `OxideFox ${v} is ready: it installs at the next restart.`,
+    updateWaits: (who) => `Close the "${who === "main" ? "main" : who}" profile too: the update installs once every OxideFox profile is closed.`,
+    restartNow: "Restart now",
+    safeMode: "Safe mode (two start-up crashes, or Shift held at launch): the advanced prefs are left out for this session. Fix them below, then restart.",
+    options: {
+      theme: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Same as the system" },
+      privacy: { balanced: "Balanced", strict: "Strict", paranoid: "Paranoid" },
+      blocker: { standard: "uBlock Origin's own", max: "Maximum" },
+      doh: { off: "Off" },
+      language: { auto: "Automatic (system)" },
+      density: { normal: "Normal", compact: "Compact", touch: "Touch" },
+      autoplay: { allow: "Allow", block_audio: "Muted until clicked", block_all: "Block" },
+      memory: { standard: "Standard", saver: "Saver (recommended)", extreme: "Extreme" },
+      tab_sleep: { off: "Never", "10m": "After 10 minutes", "30m": "After 30 minutes", "1h": "After 1 hour", "4h": "After 4 hours" },
+      site_theme: { browser: "Same as OxideFox", system: "Same as the system", dark: "Dark", light: "Light" },
+      bookmarks_bar: { always: "Always", newtab: "On new tabs", never: "Never" },
+      notifications: { ask: "Sites may ask", block: "Block requests" },
+      update_channel: { preview: "All (pre-releases included)", stable: "Stable only" },
+      clear_on_exit: { none: "Nothing", cookies: "Cookies and site data", history: "History and session", all: "Everything" },
+    },
+  },
+});
+
+/**
+ * The kind of control for a key, from its value and options.
+ * @param {string} key
+ * @param {unknown} value
+ * @param {Array<{value: string, label: string}> | undefined} options
+ * @returns {"select" | "toggle" | "color" | "number" | "json" | "text"}
+ */
+export function controlKind(key, value, options) {
+  if (Array.isArray(options) && options.length > 0) return "select";
+  if (typeof value === "boolean") return "toggle";
+  if (key === "accent") return "color";
+  if (typeof value === "number") return "number";
+  if (value !== null && typeof value === "object") return "json";
+  return "text";
+}
+
+/**
+ * Field descriptions for the page, grouped, from a `browser.config.get`
+ * snapshot. Keys the snapshot does not know are skipped; keys the groups do
+ * not list are appended to "advanced".
+ * @param {{ config: Record<string, unknown>, keys: Array<{ key: string, help: string, values: string, default?: unknown, options?: Array<{value: string, label: string}> }> }} snapshot
+ * @param {"fr" | "en"} lang
+ */
+export function buildForm(snapshot, lang) {
+  const labels = LABELS[lang] ?? LABELS.en;
+  const docs = new Map((snapshot?.keys ?? []).map((d) => [d.key, d]));
+  const listed = new Set(GROUPS.flatMap((g) => g.keys));
+  const extra = [...docs.keys()].filter((k) => !listed.has(k));
+  return GROUPS.map((group) => ({
+    id: group.id,
+    title: labels.groups[group.id],
+    fields: [...group.keys, ...(group.id === "advanced" ? extra : [])]
+      .filter((key) => docs.has(key) && snapshot.config && key in snapshot.config)
+      .map((key) => {
+        const doc = docs.get(key);
+        const value = snapshot.config[key];
+        let options = doc.options?.map((o) => ({ ...o, label: labels.options?.[key]?.[o.value] ?? o.label }));
+        // Keep a custom value (e.g. a DoH URL) selectable.
+        if (Array.isArray(options) && typeof value === "string" && !options.some((o) => o.value === value)) {
+          options = [...options, { value, label: value }];
+        }
+        if (key === "search" && Array.isArray(options)) options = [...options, { value: CUSTOM, label: labels.customSearch }];
+        const kind = controlKind(key, value, options);
+        // Ports are per profile: resetting them would make profiles clash.
+        const hasDefault = "default" in doc && !MACHINE_KEYS.includes(key);
+        return {
+          key,
+          label: labels.keys[key] ?? key,
+          help: doc.help,
+          hint: doc.values,
+          description: labels.descriptions?.[key] ?? "",
+          kind,
+          value,
+          options,
+          defaultValue: hasDefault ? doc.default : undefined,
+          defaultLabel: hasDefault ? displayValue(doc.default, options, lang) : "",
+          isDefault: !hasDefault || sameValue(value, doc.default),
+        };
+      }),
+  })).filter((g) => g.fields.length > 0);
+}
+
+/**
+ * Whether two setting values are equal (objects compared by content).
+ * @param {unknown} a
+ * @param {unknown} b
+ */
+export function sameValue(a, b) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * A setting value as shown to the user: the option label for a choice,
+ * Oui/Non (Yes/No) for a switch, `{}` for an empty object.
+ * @param {unknown} value
+ * @param {Array<{value: string, label: string}> | undefined} options
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function displayValue(value, options, lang) {
+  const option = Array.isArray(options) ? options.find((o) => o.value === value) : undefined;
+  if (option) return option.label;
+  if (typeof value === "boolean") return lang === "fr" ? (value ? "Activé" : "Désactivé") : value ? "On" : "Off";
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
+  return String(value ?? "");
+}
+
+/**
+ * Read a raw form value back into the type the daemon expects.
+ * @param {"select" | "toggle" | "color" | "number" | "json" | "text"} kind
+ * @param {string | boolean} raw
+ * @returns {{ ok: true, value: unknown } | { ok: false, error: string }}
+ */
+export function parseField(kind, raw) {
+  switch (kind) {
+    case "toggle":
+      return { ok: true, value: Boolean(raw) };
+    case "number": {
+      const n = Number(raw);
+      return Number.isInteger(n) ? { ok: true, value: n } : { ok: false, error: `${raw} is not a whole number` };
+    }
+    case "json":
+      try {
+        const value = JSON.parse(String(raw || "{}"));
+        return value && typeof value === "object" && !Array.isArray(value) ? { ok: true, value } : { ok: false, error: "expected an object" };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    default:
+      return { ok: true, value: String(raw).trim() };
+  }
+}
+
+/** Messages of {@link validateField}, per language. */
+const INVALID = Object.freeze({
+  fr: {
+    url: "Une adresse complète est attendue (https://…), ou « start ».",
+    search: "Une adresse http(s) contenant {q} à la place des mots cherchés est attendue.",
+    folder: "Un chemin complet est attendu (ex. D:\\Téléchargements), ou rien.",
+    hosts: "Des noms de sites séparés par des virgules (ex. mail.exemple.fr).",
+    color: "Une couleur #rrggbb est attendue.",
+    range: (min, max) => `Un nombre entier entre ${min} et ${max} est attendu.`,
+  },
+  en: {
+    url: "A full address is expected (https://…), or \"start\".",
+    search: "An http(s) address containing {q} where the search words go is expected.",
+    folder: "A full path is expected (e.g. D:\\Downloads), or nothing.",
+    hosts: "Site names separated by commas (e.g. mail.example.org).",
+    color: "A #rrggbb colour is expected.",
+    range: (min, max) => `A whole number between ${min} and ${max} is expected.`,
+  },
+});
+
+/** Accepted ranges of the number settings (same as the launcher's). */
+export const RANGES = Object.freeze({ font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
+
+/**
+ * Check a value as it is typed, before the launcher sees it: the message
+ * to show next to the field, or `""` when the value is fine. The launcher
+ * validates again on save; this only makes mistakes visible at once.
+ * @param {string} key
+ * @param {unknown} value the parsed value
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function validateField(key, value, lang) {
+  const m = INVALID[lang] ?? INVALID.en;
+  const text = typeof value === "string" ? value.trim() : "";
+  const isUrl = (s) => {
+    try {
+      return /^https?:$/.test(new URL(s).protocol);
+    } catch {
+      return false;
+    }
+  };
+  switch (key) {
+    case "homepage":
+      return text === "start" || isUrl(text) ? "" : m.url;
+    case "search":
+      // Built-in engine names are plain words; a custom engine is a URL.
+      return /^[a-z]+$/i.test(text) || (/\{q\}|%s/.test(text) && isUrl(text.replace(/\{q\}|%s/g, "x"))) ? "" : m.search;
+    case "download_dir":
+    case "backup_dir":
+      return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
+    case "sleep_exceptions":
+      return text
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .every((h) => /^(https?:\/\/)?[a-z0-9.-]+\/?$/i.test(h))
+        ? ""
+        : m.hosts;
+    case "accent":
+      return /^#[0-9a-f]{6}$/i.test(text) ? "" : m.color;
+    default: {
+      const range = RANGES[key];
+      if (!range) return "";
+      const n = Number(value);
+      return Number.isInteger(n) && n >= range[0] && n <= range[1] ? "" : m.range(range[0], range[1]);
+    }
+  }
+}
+
+/**
+ * Whether a version string is a pre-release (`0.7.0-preview.1`).
+ * @param {unknown} version
+ */
+export function isPreview(version) {
+  return typeof version === "string" && /^v?\d+\.\d+\.\d+-/.test(version.trim());
+}
+
+/**
+ * The keys whose value changed, ready for `browser.config.set`.
+ * @param {Record<string, unknown>} before
+ * @param {Record<string, unknown>} after
+ * @returns {Record<string, unknown>}
+ */
+export function changes(before, after) {
+  const out = {};
+  for (const [key, value] of Object.entries(after ?? {})) {
+    if (JSON.stringify(canonical(value)) !== JSON.stringify(canonical(before?.[key]))) out[key] = value;
+  }
+  return out;
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k])]));
+  }
+  return value;
+}
+
+/**
+ * Human-readable size: `512 o`, `3.4 Mo` (FR) or `3.4 MB` (EN).
+ * @param {number} bytes
+ * @param {"fr" | "en"} lang
+ */
+export function humanSize(bytes, lang) {
+  const units = lang === "fr" ? ["o", "Ko", "Mo", "Go"] : ["B", "KB", "MB", "GB"];
+  let value = Math.max(0, Number(bytes) || 0);
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const text = unit === 0 ? String(Math.round(value)) : value.toFixed(1);
+  return `${lang === "fr" ? text.replace(".", ",") : text} ${units[unit]}`;
+}
+
+/**
+ * Rows for the backups list, newest first as the launcher returns them.
+ * @param {unknown} list `browser.backup.list` result
+ * @param {"fr" | "en"} lang
+ * @returns {{ name: string, title: string, detail: string, pending: boolean }[]}
+ */
+export function backupRows(list, lang) {
+  const L = LABELS[lang] ?? LABELS.en;
+  const items = Array.isArray(list?.backups) ? list.backups : [];
+  const pendingName = list?.pending?.action === "restore" ? list.pending.name : null;
+  const locale = lang === "fr" ? "fr-FR" : "en-GB";
+  return items
+    .filter((b) => b && typeof b.name === "string")
+    .map((b) => {
+      const label = String(b.label ?? "");
+      const kind = label.startsWith("before-gecko") ? "before-gecko" : label.replace(/-\d+$/, "");
+      const date = Number.isFinite(b.taken) && b.taken > 0
+        ? new Date(b.taken * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
+        : b.name;
+      const engine = kind === "before-gecko" ? ` ${label.slice("before-gecko-".length)}` : "";
+      return {
+        name: b.name,
+        title: date,
+        detail: `${L.backupLabels[kind] ?? label}${engine} · ${humanSize(b.bytes, lang)}`,
+        pending: b.name === pendingName,
+      };
+    });
+}
+
+/** Settings that describe this machine rather than the user's taste. */
+export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts", "backup_dir"]);
+
+/**
+ * The portable part of a config, for "Export": machine-specific keys left out.
+ * @param {Record<string, unknown>} config
+ */
+export function exportConfig(config) {
+  const out = { _comment: "OxideFox settings — import them from Settings > Import…" };
+  for (const [key, value] of Object.entries(config ?? {})) {
+    if (!MACHINE_KEYS.includes(key) && !key.startsWith("_")) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Values to import from an exported file (or a whole config.json): only known,
+ * portable keys are kept; the rest is reported as ignored.
+ * @param {string} text
+ * @param {string[]} knownKeys
+ * @returns {{ values: Record<string, unknown>, ignored: string[] }}
+ * @throws {Error} when the text is not a JSON object
+ */
+export function importValues(text, knownKeys) {
+  const doc = JSON.parse(String(text ?? "").replace(/^\uFEFF/, ""));
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("not an object");
+  const values = {};
+  const ignored = [];
+  for (const [key, value] of Object.entries(doc)) {
+    if (key.startsWith("_")) continue;
+    if (knownKeys.includes(key) && !MACHINE_KEYS.includes(key)) values[key] = value;
+    else ignored.push(key);
+  }
+  return { values, ignored };
+}
+
+/**
+ * Lower-case, accent-free text for matching ("Thème" → "theme").
+ * @param {string} text
+ */
+export function fold(text) {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Whether `text` contains every word of `query` (accents and case ignored).
+ * An empty query matches everything.
+ * @param {string} text
+ * @param {string} query
+ */
+export function matchesQuery(text, query) {
+  const haystack = fold(text);
+  return fold(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => haystack.includes(word));
+}

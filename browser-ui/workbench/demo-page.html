@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Acme Launch — demo page</title>
+<!-- A small, same-origin sample app the workbench drives: m02 extracts its
+     design system, m06 syncs it across viewports, m12 audits it. It loads
+     nothing remote. -->
+<style>
+  :root {
+    --brand: #ff4f00;
+    --ink: #0f172a;
+    --paper: #fafaf9;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --radius: 10px;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--paper); line-height: 1.5; }
+  header.hero { padding: 48px 24px; background: var(--ink); color: #f8fafc; }
+  header.hero h1 { margin: 0 0 8px; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
+  header.hero p { margin: 0 0 20px; color: #cbd5e1; font-size: 18px; max-width: 36ch; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: var(--radius); background: var(--brand); color: #111; font-weight: 700; border: 0; font-size: 16px; text-decoration: none; }
+  .btn.ghost { background: transparent; color: #f8fafc; border: 1px solid #475569; margin-left: 8px; }
+  main { padding: 32px 24px; display: grid; gap: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .card h2 { margin: 0 0 8px; font-size: 20px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .faint { color: #cbd5e1; font-size: 12px; }
+  .tiny-link { font-size: 11px; padding: 2px; }
+  form { display: grid; gap: 12px; max-width: 420px; }
+  label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+  input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; }
+  section.long p { margin: 0 0 16px; }
+  footer { padding: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+  <header class="hero">
+    <h1>Ship faster with Acme</h1>
+    <p>The deployment platform for teams who care about craft.</p>
+    <a class="btn" href="#signup">Start free</a><a class="btn ghost" href="#pricing">Pricing</a>
+  </header>
+  <main>
+    <div class="grid">
+      <div class="card"><h2>Instant previews</h2><p>Every branch gets a URL in seconds.</p></div>
+      <div class="card"><h2>Edge caching</h2><p>Static assets served from 300 cities.</p></div>
+      <div class="card"><h2>Rollbacks</h2><p>Undo any deploy with a single click.</p><p class="faint">Low-contrast footnote on white.</p></div>
+    </div>
+    <form id="signup" onsubmit="return false">
+      <h2>Create your account</h2>
+      <label>Name <input id="name" name="name" autocomplete="name" /></label>
+      <label>Email <input id="email" name="email" type="email" autocomplete="email" /></label>
+      <label>Password <input id="password" name="password" type="password" autocomplete="new-password" /></label>
+      <button class="btn" type="submit">Create account</button>
+      <a class="tiny-link" href="#terms">terms</a>
+    </form>
+    <section class="long" aria-label="Changelog">
+      <h2>Changelog</h2>
+      <p>v4.2 — Faster cold starts for serverless functions, now 38% quicker on average.</p>
+      <p>v4.1 — Preview comments: leave feedback directly on a deployment.</p>
+      <p>v4.0 — A new dashboard with keyboard navigation everywhere.</p>
+      <p>v3.9 — Environment variables can be scoped per branch.</p>
+      <p>v3.8 — Build cache sharing between monorepo packages.</p>
+      <p>v3.7 — Custom domains get automatic certificates.</p>
+      <p>v3.6 — Logs stream in real time with filters.</p>
+      <p>v3.5 — Edge middleware in every region.</p>
+      <p>v3.4 — Image optimization with AVIF output.</p>
+      <p>v3.3 — Team roles: viewer, developer, owner.</p>
+      <p>v3.2 — Deploy hooks for headless CMSs.</p>
+      <p>v3.1 — Incremental static regeneration.</p>
+      <p>v3.0 — Monorepo support out of the box.</p>
+    </section>
+  </main>
+  <footer>© 2026 Acme, Inc. A demo page for the OxideFox workbench.</footer>
+</body>
+</html>

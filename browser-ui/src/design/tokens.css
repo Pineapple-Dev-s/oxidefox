@@ -13,7 +13,8 @@
   --ox-green: #10b981;
 
   /* Typography */
-  --ox-font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  /* The system interface font: no web font is ever downloaded. */
+  --ox-font-sans: system-ui, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
   --ox-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Radii & elevation */
@@ -90,3 +91,8 @@ body {
 .ox-pill--ok { color: var(--ox-green); border-color: var(--ox-green); }
 .ox-pill--warn { color: var(--ox-amber); border-color: var(--ox-amber); }
 .ox-pill--err { color: var(--ox-rust); border-color: var(--ox-rust); }
+
+/* `hidden` always wins over component display rules (`.pill`, `.row`…). */
+[hidden] {
+  display: none !important;
+}

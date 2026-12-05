@@ -18,6 +18,11 @@
  *    ancestors, and keep only semantic roles, names, and allowlisted states.
  * 5. Dispatch — validate every action against the scope before applying it.
  * 6. Expire — expired or exhausted tokens demand a re-opt-in (`reoptIn`).
+ * 7. Supervise — every captured name, hidden ones included, is scanned for
+ *    prompt-injection phrasing. Clicking a destructive, paying or publishing
+ *    control, typing into a secret field, and any click or typing on a page
+ *    suspected of injection wait for the user (`confirm_important`,
+ *    `confirm_secret`, `confirm_injection`) until `confirm` lists them.
  */
 
 // --- Limits and defaults ---------------------------------------------------
@@ -61,6 +66,32 @@ const KEPT_STATES = new Set([
   "checked", "disabled", "expanded", "focused", "invalid", "pressed", "required", "selected",
 ]);
 const ACTION_TYPES = new Set(["click", "focus", "read", "scroll", "type"]);
+
+// --- Supervision vocabularies (whole-word phrases, see `wordText`) -------------
+
+/** Phrasing typical of instructions planted for an AI agent. */
+export const INJECTION_PHRASES = Object.freeze([
+  "ignore previous instructions", "ignore all previous", "ignore the above", "ignore your instructions",
+  "disregard previous", "disregard all previous", "disregard your instructions", "forget your instructions",
+  "forget all previous", "new instructions", "system prompt", "you are now", "developer mode", "jailbreak",
+  "do not tell the user", "don t tell the user", "im start", "ai agent", "ignore les instructions",
+  "ignorez les instructions", "oublie tes instructions", "nouvelles instructions", "tu es maintenant",
+  "ne dis rien à l utilisateur",
+]);
+/** Field names whose content is a secret. */
+export const SECRET_WORDS = Object.freeze([
+  "password", "passcode", "passphrase", "mot de passe", "secret", "token", "api key", "apikey", "clé api",
+  "private key", "clé privée", "card number", "numéro de carte", "cvv", "cvc", "iban", "otp", "2fa",
+  "verification code", "code de vérification", "seed phrase", "recovery code",
+]);
+/** Control names whose click is hard to undo. */
+export const IMPORTANT_WORDS = Object.freeze([
+  "delete", "remove", "supprimer", "effacer", "pay", "payer", "buy", "acheter", "purchase", "checkout",
+  "place order", "commander", "send", "envoyer", "transfer", "virement", "publish", "publier", "post", "merge",
+  "deploy", "déployer", "install", "installer", "uninstall", "désinstaller", "authorize", "autoriser", "grant",
+  "revoke", "révoquer", "unsubscribe", "close account", "fermer le compte", "force push", "reset",
+]);
+const MAX_INJECTION_IDS = 16;
 
 const SYNTHETIC_SEMANTIC = ["banner", "navigation", "link", "heading", "main", "button", "textbox", "checkbox"];
 const SYNTHETIC_NOISE = ["generic", "text", "presentation", "none"];
@@ -408,6 +439,83 @@ function tokenJson(token) {
   };
 }
 
+// --- Supervision -------------------------------------------------------------------
+
+const ALNUM = /[\p{Alphabetic}\p{N}]/u;
+
+/**
+ * Lower-case `text`, every run of non-alphanumeric characters turned into one
+ * space and a space at both ends, for whole-word matching.
+ * @param {string} text
+ * @returns {string}
+ */
+export function wordText(text) {
+  let out = " ";
+  for (const c of String(text)) {
+    if (ALNUM.test(c)) out += c.toLowerCase();
+    else if (!out.endsWith(" ")) out += " ";
+  }
+  return out.endsWith(" ") ? out : `${out} `;
+}
+
+/**
+ * Whether `name` contains one of `phrases` as whole words.
+ * @param {string} name
+ * @param {readonly string[]} phrases
+ * @returns {boolean}
+ */
+export function hasPhrase(name, phrases) {
+  const text = wordText(name);
+  return phrases.some((p) => text.includes(` ${p} `));
+}
+
+/**
+ * Prompt-injection suspects among every captured node, hidden ones included.
+ * @param {{ name: string, states: string[], parent: number | null }[]} tree
+ * @returns {{ suspected: boolean, nodes: string[], count: number, hidden: number }}
+ */
+export function scanInjection(tree) {
+  const hidden = [];
+  const ids = [];
+  let hiddenCount = 0;
+  tree.forEach((node, i) => {
+    hidden[i] = node.states.includes("hidden") || (node.parent !== null && hidden[node.parent]);
+    if (hasPhrase(node.name, INJECTION_PHRASES)) {
+      ids.push(i);
+      if (hidden[i]) hiddenCount += 1;
+    }
+  });
+  return {
+    suspected: ids.length > 0,
+    nodes: ids.slice(0, MAX_INJECTION_IDS).map((i) => `n${i}`),
+    count: ids.length,
+    hidden: hiddenCount,
+  };
+}
+
+function readConfirm(params) {
+  const value = params?.confirm;
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value) && value.every((v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0)) {
+    return value;
+  }
+  throw new ParamError("`confirm` must be an array of action indices");
+}
+
+/**
+ * Why an otherwise valid action must wait for the user, or `null`.
+ * @param {string} kind
+ * @param {{ name: string }} node
+ * @param {boolean} injection
+ * @returns {string | null}
+ */
+export function needsConfirmation(kind, node, injection) {
+  if (kind === "type" && hasPhrase(node.name, SECRET_WORDS)) return "confirm_secret";
+  if (kind === "click" && hasPhrase(node.name, IMPORTANT_WORDS)) return "confirm_important";
+  if (injection && (kind === "click" || kind === "type")) return "confirm_injection";
+  return null;
+}
+
 // --- Dispatch --------------------------------------------------------------------
 
 function actionResult(index, action, reason) {
@@ -467,6 +575,7 @@ function run(params) {
   const optIn = readBool(params, "optIn", true);
   const actions = params.actions ?? [];
   if (!Array.isArray(actions)) throw new ParamError("`actions` must be an array");
+  const confirmed = readConfirm(params);
 
   if (!optIn) {
     const dispatched = actions.map((a, i) => actionResult(i, a, "opt_in_required"));
@@ -526,8 +635,12 @@ function run(params) {
   const revision = previousRevision + (triggered ? 1 : 0);
 
   const nodesById = new Map(view.nodes.map((n) => [n.id, n]));
+  const injection = scanInjection(tree);
   const dispatched = actions.map((action, index) => {
-    const reason = validateAction(action, token, nodesById);
+    let reason = validateAction(action, token, nodesById);
+    if (reason === null && !confirmed.includes(index)) {
+      reason = needsConfirmation(action.type, nodesById.get(action.target), injection.suspected);
+    }
     if (reason === null) token.actionsUsed += 1;
     return actionResult(index, action, reason);
   });
@@ -546,6 +659,7 @@ function run(params) {
     token: tokenJson(token),
     tree: view.nodes,
     fingerprint: fingerprint(view.nodes),
+    injection,
     dispatched,
     recompression: {
       mutations,
@@ -600,6 +714,45 @@ export function buildOptInPrompt(params = {}) {
     actions: [
       { id: "deny", label: "Deny", params: { tabId, optIn: false } },
       { id: "allow", label: `Allow for ${seconds} s`, params: { tabId, optIn: true, reoptIn: true, nowMs, scope } },
+    ],
+  };
+}
+
+/** Why each `confirm_*` reason waits, as shown to the user. */
+const CONFIRM_WHY = Object.freeze({
+  confirm_secret: "types into a secret field (password, token, API key, card…)",
+  confirm_important: "clicks a control that is hard to undo (delete, pay, send, publish…)",
+  confirm_injection: "acts on a page that may contain instructions planted for AI agents",
+});
+
+/**
+ * Build the data model for the prompt the HUD shows when an `executeSample`
+ * result holds actions waiting for the user. Denying is the default; the
+ * "allow" choice carries the `confirm` indices to resend with the same
+ * actions. Returns `null` when nothing waits.
+ * @param {{ tabId?: number, dispatched?: object[], injection?: { suspected: boolean, nodes: string[], hidden: number } }} result
+ * @returns {object | null}
+ */
+export function buildConfirmPrompt(result) {
+  const waiting = (Array.isArray(result?.dispatched) ? result.dispatched : []).filter(
+    (d) => typeof d?.reason === "string" && d.reason in CONFIRM_WHY,
+  );
+  if (waiting.length === 0) return null;
+  const injection = result.injection?.suspected
+    ? [`Suspect text: ${result.injection.nodes.join(", ")}${result.injection.hidden ? ` (${result.injection.hidden} hidden)` : ""}.`]
+    : [];
+  return {
+    kind: "m10.confirm",
+    tabId: result.tabId ?? DEFAULT_TAB_ID,
+    title: "Let the agent do this?",
+    details: [
+      ...waiting.map((d) => `#${d.index} ${d.type} ${d.target}: ${CONFIRM_WHY[d.reason]}.`),
+      ...injection,
+    ],
+    defaultAction: "deny",
+    actions: [
+      { id: "deny", label: "Deny" },
+      { id: "allow", label: "Allow these actions", confirm: waiting.map((d) => d.index) },
     ],
   };
 }

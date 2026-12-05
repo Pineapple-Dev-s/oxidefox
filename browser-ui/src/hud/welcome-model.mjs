@@ -1,0 +1,127 @@
+// OxideFox welcome page — pure model (strings, palette, changes to save).
+// The page itself lives in pages/welcome.mjs.
+
+/** Accent colours offered on the welcome page (the first is the default). */
+export const ACCENTS = Object.freeze(["#ff4f00", "#10b981", "#2563eb", "#8b5cf6", "#ec4899", "#f59e0b", "#06b6d4", "#ef4444"]);
+
+/** Themes offered on the welcome page, in display order. */
+export const THEMES = Object.freeze(["dark", "light", "system"]);
+
+/** UI strings, French and English. */
+export const WELCOME_STRINGS = Object.freeze({
+  fr: {
+    title: "Bienvenue dans OxideFox",
+    subtitle: "Quelques choix et votre navigateur vous ressemble. Tout se change plus tard dans les Réglages.",
+    look: "Apparence",
+    themes: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
+    accent: "Couleur d'accent",
+    search: "Moteur de recherche",
+    language: "Langue du navigateur",
+    autoLanguage: "Comme le système",
+    privacy: "Protection",
+    privacyLevels: {
+      balanced: "Équilibrée — anti-pistage standard",
+      strict: "Stricte (recommandée) — anti-pistage renforcé, connexion Google possible",
+      paranoid: "Paranoïaque — anti-empreinte total, certains sites cassent",
+    },
+    start: "Fond de la page de démarrage",
+    defaultBrowser: "Navigateur par défaut",
+    makeDefault: "Faire d'OxideFox mon navigateur par défaut",
+    isDefault: "OxideFox est votre navigateur par défaut.",
+    confirmInSettings: "Choisissez OxideFox dans la page Paramètres de Windows qui vient de s'ouvrir.",
+    later: "Plus tard",
+    go: "C'est parti",
+    restarting: "OxideFox redémarre pour appliquer vos choix…",
+    noLauncher: "Le thème, la couleur et le moteur se règlent quand OxideFox est lancé par son lanceur (OxideFox.exe).",
+    failed: "Enregistrement impossible : ",
+  },
+  en: {
+    title: "Welcome to OxideFox",
+    subtitle: "A few choices and your browser feels like yours. Everything can be changed later in Settings.",
+    look: "Look",
+    themes: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Match the system" },
+    accent: "Accent colour",
+    search: "Search engine",
+    language: "Browser language",
+    autoLanguage: "Like the system",
+    privacy: "Protection",
+    privacyLevels: {
+      balanced: "Balanced — standard anti-tracking",
+      strict: "Strict (recommended) — stronger anti-tracking, Google sign-in works",
+      paranoid: "Paranoid — full anti-fingerprinting, some sites break",
+    },
+    start: "Start page background",
+    defaultBrowser: "Default browser",
+    makeDefault: "Make OxideFox my default browser",
+    isDefault: "OxideFox is your default browser.",
+    confirmInSettings: "Choose OxideFox in the Windows Settings page that just opened.",
+    later: "Later",
+    go: "Let's go",
+    restarting: "OxideFox restarts to apply your choices…",
+    noLauncher: "Theme, colour and search engine are set when OxideFox runs through its launcher (OxideFox.exe).",
+    failed: "Could not save: ",
+  },
+});
+
+/**
+ * Search engines to offer, from a `browser.config.get` snapshot (the
+ * launcher's list; a custom URL is left to the Settings page).
+ * @param {unknown} snapshot
+ * @returns {{ value: string, label: string }[]}
+ */
+export function searchChoices(snapshot) {
+  return optionChoices(snapshot, "search").filter((o) => !o.value.includes("{q}"));
+}
+
+/**
+ * Interface languages to offer (the languages bundled with the engine),
+ * with "automatic" relabelled in the page's language.
+ * @param {unknown} snapshot
+ * @param {"fr" | "en"} lang
+ * @returns {{ value: string, label: string }[]}
+ */
+export function languageChoices(snapshot, lang) {
+  const auto = (WELCOME_STRINGS[lang] ?? WELCOME_STRINGS.en).autoLanguage;
+  return optionChoices(snapshot, "language").map((o) => (o.value === "auto" ? { ...o, label: auto } : o));
+}
+
+/**
+ * Protection levels to offer, labelled and explained in the page's language.
+ * @param {unknown} snapshot
+ * @param {"fr" | "en"} lang
+ * @returns {{ value: string, label: string }[]}
+ */
+export function privacyChoices(snapshot, lang) {
+  const w = WELCOME_STRINGS[lang] ?? WELCOME_STRINGS.en;
+  return optionChoices(snapshot, "privacy").map((o) => ({ ...o, label: w.privacyLevels[o.value] ?? o.label }));
+}
+
+/**
+ * The selectable options of one config key in a snapshot.
+ * @param {unknown} snapshot
+ * @param {string} key
+ * @returns {{ value: string, label: string }[]}
+ */
+function optionChoices(snapshot, key) {
+  const keys = Array.isArray(snapshot?.keys) ? snapshot.keys : [];
+  const doc = keys.find((k) => k?.key === key);
+  const options = Array.isArray(doc?.options) ? doc.options : [];
+  return options
+    .filter((o) => typeof o?.value === "string")
+    .map((o) => ({ value: o.value, label: String(o.label ?? o.value) }));
+}
+
+/**
+ * The settings to save: only what differs from the current config.
+ * @param {Record<string, unknown>} current  `config` of the snapshot
+ * @param {{ theme?: string, accent?: string, search?: string, language?: string, privacy?: string }} choice
+ * @returns {Record<string, string>}
+ */
+export function welcomeValues(current, choice) {
+  const out = {};
+  for (const key of ["theme", "accent", "search", "language", "privacy"]) {
+    const value = choice?.[key];
+    if (typeof value === "string" && value !== "" && value !== current?.[key]) out[key] = value;
+  }
+  return out;
+}

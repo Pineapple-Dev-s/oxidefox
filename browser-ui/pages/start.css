@@ -1,0 +1,900 @@
+/* OxideFox start page. The accent and the light palette are applied by
+   start.mjs from the profile's settings (storage.managed). */
+
+:root {
+  --ox-accent: var(--ox-rust);
+  --ox-on-accent: #09090b;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --ox-obsidian: #f6f6f7;
+  --ox-carbon: #ffffff;
+  --ox-hairline: #e4e4e7;
+  --ox-titanium: #18181b;
+  --ox-muted: #52525b;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --ox-obsidian: #f6f6f7;
+    --ox-carbon: #ffffff;
+    --ox-hairline: #e4e4e7;
+    --ox-titanium: #18181b;
+    --ox-muted: #52525b;
+    color-scheme: light;
+  }
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  /* Every internal page: native checkboxes and radios in the accent. */
+  accent-color: var(--ox-accent);
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 500px at 50% -200px, color-mix(in srgb, var(--ox-accent) 14%, transparent), transparent),
+    var(--ox-obsidian);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ox-space-2);
+  padding: var(--ox-space-3) var(--ox-space-4);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ox-muted);
+  border: 1px solid var(--ox-hairline);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--ox-carbon);
+  text-decoration: none;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ox-amber);
+}
+
+#daemon-help {
+  color: inherit;
+  font-weight: 600;
+}
+
+.pill[data-up="true"] .dot {
+  background: var(--ox-green);
+}
+
+/* Offline is a hollow ring, online a filled dot: the state does not rely on
+   colour alone (colour-blind users). */
+.pill[data-up="false"] .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ox-amber);
+}
+
+/* All is well: the daemon pill shrinks to its dot (the text stays as a
+   tooltip); it speaks up only when the daemon is unreachable. */
+.pill[data-up="true"] #daemon-text {
+  display: none;
+}
+
+.pill[data-up="true"] {
+  padding: 5px;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* Next to the daemon pill; the update pill stays on the right. */
+.profile-wrap {
+  position: relative;
+  margin-right: auto;
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+
+.profile-menu[hidden] {
+  display: none;
+}
+
+.profile-menu button,
+.profile-menu a {
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ox-titanium);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.profile-menu a {
+  color: var(--ox-muted);
+  border-top: 1px solid var(--ox-hairline);
+  border-radius: 0 0 6px 6px;
+}
+
+.profile-menu button:hover,
+.profile-menu button:focus-visible,
+.profile-menu a:hover,
+.profile-menu a:focus-visible {
+  background: rgb(127 127 127 / 0.15);
+  color: var(--ox-text);
+}
+
+.profile {
+  color: var(--ox-text);
+  border-color: var(--ox-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.profile::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ox-accent);
+}
+
+.update {
+  color: var(--ox-on-accent);
+  background: var(--ox-accent);
+  border-color: var(--ox-accent);
+  font-weight: 600;
+}
+
+main {
+  width: min(720px, 92vw);
+  margin: 6vh auto 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ox-space-6);
+}
+
+.logo {
+  filter: drop-shadow(0 8px 24px color-mix(in srgb, var(--ox-accent) 30%, transparent));
+}
+
+h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--ox-muted);
+  font-weight: 400;
+}
+
+#search-form {
+  width: 100%;
+  display: flex;
+  border: 1px solid var(--ox-hairline);
+  border-radius: 14px;
+  background: var(--ox-carbon);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+#search-form:focus-within {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+}
+
+#search-form input {
+  flex: 1;
+  font: inherit;
+  font-size: 17px;
+  padding: 14px 18px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ox-titanium);
+}
+
+#search-form button {
+  border: 0;
+  padding: 0 18px;
+  font-size: 18px;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}
+
+section {
+  width: 100%;
+}
+
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ox-muted);
+  margin: 0 0 var(--ox-space-2);
+}
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ox-space-2);
+}
+
+.tiles li {
+  position: relative;
+  min-width: 0;
+}
+
+.tiles a,
+.tiles .add button,
+.tools button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  text-decoration: none;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tiles .add button {
+  width: 100%;
+  height: 100%;
+  border-style: dashed;
+  color: var(--ox-muted);
+}
+
+.tiles .add .letter {
+  background: transparent;
+  color: var(--ox-muted);
+  border: 1px dashed var(--ox-hairline);
+}
+
+.tiles .add-form {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+}
+
+.tiles .add-form input {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: 13px;
+}
+
+.tiles .add-error:empty {
+  display: none;
+}
+
+.tiles .add-error {
+  color: var(--ox-rust);
+  font-size: 12px;
+}
+
+.tiles .add-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.tiles .add-actions button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: transparent;
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tiles .add-actions button[type="submit"] {
+  background: var(--ox-accent);
+  border-color: var(--ox-accent);
+  color: var(--ox-obsidian);
+}
+
+.tiles li.pinned a {
+  border-color: color-mix(in srgb, var(--ox-accent) 45%, var(--ox-hairline));
+}
+
+.tile-action {
+  position: absolute;
+  top: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+  padding: 0;
+}
+
+.tile-action.remove {
+  right: -7px;
+}
+
+.tile-action.pin {
+  right: 17px;
+}
+
+.tiles li:hover .tile-action,
+.tile-action:focus-visible {
+  opacity: 1;
+}
+
+.tiles a:hover,
+.tiles .add button:hover,
+.tools button:hover,
+.tiles a:focus-visible,
+.tools button:focus-visible {
+  border-color: var(--ox-accent);
+  outline: none;
+}
+
+.tiles img,
+.tiles .letter {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 5px;
+}
+
+.tiles .letter {
+  display: grid;
+  place-items: center;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.tiles span.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--ox-space-2);
+}
+
+.hint {
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin: var(--ox-space-2) 0 0;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  font-size: 13px;
+  max-width: 640px;
+  text-align: center;
+}
+
+/* ---- Personal background (the Customize panel) ---- */
+
+:root.custom-bg body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--start-bg);
+  pointer-events: none;
+}
+
+:root.custom-bg body {
+  background: var(--ox-obsidian);
+}
+
+:root.blurred body::before {
+  inset: -90px;
+  filter: blur(18px) saturate(1.1);
+}
+
+/* Photos and the dark presets keep light text in every theme. */
+html:root.on-photo {
+  --ox-obsidian: #09090b;
+  --ox-carbon: rgb(24 24 27 / 0.62);
+  --ox-hairline: rgb(255 255 255 / 0.14);
+  --ox-titanium: #fafafa;
+  --ox-muted: #d4d4d8;
+  color-scheme: dark;
+}
+
+:root.on-photo .tiles a,
+:root.on-photo .pill,
+:root.on-photo #search-form,
+:root.on-photo .tools button {
+  backdrop-filter: blur(12px);
+}
+
+:root.on-photo h1 {
+  text-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
+}
+
+.customize {
+  position: fixed;
+  right: var(--ox-space-4);
+  bottom: var(--ox-space-4);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font-size: 18px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition: transform 0.2s ease;
+}
+
+.customize:hover {
+  transform: rotate(45deg);
+  border-color: var(--ox-accent);
+}
+
+.look {
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--ox-hairline);
+  border-radius: 16px;
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  padding: var(--ox-space-4);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.5);
+}
+
+.look::backdrop {
+  background: rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.look h2 {
+  margin: 0 0 var(--ox-space-3);
+  font-size: 18px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ox-titanium);
+}
+
+.look h3 {
+  margin: var(--ox-space-3) 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ox-muted);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.swatch {
+  position: relative;
+  height: 56px;
+  border-radius: 10px;
+  border: 2px solid var(--ox-hairline);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: var(--ox-carbon);
+}
+
+.swatch span {
+  width: 100%;
+  font-size: 11px;
+  padding: 3px 6px;
+  text-align: left;
+  color: #fafafa;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
+}
+
+.swatch-accent {
+  background: radial-gradient(80px 40px at 50% 0, color-mix(in srgb, var(--ox-accent) 45%, transparent), transparent), var(--ox-obsidian);
+}
+
+.swatch-none span,
+.swatch-accent span,
+.swatch-image.empty span {
+  color: var(--ox-titanium);
+  background: none;
+}
+
+.swatch-image.empty::before {
+  content: "+";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: var(--ox-muted);
+}
+
+.swatch[aria-checked="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+}
+
+.look-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-3);
+  margin-top: 10px;
+}
+
+.look .file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.look .file span {
+  display: inline-block;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  cursor: pointer;
+}
+
+.look .file:focus-within span,
+.look .file span:hover {
+  border-color: var(--ox-accent);
+}
+
+.look .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.look .size-row {
+  justify-content: space-between;
+  cursor: default;
+}
+
+.look .size-row select {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.look .check input {
+  flex: none;
+  accent-color: var(--ox-accent);
+  width: 16px;
+  height: 16px;
+}
+
+.look .link {
+  border: 0;
+  background: none;
+  color: var(--ox-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.look .error {
+  color: #f87171;
+}
+
+.look footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--ox-space-4);
+}
+
+.look .primary {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-accent);
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}
+
+/* ---- Recently closed ---- */
+
+:root.no-recent #recent-section,
+:root.no-recent #downloads-section {
+  display: none;
+}
+
+.tip {
+  max-width: 60ch;
+}
+
+.recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.recent button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+#downloads li {
+  display: flex;
+  gap: 6px;
+}
+
+#downloads li > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+#downloads .folder {
+  width: auto;
+  display: flex;
+  align-items: center;
+  padding: 8px 11px;
+}
+
+.recent button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.recent button:hover,
+.recent button:focus-visible {
+  border-color: var(--ox-accent);
+}
+
+.recent .icon {
+  color: var(--ox-accent);
+  text-align: center;
+}
+
+.recent .title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recent small {
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+/* ---- Keyboard shortcuts sheet ---- */
+
+.hint .link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.hint .link:hover {
+  color: var(--ox-titanium);
+}
+
+.keys-sheet {
+  width: min(820px, calc(100vw - 32px));
+}
+
+.key-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--ox-space-2) var(--ox-space-4);
+}
+
+.key-groups dl {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.key-groups dt {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.key-groups dd {
+  margin: 0;
+  color: var(--ox-titanium);
+  align-self: center;
+}
+
+.key-groups kbd {
+  font-family: var(--ox-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--ox-hairline);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.04);
+  color: var(--ox-titanium);
+}
+
+/* ---- Notepad ---- */
+
+.notes {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.notes:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+}
+
+.notes::placeholder {
+  color: var(--ox-muted);
+}
+
+/* ---- Quick-search chip ("!w" → Wikipédia) ---- */
+
+.bang-hint {
+  align-self: center;
+  margin-right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ox-accent) 20%, transparent);
+  color: var(--ox-titanium);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---- Reordering pinned tiles ---- */
+
+.tiles li.pinned[draggable="true"] {
+  cursor: grab;
+}
+
+.tiles li.dragging {
+  opacity: 0.45;
+}
+
+.tiles li.drop-target > a {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+}
+
+/* ---- Site tile sizes (Customize > Site size) ---- */
+
+:root.tiles-small .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+}
+
+:root.tiles-small .tiles a,
+:root.tiles-small .tiles .add button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+:root.tiles-large .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+:root.tiles-large .tiles a,
+:root.tiles-large .tiles .add button {
+  padding: 16px 14px;
+  font-size: 14px;
+}
+
+:root.tiles-large .tiles .letter {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+:root.tiles-list .tiles {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **268 faits** (cochés) et **242 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **274 faits** (cochés) et **236 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -36,12 +36,12 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Tests et CI | 6 | 20 |
 | Documentation | 11 | 15 |
 | Site web | 0 | 10 |
-| Téléchargements | 3 | 10 |
-| Favoris et historique | 2 | 10 |
-| Lecture, PDF et médias | 8 | 10 |
-| Extensions | 4 | 10 |
+| Téléchargements | 5 | 10 |
+| Favoris et historique | 3 | 10 |
+| Lecture, PDF et médias | 9 | 10 |
+| Extensions | 5 | 10 |
 | Synchronisation | 1 | 5 |
-| Réseau et compatibilité web | 1 | 10 |
+| Réseau et compatibilité web | 2 | 10 |
 | Entreprise et politiques | 8 | 10 |
 | Linux et macOS | 0 | 10 |
 | Image de marque | 0 | 10 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 16 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **268** | **510** |
+| **Total** | **274** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -468,11 +468,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Panneau des téléchargements aux couleurs d'OxideFox
 - [ ] Reprise des téléchargements interrompus visible
 - [x] Analyse antivirus Windows après téléchargement (Gecko : à vérifier activé)
-- [ ] Avertir des fichiers exécutables téléchargés
+- [x] Avertir des fichiers exécutables téléchargés
 - [x] Ouvrir le dossier du téléchargement en un clic
 - [ ] Trier automatiquement les téléchargements par type
 - [ ] Limiter les téléchargements simultanés
-- [ ] Historique des téléchargements effaçable par période
+- [x] Historique des téléchargements effaçable par période
 - [ ] Glisser un téléchargement vers le bureau
 - [x] Notification système à la fin d'un téléchargement
 
@@ -484,7 +484,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Effacer l'historique d'un site en un clic
 - [ ] Favoris : détection des liens morts
 - [ ] Favoris : doublons détectés
-- [ ] Export HTML des favoris depuis les Réglages
+- [x] Export HTML des favoris depuis les Réglages
 - [x] Historique : vue chronologique par jour
 - [ ] Historique : limite de durée de conservation réglable
 - [ ] Favoris intelligents (les plus visités)
@@ -495,7 +495,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Lecteur PDF : annotations et signature (Gecko natif) mises en avant
 - [x] Picture-in-Picture (déjà) : raccourci clavier documenté
 - [x] Contrôles média globaux (touches multimédia)
-- [ ] Bloquer la lecture automatique (déjà) : exceptions par site
+- [x] Bloquer la lecture automatique (déjà) : exceptions par site
 - [x] Capture d'écran de page entière intégrée
 - [ ] Traduction des pages (déjà) : langue par défaut réglable
 - [x] Lecture à voix haute du mode lecture
@@ -513,7 +513,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Embarquer uBlock dans l'archive pour un premier lancement hors ligne
 - [x] Liste de filtres français (uBlock) activée pour un système français
 - [ ] Réglage de l'agressivité du bloqueur
-- [ ] Exceptions du bloqueur par site depuis la page
+- [x] Exceptions du bloqueur par site depuis la page
 
 ## Synchronisation
 
@@ -528,7 +528,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Tester les 100 sites les plus visités en France en CI (rendu sans erreur)
 - [ ] User-agent compatible (sites qui refusent Gecko)
 - [ ] Prise en charge des proxys système
-- [ ] Mode hors ligne explicite
+- [x] Mode hors ligne explicite
 - [x] Gestion des certificats d'entreprise (racines Windows)
 - [ ] HTTP/3 activé et mesuré
 - [ ] Préconnexion désactivée en mode économe (fait) : mesurer l'impact sur la vitesse

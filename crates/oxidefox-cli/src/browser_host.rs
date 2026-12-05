@@ -255,10 +255,30 @@ impl BrowserHost {
                     self.data_dir()
                 }
             }
+            // The bookmarks as HTML (the copy Gecko writes in the profile at
+            // every exit), saved in the Downloads folder; its folder opens.
+            "bookmarks" => {
+                let profile = match self.info.get("profile") {
+                    Some(Json::String(p)) => PathBuf::from(p),
+                    _ => self.data_dir().join("profile"),
+                };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default();
+                let day = crate::resilience::timestamp(now)[..10].to_string();
+                let into = downloads_dir().unwrap_or_else(|| self.data_dir());
+                let saved =
+                    export_bookmarks(&profile, &into, &day).map_err(|e| (ERR_SAVE_FAILED, e))?;
+                let opened = open_with_system(&into).is_ok();
+                return Ok(Json::obj(vec![
+                    ("opened", Json::Bool(opened)),
+                    ("path", Json::String(saved.display().to_string())),
+                ]));
+            }
             _ => {
                 return Err((
                     ERR_INVALID_PARAMS,
-                    "which must be \"data\" or \"log\"".into(),
+                    "which must be \"data\", \"log\" or \"bookmarks\"".into(),
                 ))
             }
         };
@@ -791,6 +811,34 @@ impl HostMethods for BrowserHost {
     }
 }
 
+/// The user's Downloads folder, when it exists.
+fn downloads_dir() -> Option<PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    let dir = PathBuf::from(home).join("Downloads");
+    dir.is_dir().then_some(dir)
+}
+
+/// Copy the profile's `bookmarks.html` (written by Gecko at every exit,
+/// `browser.bookmarks.autoExportHTML`) to `into` as
+/// `OxideFox-bookmarks-<day>.html`, without replacing an existing file.
+pub fn export_bookmarks(profile: &Path, into: &Path, day: &str) -> Result<PathBuf, String> {
+    let source = profile.join("bookmarks.html");
+    if !source.is_file() {
+        return Err(format!(
+            "no bookmarks.html in {} yet: it is written when OxideFox closes",
+            profile.display()
+        ));
+    }
+    let mut target = into.join(format!("OxideFox-bookmarks-{day}.html"));
+    let mut n = 2;
+    while target.exists() {
+        target = into.join(format!("OxideFox-bookmarks-{day} ({n}).html"));
+        n += 1;
+    }
+    std::fs::copy(&source, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+    Ok(target)
+}
+
 /// Open `path` with the desktop's default handler (Explorer, Finder,
 /// xdg-open), without waiting for it.
 fn open_with_system(path: &Path) -> std::io::Result<()> {
@@ -813,6 +861,30 @@ fn open_with_system(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bookmarks_are_exported_beside_earlier_exports() {
+        let root = std::env::temp_dir().join(format!("oxidefox-bm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (profile, into) = (root.join("profile"), root.join("Downloads"));
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::create_dir_all(&into).unwrap();
+        let err = export_bookmarks(&profile, &into, "2026-12-02").unwrap_err();
+        assert!(err.contains("written when OxideFox closes"), "{err}");
+        std::fs::write(
+            profile.join("bookmarks.html"),
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+        )
+        .unwrap();
+        let first = export_bookmarks(&profile, &into, "2026-12-02").unwrap();
+        let second = export_bookmarks(&profile, &into, "2026-12-02").unwrap();
+        assert!(first.ends_with("OxideFox-bookmarks-2026-12-02.html"));
+        assert!(second.ends_with("OxideFox-bookmarks-2026-12-02 (2).html"));
+        assert!(std::fs::read_to_string(second)
+            .unwrap()
+            .starts_with("<!DOCTYPE NETSCAPE"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_save_error_code_is_documented() {

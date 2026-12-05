@@ -502,7 +502,15 @@ function folderRow() {
   });
   const buttons = document.createElement("span");
   buttons.className = "buttons";
-  buttons.append(report, log, button);
+  // The bookmarks as an HTML file any browser imports (saved in Downloads).
+  const bookmarks = document.createElement("button");
+  bookmarks.type = "button";
+  bookmarks.id = "export-bookmarks";
+  bookmarks.className = "inline";
+  bookmarks.textContent = L.exportBookmarks;
+  bookmarks.title = L.exportBookmarksHint;
+  bookmarks.addEventListener("click", () => open("bookmarks"));
+  buttons.append(report, log, bookmarks, button);
   row.classList.add("with-buttons");
   row.append(buttons);
   const open = async (which) => {

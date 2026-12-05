@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 import { MSG, PLAN, KEYBOARD, MENUS, WHERE, planCommand, isHudMessage, isScriptableUrl, daemonUrl } from "../src/hud/protocol.mjs";
 import { HudDaemon, localDispatch, BACKOFF_MS } from "../src/hud/daemon-client.mjs";
-import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW, toggleHudSite, HUD_SITE_MENU, PRESENT_MENU } from "../src/hud/background.mjs";
+import { createBackground, MAX_CAPTURES, KEYS, tabLimit, TAB_WARN_AT, TAB_REARM_BELOW, toggleHudSite, HUD_SITE_MENU, PRESENT_MENU, isExecutableName } from "../src/hud/background.mjs";
 import { storageShim, skillEntry, VAULT_KEY } from "../src/hud/vault-store.mjs";
 import { harToRecord, isJsonRecord, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
 import { isLocalOrigin } from "../src/hud/content.mjs";
@@ -577,6 +577,11 @@ test("the HUD can be turned off and back on per site", async () => {
   const on = await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "https://news.example/b" });
   assert.equal(on.off, false);
   assert.equal((await bg.handleMenu({ menuItemId: HUD_SITE_MENU }, { id: 7, url: "about:blank" })).ok, false);
+});
+
+test("downloaded programs and scripts are recognised for a warning", () => {
+  for (const name of ["setup.EXE", "C:\\Users\\a\\Downloads\\install.msi", "/home/a/run.sh", "x.ps1", "OxideFox.AppImage"]) assert.ok(isExecutableName(name), name);
+  for (const name of ["facture.pdf", "photo.jpg", "notes.txt", ".exe", "archive.zip", ""]) assert.ok(!isExecutableName(name), name);
 });
 
 test("presentation mode hides the HUD everywhere and comes back", async () => {

@@ -151,6 +151,9 @@ export const STRINGS = Object.freeze({
     downloading: (v) => `Téléchargement d'OxideFox ${v}…`,
     restartToUpdate: (v) => `OxideFox ${v} est prêt · Redémarrer pour l'installer`,
     updateFailed: "Mise à jour impossible · Télécharger",
+    updateSize: (mb) => `${mb} Mo`,
+    cancelUpdate: "Annuler",
+    resumeUpdate: (v) => `Mise à jour ${v} en pause · Reprendre`,
     addSite: "Ajouter un site",
     customize: "Personnaliser",
     background: "Fond",
@@ -209,6 +212,9 @@ export const STRINGS = Object.freeze({
     downloading: (v) => `Downloading OxideFox ${v}…`,
     restartToUpdate: (v) => `OxideFox ${v} is ready · Restart to install`,
     updateFailed: "Update failed · Download",
+    updateSize: (mb) => `${mb} MB`,
+    cancelUpdate: "Cancel",
+    resumeUpdate: (v) => `Update ${v} paused · Resume`,
     addSite: "Add a site",
     customize: "Customize",
     background: "Background",
@@ -325,6 +331,34 @@ export function newerRelease(releases, current, channel = "preview") {
     }
   }
   return best;
+}
+
+/**
+ * Size in bytes of the archive this platform would download for `tag`
+ * (Windows or Linux x64, guessed from the user agent), or 0 when unknown.
+ * @param {unknown} releases cached `/releases` entries with `assets`
+ * @param {string} tag
+ * @param {string} userAgent
+ * @returns {number}
+ */
+export function updateSize(releases, tag, userAgent) {
+  if (!Array.isArray(releases)) return 0;
+  const suffix = /Windows/i.test(userAgent) ? "-windows-x64.zip" : /Linux/i.test(userAgent) ? "-linux-x64.tar.gz" : null;
+  if (!suffix) return 0;
+  const release = releases.find((r) => r?.tag_name === tag);
+  const asset = (Array.isArray(release?.assets) ? release.assets : []).find((a) => typeof a?.name === "string" && a.name.endsWith(suffix));
+  return Number.isFinite(asset?.size) ? asset.size : 0;
+}
+
+/**
+ * Text of the update pill while downloading: `… 42 %` once the launcher
+ * reports progress.
+ * @param {string} base the "Downloading …" text
+ * @param {unknown} progress `browser.update.get` → `progress`
+ */
+export function downloadText(base, progress) {
+  const p = /** @type {{ percent?: unknown }} */ (progress ?? {}).percent;
+  return typeof p === "number" && Number.isFinite(p) ? `${base} ${Math.max(0, Math.min(100, Math.round(p)))} %` : base;
 }
 
 /**

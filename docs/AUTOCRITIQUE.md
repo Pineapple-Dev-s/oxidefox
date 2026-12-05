@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.6.2
 
-Revue critique du navigateur, point par point : **510 points**, dont **184 faits** (cochés) et **326 encore ouverts**.
+Revue critique du navigateur, point par point : **510 points**, dont **188 faits** (cochés) et **322 encore ouverts**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai). Ceux qui existaient déjà avant cette revue ont été vérifiés dans le code avant d'être cochés. Les points ouverts forment la feuille de route. Beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur, et il serait malhonnête de les présenter comme faits.
 
@@ -19,7 +19,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Domaine | Faits | Total |
 |---|---|---|
 | Démarrage et installation Windows | 21 | 40 |
-| Mises à jour | 4 | 20 |
+| Mises à jour | 8 | 20 |
 | Mémoire et performances | 15 | 40 |
 | Page de démarrage | 3 | 20 |
 | Réglages | 10 | 20 |
@@ -51,7 +51,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Vérifications de cette version | 5 | 10 |
 | Détails d'ergonomie | 12 | 20 |
 | Trouvé pendant cette revue | 5 | 5 |
-| **Total** | **184** | **510** |
+| **Total** | **188** | **510** |
 
 
 ## Démarrage et installation Windows
@@ -99,11 +99,11 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## Mises à jour
 
-- [ ] Montrer la progression du téléchargement en pourcentage
-- [ ] Reprendre un téléchargement interrompu
+- [x] Montrer la progression du téléchargement en pourcentage
+- [x] Reprendre un téléchargement interrompu
 - [ ] Vérifier une signature (pas seulement SHA-256) des archives
 - [ ] Proposer de revenir à la version précédente depuis les Réglages
-- [ ] Afficher la taille de la mise à jour avant de la télécharger
+- [x] Afficher la taille de la mise à jour avant de la télécharger
 - [x] Ne pas proposer les pré-versions à qui veut le canal stable
 - [x] Canal de mises à jour au choix : stable, préversion
 - [ ] Vérifier les mises à jour en arrière-plan une fois par jour au plus
@@ -118,7 +118,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Mise à jour automatique silencieuse optionnelle
 - [ ] Gérer un proxy d'entreprise pour les mises à jour
 - [ ] Journal des mises à jour consultable dans les Réglages
-- [ ] Annuler une mise à jour en cours de téléchargement
+- [x] Annuler une mise à jour en cours de téléchargement
 
 ## Mémoire et performances
 

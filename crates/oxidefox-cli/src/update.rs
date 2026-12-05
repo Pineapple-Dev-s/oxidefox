@@ -20,6 +20,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use oxidefox_protocol::json::Json;
 
@@ -372,6 +374,84 @@ fn system_tool(name: &str) -> Command {
     }
 }
 
+/// Set to stop the archive download in progress (see [`cancel`]).
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Message of the error returned by a cancelled download.
+pub const CANCELLED: &str = "update cancelled";
+
+/// Stop the archive download in progress, if any. The partial file is kept
+/// so the next attempt resumes where this one stopped.
+pub fn cancel() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Whether [`cancel`] was called since the last check (and forget it).
+pub fn take_cancel() -> bool {
+    CANCEL.swap(false, Ordering::SeqCst)
+}
+
+/// Forget an earlier [`cancel`]; called before a new update attempt.
+pub fn clear_cancel() {
+    CANCEL.store(false, Ordering::SeqCst);
+}
+
+/// Download `url` into `dest`, resuming a partial file (`curl -C -`); a
+/// call to [`cancel`] stops it within a quarter of a second.
+pub fn download(url: &str, dest: &Path) -> io::Result<()> {
+    let mut child = system_tool("curl")
+        .args([
+            "-fsSL",
+            "--retry",
+            "2",
+            "--connect-timeout",
+            "20",
+            "-C",
+            "-",
+            "-A",
+            "OxideFox-updater",
+            "-o",
+        ])
+        .arg(dest)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                format!("curl is needed to download updates ({err})"),
+            )
+        })?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::Other,
+                    format!("download failed ({url}, curl exit {status}); try again to resume"),
+                ))
+            };
+        }
+        if CANCEL.swap(false, Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::Interrupted, CANCELLED));
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// The archive of `release` being downloaded (or partially downloaded) in
+/// `data_dir`, and the bytes already on disk.
+pub fn downloaded(release_asset: &str, data_dir: &Path) -> (PathBuf, u64) {
+    let path = update_dir(data_dir).join(release_asset);
+    let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    (path, bytes)
+}
+
 /// Download `url` with the system `curl` into `dest` (or return the body
 /// when `dest` is `None`).
 pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
@@ -434,7 +514,17 @@ pub fn stage(
         release.asset,
         release.size / (1 << 20)
     ));
-    fetch(&release.url, Some(&archive)).map_err(|e| e.to_string())?;
+    // A complete archive from an interrupted earlier attempt is reused;
+    // a partial one is resumed.
+    let have = fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
+    if release.size == 0 || have != release.size {
+        if have > release.size && release.size > 0 {
+            let _ = fs::remove_file(&archive);
+        } else if have > 0 {
+            log(&format!("resuming at {} MB", have / (1 << 20)));
+        }
+        download(&release.url, &archive).map_err(|e| e.to_string())?;
+    }
     if let Some(sums_url) = &release.sums_url {
         let sums = fetch(sums_url, None).map_err(|e| e.to_string())?;
         let expected = expected_sum(&sums, &release.asset)

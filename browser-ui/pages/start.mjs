@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -160,7 +160,13 @@ async function checkUpdate(settings, s) {
     try {
       const res = await fetch(settings.releasesApi, { headers: { Accept: "application/vnd.github+json" } });
       if (res.ok) {
-        releases = (await res.json()).map((r) => ({ tag_name: r.tag_name, html_url: r.html_url, draft: r.draft, prerelease: r.prerelease }));
+        releases = (await res.json()).map((r) => ({
+          tag_name: r.tag_name,
+          html_url: r.html_url,
+          draft: r.draft,
+          prerelease: r.prerelease,
+          assets: (Array.isArray(r.assets) ? r.assets : []).map((a) => ({ name: a?.name, size: a?.size })),
+        }));
         await api.storage.local.set({ [UPDATE_KEY]: { at: Date.now(), releases } });
       }
     } catch {
@@ -181,16 +187,36 @@ async function checkUpdate(settings, s) {
     link.textContent = `${s.update(newer.tag)} · ${s.download}`;
     return;
   }
-  link.textContent = `${s.update(newer.tag)} · ${s.install}`;
+  const bytes = updateSize(releases, newer.tag, navigator.userAgent);
+  const size = bytes > 0 ? ` (${s.updateSize(Math.max(1, Math.round(bytes / 1048576)))})` : "";
+  link.textContent = `${s.update(newer.tag)} · ${s.install}${size}`;
   link.addEventListener("click", async (event) => {
     event.preventDefault();
     if (link.dataset.busy) return;
     link.dataset.busy = "1";
     link.textContent = s.downloading(newer.tag);
+    // Cancelling keeps the partial download: the next click resumes it.
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "pill";
+    cancel.textContent = s.cancelUpdate;
+    cancel.addEventListener("click", () => {
+      cancel.disabled = true;
+      launcherUpdate("browser.update.cancel");
+    });
+    link.after(cancel);
     await launcherUpdate("browser.update.start");
     for (;;) {
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 1000));
       const now = await launcherUpdate("browser.update.get");
+      if (now?.state === "downloading") link.textContent = downloadText(s.downloading(newer.tag), now.progress);
+      if (now?.state === "cancelled") {
+        cancel.remove();
+        link.textContent = s.resumeUpdate(newer.tag);
+        delete link.dataset.busy;
+        return;
+      }
+      if (now?.state !== "downloading" && now?.state !== "checking") cancel.remove();
       if (now?.state === "ready") return showRestart(link, s, now.pending ?? newer.tag);
       if (!now || now.state === "error" || now.state === "uptodate") {
         link.textContent = s.updateFailed;

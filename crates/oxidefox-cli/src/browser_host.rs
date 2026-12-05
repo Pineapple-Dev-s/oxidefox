@@ -11,11 +11,12 @@
 //! | `browser.restart`      | —                                   | `{ "restarting": true }`       |
 //! | `browser.default.get`  | —                                   | `{ supported, isDefault }`     |
 //! | `browser.default.set`  | —                                   | `{ isDefault, confirmInSettings }` |
-//! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported }` |
+//! | `browser.update.get`   | —                                   | `{ state, message, pending, current, supported, progress }` |
 //! | `browser.backup.list`  | —                                   | `{ backups: [{ name, label, taken, bytes }], pending, lastError }` |
 //! | `browser.backup.request` | `{ action: "backup" \| "restore" \| "cancel", name? }` | like `browser.backup.list`; runs at the next restart |
 //! | `browser.folder.open`  | `{ which: "data" \| "log" }`          | `{ opened, path }`             |
 //! | `browser.update.start` | —                                   | starts check + download + stage |
+//! | `browser.update.cancel`| —                                   | `{ cancelled }` (resumable)  |
 //! | `browser.users.get`    | —                                   | `{ current, users, canOpen }`  |
 //! | `browser.users.create` | `{ name }`                          | like `browser.users.get`, plus `created` |
 //! | `browser.users.open`   | `{ name }` (`"default"`: the main profile) | `{ opened }`            |
@@ -66,6 +67,8 @@ pub struct BrowserHost {
     /// Self-update progress: (state, message); state is `idle`,
     /// `checking`, `downloading`, `ready`, `uptodate` or `error`.
     update: Arc<Mutex<(String, String)>>,
+    /// The archive being downloaded and its full size, for the progress.
+    download: Arc<Mutex<Option<(String, u64)>>>,
 }
 
 impl BrowserHost {
@@ -80,6 +83,7 @@ impl BrowserHost {
             safe_mode: AtomicBool::new(false),
             browser_exe: None,
             update: Arc::new(Mutex::new(("idle".into(), String::new()))),
+            download: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -321,7 +325,24 @@ impl BrowserHost {
             .map(|g| g.clone())
             .unwrap_or_else(|_| ("error".into(), String::new()));
         let pending = crate::update::pending(&self.update_home());
+        let progress = match self.download.lock().ok().and_then(|g| g.clone()) {
+            Some((asset, total)) if state == "downloading" => {
+                let (_, received) = crate::update::downloaded(&asset, &self.update_home());
+                let percent = if total > 0 {
+                    (received.min(total) * 100 / total) as f64
+                } else {
+                    0.0
+                };
+                Json::obj(vec![
+                    ("received", Json::Number(received as f64)),
+                    ("total", Json::Number(total as f64)),
+                    ("percent", Json::Number(percent)),
+                ])
+            }
+            _ => Json::Null,
+        };
         Json::obj(vec![
+            ("progress", progress),
             (
                 "state",
                 Json::String(if pending.is_some() && state == "idle" {
@@ -366,7 +387,9 @@ impl BrowserHost {
             *state = ("checking".into(), String::new());
         }
         let shared = Arc::clone(&self.update);
+        let download = Arc::clone(&self.download);
         let data = self.update_home();
+        crate::update::clear_cancel();
         let stable_only = crate::config::load(&crate::config::config_path(&self.data_dir()))
             .config
             .update_channel
@@ -380,11 +403,19 @@ impl BrowserHost {
             .name("oxidefox-update".into())
             .spawn(move || {
                 match crate::update::check(crate::personalize::release_version(), stable_only) {
+                    // Cancelled while checking: do not start the download.
+                    Ok(Some(_)) if crate::update::take_cancel() => set("cancelled", String::new()),
                     Ok(Some(release)) => {
+                        if let Ok(mut g) = download.lock() {
+                            *g = Some((release.asset.clone(), release.size));
+                        }
                         set("downloading", release.tag.clone());
                         let mut ignore = |_: &str| {};
                         match crate::update::stage(&release, &data, &mut ignore) {
                             Ok(_) => set("ready", release.tag),
+                            Err(err) if err == crate::update::CANCELLED => {
+                                set("cancelled", String::new())
+                            }
                             Err(err) => set("error", err),
                         }
                     }
@@ -394,6 +425,20 @@ impl BrowserHost {
             })
             .map_err(|e| (ERR_SAVE_FAILED, e.to_string()))?;
         Ok(Json::obj(vec![("state", Json::String("checking".into()))]))
+    }
+
+    /// Stop the download in progress (the partial archive stays, so the
+    /// next `browser.update.start` resumes it).
+    fn update_cancel(&self) -> Json {
+        let downloading = self
+            .update
+            .lock()
+            .map(|g| g.0 == "downloading" || g.0 == "checking")
+            .unwrap_or(false);
+        if downloading {
+            crate::update::cancel();
+        }
+        Json::obj(vec![("cancelled", Json::Bool(downloading))])
     }
 
     fn update_get_locked(&self, state: &(String, String)) -> Json {
@@ -646,6 +691,7 @@ impl HostMethods for BrowserHost {
             "browser.folder.open" => self.open_folder(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
+            "browser.update.cancel" => Ok(self.update_cancel()),
             "browser.users.get" => Ok(self.users_get()),
             "browser.users.create" => self.users_create(params),
             "browser.users.open" => self.users_open(params),
@@ -809,6 +855,24 @@ mod tests {
             .unwrap()
             .unwrap_err();
         assert_eq!(err.0, ERR_INVALID_PARAMS);
+        let cancel = host
+            .call("browser.update.cancel", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cancel["cancelled"], Json::Bool(false), "nothing to cancel");
+        // While downloading, the progress comes from the partial archive.
+        let staging = crate::update::update_dir(&host.update_home());
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(staging.join("OxideFox-v9-windows-x64.zip"), [0u8; 250]).unwrap();
+        *host.download.lock().unwrap() = Some(("OxideFox-v9-windows-x64.zip".into(), 1000));
+        *host.update.lock().unwrap() = ("downloading".into(), "v9".into());
+        let state = host
+            .call("browser.update.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state["progress"]["percent"], Json::Number(25.0));
+        assert_eq!(state["progress"]["total"], Json::Number(1000.0));
+        let _ = std::fs::remove_dir_all(&staging);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

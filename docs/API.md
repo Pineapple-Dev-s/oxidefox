@@ -114,7 +114,8 @@ and specified in [`docs/specs`](specs).
 | `browser.config.reset` | — | the default snapshot |
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
 | `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
-| `browser.update.get` / `browser.update.start` | — | update state (`idle`, `downloading`, `ready`, `uptodate`, `error`) / start a check and download |
+| `browser.update.get` / `browser.update.start` | — | update state (`idle`, `checking`, `downloading` with `progress {received, total, percent}`, `ready`, `uptodate`, `cancelled`, `error`) / start a check and download (resumes a partial one) |
+| `browser.update.cancel` | — | stops the download in progress, keeping the partial file for a later resume; `{cancelled}` |
 | `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| …}` | `{opened, path}` |

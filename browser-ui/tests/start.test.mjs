@@ -17,6 +17,8 @@ import {
   greeting,
   compareVersions,
   newerRelease,
+  updateSize,
+  downloadText,
   onAccent,
   tiles,
   STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed } from "../src/hud/start-model.mjs";
@@ -90,6 +92,18 @@ test("update notice: newer releases only, pre-releases for preview builds", () =
   assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4" });
   assert.equal(newerRelease({ message: "rate limited" }, "0.1.0"), null);
   assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1", "stable"), { tag: "v0.4.0", url: "https://g/4" }, "the stable channel skips previews");
+});
+
+test("update size and download progress", () => {
+  const feed = [{ tag_name: "v0.7.0", assets: [{ name: "OxideFox-v0.7.0-windows-x64.zip", size: 90 << 20 }, { name: "OxideFox-v0.7.0-linux-x64.tar.gz", size: 80 << 20 }] }];
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), 90 << 20);
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (X11; Linux x86_64)"), 80 << 20);
+  assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (Macintosh)"), 0);
+  assert.equal(updateSize(feed, "v0.8.0", "Windows"), 0);
+  assert.equal(updateSize(null, "v0.7.0", "Windows"), 0);
+  assert.equal(downloadText("Téléchargement…", { percent: 41.6 }), "Téléchargement… 42 %");
+  assert.equal(downloadText("Téléchargement…", null), "Téléchargement…");
+  assert.equal(downloadText("x", { percent: 130 }), "x 100 %");
 });
 
 test("accent contrast matches the Rust side", () => {

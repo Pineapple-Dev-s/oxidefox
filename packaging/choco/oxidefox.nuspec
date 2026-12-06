@@ -2,13 +2,13 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>oxidefox</id>
-    <version>0.8.0-preview.1</version>
+    <version>0.9.0-preview.1</version>
     <title>OxideFox</title>
     <authors>Pineapple Devs</authors>
     <projectUrl>https://github.com/Pineapple-Dev-s/oxidefox</projectUrl>
     <licenseUrl>https://github.com/Pineapple-Dev-s/oxidefox/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <releaseNotes>https://github.com/Pineapple-Dev-s/oxidefox/releases/tag/v0.8.0-preview.1</releaseNotes>
+    <releaseNotes>https://github.com/Pineapple-Dev-s/oxidefox/releases/tag/v0.9.0-preview.1</releaseNotes>
     <tags>browser privacy gecko developer-tools</tags>
     <summary>A private, low-memory Gecko browser for developers.</summary>
     <description>OxideFox is a standalone browser built on Gecko: strict tracking protection that keeps Google sign-in working, uBlock Origin with the Maximum lists, encrypted DNS, no telemetry, developer tools wired to a local Rust daemon, and supervised AI agents. Profiles and settings stay on this PC, in %LOCALAPPDATA%\OxideFox.</description>

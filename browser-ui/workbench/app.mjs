@@ -25,7 +25,7 @@ const REPO = "https://github.com/Pineapple-Dev-s/oxidefox";
 /** Every release (previews included; the GitHub "latest" link skips pre-releases). */
 const RELEASES = `${REPO}/releases`;
 /** The newest published release; a test keeps it equal to the scoop manifest's version. */
-const RELEASED = "v0.8.0-preview.1";
+const RELEASED = "v0.9.0-preview.1";
 /** Direct downloads of that release, by system. */
 const DOWNLOADS = [
   { os: "windows", label: "Windows 10/11 (x64, .zip)", file: `OxideFox-${RELEASED}-windows-x64.zip` },
@@ -45,7 +45,7 @@ function visitorOs() {
 const PARITY_CASE_COUNT = 80;
 /** The newest release's highlights, shown on the overview. */
 const NEWS = [
-  ["0.9", "Command bar searches (? lists the 36 @ engines and the bangs), !all federated search, a Protection card and a lowered-protection banner, per-site agent permissions, page-as-Markdown for agents, per-process memory, update notices that flag security fixes."],
+  ["0.9", "AI agents act on real tabs under supervision (only you can answer their prompts), a built-in AI assistant, automatic memory trims without unloading tabs, battery-friendly background tabs, engine integrity checks, an audit log, a network check, stay-signed-in cookies, command-bar searches (? lists the 36 @ engines and the bangs) and !all, per-site agent permissions, page-as-Markdown."],
   ["0.8", "Strict protection by default (built to keep Google and GitHub signed in), the Maximum uBlock Origin lists, DNS over HTTPS with Quad9, tabs never unloaded, supervised AI agents with prompt-injection checks, Tor Browser hand-off."],
 ];
 /**

@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$version = '0.8.0-preview.1'
+$version = '0.9.0-preview.1'
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 Install-ChocolateyZipPackage -PackageName 'oxidefox' `
   -Url64bit "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v$version/OxideFox-v$version-windows-x64.zip" `

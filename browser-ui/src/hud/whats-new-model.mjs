@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.9",
+    fr: [
+      "Agents IA sur de vrais onglets, sous votre contrôle : un agent (Claude Code, Codex…) peut ouvrir une page, la lire et y agir, mais c'est OxideFox qui vous demande l'accord dans la page, et seul vous pouvez répondre. Trois refus de suite bloquent l'agent.",
+      "Assistant IA intégré au panneau latéral (résumer, expliquer, demander) avec le fournisseur de votre choix ; la clé reste chiffrée sur ce PC.",
+      "Mémoire : le navigateur se fait maigrir tout seul après le démarrage et quand vous êtes inactif, sans jamais décharger un onglet ; onglets en arrière-plan plus économes sur batterie.",
+      "Sécurité : intégrité du moteur vérifiée à chaque démarrage, journal d'audit des actions sensibles, diagnostic réseau (Quad9 bloqué par un VPN ?), proxy Windows suivi par les mises à jour.",
+      "Confort : rester connecté à Google tout en effaçant les autres cookies à la fermeture, raccourcis clavier modifiables, focus clavier toujours visible, recherche fédérée !all.",
+    ],
+    en: [
+      "AI agents on real tabs, under your control: an agent (Claude Code, Codex…) can open a page, read it and act on it, but OxideFox asks you in the page and only you can answer. Three refusals in a row block the agent.",
+      "A built-in AI assistant in the sidebar (summarize, explain, ask) with the provider you choose; the key stays encrypted on this PC.",
+      "Memory: the browser trims itself after the start and when you are idle, without ever unloading a tab; background tabs are lighter on battery.",
+      "Security: the engine's integrity is checked at each start, an audit log of sensitive actions, a network check (is Quad9 blocked by a VPN?), and updates follow the Windows proxy.",
+      "Comfort: stay signed in to Google while every other cookie is erased on closing, changeable keyboard shortcuts, keyboard focus always visible, !all federated search.",
+    ],
+  },
+  {
     version: "0.8",
     fr: [
       "Protection Stricte par défaut, compatible avec votre compte Google : anti-pistage renforcé, Global Privacy Control, aucune exception silencieuse. L'anti-empreinte total devient le niveau Paranoïaque.",

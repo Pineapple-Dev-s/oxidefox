@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.9.0-preview.1
+
 - **Local formats:** the agent log shows your local time (it showed UTC), and the low-disk notice on the start page says `600 Mo` / `2,5 Go` in French.
 - **Silent find:** find-in-page no longer beeps when nothing matches (`accessibility.typeaheadfind.enablesound` off; Firefox beeps by default on Windows). OxideFox makes no sound of its own.
 - **Proxies:** on Windows, update checks, update downloads and the AI assistant now go through the proxy set in Windows Settings > Network > Proxy (curl does not read it by itself; `HTTPS_PROXY` still wins, local addresses never use it). The browser itself already follows the system proxy (Firefox's default, left untouched).

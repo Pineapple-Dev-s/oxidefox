@@ -395,3 +395,23 @@ test("@ keyword engines work in the start-page box", () => {
   assert.equal(parseBang("@nope x"), null);
   assert.equal(resolveInput("!caniuse :has"), "https://caniuse.com/?search=%3Ahas");
 });
+
+test("help: up to date with what 0.9 does, in both languages", async () => {
+  const { HELP } = await import("../src/hud/help-model.mjs");
+  for (const lang of ["fr", "en"]) {
+    const text = (id) => {
+      const section = HELP[lang].sections.find((s) => s.id === id);
+      assert.ok(section, `${lang}: ${id}`);
+      return section.body.flat().join(" ");
+    };
+    assert.doesNotMatch(text("tabs"), /30 minutes/, "tabs no longer sleep by default");
+    assert.match(text("privacy"), /Global Privacy Control/);
+    assert.match(text("privacy"), /Quad9/);
+    for (const key of Object.keys(KEYWORDS)) assert.ok(text("search").includes(`@${key} (`), `${lang}: @${key}`);
+    for (const key of Object.keys(BANGS)) assert.ok(text("search").includes(`!${key}`), `${lang}: !${key}`);
+    assert.match(text("ai"), /(journal|log)/i);
+    assert.match(text("limits"), /(1 Go|1 GB)/);
+    assert.match(text("trouble"), /(100 %|100%)/);
+    assert.match(text("agents"), /Ctrl\+(Maj|Shift)\+K/);
+  }
+});

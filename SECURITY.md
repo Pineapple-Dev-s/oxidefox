@@ -51,7 +51,20 @@ Out of scope:
   credential headers before anything is copied or sent to an agent; the
   in-page HUD lives in a closed shadow root and never uses `innerHTML`;
   the m09 vault lives in extension storage, not in page `localStorage`.
-- `policies.json` disables update checks, safebrowsing, and network prediction.
+- Agents are supervised (m10): page text is scanned for prompt-injection
+  phrases (several languages, invisible characters stripped, hidden
+  elements counted); key-like strings and password or `protected` fields
+  are replaced by `[redacted]` before an agent sees them; typing a secret,
+  submitting, paying, deleting or signing out, or acting on a page that
+  looks like an injection, always needs the user's confirmation. Each
+  action can be written to the local agent log (`agent-log.jsonl`, typed
+  text never stored), shown and cleared in the settings.
+- Lowering protection is never silent: the CLI warns, `config diff` and the
+  doctor show it, and the settings page asks before saving it.
+- `policies.json` disables engine updates, telemetry, studies and network
+  prediction. Safe Browsing stays on (local hash lists, no remote verdict
+  on downloads); see [docs/PRIVACY.md](docs/PRIVACY.md) for every
+  connection that remains.
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 

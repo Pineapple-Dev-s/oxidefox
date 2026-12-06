@@ -324,6 +324,7 @@ Runs the slot-boundary check, the JS/UI tests (including the HUD: manifest, rout
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — slot rules, PR flow, agent coexistence.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — full system design.
 - [`SECURITY.md`](SECURITY.md) — responsible disclosure.
+- [`docs/PRIVACY.md`](docs/PRIVACY.md) — every connection the browser itself makes, and how to turn each off.
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — community standards.
 - [`AGENTS.md`](AGENTS.md) — the contract for AI agents working in this repo.
 - [`docs/API.md`](docs/API.md) — the daemon's JSON-RPC API; clients and an MCP server in [`examples/`](examples).

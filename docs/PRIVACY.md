@@ -1,0 +1,58 @@
+# What OxideFox connects to
+
+OxideFox sends no telemetry: nothing goes to its authors, and Mozilla's
+reports, studies, experiments, crash-report uploads, Firefox Suggest and
+sponsored content are turned off (by enterprise policy and by prefs). This
+page lists every connection the browser itself still makes, with no page
+open, why it exists and how to turn it off. Pages you visit connect wherever
+they want, within what the protection level and uBlock Origin allow.
+
+This list is honest, not a promise: Gecko is a large engine, and a future
+engine version can add a connection before OxideFox notices it. Report one
+you see (the network monitor of the Browser Toolbox, Ctrl+Alt+Shift+I,
+shows them).
+
+| Connection | Server | When | Why | How to turn it off |
+|---|---|---|---|---|
+| Encrypted DNS | `dns.quad9.net` (Quad9, no ECS: no part of your IP address is passed on) | every new site name | DNS queries are encrypted, known malicious domains blocked | `oxidefox-cli config set doh off` (the system resolver, or your VPN's, is used instead), or another resolver |
+| Search suggestions | the default search engine (DuckDuckGo by default) | as you type in the address bar | suggestions | `config set search_suggestions false` (preset `dev` and `paranoid` do it) |
+| Safe Browsing lists | `safebrowsing.googleapis.com` | about every 30 minutes | downloads partial hashes of dangerous sites; checks happen on the computer, and no file or address is sent for a remote verdict | `config set safe_browsing false` (weakens protection; you are asked first) |
+| uBlock Origin install | `addons.mozilla.org` | first start, then extension updates | the content blocker | `config set adblock false` (weakens protection) |
+| uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…) | every few days | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
+| Remote settings | `firefox.settings.services.mozilla.com` | a few times a day | certificate revocation (CRLite), the add-on blocklist, intermediate certificates | not recommended: these are security updates |
+| Certificate revocation | the certificate authority's OCSP server | only for certificates CRLite does not cover | revocation of sites' certificates | `prefs: {"security.OCSP.enabled": 0}` |
+| Engine updates | none | never | Gecko is updated with OxideFox itself (`DisableAppUpdate`) | — |
+| OxideFox update check | `api.github.com` (releases of Pineapple-Dev-s/oxidefox) | on the start page, at most once a day | tells you a release is out; nothing downloads unless you ask (`auto_update` is off) | `config set check_updates false` |
+| Update download | `github.com` / `objects.githubusercontent.com` | only when you click Update, or with `auto_update` on | the new release | do not click it; keep `auto_update` off |
+| Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
+| Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
+
+Turned off by OxideFox (no connection at all): telemetry and the usage
+ping, studies and Nimbus experiments, crash-report uploads, Pocket, Firefox
+Suggest and its weather and Yelp results, sponsored tiles (Contile), the
+region lookup, the captive-portal check, push notifications, network
+prediction and prefetching, link pre-connections, Firefox accounts and
+Sync, the default-browser agent (a scheduled task that reports to Mozilla
+on Windows), the Mozilla VPN and Focus promotions, the privacy-preserving
+attribution of ads (PPA) and hyperlink auditing (`ping=`).
+
+The paranoid level also turns off the connectivity checks and WebRTC.
+
+## Behind a VPN
+
+Encrypted DNS goes to Quad9 even when a VPN is connected, bypassing the
+VPN's own resolver. That is usually fine (Quad9 sees the names, not who you
+are behind the VPN). If your VPN requires its own DNS (some company VPNs
+resolve internal names), turn encrypted DNS off: OxideFox then uses the
+system's DNS, which the VPN controls. Development names (`.test`,
+`.localhost`, `.internal`, `.lan`, `.home.arpa`, `.local`) always use the
+system's DNS.
+
+A SOCKS proxy (a VPN client's local proxy, or Tor's) resolves names itself:
+`network.proxy.socks_remote_dns` is on, so no DNS query leaks around it.
+
+## Where your data lives
+
+Everything (profile, settings, backups, the agent log) stays on this PC: in
+`%LOCALAPPDATA%\OxideFox`, in the `data` folder of a portable copy, or in
+`$OXIDEFOX_HOME`. Nothing is synchronised.

@@ -475,7 +475,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "doh",
         values: "off | cloudflare | quad9 | mullvad | nextdns | https://…",
-        help: "DNS over HTTPS",
+        help: "DNS over HTTPS (default quad9: encrypted, blocks known malicious domains; it bypasses a VPN's resolver)",
     },
     KeyDoc {
         key: "adblock",
@@ -520,12 +520,12 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "memory",
         values: "standard | saver | extreme",
-        help: "memory use: Firefox defaults, trimmed (default), or the smallest footprint",
+        help: "memory use: Firefox defaults, trimmed (default), or the smallest footprint (extreme also limits site isolation and turns the accessibility engine off)",
     },
     KeyDoc {
         key: "tab_sleep",
         values: "off | 10m | 30m | 1h | 4h",
-        help: "unload background tabs after this long; they reload when clicked",
+        help: "unload background tabs after this long; they reload when clicked (default off: tabs are never unloaded)",
     },
     KeyDoc {
         key: "autoplay",

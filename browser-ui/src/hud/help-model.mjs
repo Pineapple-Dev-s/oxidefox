@@ -1,6 +1,17 @@
 // OxideFox help page content (`pages/help.html`, opened with F1). Plain data
 // so it is testable without a DOM: sections of titled paragraphs and lists.
 
+import { BANGS, KEYWORDS } from "./start-model.mjs";
+
+/** `@gh` (GitHub code), `@mdn` (MDN Web Docs)…: every keyword engine. */
+const KEYWORD_LIST = Object.entries(KEYWORDS)
+  .map(([key, { name }]) => `@${key} (${name})`)
+  .join(", ");
+/** `!w`, `!yt`…: every start-page shortcut. */
+const BANG_LIST = Object.keys(BANGS)
+  .map((key) => `!${key}`)
+  .join(" ");
+
 /**
  * @typedef {{ title: string, id: string, body: Array<string | string[]> }} HelpSection
  * A string is a paragraph; an array of strings is a bulleted list.
@@ -46,7 +57,7 @@ export const HELP = Object.freeze({
             "Écran partagé (selon la version du moteur) : clic droit sur un onglet > Ouvrir en vue partagée.",
             "Clic droit sur un onglet > Dupliquer, Épingler, Couper le son, ou « OxideFox : fermer les onglets en double ».",
             "Glissez un onglet hors de la fenêtre pour en faire une nouvelle fenêtre.",
-            "Onglets en veille : après 30 minutes sans usage (réglable), un onglet libère sa mémoire ; il apparaît estompé et se recharge au clic. Un onglet où vous avez tapé un texte pas encore envoyé reste éveillé.",
+            "Aucun onglet n'est mis en veille ni déchargé par défaut (Réglages > Mettre les onglets en veille : « Jamais ») : ce que vous avez ouvert reste ouvert. Si vous activez la veille, un onglet inutilisé libère sa mémoire, apparaît estompé et se recharge au clic ; un onglet où vous avez tapé un texte pas encore envoyé reste éveillé.",
             "Gestionnaire des tâches : Maj+Échap montre la mémoire et le processeur utilisés par chaque onglet et chaque extension ; on peut y fermer un onglet gourmand.",
             "Onglets conteneurs : clic droit sur + pour séparer cookies et connexions (travail, achats…).",
           ],
@@ -87,8 +98,12 @@ export const HELP = Object.freeze({
         title: "Vie privée et sécurité",
         body: [
           [
-            "Zéro télémétrie : aucune donnée n'est envoyée à OxideFox ni à Mozilla.",
-            "Pisteurs bloqués et cookies isolés par site ; uBlock Origin installé au démarrage (réglable).",
+            "Aucune télémétrie : OxideFox n'envoie rien à ses auteurs ni à Mozilla (rapports, études, expériences, Firefox Suggest et publicités coupés). Les connexions qui restent sont listées dans docs/PRIVACY.md.",
+            "Trois niveaux (Réglages > Vie privée) : Strict par défaut (pisteurs, cookies tiers et scripts d'empreinte bloqués ; Google et GitHub restent utilisables), Équilibré (le plus compatible), Paranoïaque (résistance à l'empreinte, rien sur le disque, pas de WebRTC ni de JIT ; des connexions et des sites cassent).",
+            "Global Privacy Control est toujours envoyé : les sites sont priés de ne pas vendre ni partager vos données.",
+            "uBlock Origin avec les listes Maximum : publicités, pisteurs, bandeaux de cookies, widgets sociaux, nuisances, hameçonnage et la liste de votre langue. Le réseau attend que les listes soient chargées : aucune pub au premier affichage.",
+            "DNS chiffré par Quad9 (bloque aussi les domaines malveillants connus). Les noms de développement (.test, .localhost, .internal, .lan, .local) restent sur le DNS du système.",
+            "Rien n'est affaibli en silence : baisser une protection dans les Réglages demande confirmation et la ligne l'indique « Moins protégé que recommandé » ; « oxidefox-cli doctor » et « oxidefox-cli config diff » listent ce qui l'est.",
             "Mode HTTPS uniquement : les sites non chiffrés demandent confirmation ; exception par site dans le panneau du cadenas.",
             "Protection contre les sites dangereux : listes vérifiées sur l'ordinateur.",
             "Liens nettoyés des paramètres de pistage ; clic droit > Copier le lien nettoyé.",
@@ -135,9 +150,53 @@ export const HELP = Object.freeze({
             "« Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même (les préversions ne sont pas encore signées).",
             "OxideFox ne démarre pas : ouvrez un terminal dans le dossier et lancez « oxidefox-cli doctor », puis « oxidefox-cli logs ».",
             "« Daemon hors ligne » sur la page de démarrage : OxideFox a démarré mais le HUD ne joint pas son démon. Fermez et rouvrez OxideFox ; si cela dure, « oxidefox-cli doctor » vérifie le port (daemon_port) et « oxidefox-cli logs » affiche la fin du journal launch.log.",
-            "Un site ne marche pas : essayez le bouclier de la barre d'adresse (protection renforcée) ou uBlock Origin (désactiver pour ce site).",
+            "Un site est cassé, dans l'ordre : 1) rechargez avec Ctrl+F5 ; 2) bouclier à gauche de l'adresse > désactiver la protection renforcée pour ce site (vous seul décidez, rien n'est débloqué automatiquement) ; 3) icône uBlock Origin > mode « bloquer moins » pour ce site, ou signalez le site depuis uBlock ; 4) une fenêtre privée pour comparer. Les publicités ne sont jamais autorisées : si un site exige qu'on les voie, l'élément anti-bloqueur peut souvent être masqué avec la pipette d'uBlock.",
+            "Aucun bloqueur n'est indétectable à 100 % : un site peut toujours constater qu'une publicité ne s'est pas chargée. uBlock Origin et ses listes « Quick fixes » contournent la plupart des détections ; OxideFox ne promet pas le reste.",
             "Mode sans échec : maintenez Maj en lançant OxideFox (préférences avancées mises de côté, et Gecko propose son mode dépannage sans extensions), ou « oxidefox-cli launch -- --safe-mode » pour le seul mode dépannage de Gecko.",
           ],
+        ],
+      },
+      {
+        id: "search",
+        title: "Rechercher partout",
+        body: [
+          "Dans la barre d'adresse et sur la page de démarrage, un mot-clé choisit le moteur : « @gh tokio spawn », « @mdn grid », « @osv lodash ». La liste complète :",
+          [KEYWORD_LIST],
+          `Sur la page de démarrage, les raccourcis « ! » marchent avant ou après les mots (« !w Guadeloupe », « rust traits !gh ») : ${BANG_LIST}. La touche ? les affiche.`,
+          [
+            "Archives : @wb (Wayback Machine) et @ia (Internet Archive) retrouvent une page disparue.",
+            "Petit web et index indépendants : @marg (Marginalia), @mojeek.",
+            "Sites .onion : @onion cherche dans l'index Ahmia ; un lien .onion s'ouvre dans le Tor Browser officiel (installé à part, Réglages > Tor Browser).",
+            "Texte sélectionné : clic droit > Rechercher avec… (DuckDuckGo, Wikipédia, YouTube, OpenStreetMap, GitHub, MDN, Google).",
+          ],
+        ],
+      },
+      {
+        id: "memory",
+        title: "Mémoire sans décharger d'onglets",
+        body: [
+          "OxideFox ne ferme ni ne décharge jamais un onglet de lui-même. Pour garder la mémoire basse :",
+          [
+            "Réglages > Mémoire : « Économe » (par défaut) réduit les caches sans effet visible ; « Extrême » réduit encore (moins de processus, isolation des sites limitée aux sites sensibles, moteur d'accessibilité coupé : à éviter avec un lecteur d'écran).",
+            "Au démarrage, seuls les onglets affichés se chargent ; les autres attendent d'être ouverts, sans rien perdre.",
+            "Maj+Échap (gestionnaire de tâches) montre l'onglet gourmand ; « oxidefox-cli memory » donne le total.",
+            "Les sites WebGL, les éditeurs en ligne et les vidéos pèsent le plus : regroupez-les dans une fenêtre que vous fermez quand vous avez fini.",
+            "uBlock Origin en mode Maximum économise souvent plus de mémoire qu'il n'en coûte, en évitant les scripts publicitaires.",
+          ],
+        ],
+      },
+      {
+        id: "ai",
+        title: "Agents IA supervisés",
+        body: [
+          "Un agent (Claude, un serveur MCP, un script) peut piloter un onglet par le démon, avec votre accord pour cet onglet et pour une durée limitée. Il voit un arbre d'accessibilité compressé, jamais vos mots de passe : les clés visibles dans la page y sont masquées.",
+          [
+            "Il redemande avant de taper dans un champ secret (mot de passe, jeton, clé API, carte) ou de taper quelque chose qui ressemble à une clé.",
+            "Il redemande avant un clic difficile à annuler : supprimer, payer, envoyer, publier, fusionner, se déconnecter, révoquer, valider…",
+            "Si la page semble contenir des instructions cachées pour les agents (injection), chaque clic et chaque saisie attendent votre accord.",
+            "Chaque action peut être notée dans le journal des agents (Réglages > Journal des agents IA), sur ce PC uniquement ; le texte tapé n'y est jamais écrit, seulement sa longueur.",
+          ],
+          "La détection d'injection reconnaît des phrases connues et le texte caché ; elle peut être trompée. Relisez avant toute action importante.",
         ],
       },
       {
@@ -148,6 +207,12 @@ export const HELP = Object.freeze({
           "Le panneau OxideFox (Alt+Maj+H) et la barre de commandes (Alt+K) donnent accès aux 15 outils : voler un élément, extraire une charte, comparer visuellement, X-Ray accessibilité…",
           "Un site réagit mal à la touche Alt ? Clic droit sur la page > « OxideFox: turn the HUD off or on for this site » : le HUD n'y charge plus que sur un raccourci ou un menu.",
           "Partage d'écran ou démo : clic droit > « OxideFox: presentation mode » masque le HUD sur toutes les pages ; le même menu le réaffiche.",
+          [
+            "Outils de développement : F12 ou Ctrl+Maj+I · console Ctrl+Maj+K · réseau Ctrl+Maj+E · inspecteur Ctrl+Maj+C · vue adaptative Ctrl+Maj+M · console du navigateur Ctrl+Maj+J.",
+            "La console et le journal réseau sont conservés d'une navigation à l'autre, avec l'heure de chaque message.",
+            "Profil séparé pour le développement : « oxidefox-cli users new Dev --preset dev » (Google reste dans le profil principal).",
+            "Moteurs pour développeurs : @gh, @ghi, @grep, @sg, @mdn, @caniuse, @dd, @so, @crates, @docs, @std, @npm, @pypi, @py, @go, @docker, @dockerdocs, @osv, @cve, @rfc, @learn, @man.",
+          ],
         ],
       },
       {
@@ -158,6 +223,10 @@ export const HELP = Object.freeze({
             "Préversion : les exécutables ne sont pas encore signés (avertissement SmartScreen).",
             "Pas de synchronisation entre appareils : exportez les réglages (Réglages > Exporter) et utilisez les sauvegardes.",
             "macOS : seul le lanceur est fourni ; il utilise un Firefox installé.",
+            "Mémoire : l'objectif est de rester sous 1 Go avec 20 onglets, mais ce n'est pas garanti ; certains sites (WebGL, éditeurs, vidéos) en demandent beaucoup plus.",
+            "Détection des injections pour agents IA : des phrases connues en cinq langues et le texte caché ; un texte reformulé peut passer. Dans le doute, l'agent demande, mais ne lui confiez rien d'irréversible sans relire.",
+            "Aucun navigateur n'empêche tout pistage ni tous les logiciels malveillants : OxideFox réduit beaucoup l'exposition, il ne la supprime pas.",
+            "Tor n'est pas intégré : les adresses .onion s'ouvrent dans le Tor Browser officiel, installé à part, seul à offrir une vraie protection d'anonymat.",
           ],
         ],
       },
@@ -208,7 +277,7 @@ export const HELP = Object.freeze({
             "Split view (depending on the engine version): right-click a tab > Open in split view.",
             "Right-click a tab > Duplicate, Pin, Mute, or \"OxideFox: close duplicate tabs\".",
             "Drag a tab out of the window to make it a new window.",
-            "Sleeping tabs: after 30 minutes unused (adjustable), a tab frees its memory; it looks dimmed and reloads when clicked. A tab where you typed something not yet sent stays awake.",
+            "No tab is put to sleep or unloaded by default (Settings > Put tabs to sleep: \"Never\"): what you opened stays open. If you turn sleeping on, an unused tab frees its memory, looks dimmed and reloads when clicked; a tab where you typed something not yet sent stays awake.",
             "Task manager: Shift+Esc shows the memory and CPU each tab and extension uses; you can close a greedy tab from there.",
             "Container tabs: right-click + to keep cookies and logins apart (work, shopping…).",
           ],
@@ -249,8 +318,12 @@ export const HELP = Object.freeze({
         title: "Privacy and security",
         body: [
           [
-            "Zero telemetry: nothing is sent to OxideFox or Mozilla.",
-            "Trackers blocked and cookies isolated per site; uBlock Origin installed at start (adjustable).",
+            "No telemetry: OxideFox sends nothing to its authors or to Mozilla (reports, studies, experiments, Firefox Suggest and ads are off). The connections that remain are listed in docs/PRIVACY.md.",
+            "Three levels (Settings > Privacy): Strict by default (trackers, third-party cookies and fingerprinting scripts blocked; Google and GitHub still work), Balanced (the most compatible), Paranoid (fingerprinting resistance, nothing on disk, no WebRTC or JIT; sign-ins and sites break).",
+            "Global Privacy Control is always sent: sites are asked not to sell or share your data.",
+            "uBlock Origin with the Maximum lists: ads, trackers, cookie notices, social widgets, annoyances, phishing and your language's list. The network waits for the lists to load: no ad slips through on the first page.",
+            "DNS encrypted by Quad9 (which also blocks known malicious domains). Development names (.test, .localhost, .internal, .lan, .local) stay on the system DNS.",
+            "Nothing is lowered silently: lowering a protection in Settings asks first and the row then says \"Less protected than recommended\"; \"oxidefox-cli doctor\" and \"oxidefox-cli config diff\" list what is.",
             "HTTPS-Only mode: unencrypted sites ask first; per-site exception in the padlock panel.",
             "Dangerous site protection: lists checked on the computer.",
             "Links cleaned of tracking parameters; right-click > Copy Clean Link.",
@@ -297,9 +370,53 @@ export const HELP = Object.freeze({
             "\"Windows protected your PC\": More info > Run anyway (previews are not code-signed yet).",
             "OxideFox does not start: open a terminal in the folder and run \"oxidefox-cli doctor\", then \"oxidefox-cli logs\".",
             "\"Daemon offline\" on the start page: OxideFox started but the HUD cannot reach its daemon. Close and reopen OxideFox; if it persists, \"oxidefox-cli doctor\" checks the port (daemon_port) and \"oxidefox-cli logs\" shows the end of launch.log.",
-            "A site breaks: try the shield in the address bar (enhanced protection) or uBlock Origin (disable for this site).",
+            "A site breaks, in order: 1) reload with Ctrl+F5; 2) the shield left of the address > turn enhanced protection off for this site (only you decide; nothing is unblocked automatically); 3) the uBlock Origin icon > \"block less\" for this site, or report the site from uBlock; 4) a private window to compare. Ads are never allowed: when a site demands them, uBlock's element picker can often hide the anti-blocker wall.",
+            "No blocker is 100% undetectable: a site can always notice that an ad did not load. uBlock Origin and its \"Quick fixes\" list get around most detection; OxideFox does not promise the rest.",
             "Safe mode: hold Shift while starting OxideFox (advanced prefs left out, and Gecko offers its troubleshoot mode without extensions), or \"oxidefox-cli launch -- --safe-mode\" for Gecko's troubleshoot mode alone.",
           ],
+        ],
+      },
+      {
+        id: "search",
+        title: "Search everywhere",
+        body: [
+          "In the address bar and on the start page, a keyword picks the engine: \"@gh tokio spawn\", \"@mdn grid\", \"@osv lodash\". The full list:",
+          [KEYWORD_LIST],
+          `On the start page, \"!\" shortcuts work before or after the words (\"!we Guadeloupe\", \"rust traits !gh\"): ${BANG_LIST}. Press ? to see them.`,
+          [
+            "Archives: @wb (Wayback Machine) and @ia (Internet Archive) find a page that is gone.",
+            "The small web and independent indexes: @marg (Marginalia), @mojeek.",
+            ".onion sites: @onion searches the Ahmia index; a .onion link opens in the official Tor Browser (installed separately, Settings > Tor Browser).",
+            "Selected text: right-click > Search with… (DuckDuckGo, Wikipedia, YouTube, OpenStreetMap, GitHub, MDN, Google).",
+          ],
+        ],
+      },
+      {
+        id: "memory",
+        title: "Memory without unloading tabs",
+        body: [
+          "OxideFox never closes or unloads a tab on its own. To keep memory low:",
+          [
+            "Settings > Memory: \"Saver\" (the default) trims caches with no visible effect; \"Extreme\" trims more (fewer processes, site isolation for sensitive sites only, accessibility engine off: avoid it with a screen reader).",
+            "At start-up only the tabs on screen load; the others wait until opened, losing nothing.",
+            "Shift+Esc (task manager) shows the greedy tab; \"oxidefox-cli memory\" gives the total.",
+            "WebGL sites, online editors and video weigh the most: keep them in a window you close when done.",
+            "uBlock Origin with the Maximum lists often saves more memory than it costs, by keeping ad scripts out.",
+          ],
+        ],
+      },
+      {
+        id: "ai",
+        title: "Supervised AI agents",
+        body: [
+          "An agent (Claude, an MCP server, a script) can drive a tab through the daemon, with your consent for that tab and for a limited time. It sees a compressed accessibility tree, never your passwords: keys shown on the page are redacted.",
+          [
+            "It asks again before typing into a secret field (password, token, API key, card) or typing anything that looks like a key.",
+            "It asks again before a hard-to-undo click: delete, pay, send, publish, merge, sign out, revoke, submit…",
+            "If the page seems to hold instructions hidden for agents (an injection), every click and every keystroke waits for you.",
+            "Each action can be recorded in the agent log (Settings > AI agent log), on this PC only; typed text is never written there, only its length.",
+          ],
+          "Injection detection recognises known phrases and hidden text; it can be fooled. Check before anything important.",
         ],
       },
       {
@@ -310,6 +427,12 @@ export const HELP = Object.freeze({
           "The OxideFox panel (Alt+Shift+H) and command bar (Alt+K) reach the 15 tools: steal an element, extract a design skill, visual diff, accessibility X-Ray…",
           "A site misbehaves with the Alt key? Right-click the page > \"OxideFox: turn the HUD off or on for this site\": the HUD then loads there only from a shortcut or a menu.",
           "Screen sharing or a demo? Right-click > \"OxideFox: presentation mode\" hides the HUD on every page; the same menu shows it again.",
+          [
+            "Developer tools: F12 or Ctrl+Shift+I · console Ctrl+Shift+K · network Ctrl+Shift+E · inspector Ctrl+Shift+C · responsive design Ctrl+Shift+M · browser console Ctrl+Shift+J.",
+            "The console and the network log are kept across navigations, with a time on each message.",
+            "A separate profile for development: \"oxidefox-cli users new Dev --preset dev\" (Google stays in the main profile).",
+            "Engines for developers: @gh, @ghi, @grep, @sg, @mdn, @caniuse, @dd, @so, @crates, @docs, @std, @npm, @pypi, @py, @go, @docker, @dockerdocs, @osv, @cve, @rfc, @learn, @man.",
+          ],
         ],
       },
       {
@@ -320,6 +443,10 @@ export const HELP = Object.freeze({
             "Preview: the executables are not code-signed yet (SmartScreen warning).",
             "No sync between devices: export the settings (Settings > Export) and use the backups.",
             "macOS: only the launcher ships; it uses an installed Firefox.",
+            "Memory: the goal is under 1 GB with 20 tabs, but it is not guaranteed; some sites (WebGL, editors, video) need much more.",
+            "Prompt-injection detection for AI agents: known phrases in five languages and hidden text; reworded text can get through. When in doubt the agent asks, but do not hand it anything irreversible without checking.",
+            "No browser stops all tracking or all malware: OxideFox greatly reduces exposure, it does not remove it.",
+            "Tor is not built in: .onion addresses open in the official Tor Browser, installed separately, the only one that gives real anonymity.",
           ],
         ],
       },

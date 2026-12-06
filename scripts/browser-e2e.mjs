@@ -666,8 +666,8 @@ try {
               } else setTimeout(check, 10);
             };
             check();
-          });`).catch(() => null);
-        if (newTabMs !== null) console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
+          });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+        console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
         for (const url of workload) {
           const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
           await m.send("WebDriver:SwitchToWindow", { handle, focus: true });

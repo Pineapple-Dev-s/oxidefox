@@ -263,7 +263,10 @@ script the launcher writes next to the engine, which runs Gecko's *Minimize
 memory usage* 120 s after the start (uBlock Origin's lists are compiled by
 then) and after 5 minutes of inactivity, at most every 10 minutes. CI
 measured what such a pass gives back with every tab loaded: 20 mixed tabs
-from 2,439 MB to 1,964 MB (Linux PSS). No tab is unloaded. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
+from 2,439 MB to 1,964 MB (Linux PSS), and the automatic pass, measured
+in the real browser, from 2,414 MB to 2,034 MB. No tab is unloaded. At idle
+(start page only, 10 s) the whole browser used 1.5% and 6.4% of one core
+in two CI runs. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
 
 `tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the

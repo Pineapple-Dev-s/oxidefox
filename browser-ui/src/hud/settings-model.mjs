@@ -121,6 +121,7 @@ export const LABELS = Object.freeze({
   fr: {
     title: "Réglages OxideFox",
     lessProtected: "Moins protégé que recommandé",
+    blockerLists: (n) => `Voir les ${n} listes actives`,
     confirmLower: (lines) =>
       `Ces changements baissent la protection :\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nEnregistrer quand même ?`,
     lowerCancelled: "Rien n'a été enregistré : la protection reste la même.",
@@ -355,6 +356,7 @@ export const LABELS = Object.freeze({
   en: {
     title: "OxideFox settings",
     lessProtected: "Less protected than recommended",
+    blockerLists: (n) => `Show the ${n} active lists`,
     confirmLower: (lines) =>
       `These changes lower your protection:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nSave anyway?`,
     lowerCancelled: "Nothing was saved: your protection stays the same.",
@@ -824,6 +826,56 @@ export const SEARCH_ALIASES = Object.freeze({
   search: "moteur recherche engine google duckduckgo",
   search_suggestions: "suggestions recherche",
 });
+
+/**
+ * The uBlock Origin lists that the Maximum blocker turns on, grouped for
+ * display. Mirrors `personalize::MAX_BLOCKER_LISTS` (a Rust test compares
+ * the ids); the regional list of {@link REGIONAL_BLOCKER_LISTS} comes on top.
+ */
+export const BLOCKER_LIST_GROUPS = Object.freeze([
+  { fr: "Base", en: "Core", lists: [["user-filters", "My filters"], ["ublock-filters", "uBlock filters"], ["ublock-badware", "uBlock badware"], ["ublock-privacy", "uBlock privacy"], ["ublock-unbreak", "uBlock unbreak"], ["ublock-quick-fixes", "uBlock quick fixes"], ["easylist", "EasyList"], ["adguard-generic", "AdGuard Base"]] },
+  { fr: "Pistage", en: "Tracking", lists: [["easyprivacy", "EasyPrivacy"], ["adguard-spyware-url", "AdGuard URL Tracking"], ["plowe-0", "Peter Lowe"]] },
+  { fr: "Sécurité", en: "Security", lists: [["urlhaus-1", "URLhaus (malware)"], ["curben-phishing", "Phishing URL Blocklist"], ["block-lan", "Block outsider intrusion into LAN"]] },
+  { fr: "Bandeaux de cookies", en: "Cookie notices", lists: [["adguard-cookies", "AdGuard Cookie Notices"], ["ublock-cookies-adguard", "uBlock (AdGuard cookies)"], ["fanboy-cookiemonster", "EasyList Cookie"], ["ublock-cookies-easylist", "uBlock (EasyList cookies)"]] },
+  { fr: "Réseaux sociaux", en: "Social", lists: [["adguard-social", "AdGuard Social Media"], ["fanboy-social", "Fanboy Social"]] },
+  {
+    fr: "Nuisances",
+    en: "Annoyances",
+    lists: [
+      ["adguard-popup-overlays", "AdGuard Popup Overlays"], ["adguard-mobile-app-banners", "AdGuard Mobile App Banners"], ["adguard-other-annoyances", "AdGuard Other Annoyances"],
+      ["adguard-widgets", "AdGuard Widgets"], ["easylist-annoyances", "EasyList Annoyances"], ["easylist-chat", "EasyList Chat"], ["fanboy-ai-suggestions", "EasyList AI suggestions"],
+      ["easylist-newsletters", "EasyList Newsletters"], ["easylist-notifications", "EasyList Notifications"], ["ublock-annoyances", "uBlock annoyances"],
+    ],
+  },
+]);
+
+/** uBlock Origin's regional lists by language, mirrored from `personalize::regional_blocker_lists`. */
+export const REGIONAL_BLOCKER_LISTS = Object.freeze({
+  fr: ["FRA-0"], de: ["DEU-0"], it: ["ITA-0"], es: ["spa-0", "spa-1"], pt: ["spa-1"], nl: ["NLD-0"], pl: ["POL-0", "POL-3"], ru: ["RUS-0"],
+  uk: ["UKR-0"], tr: ["TUR-0"], ja: ["JPN-1"], zh: ["CHN-0"], sv: ["SWE-1"], cs: ["CZE-0"], sk: ["CZE-0"], el: ["GRC-0"], hu: ["HUN-0"],
+  ko: ["KOR-1"], ro: ["ROU-1"], fi: ["FIN-0"], nb: ["NOR-0"], nn: ["NOR-0"], no: ["NOR-0"], he: ["ISR-0"], vi: ["VIE-1"], id: ["IDN-0"],
+  bg: ["BGR-0"], hr: ["HRV-0"], ar: ["ara-0"],
+});
+
+/**
+ * What the Maximum blocker turns on, for the settings page: the grouped
+ * lists plus the regional one for `language` (`auto` uses `systemLanguage`).
+ * Null when the blocker is not Maximum or the ad blocker is off (uBlock
+ * then keeps its own defaults, or is absent).
+ * @param {{ blocker?: string, adblock?: boolean, language?: string }} config
+ * @param {"fr" | "en"} lang
+ * @param {string} [systemLanguage] e.g. `navigator.language`
+ * @returns {{ count: number, groups: { title: string, names: string[] }[] } | null}
+ */
+export function blockerLists(config, lang, systemLanguage = "") {
+  if (config?.blocker !== "max" || config?.adblock === false) return null;
+  const named = (id, name) => (lang === "fr" && id === "user-filters" ? "Mes filtres" : name);
+  const groups = BLOCKER_LIST_GROUPS.map((g) => ({ title: lang === "fr" ? g.fr : g.en, names: g.lists.map(([id, name]) => named(id, name)) }));
+  const language = !config.language || config.language === "auto" ? systemLanguage : config.language;
+  const regional = REGIONAL_BLOCKER_LISTS[String(language ?? "").split(/[-_]/)[0].toLowerCase()] ?? [];
+  if (regional.length) groups.push({ title: lang === "fr" ? "Votre langue" : "Your language", names: [...regional] });
+  return { count: groups.reduce((n, g) => n + g.names.length, 0), groups };
+}
 
 /** What lowering each protection costs, as told before saving. */
 export const WEAKENED_COST = Object.freeze({

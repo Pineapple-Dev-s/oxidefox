@@ -9,7 +9,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
-import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning, blockerLists } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -371,12 +371,31 @@ function render(lang) {
         label.append(weak);
         row.classList.add("is-weakened");
       }
+      // Maximum blocker: which uBlock Origin lists that means, folded.
+      let extra = null;
+      const lists = field.key === "blocker" ? blockerLists(snapshot.config, lang, navigator.language) : null;
+      if (lists) {
+        const box = document.createElement("details");
+        box.className = "lists";
+        const sum = document.createElement("summary");
+        sum.textContent = L.blockerLists(lists.count);
+        box.append(sum);
+        for (const g of lists.groups) {
+          const p = document.createElement("p");
+          const b = document.createElement("b");
+          b.textContent = lang === "fr" ? `${g.title} : ` : `${g.title}: `;
+          p.append(b, g.names.join(", "));
+          box.append(p);
+        }
+        extra = box;
+      }
       const problem = document.createElement("small");
       problem.className = "problem";
       problem.setAttribute("role", "alert");
       problem.hidden = true;
       label.append(problem);
       row.append(label, c.el);
+      if (extra) row.append(extra);
       into.append(row);
       fields.push({ ...field, row, read: c.read, write: c.write, problem });
     }

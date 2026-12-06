@@ -43,6 +43,68 @@ pub const FILES: &[&str] = &[
 /// Profile folders worth saving.
 pub const DIRS: &[&str] = &["bookmarkbackups", "sessionstore-backups"];
 
+/// Extensions whose storage is saved too: uBlock Origin (its settings, your
+/// filters and list choices) and the OxideFox HUD (vault, captures).
+pub const EXTENSIONS: &[&str] = &[crate::personalize::UBLOCK_ID, crate::profile::EXTENSION_ID];
+
+/// An extension storage folder larger than this is left out of backups
+/// (uBlock's compiled-list cache can grow; it is rebuilt from the lists).
+pub const EXTENSION_STORAGE_MAX: u64 = 100 * 1024 * 1024;
+
+/// The internal UUIDs Gecko gave each extension of [`EXTENSIONS`], read
+/// from `extensions.webextensions.uuids` in `prefs.js`.
+pub fn extension_uuids(prefs_js: &str) -> Vec<(String, String)> {
+    let Some(line) = prefs_js
+        .lines()
+        .find(|l| l.contains("\"extensions.webextensions.uuids\""))
+    else {
+        return Vec::new();
+    };
+    // The value is a JSON object inside a JS string: {\"id\":\"uuid\",…}.
+    let value = line.replace("\\\"", "\"");
+    EXTENSIONS
+        .iter()
+        .filter_map(|id| {
+            let key = format!("\"{id}\":\"");
+            let start = value.find(&key)? + key.len();
+            let uuid: String = value[start..]
+                .chars()
+                .take_while(|c| c.is_ascii_hexdigit() || *c == '-')
+                .collect();
+            (uuid.len() == 36).then(|| ((*id).to_string(), uuid))
+        })
+        .collect()
+}
+
+/// The profile-relative storage folders of [`EXTENSIONS`]
+/// (`storage/default/moz-extension+++<uuid>…`) that exist and are not
+/// larger than [`EXTENSION_STORAGE_MAX`].
+pub fn extension_storage(profile: &Path) -> Vec<String> {
+    let prefs = fs::read_to_string(profile.join("prefs.js")).unwrap_or_default();
+    let base = profile.join("storage").join("default");
+    let Ok(entries) = fs::read_dir(&base) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let uuids = extension_uuids(&prefs);
+    names
+        .into_iter()
+        .filter(|name| {
+            uuids.iter().any(|(_, uuid)| {
+                name.strip_prefix("moz-extension+++")
+                    .is_some_and(|rest| rest.starts_with(uuid.as_str()))
+            })
+        })
+        .filter(|name| dir_size(&base.join(name)) <= EXTENSION_STORAGE_MAX)
+        .map(|name| format!("storage/default/{name}"))
+        .collect()
+}
+
 /// Backups kept (oldest removed first).
 pub const KEEP: usize = 5;
 
@@ -245,6 +307,9 @@ pub fn create_keeping(profile: &Path, dir: &Path, label: &str, keep: usize) -> i
             bytes += copy_tree(&src, &partial.join(sub))?;
         }
     }
+    for sub in extension_storage(profile) {
+        bytes += copy_tree(&profile.join(&sub), &partial.join(&sub))?;
+    }
     fs::write(
         partial.join(MANIFEST),
         format!(
@@ -407,6 +472,15 @@ pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
         if src.is_dir() {
             let _ = fs::remove_dir_all(profile.join(sub));
             bytes += copy_tree(&src, &profile.join(sub))?;
+        }
+    }
+    // Extension storage (uBlock Origin, the HUD): the restored prefs.js
+    // carries the same extension UUIDs, so the folders match again.
+    if let Ok(entries) = fs::read_dir(backup.join("storage").join("default")) {
+        for entry in entries.flatten() {
+            let sub = Path::new("storage").join("default").join(entry.file_name());
+            let _ = fs::remove_dir_all(profile.join(&sub));
+            bytes += copy_tree(&entry.path(), &profile.join(&sub))?;
         }
     }
     Ok(bytes)
@@ -614,6 +688,69 @@ pub fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ublock_and_hud_storage_are_backed_up_and_restored() {
+        let root = std::env::temp_dir().join(format!("oxidefox-extbak-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let profile = root.join("profile");
+        let ublock = "0f9a5c1e-1111-4222-8333-444455556666";
+        let hud = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let other = "99999999-9999-4999-8999-999999999999";
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("places.sqlite"), "places").unwrap();
+        fs::write(
+            profile.join("prefs.js"),
+            format!(
+                "user_pref(\"extensions.webextensions.uuids\", \"{{\\\"uBlock0@raymondhill.net\\\":\\\"{ublock}\\\",\\\"other@x\\\":\\\"{other}\\\",\\\"oxidefox@oxidefox.dev\\\":\\\"{hud}\\\"}}\");\n"
+            ),
+        )
+        .unwrap();
+        let mut uuids = extension_uuids(&fs::read_to_string(profile.join("prefs.js")).unwrap());
+        uuids.sort();
+        assert_eq!(
+            uuids,
+            vec![
+                ("oxidefox@oxidefox.dev".to_string(), hud.to_string()),
+                ("uBlock0@raymondhill.net".to_string(), ublock.to_string()),
+            ]
+        );
+        let storage = profile.join("storage").join("default");
+        for uuid in [ublock, hud, other] {
+            let idb = storage
+                .join(format!("moz-extension+++{uuid}^userContextId=4294967295"))
+                .join("idb");
+            fs::create_dir_all(&idb).unwrap();
+            fs::write(idb.join("data.sqlite"), uuid).unwrap();
+        }
+        assert_eq!(
+            extension_storage(&profile).len(),
+            2,
+            "only uBlock and the HUD"
+        );
+        let dir = root.join("backups");
+        let backup = create(&profile, &dir, "test").unwrap();
+        assert!(verify(&backup.path).is_ok());
+        let saved = backup.path.join("storage").join("default");
+        assert!(saved
+            .join(format!(
+                "moz-extension+++{ublock}^userContextId=4294967295/idb/data.sqlite"
+            ))
+            .is_file());
+        assert!(!saved
+            .join(format!("moz-extension+++{other}^userContextId=4294967295"))
+            .exists());
+        // A lost uBlock setup comes back with the restore.
+        let ub = storage.join(format!("moz-extension+++{ublock}^userContextId=4294967295"));
+        fs::remove_dir_all(&ub).unwrap();
+        restore(&backup.path, &profile).unwrap();
+        assert_eq!(
+            fs::read_to_string(ub.join("idb/data.sqlite")).unwrap(),
+            ublock
+        );
+        assert!(extension_uuids("user_pref(\"other\", 1);").is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn backups_can_go_to_an_external_drive() {

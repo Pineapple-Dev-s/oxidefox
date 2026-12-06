@@ -459,6 +459,17 @@ fieldset[id] {
 }
 
 /* A setting that takes effect without a restart. */
+/* The Maximum blocker's lists, folded under its row. */
+.row details.lists {
+  grid-column: 1 / -1;
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.row details.lists p {
+  margin: 4px 0 0;
+}
+
 .row small.live {
   color: var(--ox-accent);
 }

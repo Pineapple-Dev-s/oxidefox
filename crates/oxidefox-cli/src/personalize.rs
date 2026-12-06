@@ -1387,6 +1387,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_settings_page_lists_the_same_blocker_lists() {
+        let js = include_str!("../../../browser-ui/src/hud/settings-model.mjs");
+        let block = &js[js.find("export const BLOCKER_LIST_GROUPS").unwrap()..];
+        let block = &block[..block.find("]);").unwrap()];
+        let mut ids: Vec<&str> = block
+            .split("[\"")
+            .skip(1)
+            .filter_map(|s| s.split('"').next())
+            .collect();
+        let mut want: Vec<&str> = MAX_BLOCKER_LISTS.to_vec();
+        ids.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(ids, want);
+        let regional = &js[js.find("export const REGIONAL_BLOCKER_LISTS").unwrap()..];
+        let regional = &regional[..regional.find("});").unwrap()];
+        for lang in [
+            "fr", "de", "it", "es", "pt", "nl", "pl", "ru", "uk", "tr", "ja", "zh", "sv", "cs",
+            "sk", "el", "hu", "ko", "ro", "fi", "nb", "nn", "no", "he", "vi", "id", "bg", "hr",
+            "ar",
+        ] {
+            let lists: Vec<String> = regional_blocker_lists(lang)
+                .iter()
+                .map(|l| format!("\"{l}\""))
+                .collect();
+            assert!(!lists.is_empty(), "{lang}");
+            assert!(
+                regional.contains(&format!(" {lang}: [{}]", lists.join(", "))),
+                "{lang}"
+            );
+        }
+        assert_eq!(regional.matches(": [").count(), 29);
+    }
+
+    #[test]
     fn federated_search_from_the_cli_matches_the_start_page() {
         let js = include_str!("../../../browser-ui/src/hud/start-model.mjs");
         let block = &js[js.find("export const BANGS").unwrap()..];

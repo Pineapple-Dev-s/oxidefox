@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Backups keep uBlock Origin:** profile backups now include the storage of uBlock Origin (your settings, filters and list choices) and of the HUD (vault, captures); a folder over 100 MB (uBlock's rebuildable cache) is left out.
+- **Blocker lists in the settings:** with the Maximum blocker, *Settings > Browsing* folds out the uBlock Origin lists it turns on, by group (core, tracking, security, cookie notices, social, annoyances) plus the one for your language.
 - **Releases:** the release page now adds the version's full CHANGELOG section after the summary (`scripts/release-notes.mjs`), and the Release workflow only builds a tag whose commit passed CI (it waits for a CI run in progress).
 - **Debugger prompt and a smaller memory cache:** when the launcher does not start Gecko's debugger server (the standalone build), Strict and Paranoid make every remote-debugging connection ask first. With the disk cache on, the memory cache is capped at 16 MB instead of Gecko's automatic size.
 - **X-Ray password advice:** the m12 panel lists password fields with a missing, generic or wrong `autocomplete` and suggests `current-password`, `new-password` or `one-time-code`. Advisory only; the score is unchanged.

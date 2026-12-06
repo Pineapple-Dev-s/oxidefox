@@ -372,3 +372,19 @@ test("the Protection card, the start-page banner and the sidebar line share one 
   assert.equal(protectionCard({ ...base, blocker: "standard" }, "en").rows[1].value, "Standard lists");
   assert.equal(loweredBanner(null), null);
 });
+
+test("the Maximum blocker's lists are listed by group, with the one for your language", async () => {
+  const { blockerLists, BLOCKER_LIST_GROUPS } = await import("../src/hud/settings-model.mjs");
+  const all = BLOCKER_LIST_GROUPS.flatMap((g) => g.lists.map(([id]) => id));
+  assert.equal(new Set(all).size, all.length, "no list twice");
+  const fr = blockerLists({ blocker: "max", language: "auto" }, "fr", "fr-FR");
+  assert.equal(fr.count, all.length + 1);
+  assert.equal(fr.groups[0].names[0], "Mes filtres");
+  assert.deepEqual(fr.groups.at(-1), { title: "Votre langue", names: ["FRA-0"] });
+  const en = blockerLists({ blocker: "max", language: "es-MX" }, "en");
+  assert.equal(en.groups[0].names[0], "My filters");
+  assert.deepEqual(en.groups.at(-1).names, ["spa-0", "spa-1"]);
+  assert.equal(blockerLists({ blocker: "max", language: "en-US" }, "en").count, all.length);
+  assert.equal(blockerLists({ blocker: "standard" }, "fr"), null);
+  assert.equal(blockerLists({ blocker: "max", adblock: false }, "fr"), null);
+});

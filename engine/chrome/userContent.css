@@ -1,20 +1,11 @@
 /* OxideFox content stylesheet — applied to web content by Gecko.
  *
  * Deliberately tiny: OxideFox never restyles the sites you build. It only
- * gives Firefox's own about: pages the Obsidian canvas and keeps the HUD's
- * shadow-DOM overlays above page content.
+ * keeps the HUD's shadow-DOM overlays above page content. The colours of
+ * Firefox's own about: pages (crashed tab, network and certificate errors,
+ * preferences, add-ons…) are generated from config.json and appended by
+ * profile-build (see personalize::content_palette_css).
  */
-
-@-moz-document url-prefix("about:") {
-  :root {
-    --in-content-page-background: #09090b !important;
-    --in-content-box-background: #121216 !important;
-    --in-content-border-color: #27272a !important;
-    --in-content-page-color: #f4f4f6 !important;
-    --in-content-accent-color: #ff4f00 !important;
-    --in-content-primary-button-background: #ff4f00 !important;
-  }
-}
 
 /* The HUD mounts a single host element per page (see browser-ui/src/hud). */
 oxidefox-hud {

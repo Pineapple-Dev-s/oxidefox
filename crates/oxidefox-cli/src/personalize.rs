@@ -1282,7 +1282,44 @@ pub fn on_accent(accent: &str) -> &'static str {
 const DARK_PALETTE: &str = "--ox-obsidian: #09090b;\n    --ox-carbon: #121216;\n    --ox-hairline: #27272a;\n    --ox-titanium: #f4f4f6;\n    --ox-muted: #a1a1aa;";
 const LIGHT_PALETTE: &str = "--ox-obsidian: #f6f6f7;\n    --ox-carbon: #ffffff;\n    --ox-hairline: #e4e4e7;\n    --ox-titanium: #18181b;\n    --ox-muted: #52525b;";
 
-/// The palette block appended to `userChrome.css` / `userContent.css`.
+/// Firefox's own about: pages (crashed tab, network and certificate
+/// errors, preferences, add-ons, passwords…) in OxideFox's theme and accent,
+/// appended to `userContent.css`. Both the current design tokens and the
+/// older `--in-content-*` names are set; web pages are never touched.
+pub fn content_palette_css(config: &Config) -> String {
+    let accent = &config.accent;
+    let on = on_accent(accent);
+    let vars = |canvas: &str, box_bg: &str, border: &str, text: &str, muted: &str| {
+        format!(
+            "    --background-color-canvas: {canvas} !important;\n    --in-content-page-background: {canvas} !important;\n    \
+             --background-color-box: {box_bg} !important;\n    --in-content-box-background: {box_bg} !important;\n    \
+             --border-color: {border} !important;\n    --in-content-border-color: {border} !important;\n    \
+             --text-color: {text} !important;\n    --in-content-page-color: {text} !important;\n    \
+             --text-color-deemphasized: {muted} !important;\n    --in-content-deemphasized-text: {muted} !important;\n"
+        )
+    };
+    let accents = format!(
+        "    --color-accent-primary: {accent} !important;\n    --in-content-accent-color: {accent} !important;\n    \
+         --button-background-color-primary: {accent} !important;\n    --in-content-primary-button-background: {accent} !important;\n    \
+         --button-text-color-primary: {on} !important;\n    --in-content-primary-button-text-color: {on} !important;\n    \
+         --link-color: {accent} !important;\n    --focus-outline-color: {accent} !important;\n"
+    );
+    let dark = vars("#09090b", "#121216", "#27272a", "#f4f4f6", "#a1a1aa");
+    let light = vars("#f6f6f7", "#ffffff", "#e4e4e7", "#18181b", "#52525b");
+    let body = match config.theme {
+        Theme::Dark => format!("  :root {{\n{dark}{accents}  }}\n"),
+        Theme::Light => format!("  :root {{\n{light}{accents}  }}\n"),
+        Theme::System => format!(
+            "  :root {{\n{dark}{accents}  }}\n  @media (prefers-color-scheme: light) {{\n    :root {{\n{light}    }}\n  }}\n"
+        ),
+    };
+    format!(
+        "\n/* ==== Firefox's own pages — generated from config.json (theme: {}, accent: {accent}) ==== */\n@-moz-document url-prefix(\"about:\") {{\n{body}}}\n",
+        config::theme_name(config.theme)
+    )
+}
+
+/// The palette block appended to `userChrome.css`.
 pub fn palette_css(config: &Config) -> String {
     let accent = &config.accent;
     let on = on_accent(accent);
@@ -2006,6 +2043,24 @@ mod tests {
         assert!(js.contains("user_pref(\"general.useragent.locale\", \"fr \\\"x\\\"\");"));
         let last = js.rfind("browser.startup.page").unwrap();
         assert!(js[last..].starts_with("browser.startup.page\", 0);"));
+    }
+
+    #[test]
+    fn about_pages_follow_the_theme_and_accent() {
+        let mut c = Config::default();
+        c.theme = Theme::Light;
+        c.accent = "#1e3a8a".into();
+        let css = content_palette_css(&c);
+        assert!(css.contains("@-moz-document url-prefix(\"about:\")"));
+        assert!(css.contains("--background-color-canvas: #f6f6f7"));
+        assert!(css.contains("--in-content-page-background: #f6f6f7"));
+        assert!(css.contains("--color-accent-primary: #1e3a8a"));
+        assert!(css.contains("--button-text-color-primary: #ffffff"));
+        assert_eq!(css.matches('{').count(), css.matches('}').count());
+        c.theme = Theme::System;
+        let css = content_palette_css(&c);
+        assert!(css.contains("prefers-color-scheme: light") && css.contains("#09090b"));
+        assert_eq!(css.matches('{').count(), css.matches('}').count());
     }
 
     #[test]

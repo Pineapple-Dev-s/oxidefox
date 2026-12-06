@@ -168,9 +168,10 @@ pub fn user_chrome_css(config: &Config) -> String {
     )
 }
 
-/// The `userContent.css` payload.
-pub fn user_content_css() -> &'static str {
-    USER_CONTENT
+/// The `userContent.css` payload: the HUD host rule, then the about: pages
+/// in the chosen theme and accent.
+pub fn user_content_css(config: &Config) -> String {
+    format!("{USER_CONTENT}{}", personalize::content_palette_css(config))
 }
 
 /// The enterprise policies payload: `engine/policies/policies.json` adapted
@@ -230,7 +231,7 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
         ),
         (
             root.join("chrome/userContent.css"),
-            user_content_css().to_string(),
+            user_content_css(&options.config),
         ),
         (
             root.join("distribution/policies.json"),

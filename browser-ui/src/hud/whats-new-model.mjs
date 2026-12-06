@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.10",
+    fr: [
+      "Nouveau logo : un renard géométrique, net de la barre des tâches au Dock, sur toutes les icônes d'OxideFox.",
+      "Presse-papiers protégé : un mot de passe copié depuis le gestionnaire de mots de passe s'efface 30 secondes plus tard, sauf si vous avez copié autre chose entre-temps.",
+      "Changer de PC : « oxidefox-cli backup export » emporte une sauvegarde et vos réglages dans un seul fichier, « export --full » le profil entier ; « backup import » vérifie tout avant de l'installer.",
+      "OxideFox parle français partout : panneaux, notifications, menus du clic droit, noms des raccourcis, pages d'erreur et outils de développement, avec le nom OxideFox.",
+      "Page de démarrage : dossiers de raccourcis, disposition exportable, bouton « Importer les favoris » ; les PDF ont leur propre icône OxideFox.",
+    ],
+    en: [
+      "A new logo: a geometric fox, sharp from the taskbar to the Dock, on every OxideFox icon.",
+      "A guarded clipboard: a password copied from the password manager is cleared 30 seconds later, unless you copied something else since.",
+      "Moving to another PC: “oxidefox-cli backup export” packs a backup and your settings into one file, “export --full” the whole profile; “backup import” checks everything before putting it in place.",
+      "OxideFox speaks French everywhere: panels, notifications, right-click menus, shortcut names, error pages and developer tools, under the OxideFox name.",
+      "Start page: shortcut folders, an exportable layout, an Import bookmarks button; PDF files get their own OxideFox icon.",
+    ],
+  },
+  {
     version: "0.9",
     fr: [
       "Agents IA sur de vrais onglets, sous votre contrôle : un agent (Claude Code, Codex…) peut ouvrir une page, la lire et y agir, mais c'est OxideFox qui vous demande l'accord dans la page, et seul vous pouvez répondre. Trois refus de suite bloquent l'agent.",

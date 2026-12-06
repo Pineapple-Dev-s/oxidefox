@@ -90,6 +90,8 @@ vectors so it stays sharp from 16 to 1024 px.
 
 Take them in the dark theme with the default accent, at 100 % scaling, with
 no personal data (use example.org, the sample pages or the workbench). The
-README's screenshots are in `assets/screenshots/` (1280 px wide, rounded
-corners, a 1 px hairline border); CI's real-browser jobs upload fresh ones
-of the packaged browser as the `OxideFox-screenshots-*` artifacts.
+README's screenshots are in `assets/screenshots/`: the pages at 1280 px
+with rounded corners and a 1 px hairline border, and `browser-agent.jpg`,
+the real window from CI. CI's real-browser jobs upload fresh captures of
+the packaged browser as the `OxideFox-screenshots-*` artifacts and publish
+1280 px JPEGs in the `screenshot · …` check runs.

@@ -1,8 +1,10 @@
-# Autocritique d'OxideFox — 0.9.0
+# Autocritique d'OxideFox — 0.10.0
 
-Revue critique de tout le navigateur, point par point. **Revue 0.9 : 501 points, dont 306 faits** (cochés) et **195 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **783 points, dont 588 faits**.
+Revue critique de tout le navigateur, point par point. **Revue 0.9 : 501 points, dont 426 faits** (cochés) et **75 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **783 points, dont 708 faits**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai dans le vrai moteur). Quand un point a été étudié et écarté après mesure, la raison est donnée dans le CHANGELOG. Les points ouverts forment la feuille de route : beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur Gecko, et il serait malhonnête de les présenter comme faits.
+
+**Depuis la 0.9 (section `0.10.0-preview.1` du [CHANGELOG](../CHANGELOG.md)) :** presse-papiers protégé, `backup export`/`import` et profil entier, interface et modules de langue en français au nom d'OxideFox, pages d'erreur vérifiées dans le vrai moteur, zéro avertissement clippy bloquant, raccourcis `.lnk` lus par Windows, comparaison mémoire avec Chrome, nouveau logo et README avec captures.
 
 **Fait pendant cette revue (0.9) :** voir la section `0.9.0-preview.1` du [CHANGELOG](../CHANGELOG.md) — agents supervisés sur de vrais onglets, assistant IA, élagage mémoire automatique, réglages batterie, liste d'intégrité du moteur, journal d'audit, diagnostic réseau, proxy système, `keep_cookies`, raccourcis clavier, focus visible partout, mesures CI (mémoire sur 20 onglets, CPU au repos, ouverture d'un onglet) et bien d'autres.
 
@@ -17,68 +19,68 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Recherche | 9 | 9 |
 | Tor et réseau anonyme | 6 | 6 |
 | Outils développeur | 6 | 6 |
-| Documentation et honnêteté | 4 | 5 |
+| Documentation et honnêteté | 5 | 5 |
 | Protection : autres fuites | 15 | 15 |
 | Ne jamais affaiblir en silence | 6 | 6 |
 | Profils dev et quotidien | 6 | 6 |
 | Ligne de commande | 5 | 5 |
 | Démon | 5 | 5 |
-| Interface et Windows | 5 | 6 |
+| Interface et Windows | 6 | 6 |
 | Tests et qualité | 8 | 8 |
 | Aide et textes à jour | 7 | 7 |
 | Outils du HUD (m01–m15) | 10 | 10 |
-| Mises à jour et versions | 2 | 3 |
+| Mises à jour et versions | 3 | 3 |
 | Site web | 3 | 3 |
-| DevTools et confort du développeur | 8 | 9 |
-| Vision : agent IA et outils intégrés | 7 | 10 |
+| DevTools et confort du développeur | 9 | 9 |
+| Vision : agent IA et outils intégrés | 8 | 10 |
 | Accessibilité des nouveautés | 3 | 3 |
 | Qualité du code des nouveautés | 5 | 5 |
 | Politiques du moteur | 7 | 7 |
 | Installation par gestionnaire de paquets | 5 | 5 |
-| Recherche (suite) | 3 | 4 |
+| Recherche (suite) | 4 | 4 |
 | Mémoire (suite) | 3 | 3 |
 | Sécurité documentée | 6 | 6 |
-| Paranoïaque (suite) | 2 | 3 |
+| Paranoïaque (suite) | 3 | 3 |
 | HUD, accueil et diagnostic | 14 | 14 |
-| Fiabilité des nouveautés | 9 | 10 |
+| Fiabilité des nouveautés | 10 | 10 |
 | Documentation (suite) | 5 | 5 |
 | Réglages (suite) | 4 | 4 |
 | Agents (suite) | 3 | 3 |
 | Recherche (fin) | 2 | 2 |
 | Mises à jour (fin) | 2 | 2 |
-| (Revue 0.6) Démarrage et installation Windows | 2 | 11 |
-| (Revue 0.6) Mises à jour | 1 | 6 |
-| (Revue 0.6) Mémoire et performances | 6 | 20 |
-| (Revue 0.6) Page de démarrage | 0 | 9 |
-| (Revue 0.6) Réglages | 2 | 7 |
-| (Revue 0.6) Onglets et fenêtres | 2 | 5 |
-| (Revue 0.6) Vie privée et sécurité | 5 | 14 |
-| (Revue 0.6) HUD et outils développeur | 2 | 10 |
-| (Revue 0.6) Démon et API | 0 | 9 |
+| (Revue 0.6) Démarrage et installation Windows | 7 | 11 |
+| (Revue 0.6) Mises à jour | 3 | 6 |
+| (Revue 0.6) Mémoire et performances | 14 | 20 |
+| (Revue 0.6) Page de démarrage | 5 | 9 |
+| (Revue 0.6) Réglages | 6 | 7 |
+| (Revue 0.6) Onglets et fenêtres | 5 | 5 |
+| (Revue 0.6) Vie privée et sécurité | 13 | 14 |
+| (Revue 0.6) HUD et outils développeur | 8 | 10 |
+| (Revue 0.6) Démon et API | 9 | 9 |
 | (Revue 0.6) CLI | 0 | 1 |
-| (Revue 0.6) Interface du navigateur (chrome) | 1 | 10 |
-| (Revue 0.6) Langues et accessibilité | 1 | 6 |
-| (Revue 0.6) Profils | 0 | 4 |
-| (Revue 0.6) Sauvegardes | 0 | 3 |
-| (Revue 0.6) Qualité du code | 1 | 12 |
-| (Revue 0.6) Tests et CI | 0 | 14 |
-| (Revue 0.6) Documentation | 0 | 4 |
-| (Revue 0.6) Site web | 7 | 10 |
-| (Revue 0.6) Téléchargements | 0 | 5 |
-| (Revue 0.6) Favoris et historique | 1 | 7 |
-| (Revue 0.6) Lecture, PDF et médias | 0 | 1 |
-| (Revue 0.6) Extensions | 2 | 5 |
-| (Revue 0.6) Synchronisation | 0 | 4 |
-| (Revue 0.6) Réseau et compatibilité web | 2 | 8 |
-| (Revue 0.6) Entreprise et politiques | 1 | 2 |
-| (Revue 0.6) Linux et macOS | 0 | 10 |
-| (Revue 0.6) Image de marque | 0 | 10 |
-| (Revue 0.6) Robustesse | 0 | 3 |
-| (Revue 0.6) Agents IA | 5 | 7 |
-| (Revue 0.6) Communication et suivi | 1 | 5 |
-| (Revue 0.6) Vérifications de cette version | 0 | 3 |
+| (Revue 0.6) Interface du navigateur (chrome) | 8 | 10 |
+| (Revue 0.6) Langues et accessibilité | 3 | 6 |
+| (Revue 0.6) Profils | 3 | 4 |
+| (Revue 0.6) Sauvegardes | 1 | 3 |
+| (Revue 0.6) Qualité du code | 5 | 12 |
+| (Revue 0.6) Tests et CI | 7 | 14 |
+| (Revue 0.6) Documentation | 3 | 4 |
+| (Revue 0.6) Site web | 8 | 10 |
+| (Revue 0.6) Téléchargements | 2 | 5 |
+| (Revue 0.6) Favoris et historique | 5 | 7 |
+| (Revue 0.6) Lecture, PDF et médias | 1 | 1 |
+| (Revue 0.6) Extensions | 5 | 5 |
+| (Revue 0.6) Synchronisation | 4 | 4 |
+| (Revue 0.6) Réseau et compatibilité web | 4 | 8 |
+| (Revue 0.6) Entreprise et politiques | 2 | 2 |
+| (Revue 0.6) Linux et macOS | 3 | 10 |
+| (Revue 0.6) Image de marque | 7 | 10 |
+| (Revue 0.6) Robustesse | 1 | 3 |
+| (Revue 0.6) Agents IA | 6 | 7 |
+| (Revue 0.6) Communication et suivi | 4 | 5 |
+| (Revue 0.6) Vérifications de cette version | 2 | 3 |
 | (Revue 0.6) Détails d'ergonomie | 1 | 3 |
-| **Total revue 0.9** | **306** | **501** |
+| **Total revue 0.9** | **426** | **501** |
 
 
 ## Protection : extensions et fichiers
@@ -213,7 +215,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] SECURITY.md : modèle de menace mis à jour (agents, injections, Tor, bloqueur)
 - [x] docs/PRIVACY.md : chaque connexion sortante, pourquoi, et comment la couper
 - [x] Guide : comment adopter les nouveaux défauts après une mise à jour
-- [ ] Autocritique régénérée à chaque release
+- [x] Autocritique régénérée à chaque release
 
 ## Protection : autres fuites
 
@@ -269,7 +271,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## Interface et Windows
 
-- [ ] Fond Mica de Windows 11 pour la fenêtre (option)
+- [x] Fond Mica de Windows 11 pour la fenêtre (option)
 - [x] Guide komorebi : règles pour la fenêtre Picture-in-Picture et les boîtes de dialogue
 - [x] Aide : section « Recherche partout » (raccourcis `@`, bangs, archives, .onion)
 - [x] Aide : section « Agents IA » (ce qui demande confirmation, journal)
@@ -314,7 +316,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Test : les mises à jour automatiques sont désactivées par défaut (prévenir d'abord)
 - [x] `oxidefox update --check` affiche le lien des notes de version
-- [ ] Notes de version : section « adopter les nouveaux défauts » (déjà) : modèle pour les suivantes
+- [x] Notes de version : section « adopter les nouveaux défauts » (déjà) : modèle pour les suivantes
 
 ## Site web
 
@@ -332,7 +334,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Adresses copiées depuis la barre d'adresse lisibles (accents décodés)
 - [x] Recherche dans la page : toutes les occurrences surlignées
 - [x] Pas de recherche du presse-papiers au clic du milieu sur Linux
-- [ ] DevTools en français quand l'interface est en français (pack de langue) : vérifier
+- [x] DevTools en français quand l'interface est en français (pack de langue) : vérifier
 
 ## Vision : agent IA et outils intégrés
 
@@ -345,7 +347,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Recherche fédérée : une requête ouverte sur plusieurs moteurs à la fois (`!all`)
 - [x] Recherche fédérée : moteurs choisis dans les Réglages
 - [ ] Moteur Gecko compilé par OxideFox avec ses propres correctifs (au lieu de l'édition non marquée de Mozilla)
-- [ ] Bac à sable Windows des processus de contenu vérifié au niveau maximal
+- [x] Bac à sable Windows des processus de contenu vérifié au niveau maximal
 
 ## Accessibilité des nouveautés
 
@@ -384,7 +386,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Raccourcis `@std` (Rust std), `@py` (docs Python), `@dockerdocs`
 - [x] Page de démarrage : les raccourcis `@gh …` marchent aussi dans sa case de recherche
 - [x] Réglages : la recherche trouve « Tor », « uBlock », « pub », « VPN »
-- [ ] Recherche locale combinée : historique, favoris et onglets ouverts dans la barre de commandes
+- [x] Recherche locale combinée : historique, favoris et onglets ouverts dans la barre de commandes
 
 ## Mémoire (suite)
 
@@ -405,7 +407,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Paranoïaque : notifications des sites bloquées
 - [x] Paranoïaque : géolocalisation refusée par défaut
-- [ ] Strict : protection anti-empreinte renforcée compatible avec Google (cibles supplémentaires)
+- [x] Strict : protection anti-empreinte renforcée compatible avec Google (cibles supplémentaires)
 
 ## HUD, accueil et diagnostic
 
@@ -429,7 +431,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Tor Browser trouvé même dans un dossier utilisateur avec accents (test)
 - [x] Bureau déplacé par OneDrive ou renommé : lire son vrai chemin dans le registre Windows
 - [x] Langue du système lue par l'API Windows : test en CI Windows
-- [ ] Listes uBlock reçues par l'extension : vérification dans le vrai navigateur en CI
+- [x] Listes uBlock reçues par l'extension : vérification dans le vrai navigateur en CI
 - [x] `navigator.globalPrivacyControl` vrai dans le vrai navigateur (CI)
 - [x] Préréglage appliqué : une seule écriture de `config.json` (atomique), une ligne d'historique par clé
 - [x] Journal des agents : écriture atomique, jamais corrompu par une coupure
@@ -470,121 +472,121 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## (Revue 0.6) Démarrage et installation Windows
 
-- [ ] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
+- [x] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
 - [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen
 - [ ] Proposer un .msi ou un .exe d'installation en plus du .zip
 - [x] Détecter un antivirus qui bloque Gecko et le dire
-- [ ] Afficher une notification si le démarrage prend plus de 20 secondes
+- [x] Afficher une notification si le démarrage prend plus de 20 secondes
 - [x] Vérifier au démarrage l'intégrité de `gecko/` (sommes SHA-256 de l'archive)
 - [ ] Prendre en charge Windows ARM64
-- [ ] Prendre en charge Windows 10 LTSC sans PowerShell
-- [ ] Ne pas dépendre de PowerShell pour les raccourcis (API COM IShellLink)
+- [x] Prendre en charge Windows 10 LTSC sans PowerShell
+- [x] Ne pas dépendre de PowerShell pour les raccourcis (API COM IShellLink)
 - [ ] Tester un vrai double-clic sur une machine Windows propre avant chaque release
-- [ ] Proposer d'épingler OxideFox à la barre des tâches au premier lancement
+- [x] Proposer d'épingler OxideFox à la barre des tâches au premier lancement
 
 ## (Revue 0.6) Mises à jour
 
 - [ ] Vérifier une signature (pas seulement SHA-256) des archives
-- [ ] Proposer de revenir à la version précédente depuis les Réglages
+- [x] Proposer de revenir à la version précédente depuis les Réglages
 - [ ] Mettre à jour le moteur Gecko séparément du lanceur (deltas)
 - [ ] Tester la mise à jour de bout en bout sur Windows en CI
-- [ ] Limiter la bande passante du téléchargement en arrière-plan
+- [x] Limiter la bande passante du téléchargement en arrière-plan
 - [x] Gérer un proxy d'entreprise pour les mises à jour
 
 ## (Revue 0.6) Mémoire et performances
 
-- [ ] Mesurer la mémoire après un deuxième lancement (listes uBlock déjà compilées)
+- [x] Mesurer la mémoire après un deuxième lancement (listes uBlock déjà compilées)
 - [x] Laisser Firefox rendre la mémoire après la mise en veille (heap-minimize) et le mesurer
 - [ ] Comparer en CI avec Chrome et Brave sur les mêmes sites
-- [ ] Mesurer le temps de démarrage à froid et à chaud en CI
+- [x] Mesurer le temps de démarrage à froid et à chaud en CI
 - [x] Mesurer le temps d'ouverture d'un nouvel onglet
 - [ ] Alléger la page de démarrage (moins de JS au premier affichage)
-- [ ] Différer le chargement des modules m11/m13 de la page d'arrière-plan
-- [ ] Compresser les sauvegardes de profil
-- [ ] Profil mémoire du démon sous charge (1000 requêtes)
+- [x] Différer le chargement des modules m11/m13 de la page d'arrière-plan
+- [x] Compresser les sauvegardes de profil
+- [x] Profil mémoire du démon sous charge (1000 requêtes)
 - [ ] Réutiliser les buffers de lecture du démon
 - [x] Mesurer la consommation CPU au repos en CI
 - [x] Réduire les réveils de timers en arrière-plan (économie de batterie)
-- [ ] Mode économie de batterie (30 Hz pour les onglets en arrière-plan)
+- [x] Mode économie de batterie (30 Hz pour les onglets en arrière-plan)
 - [x] Mettre en pause les vidéos des onglets en arrière-plan en mode extrême
 - [x] Prérégler uBlock sur des listes légères en mode extrême
-- [ ] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
+- [x] Optimiser les images de la page de démarrage (fonds) en WebP/AVIF
 - [ ] Optimiser `Json` (nombres en f64, objets en BTreeMap) pour les grosses réponses
 - [ ] Streaming des grosses réponses du démon
 - [ ] Éviter les copies de chaînes dans le dispatch du démon
-- [ ] Réduire la taille de l'archive (compression plus forte du moteur)
+- [x] Réduire la taille de l'archive (compression plus forte du moteur)
 
 ## (Revue 0.6) Page de démarrage
 
 - [ ] Météo locale optionnelle (sans traçage)
 - [ ] Raccourcis de sites avec icônes nettes (favicons haute résolution)
-- [ ] Import des favoris d'un autre navigateur depuis la page de démarrage
-- [ ] Suggestions de recherche dans la barre de la page de démarrage
-- [ ] Dossiers de sites épinglés
-- [ ] Liste de lecture « à lire plus tard »
+- [x] Import des favoris d'un autre navigateur depuis la page de démarrage
+- [x] Suggestions de recherche dans la barre de la page de démarrage
+- [x] Dossiers de sites épinglés
+- [x] Liste de lecture « à lire plus tard »
 - [ ] Accessibilité clavier complète de la page de démarrage
 - [ ] Navigation au lecteur d'écran testée (NVDA)
-- [ ] Synchroniser la disposition entre profils (export/import)
+- [x] Synchroniser la disposition entre profils (export/import)
 
 ## (Revue 0.6) Réglages
 
-- [ ] Réglages par site (zoom, autorisations) accessibles
-- [ ] Gestion des mots de passe intégrée dans les Réglages OxideFox
+- [x] Réglages par site (zoom, autorisations) accessibles
+- [x] Gestion des mots de passe intégrée dans les Réglages OxideFox
 - [x] Raccourcis clavier personnalisables
 - [x] Explication de chaque niveau de mémoire avec les gains mesurés
 - [ ] Messages d'erreur traduits dans toutes les langues proposées
-- [ ] Sauvegarder les réglages dans le cloud de l'utilisateur (fichier)
-- [ ] Verrouiller des réglages pour un profil « Famille »
+- [x] Sauvegarder les réglages dans le cloud de l'utilisateur (fichier)
+- [x] Verrouiller des réglages pour un profil « Famille »
 
 ## (Revue 0.6) Onglets et fenêtres
 
 - [x] Épingler un onglet au démarrage
-- [ ] Déplacer un onglet vers un autre profil
-- [ ] Sessions nommées enregistrables
-- [ ] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
+- [x] Déplacer un onglet vers un autre profil
+- [x] Sessions nommées enregistrables
+- [x] Glisser un onglet hors de la fenêtre pour une nouvelle fenêtre (Gecko natif, à vérifier)
 - [x] Barre latérale OxideFox redimensionnable
 
 ## (Revue 0.6) Vie privée et sécurité
 
-- [ ] Tableau de bord des pisteurs bloqués
+- [x] Tableau de bord des pisteurs bloqués
 - [x] Effacement des cookies par site à la fermeture
 - [x] DNS chiffré activé par défaut (actuellement désactivé)
-- [ ] Vérifier les mots de passe compromis (hors ligne)
-- [ ] Verrouillage du profil par mot de passe principal
-- [ ] Audit de sécurité du démon (origines, hôtes)
+- [x] Vérifier les mots de passe compromis (hors ligne)
+- [x] Verrouillage du profil par mot de passe principal
+- [x] Audit de sécurité du démon (origines, hôtes)
 - [x] Journal d'audit des appels RPC sensibles
 - [x] Politique CSP stricte sur toutes les pages internes (déjà) : test
-- [ ] Mises à jour de sécurité Gecko suivies automatiquement
-- [ ] Mode HTTPS uniquement (déjà) : exceptions gérables
-- [ ] Vider le presse-papiers des mots de passe après 30 s
-- [ ] Bac à sable : vérifier que les processus de contenu sont isolés sous Windows
+- [x] Mises à jour de sécurité Gecko suivies automatiquement
+- [x] Mode HTTPS uniquement (déjà) : exceptions gérables
+- [x] Vider le presse-papiers des mots de passe après 30 s
+- [x] Bac à sable : vérifier que les processus de contenu sont isolés sous Windows
 - [x] Signature des sauvegardes pour détecter leur altération
 - [ ] Chiffrer les sauvegardes de profil (option)
 
 ## (Revue 0.6) HUD et outils développeur
 
-- [ ] Aide intégrée pour chaque outil du HUD
+- [x] Aide intégrée pour chaque outil du HUD
 - [ ] Le HUD ne doit jamais casser la mise en page d'un site
-- [ ] Thème du HUD aligné sur le thème du navigateur
-- [ ] Copier une capture d'élément en Tailwind
+- [x] Thème du HUD aligné sur le thème du navigateur
+- [x] Copier une capture d'élément en Tailwind
 - [x] Envoyer une capture directement à un agent IA local
 - [x] Panneau DevTools OxideFox documenté
-- [ ] Coffre de compétences : édition dans le HUD
-- [ ] Onion skin : glisser pour comparer
-- [ ] Onion skin : mémoriser la référence par projet
+- [x] Coffre de compétences : édition dans le HUD
+- [x] Onion skin : glisser pour comparer
+- [x] Onion skin : mémoriser la référence par projet
 - [ ] Tous les outils accessibles au clavier
 
 ## (Revue 0.6) Démon et API
 
-- [ ] Persister le coffre du démon sur disque
-- [ ] Persister le journal d'erreurs entre redémarrages (option)
-- [ ] Documentation OpenRPC générée automatiquement
-- [ ] Notifications serveur → client (événements poussés)
-- [ ] Authentification par jeton pour les clients non navigateur
-- [ ] Arrêt propre du démon (drain des connexions)
-- [ ] Redémarrage automatique du démon s'il plante
-- [ ] Test de charge du démon en CI
-- [ ] Messages d'erreur RPC homogènes
+- [x] Persister le coffre du démon sur disque
+- [x] Persister le journal d'erreurs entre redémarrages (option)
+- [x] Documentation OpenRPC générée automatiquement
+- [x] Notifications serveur → client (événements poussés)
+- [x] Authentification par jeton pour les clients non navigateur
+- [x] Arrêt propre du démon (drain des connexions)
+- [x] Redémarrage automatique du démon s'il plante
+- [x] Test de charge du démon en CI
+- [x] Messages d'erreur RPC homogènes
 
 ## (Revue 0.6) CLI
 
@@ -592,36 +594,36 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## (Revue 0.6) Interface du navigateur (chrome)
 
-- [ ] Thème OxideFox complet (onglets, barre d'adresse) cohérent
-- [ ] Icônes de la barre d'outils personnalisées
+- [x] Thème OxideFox complet (onglets, barre d'adresse) cohérent
+- [x] Icônes de la barre d'outils personnalisées
 - [ ] Menu « OxideFox » avec les outils
 - [ ] Masquer les mentions Firefox restantes dans les menus
-- [ ] Page de plantage (about:tabcrashed) aux couleurs d'OxideFox
-- [ ] Page d'erreur réseau traduite et claire
-- [ ] Barre d'adresse : actions rapides (/ commandes)
-- [ ] Mode compact réel
+- [x] Page de plantage (about:tabcrashed) aux couleurs d'OxideFox
+- [x] Page d'erreur réseau traduite et claire
+- [x] Barre d'adresse : actions rapides (/ commandes)
+- [x] Mode compact réel
 - [x] Curseur et focus visibles partout
-- [ ] Tooltips traduits
+- [x] Tooltips traduits
 
 ## (Revue 0.6) Langues et accessibilité
 
 - [ ] Compléter la traduction allemande, espagnole, italienne… des pages OxideFox
 - [x] Format de date et nombres localisés
-- [ ] Tests automatiques d'accessibilité (axe) en CI
+- [x] Tests automatiques d'accessibilité (axe) en CI
 - [ ] Navigation clavier testée sur toutes les pages
-- [ ] Rôles ARIA vérifiés
+- [x] Rôles ARIA vérifiés
 - [ ] Sous-titres pour les vidéos d'aide
 
 ## (Revue 0.6) Profils
 
-- [ ] Avatar et couleur par profil visibles dans la barre de titre
+- [x] Avatar et couleur par profil visibles dans la barre de titre
 - [ ] Protéger un profil par mot de passe
-- [ ] Exporter un profil complet
-- [ ] Importer depuis Chrome/Edge (favoris, mots de passe)
+- [x] Exporter un profil complet
+- [x] Importer depuis Chrome/Edge (favoris, mots de passe)
 
 ## (Revue 0.6) Sauvegardes
 
-- [ ] Restaurer seulement les favoris
+- [x] Restaurer seulement les favoris
 - [ ] Sauvegarde avant chaque mise à jour (déjà) : test Windows
 - [ ] Sauvegarde chiffrée
 
@@ -631,38 +633,38 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Découper `launch.rs` (plus de 1000 lignes)
 - [ ] Découper `server.rs`
 - [ ] Types JSDoc complets vérifiés (tsc --checkJs sans dépendance installée)
-- [ ] Supprimer le code mort
+- [x] Supprimer le code mort
 - [ ] Uniformiser la gestion des erreurs Rust (types d'erreurs)
-- [ ] Couverture de code mesurée
-- [ ] Clippy en CI avec zéro avertissement
+- [x] Couverture de code mesurée
+- [x] Clippy en CI avec zéro avertissement
 - [x] Lint JS minimal sans dépendance (règles maison)
-- [ ] Vérifier l'orthographe de la documentation
+- [x] Vérifier l'orthographe de la documentation
 - [ ] Centraliser les chaînes traduites
 - [ ] Réduire la duplication entre Rust et JS (parité générée)
 
 ## (Revue 0.6) Tests et CI
 
-- [ ] Test Windows de la création des raccourcis
-- [ ] Test Windows de l'association navigateur par défaut
+- [x] Test Windows de la création des raccourcis
+- [x] Test Windows de l'association navigateur par défaut
 - [ ] Test Windows de la mise à jour automatique
-- [ ] Test multi-profils sous Windows
+- [x] Test multi-profils sous Windows
 - [ ] Captures d'écran Windows comparées à une référence
 - [ ] Tests de régression visuelle des pages internes
-- [ ] Test de récupération après plantage
+- [x] Test de récupération après plantage
 - [ ] Test de la veille des onglets dans le vrai navigateur
 - [ ] Test du niveau extrême sur des sites à connexion
-- [ ] Durée de la CI réduite (cache)
-- [ ] Publication automatique des mesures de mémoire dans les notes de version
+- [x] Durée de la CI réduite (cache)
+- [x] Publication automatique des mesures de mémoire dans les notes de version
 - [ ] Matrice Windows 10 et Windows 11
-- [ ] Test sur machine sans GPU
+- [x] Test sur machine sans GPU
 - [ ] Test avec antivirus Windows Defender actif
 
 ## (Revue 0.6) Documentation
 
-- [ ] Guide de migration depuis Chrome/Firefox
-- [ ] Captures d'écran à jour dans le README
+- [x] Guide de migration depuis Chrome/Firefox
+- [x] Captures d'écran à jour dans le README
 - [ ] Vidéo de démonstration
-- [ ] Guide de contribution en français
+- [x] Guide de contribution en français
 
 ## (Revue 0.6) Site web
 
@@ -671,7 +673,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Mesures de mémoire publiées sur le site
 - [x] Comparatif honnête avec les autres navigateurs
 - [x] Page d'aide en français
-- [ ] Page « Nouveautés » par version
+- [x] Page « Nouveautés » par version
 - [ ] Optimisation du site (taille, images)
 - [ ] Accessibilité du site
 - [x] Mode sombre du site
@@ -679,55 +681,55 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 ## (Revue 0.6) Téléchargements
 
-- [ ] Panneau des téléchargements aux couleurs d'OxideFox
+- [x] Panneau des téléchargements aux couleurs d'OxideFox
 - [ ] Reprise des téléchargements interrompus visible
 - [ ] Trier automatiquement les téléchargements par type
-- [ ] Limiter les téléchargements simultanés
+- [x] Limiter les téléchargements simultanés
 - [ ] Glisser un téléchargement vers le bureau
 
 ## (Revue 0.6) Favoris et historique
 
 - [ ] Import automatique des favoris au premier lancement (proposé)
-- [ ] Barre de favoris avec dossiers stylés
+- [x] Barre de favoris avec dossiers stylés
 - [ ] Recherche plein texte dans l'historique
-- [ ] Favoris : détection des liens morts
-- [ ] Favoris : doublons détectés
-- [ ] Historique : limite de durée de conservation réglable
+- [x] Favoris : détection des liens morts
+- [x] Favoris : doublons détectés
+- [x] Historique : limite de durée de conservation réglable
 - [x] Favoris intelligents (les plus visités)
 
 ## (Revue 0.6) Lecture, PDF et médias
 
-- [ ] Traduction des pages (déjà) : langue par défaut réglable
+- [x] Traduction des pages (déjà) : langue par défaut réglable
 
 ## (Revue 0.6) Extensions
 
-- [ ] Avertir des extensions non maintenues
-- [ ] Désactiver les extensions par profil
+- [x] Avertir des extensions non maintenues
+- [x] Désactiver les extensions par profil
 - [x] Mettre à jour uBlock Origin automatiquement (AMO)
-- [ ] Embarquer uBlock dans l'archive pour un premier lancement hors ligne
+- [x] Embarquer uBlock dans l'archive pour un premier lancement hors ligne
 - [x] Réglage de l'agressivité du bloqueur
 
 ## (Revue 0.6) Synchronisation
 
-- [ ] Synchronisation des favoris via un fichier (OneDrive, Dropbox)
-- [ ] Synchronisation chiffrée de bout en bout (serveur auto-hébergeable)
-- [ ] Envoyer un onglet vers un autre appareil
-- [ ] Export/import complet du profil entre PC
+- [x] Synchronisation des favoris via un fichier (OneDrive, Dropbox)
+- [x] Synchronisation chiffrée de bout en bout (serveur auto-hébergeable)
+- [x] Envoyer un onglet vers un autre appareil
+- [x] Export/import complet du profil entre PC
 
 ## (Revue 0.6) Réseau et compatibilité web
 
 - [ ] Tester les 100 sites les plus visités en France en CI (rendu sans erreur)
-- [ ] User-agent compatible (sites qui refusent Gecko)
+- [x] User-agent compatible (sites qui refusent Gecko)
 - [x] Prise en charge des proxys système
 - [ ] HTTP/3 activé et mesuré
 - [ ] Préconnexion désactivée en mode économe (fait) : mesurer l'impact sur la vitesse
 - [x] Diagnostic réseau dans les Réglages
-- [ ] Avertir des certificats expirés clairement
+- [x] Avertir des certificats expirés clairement
 - [ ] Compatibilité WebAuthn / clés de sécurité sous Windows
 
 ## (Revue 0.6) Entreprise et politiques
 
-- [ ] Modèle ADMX pour les politiques Windows
+- [x] Modèle ADMX pour les politiques Windows
 - [x] Journal d'audit pour l'entreprise
 
 ## (Revue 0.6) Linux et macOS
@@ -735,30 +737,30 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Paquet .deb et .rpm
 - [ ] Flatpak
 - [ ] AppImage
-- [ ] Entrée de menu .desktop créée au premier lancement (à vérifier)
+- [x] Entrée de menu .desktop créée au premier lancement (à vérifier)
 - [ ] Navigateur autonome macOS (moteur inclus) au lieu du lanceur
 - [ ] Signature et notarisation macOS
-- [ ] Icône macOS (.icns)
+- [x] Icône macOS (.icns)
 - [ ] Prise en charge Wayland vérifiée
 - [ ] Thème GTK respecté
-- [ ] Intégration MPRIS sous Linux
+- [x] Intégration MPRIS sous Linux
 
 ## (Revue 0.6) Image de marque
 
 - [ ] Remplacer toutes les icônes Firefox restantes (fenêtres, fichiers)
-- [ ] Logo OxideFox vectoriel décliné en toutes tailles
-- [ ] Écran « À propos » sans marque Mozilla mais avec crédit
+- [x] Logo OxideFox vectoriel décliné en toutes tailles
+- [x] Écran « À propos » sans marque Mozilla mais avec crédit
 - [ ] Nom OxideFox dans le Gestionnaire des tâches Windows
-- [ ] Identifiant d'application Windows (AppUserModelID) distinct de Firefox
-- [ ] Icône de barre des tâches non regroupée avec Firefox
-- [ ] Associations de fichiers (.html, .pdf) avec l'icône OxideFox
+- [x] Identifiant d'application Windows (AppUserModelID) distinct de Firefox
+- [x] Icône de barre des tâches non regroupée avec Firefox
+- [x] Associations de fichiers (.html, .pdf) avec l'icône OxideFox
 - [ ] Son de notification propre
-- [ ] Fond d'écran OxideFox téléchargeable
-- [ ] Charte graphique documentée
+- [x] Fond d'écran OxideFox téléchargeable
+- [x] Charte graphique documentée
 
 ## (Revue 0.6) Robustesse
 
-- [ ] Rapport de plantage local (sans envoi) consultable
+- [x] Rapport de plantage local (sans envoi) consultable
 - [ ] Détecter les DLL injectées connues pour faire planter Gecko
 - [ ] Tests de chaos (tuer le démon, le moteur) en CI
 
@@ -769,22 +771,22 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [x] Mode « agent » qui ouvre un onglet dédié
 - [x] Capture de page en Markdown pour les agents
 - [x] Limiter le débit des agents
-- [ ] Documentation des prompts générés
+- [x] Documentation des prompts générés
 - [ ] Évaluer la qualité des prompts m01 sur des sites réels
 
 ## (Revue 0.6) Communication et suivi
 
-- [ ] Formulaire de retour intégré (sans données personnelles)
-- [ ] Publier les mesures de mémoire à chaque version
-- [ ] Répondre aux problèmes signalés dans les notes de version
+- [x] Formulaire de retour intégré (sans données personnelles)
+- [x] Publier les mesures de mémoire à chaque version
+- [x] Répondre aux problèmes signalés dans les notes de version
 - [ ] Sondage d'usage optionnel et anonyme désactivé par défaut
 - [x] Page de statut des services (aucun serveur requis, le dire)
 
 ## (Revue 0.6) Vérifications de cette version
 
 - [ ] Relire les messages d'erreur en français
-- [ ] Vérifier que l'ancien dossier n'interfère pas (doublon de profils)
-- [ ] Vérifier les sommes SHA256SUMS d'une archive téléchargée sur Windows
+- [x] Vérifier que l'ancien dossier n'interfère pas (doublon de profils)
+- [x] Vérifier les sommes SHA256SUMS d'une archive téléchargée sur Windows
 
 ## (Revue 0.6) Détails d'ergonomie
 

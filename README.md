@@ -57,6 +57,9 @@ after asking you. Everything stays on your computer.
 
 ## Screenshots
 
+<p align="center"><img src="assets/screenshots/browser-agent.jpg" alt="The real OxideFox window: vertical tabs, uBlock Origin and the HUD in the toolbar, and an AI agent asking for permission to control the tab"/></p>
+<p align="center"><sub><b>The packaged browser, captured by CI:</b> an AI agent asks to control a tab — nothing happens until you click <i>Allow</i>, and only you can.</sub></p>
+
 <table>
   <tr>
     <td width="50%"><img src="assets/screenshots/start.png" alt="The start page: search box, shortcuts, recent downloads and OxideFox tools"/></td>
@@ -76,7 +79,7 @@ after asking you. Everything stays on your computer.
   </tr>
 </table>
 
-<sub>OxideFox's own pages, rendered from <code>browser-ui/pages</code> with the settings served by a real launcher. CI also takes screenshots of the packaged browser on Windows and Linux at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
+<sub>The window above comes from CI's run of the packaged Linux build (Gecko 162); the four pages are OxideFox's own pages from <code>browser-ui/pages</code>, rendered with the settings served by a real launcher. CI captures the real browser at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
 
 ## Get started
 

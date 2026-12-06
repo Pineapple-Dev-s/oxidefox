@@ -246,7 +246,10 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   smaller history database, decoded images capped at 512 MB (Gecko allows a
   quarter of the RAM, up to 2 GB) and a JavaScript heap that grows 1.2x
   between garbage collections instead of 1.5x to 3x (a little more CPU,
-  less memory held by busy pages).
+  less memory held by busy pages). For the battery, background tabs'
+  timers are throttled after 10 s instead of 30 s (tabs playing sound or in
+  a call are exempt) and a hidden tab's video stops being decoded after 5 s
+  (its sound keeps playing).
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
   no back/forward page cache, no background reader-mode parsing, no hover
@@ -260,7 +263,7 @@ script the launcher writes next to the engine, which runs Gecko's *Minimize
 memory usage* 120 s after the start (uBlock Origin's lists are compiled by
 then) and after 5 minutes of inactivity, at most every 10 minutes. CI
 measured what such a pass gives back with every tab loaded: 20 mixed tabs
-from 2,439 MB to 1,964 MB (Linux PSS). No tab is unloaded.
+from 2,439 MB to 1,964 MB (Linux PSS). No tab is unloaded. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
 
 `tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the

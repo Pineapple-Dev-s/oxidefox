@@ -175,6 +175,14 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             "javascript.options.mem.gc_high_frequency_small_heap_growth",
             Pref::Int(150),
         ),
+        // Battery: timers of a background tab are budget-throttled after
+        // 10 s instead of 30 s (tabs playing sound or in a call are exempt),
+        // and the video of a hidden tab stops being decoded after 5 s (its
+        // sound keeps playing; it resumes at once when shown). A background
+        // tab already paints at most once a second in Gecko.
+        ("dom.timeout.throttling_delay", Pref::Int(10_000)),
+        ("media.suspend-background-video.enabled", Pref::Bool(true)),
+        ("media.suspend-background-video.delay-ms", Pref::Int(5_000)),
     ];
     if extreme {
         out.extend([
@@ -1574,6 +1582,14 @@ mod tests {
             Some(&Pref::Int(262_144))
         );
         assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
+        assert_eq!(
+            pref(&extreme, "dom.timeout.throttling_delay"),
+            Some(&Pref::Int(10_000))
+        );
+        assert_eq!(
+            pref(&extreme, "media.suspend-background-video.enabled"),
+            Some(&Pref::Bool(true))
+        );
         assert_eq!(
             pref(&extreme, "browser.sessionhistory.max_total_viewers"),
             Some(&Pref::Int(0))

@@ -9,7 +9,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
-import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning, blockerLists } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -893,7 +893,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -996,6 +996,21 @@ async function agentLogRow() {
     small.textContent = agentLogLine(null, lang());
   });
   row.querySelector("label").append(list, clear);
+  return row;
+}
+
+/** Network check: reach Quad9, the add-ons site and GitHub on demand. */
+function networkRow() {
+  const lang = () => (document.documentElement.lang === "fr" ? "fr" : "en");
+  const { row, small, button } = actionRow(L.network, L.networkHint, L.networkCheck, "network-check");
+  row.dataset.key = "réseau network dns vpn proxy hors ligne offline quad9 connexion";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    small.textContent = "…";
+    const result = await rpc("browser.network.check").catch(() => null);
+    small.textContent = networkLine(result, lang());
+    button.disabled = false;
+  });
   return row;
 }
 

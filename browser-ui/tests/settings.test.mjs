@@ -388,3 +388,14 @@ test("the Maximum blocker's lists are listed by group, with the one for your lan
   assert.equal(blockerLists({ blocker: "standard" }, "fr"), null);
   assert.equal(blockerLists({ blocker: "max", adblock: false }, "fr"), null);
 });
+
+test("the network check says offline, blocked HTTPS or a blocked Quad9, in both languages", async () => {
+  const { networkLine } = await import("../src/hud/settings-model.mjs");
+  const t = (states) => ({ ok: states.every((s) => s === "reached"), targets: states.map((state, i) => ({ host: ["dns.quad9.net", "addons.mozilla.org", "api.github.com"][i], state, ms: state === "reached" ? 20 : null })) });
+  assert.match(networkLine(t(["reached", "reached", "reached"]), "en"), /^Every server.*dns\.quad9\.net: reached \(20 ms\)/);
+  assert.match(networkLine(t(["no-name", "no-name", "no-name"]), "fr"), /hors ligne.*nom introuvable/);
+  assert.match(networkLine(t(["blocked", "blocked", "no-name"]), "en"), /firewall/);
+  assert.match(networkLine(t(["blocked", "reached", "reached"]), "fr"), /^Quad9 est bloqué.*dns\.quad9\.net : bloqué/);
+  assert.match(networkLine(t(["reached", "blocked", "reached"]), "en"), /^Some servers/);
+  assert.match(networkLine(null, "fr"), /Quad9/);
+});

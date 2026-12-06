@@ -104,6 +104,31 @@ export function diagnosticReport({ info = null, snapshot = null, update = null, 
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * The settings line for a `browser.network.check` result, in `lang`.
+ * @param {{ ok?: boolean, verdict?: string, targets?: { host: string, state: string, ms?: number | null }[] } | null} result
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function networkLine(result, lang) {
+  const L = LABELS[lang] ?? LABELS.en;
+  if (!result || !Array.isArray(result.targets)) return L.networkHint;
+  const states = result.targets.map((t) => t.state);
+  const kind = result.ok
+    ? "ok"
+    : states.every((s) => s === "no-name")
+      ? "offline"
+      : !states.includes("reached")
+        ? "https"
+        : states[0] !== "reached"
+          ? "quad9"
+          : "some";
+  const list = result.targets
+    .map((t) => `${t.host}${lang === "fr" ? " : " : ": "}${L.networkStates[t.state] ?? t.state}${t.state === "reached" && Number.isFinite(t.ms) ? ` (${t.ms} ms)` : ""}`)
+    .join(" · ");
+  return `${L.networkVerdicts[kind]} ${list}`;
+}
+
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "language"] },
@@ -242,6 +267,17 @@ export const LABELS = Object.freeze({
     torMissing: "Non installé. Les liens .onion ont besoin du Tor Browser officiel, installé à part.",
     torOpen: "Ouvrir Tor Browser",
     torDownload: "Télécharger",
+    network: "Diagnostic réseau",
+    networkHint: "Vérifie que ce PC joint le DNS chiffré (Quad9), le site des extensions et les mises à jour d'OxideFox.",
+    networkCheck: "Vérifier",
+    networkStates: { reached: "joint", "no-name": "nom introuvable", blocked: "bloqué" },
+    networkVerdicts: {
+      ok: "Tout ce dont OxideFox a besoin est joignable.",
+      offline: "Aucun nom ne se résout : ce PC semble hors ligne.",
+      https: "Les noms se résolvent mais aucun serveur ne répond : un pare-feu, un proxy ou un VPN bloque HTTPS.",
+      quad9: "Quad9 est bloqué sur ce réseau (réseau d'entreprise, certains VPN) : choisissez un autre DNS chiffré, ou « Désactivé » pour celui du réseau.",
+      some: "Certains serveurs sont bloqués sur ce réseau.",
+    },
     keyShortcuts: "Raccourcis clavier",
     keyShortcutsEdit: "Modifier",
     keyShortcutsHint: "Ouvre la page de Firefox où chaque raccourci d'OxideFox se change.",
@@ -487,6 +523,17 @@ export const LABELS = Object.freeze({
     torMissing: "Not installed. .onion links need the official Tor Browser, installed separately.",
     torOpen: "Open Tor Browser",
     torDownload: "Download",
+    network: "Network check",
+    networkHint: "Checks that this PC reaches encrypted DNS (Quad9), the add-ons site and OxideFox updates.",
+    networkCheck: "Check",
+    networkStates: { reached: "reached", "no-name": "name not found", blocked: "blocked" },
+    networkVerdicts: {
+      ok: "Every server OxideFox needs is reachable.",
+      offline: "No name resolves: this PC looks offline.",
+      https: "Names resolve but no server answers: a firewall, a proxy or a VPN blocks HTTPS.",
+      quad9: "Quad9 is blocked on this network (company networks, some VPNs): choose another encrypted DNS, or Off for the network's own.",
+      some: "Some servers are blocked on this network.",
+    },
     keyShortcuts: "Keyboard shortcuts",
     keyShortcutsEdit: "Change",
     keyShortcutsHint: "Opens Firefox's page where every OxideFox shortcut can be changed.",

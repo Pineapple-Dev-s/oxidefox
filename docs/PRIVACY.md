@@ -26,6 +26,7 @@ shows them).
 | Update download | `github.com` / `objects.githubusercontent.com` | only when you click Update, or with `auto_update` on | the new release | do not click it; keep `auto_update` off |
 | Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
 | AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
+| Network check | `dns.quad9.net`, `addons.mozilla.org`, `api.github.com` | only when you run `oxidefox doctor` or press *Check* in Settings > System | a TCP connection to port 443 of each, closed at once (nothing is sent), to tell offline from a blocked server | do not run it |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage
@@ -45,7 +46,9 @@ Encrypted DNS goes to Quad9 even when a VPN is connected, bypassing the
 VPN's own resolver. That is usually fine (Quad9 sees the names, not who you
 are behind the VPN). If your VPN requires its own DNS (some company VPNs
 resolve internal names), turn encrypted DNS off: OxideFox then uses the
-system's DNS, which the VPN controls. Development names (`.test`,
+system's DNS, which the VPN controls. Not sure? *Settings > System >
+Network check* (or `oxidefox-cli doctor`) says when Quad9 is blocked on the
+current network. Development names (`.test`,
 `.localhost`, `.internal`, `.lan`, `.home.arpa`, `.local`) always use the
 system's DNS.
 

@@ -38,6 +38,7 @@ pub mod firefox_import;
 pub mod install;
 pub mod launch;
 pub mod memory;
+pub mod netcheck;
 pub mod personalize;
 pub mod profile;
 pub mod rdp;

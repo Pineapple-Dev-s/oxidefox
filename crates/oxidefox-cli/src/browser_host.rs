@@ -1180,6 +1180,7 @@ impl BrowserHost {
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
             "browser.tor.get" => Ok(tor_state()),
+            "browser.network.check" => Ok(crate::netcheck::to_json(&crate::netcheck::run())),
             "browser.presets.get" => Ok(presets_json()),
             "browser.agent.log" => self.agent_log(params),
             "browser.agent.log.get" => self.agent_log_get(params),

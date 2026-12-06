@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Network check:** Settings > System > *Network check*, `oxidefox doctor` and `browser.network.check` try Quad9, addons.mozilla.org and api.github.com (name resolution, then a TCP connection to port 443, nothing sent, 3 s each, in parallel) and say whether the PC is offline, HTTPS is blocked, or only Quad9 is — common behind company networks and some VPNs — with the fix (another encrypted DNS, or the network's own).
 - **Visible keyboard focus everywhere:** every OxideFox page (start page, settings, help, sidebar, DevTools panel, welcome, what's new) now shows a 2 px accent ring on the focused control (Windows' highlight colour in high-contrast mode); a test refuses a page that hides the ring without a replacement.
 - **Audit log:** every sensitive launcher call (settings changes, AI key and consent, agents unblocked, agent log cleared, backups, updates, profiles, default browser, Tor hand-off) is appended to `audit.log` with the time and whether it worked, never its parameters; it rotates at 256 KB. `oxidefox logs --audit` prints it.
 - **Keyboard shortcuts in Settings:** Settings > System lists OxideFox's current shortcuts and *Change* opens Firefox's page where each one can be reassigned (with the manual path when that page cannot be opened). The `dev` preset now also sets a teal accent, so the dev profile is never mistaken for the everyday one.

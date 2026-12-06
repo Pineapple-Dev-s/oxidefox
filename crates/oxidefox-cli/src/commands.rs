@@ -492,6 +492,22 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             "uBlock Origin with the Maximum lists (re-applied at every start)".into(),
         );
     }
+    let net = oxidefox_cli::netcheck::run();
+    let outcomes: Vec<_> = net.iter().map(|(_, _, o)| o.clone()).collect();
+    let verdict = oxidefox_cli::netcheck::verdict(&outcomes);
+    if outcomes
+        .iter()
+        .all(|o| matches!(o, oxidefox_cli::netcheck::Outcome::Reached(_)))
+    {
+        doc.report(true, "network", verdict);
+    } else {
+        let blocked: Vec<&str> = net
+            .iter()
+            .filter(|(_, _, o)| !matches!(o, oxidefox_cli::netcheck::Outcome::Reached(_)))
+            .map(|(host, _, _)| *host)
+            .collect();
+        doc.warn("network", format!("{verdict} ({})", blocked.join(", ")));
+    }
     doc.report(
         true,
         "docker",

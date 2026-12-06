@@ -522,18 +522,27 @@ async function runEngineChecks(port, daemon, pid) {
     if (ublock) {
       if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
       // The first start downloads and compiles about 30 lists: give uBlock
-      // up to two minutes before calling a loaded ad script a failure.
-      // The probe runs in the page itself (an inline script), so its
-      // request belongs to the tab as a real ad's would. adsbygoogle.js is
-      // no probe: uBlock answers it with a harmless stand-in script (a
-      // redirect), which "loads". ad.doubleclick.net is blocked outright;
+      // up to two minutes before calling the ad requests a failure.
+      // The probes run in the page itself (an inline script), so their
+      // requests belong to the tab as real ads' would. Script files such as
+      // adsbygoogle.js are no probe (uBlock answers them with a harmless
+      // stand-in, which "loads"), nor is ad.doubleclick.net/ddm/trackclk
+      // (click-tracking links, excepted so that links keep working). Several
+      // well-known ad servers are fetched; at least one must be refused.
       // example.org is the control (the network works).
+      const AD_PROBES = [
+        "https://googleads.g.doubleclick.net/pagead/id",
+        "https://ad.doubleclick.net/ddm/ad/oxidefox-e2e",
+        "https://pagead2.googlesyndication.com/pagead/gen_204?id=oxidefox-e2e",
+        "https://adservice.google.com/adsid/integrator.js?domain=example.com",
+        "https://ads.pubmatic.com/AdServer/js/pwt/oxidefox-e2e.js",
+      ];
       const adProbe = `const done = arguments[arguments.length - 1];
         const root = document.documentElement;
         delete root.dataset.adProbe;
         delete root.dataset.controlProbe;
         const s = document.createElement("script");
-        s.textContent = 'fetch("https://ad.doubleclick.net/ddm/trackclk/oxidefox-e2e?" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => { document.documentElement.dataset.adProbe = "loaded"; }, () => { document.documentElement.dataset.adProbe = "blocked"; });'
+        s.textContent = 'Promise.all(' + JSON.stringify(${JSON.stringify(AD_PROBES)}) + '.map((u) => fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => "loaded", () => "blocked"))).then((r) => { document.documentElement.dataset.adProbe = r.join(","); });'
           + 'fetch("https://example.org/?" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => { document.documentElement.dataset.controlProbe = "ok"; }, () => { document.documentElement.dataset.controlProbe = "offline"; });';
         document.head.appendChild(s);
         const started = Date.now();
@@ -543,15 +552,18 @@ async function runEngineChecks(port, daemon, pid) {
           setTimeout(poll, 100);
         };
         poll();`;
-      let blocked = "loaded";
+      let verdicts = "";
       const adStart = Date.now();
-      while (blocked !== "blocked" && Date.now() - adStart < 120000) {
+      const anyBlocked = () => verdicts.split(",").includes("blocked");
+      while (!anyBlocked() && Date.now() - adStart < 120000) {
         await new Promise((r) => setTimeout(r, 8000));
         await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
-        blocked = await m.send("WebDriver:ExecuteAsyncScript", { script: adProbe, args: [] }).then((r) => r.value, (e) => `error: ${e.message}`);
+        verdicts = await m.send("WebDriver:ExecuteAsyncScript", { script: adProbe, args: [] }).then((r) => String(r.value), (e) => `error: ${e.message}`);
       }
-      console.log(`browser-e2e: an ad script request is ${blocked} (after ${Math.round((Date.now() - adStart) / 1000)} s)`);
-      if (blocked === "loaded") failures.push("uBlock Origin let an ad script load");
+      const each = verdicts.split(",");
+      const report = each.length === AD_PROBES.length ? AD_PROBES.map((u, i) => `${new URL(u).hostname}: ${each[i]}`).join("; ") : verdicts;
+      console.log(`browser-e2e: ad requests (after ${Math.round((Date.now() - adStart) / 1000)} s): ${report}`);
+      if (each.length === AD_PROBES.length && !anyBlocked()) failures.push("uBlock Origin let every ad request through");
     }
 
     // HTTP/3: the first load learns the QUIC endpoint (Alt-Svc or the DNS

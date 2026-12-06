@@ -625,8 +625,9 @@ async function paintRecent(s) {
 }
 
 /**
- * Read a picked photo, scale it to at most 1920 px and re-encode it as JPEG
- * so it fits comfortably in storage.local.
+ * Read a picked photo, scale it to at most 1920 px and re-encode it as WebP
+ * (about a third smaller than JPEG at the same look; JPEG where the engine
+ * cannot write WebP) so it fits comfortably in storage.local and decodes fast.
  * @param {File} file
  * @returns {Promise<string>} a data URL
  */
@@ -639,7 +640,8 @@ async function photoDataUrl(file) {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
-    const url = canvas.toDataURL("image/jpeg", quality);
+    const webp = canvas.toDataURL("image/webp", quality);
+    const url = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", quality);
     if (url.length <= MAX_IMAGE_CHARS) return url;
   }
   throw new Error("too big");

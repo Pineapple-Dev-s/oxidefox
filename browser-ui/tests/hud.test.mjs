@@ -824,3 +824,11 @@ test("the HUD follows the browser's light or dark theme, with readable contrast"
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   for (const [fg, bg] of [["#18181b", "#ffffff"], ["#18181b", "#f4f4f5"], ["#52525b", "#f4f4f5"], ["#ffffff", "#c2410c"], ["#92400e", "#f4f4f5"]]) assert.ok(ratio(fg, bg) >= 4.5, `${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
 });
+
+test("the background page loads m11 and m13 only when a command needs them", async () => {
+  const source = await readFile(new URL("../src/hud/background.mjs", import.meta.url), "utf8");
+  for (const slot of ["m11-raycast-command-bar", "m13-git-repo-workspaces"]) {
+    assert.ok(!new RegExp(`^import .*${slot}`, "m").test(source), `${slot} is not a static import`);
+    assert.ok(source.includes(`import("../capabilities/${slot}/index.mjs")`), `${slot} loads on demand`);
+  }
+});

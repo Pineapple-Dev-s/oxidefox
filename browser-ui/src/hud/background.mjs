@@ -13,8 +13,6 @@
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
-import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { fingerprint, group, probePorts, RADAR_PORTS, MAX_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
@@ -38,6 +36,12 @@ export const KEYS = Object.freeze({
   /** `true` while presentation mode hides the HUD on every page. */
   presenting: "oxidefox:hud:presenting",
 });
+
+/** m11 and m13 load on first use, so the background page starts lighter. */
+let m11Module = null;
+let m13Module = null;
+const loadM11 = () => (m11Module ??= import("../capabilities/m11-raycast-command-bar/index.mjs"));
+const loadM13 = () => (m13Module ??= import("../capabilities/m13-git-repo-workspaces/index.mjs"));
 
 /** Context-menu entry that turns the HUD off (or back on) for a site. */
 export const HUD_SITE_MENU = "hud-site-toggle";
@@ -293,6 +297,7 @@ export function createBackground(browser, deps = {}) {
   }
 
   async function workspaces() {
+    const { group, probePorts, RADAR_PORTS, MAX_PORTS } = await loadM13();
     const tabs = (await browser.tabs.query({})).filter((t) => typeof t.url === "string");
     // Ports published by Docker containers join the radar.
     const docker = await hostCall("browser.dev.docker");
@@ -417,6 +422,8 @@ export function createBackground(browser, deps = {}) {
 
   /** Commands that need privileged APIs. */
   async function runBackground(id, tab, params) {
+    const { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } = await loadM11();
+    const { fingerprint, probePorts } = await loadM13();
     const command = COMMANDS.find((c) => c.id === id);
     switch (id) {
       case "nuke-origin": {

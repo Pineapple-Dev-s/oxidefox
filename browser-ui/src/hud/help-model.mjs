@@ -62,7 +62,7 @@ export const HELP = Object.freeze({
             "Aucun onglet n'est mis en veille ni déchargé par défaut (Réglages > Mettre les onglets en veille : « Jamais ») : ce que vous avez ouvert reste ouvert. Si vous activez la veille, un onglet inutilisé libère sa mémoire, apparaît estompé et se recharge au clic ; un onglet où vous avez tapé un texte pas encore envoyé reste éveillé.",
             "Gestionnaire des tâches : Maj+Échap montre la mémoire et le processeur utilisés par chaque onglet et chaque extension ; on peut y fermer un onglet gourmand.",
             "Onglets conteneurs : clic droit sur + pour séparer cookies et connexions (travail, achats…).",
-            "Changer de profil : clic droit sur un onglet > Déplacer l'onglet vers un profil ; la page s'ouvre dans l'autre profil OxideFox (avec ses propres connexions) et l'onglet se ferme ici.",
+            "Changer de profil : clic droit sur un onglet > Déplacer l'onglet vers le profil ; la page s'ouvre dans l'autre profil OxideFox (avec ses propres connexions) et l'onglet se ferme ici.",
           ],
         ],
       },
@@ -210,7 +210,7 @@ export const HELP = Object.freeze({
         body: [
           "Le démon OxideFox écoute sur 127.0.0.1:9477 (JSON-RPC 2.0 par WebSocket, HTTP POST /rpc ou ligne par ligne). La documentation est dans docs/API.md ; un serveur MCP est fourni dans examples/mcp.",
           "Le panneau OxideFox (Alt+Maj+H) et la barre de commandes (Alt+K) donnent accès aux 15 outils : voler un élément, extraire une charte, comparer visuellement, X-Ray accessibilité…",
-          "Un site réagit mal à la touche Alt ? Clic droit sur la page > « OxideFox: turn the HUD off or on for this site » : le HUD n'y charge plus que sur un raccourci ou un menu.",
+          "Un site réagit mal à la touche Alt ? Clic droit sur la page > « OxideFox : activer ou couper le HUD sur ce site » : le HUD n'y charge plus que sur un raccourci ou un menu.",
           "Partage d'écran ou démo : clic droit > « OxideFox: presentation mode » masque le HUD sur toutes les pages ; le même menu le réaffiche.",
           [
             "Outils de développement : F12 ou Ctrl+Maj+I · console Ctrl+Maj+K · réseau Ctrl+Maj+E · inspecteur Ctrl+Maj+C · vue adaptative Ctrl+Maj+M · console du navigateur Ctrl+Maj+J.",

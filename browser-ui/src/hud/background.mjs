@@ -12,7 +12,7 @@
 
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
-import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
+import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
@@ -806,7 +806,7 @@ export function createBackground(browser, deps = {}) {
     const names = ["default", ...users].filter((n, i, all) => n.toLowerCase() !== here && all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i);
     for (const name of names) {
       const id = `${PROFILE_MENU_PREFIX}${name}`;
-      browser.menus.create({ id, parentId: PROFILE_MENU, title: name === "default" ? "Default profile" : name, contexts: ["tab"] });
+      browser.menus.create({ id, parentId: PROFILE_MENU, title: name === "default" ? menuTitle("default-profile", "Default profile", browser.i18n?.getUILanguage?.() ?? "") : name, contexts: ["tab"] });
       profileItems.push(id);
     }
     await Promise.resolve(browser.menus.update?.(PROFILE_MENU, { enabled: names.length > 0 })).catch(() => {});
@@ -1150,16 +1150,19 @@ export function createBackground(browser, deps = {}) {
     browser.runtime.onMessage.addListener(handleMessage);
     browser.commands?.onCommand.addListener(handleCommand);
     if (browser.menus) {
-      for (const menu of MENUS) browser.menus.create({ ...menu });
+      // Titles in the browser's language (French or English).
+      const language = browser.i18n?.getUILanguage?.() ?? "";
+      const t = (id, title) => menuTitle(id, title, language);
+      for (const menu of MENUS) browser.menus.create({ ...menu, title: t(menu.id, menu.title) });
       // "Search with…" on a selection: one entry per engine.
-      browser.menus.create({ id: "search-with", title: "Search \"%s\" with", contexts: ["selection"] });
+      browser.menus.create({ id: "search-with", title: t("search-with", "Search \"%s\" with"), contexts: ["selection"] });
       for (const key of SEARCH_WITH) {
         browser.menus.create({ id: `${SEARCH_WITH_PREFIX}${key}`, parentId: "search-with", title: BANGS[key].name, contexts: ["selection"] });
       }
-      browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
-      browser.menus.create({ id: TOR_MENU, title: "Open link in Tor Browser", contexts: ["link"] });
-      browser.menus.create({ id: PRESENT_MENU, title: "OxideFox: presentation mode (hide or show the HUD everywhere)", contexts: ["page"] });
-      browser.menus.create({ id: PROFILE_MENU, title: "Move tab to profile", contexts: ["tab"] });
+      browser.menus.create({ id: HUD_SITE_MENU, title: t(HUD_SITE_MENU, "OxideFox: turn the HUD off or on for this site"), contexts: ["page"] });
+      browser.menus.create({ id: TOR_MENU, title: t(TOR_MENU, "Open link in Tor Browser"), contexts: ["link"] });
+      browser.menus.create({ id: PRESENT_MENU, title: t(PRESENT_MENU, "OxideFox: presentation mode (hide or show the HUD everywhere)"), contexts: ["page"] });
+      browser.menus.create({ id: PROFILE_MENU, title: t(PROFILE_MENU, "Move tab to profile"), contexts: ["tab"] });
       browser.menus.onShown?.addListener((info) => {
         refreshProfileMenu(info).catch(() => []);
       });

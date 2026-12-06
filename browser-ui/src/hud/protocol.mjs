@@ -174,6 +174,36 @@ export const MENUS = Object.freeze([
 ]);
 
 /**
+ * French titles of the context-menu entries (Firefox groups them in an
+ * "OxideFox" submenu), by menu id; other languages keep the English ones.
+ */
+export const MENU_TITLES_FR = Object.freeze({
+  "steal-element": "OxideFox : voler cet élément (m01)",
+  "extract-skill": "OxideFox : extraire le style de la page (m02)",
+  "slop-xray": "OxideFox : passer la page aux rayons X (m12)",
+  "pilot-tabs": "OxideFox : arbre d'accessibilité pour un agent (m10)",
+  "close-duplicate-tabs": "OxideFox : fermer les onglets en double",
+  "search-with": "Rechercher « %s » avec",
+  "hud-site-toggle": "OxideFox : activer ou couper le HUD sur ce site",
+  "open-in-tor": "Ouvrir le lien dans Tor Browser",
+  "hud-present-toggle": "OxideFox : mode présentation (masquer ou montrer le HUD partout)",
+  "move-to-profile": "Déplacer l'onglet vers le profil",
+  "default-profile": "Profil principal",
+});
+
+/**
+ * The title of the menu entry `id` in the browser's language (`fr…` gets
+ * French, anything else the English `fallback`).
+ * @param {string} id
+ * @param {string} fallback
+ * @param {string} [language] e.g. `browser.i18n.getUILanguage()`
+ * @returns {string}
+ */
+export function menuTitle(id, fallback, language = "") {
+  return (/^fr\b/i.test(String(language)) && MENU_TITLES_FR[id]) || fallback;
+}
+
+/**
  * Resolve how to run `commandId`.
  * @param {string} commandId
  * @returns {{ id: string, where: string, slot: string, title: string, panel?: string, page?: string } | null}

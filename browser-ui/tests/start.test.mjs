@@ -31,7 +31,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, themeAt, clockNotice, CLOCK_FLOOR } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, searchSuggestions, MAX_SUGGESTIONS, themeAt, clockNotice, CLOCK_FLOOR } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -468,4 +468,20 @@ test("no @ keyword hides one of Firefox's own (@google, @bing, @tabs…)", () =>
   const firefox = ["google", "bing", "duckduckgo", "wikipedia", "amazon", "ebay", "ecosia", "qwant", "perplexity", "history", "bookmarks", "tabs", "actions"];
   for (const key of Object.keys(KEYWORDS)) assert.ok(!firefox.includes(key), `@${key}`);
   for (const key of Object.keys(KEYWORDS)) assert.match(key, /^[a-z][a-z0-9]*$/, `@${key} is one plain word`);
+});
+
+test("search suggestions come from this computer, without duplicates", () => {
+  const results = [
+    { title: "Rust book", url: "https://doc.rust-lang.org/book/" },
+    { title: "Settings", url: "about:preferences" },
+    { title: "Rust book again", url: "https://doc.rust-lang.org/book/" },
+  ];
+  assert.deepEqual(searchSuggestions("rust", ["rust lifetimes", "python"], results), [
+    { value: "rust lifetimes", label: "rust lifetimes" },
+    { value: "https://doc.rust-lang.org/book/", label: "Rust book" },
+  ]);
+  assert.deepEqual(searchSuggestions("r", [], results), [], "too short");
+  assert.deepEqual(searchSuggestions("!gh rust", [], results), [], "a ! shortcut");
+  const many = Array.from({ length: 20 }, (_, i) => ({ title: `t${i}`, url: `https://e.example/${i}` }));
+  assert.equal(searchSuggestions("example", [], many).length, MAX_SUGGESTIONS);
 });

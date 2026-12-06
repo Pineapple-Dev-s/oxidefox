@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets, searchSuggestions } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -363,8 +363,27 @@ async function main() {
     }
     location.href = target;
   });
+  // Suggestions from this computer only (tabs, bookmarks, history).
+  let suggestTimer = 0;
+  const suggest = async (value) => {
+    const searches = rememberSearches ? await readStore(START_KEYS.searches, []) : [];
+    const reply = await api.runtime.sendMessage({ type: MSG.LOCAL_SEARCH, query: value }).catch(() => null);
+    if ($("search").value !== value) return;
+    const items = searchSuggestions(value, searches, reply?.results ?? []);
+    if (items.length === 0) return paintSearchHistory();
+    $("search-history").replaceChildren(
+      ...items.map((item) => {
+        const option = document.createElement("option");
+        option.value = item.value;
+        if (item.label !== item.value) option.label = item.label;
+        return option;
+      }),
+    );
+  };
   $("search").addEventListener("input", () => {
     const value = $("search").value;
+    clearTimeout(suggestTimer);
+    suggestTimer = setTimeout(() => suggest(value).catch(() => {}), 120);
     const many = federatedTargets(value, settings.searchUrl, settings.federated);
     const site = bangTarget(value);
     $("bang-hint").hidden = !site && !many;

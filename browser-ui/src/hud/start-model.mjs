@@ -874,6 +874,40 @@ export function rememberSearch(list, query) {
   return [q, ...old.filter((x) => x.toLowerCase() !== key)].slice(0, MAX_SEARCHES);
 }
 
+/** Suggestions shown under the start page's search box as you type. */
+export const MAX_SUGGESTIONS = 8;
+
+/**
+ * Suggestions for what is typed in the search box, all from this computer
+ * (nothing is sent to a search engine): the remembered searches that
+ * contain it, then matching open tabs, bookmarks and history (as their
+ * address, labelled with their title). No duplicates, at most
+ * {@link MAX_SUGGESTIONS}; nothing for a `!` shortcut or under 2 letters.
+ * @param {string} query
+ * @param {string[]} searches remembered searches (empty when not remembered)
+ * @param {{ title: string, url: string }[]} results local search results, best first
+ * @returns {{ value: string, label: string }[]}
+ */
+export function searchSuggestions(query, searches, results) {
+  const q = String(query ?? "").trim();
+  if (q.length < 2 || q.startsWith("!")) return [];
+  const key = q.toLowerCase();
+  const out = [];
+  const seen = new Set([key]);
+  const add = (value, label) => {
+    const k = value.toLowerCase();
+    if (!value || seen.has(k) || out.length >= MAX_SUGGESTIONS) return;
+    seen.add(k);
+    out.push({ value, label });
+  };
+  for (const s of searches ?? []) if (typeof s === "string" && s.toLowerCase().includes(key)) add(s, s);
+  for (const r of results ?? []) {
+    const url = String(r?.url ?? "");
+    if (/^https?:\/\//i.test(url)) add(url, String(r?.title || url).slice(0, 120));
+  }
+  return out;
+}
+
 /** Longest start-page note kept, in characters. */
 export const MAX_NOTE_CHARS = 5000;
 

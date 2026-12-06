@@ -95,6 +95,10 @@ new value can lower a protection, add it to `config::weakened()`.
 the most useful ones first. When a release fixes a security flaw, say so in
 words the notice recognises: "Security fix:" / "Correctif de sécurité :", a
 Mozilla advisory id (`MFSA 2026-41`) or a CVE id; the notice then marks it 🔒.
+The release body is `.github/release-notes.md` followed by the version's
+`CHANGELOG.md` section (`node scripts/release-notes.mjs v0.9.0-preview.1`
+prints it), so rename `## Unreleased` to the version before tagging. The
+Release workflow only builds a tag whose commit passed CI.
 
 ## Code of Conduct
 

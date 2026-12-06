@@ -994,6 +994,12 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("signon.rememberSignons", Pref::Bool(config.passwords)));
     // A disk cache keeps memory low; only paranoid keeps it in memory.
     out.push(("browser.cache.disk.enable", Pref::Bool(!paranoid)));
+    // With a disk cache, the memory cache only needs to hold decoded hot
+    // entries: 16 MB instead of Gecko's automatic size (up to 32 MB on a
+    // machine with plenty of RAM). Paranoid caches in RAM only and keeps the automatic size.
+    if !paranoid {
+        out.push(("browser.cache.memory.capacity", Pref::Int(16_384)));
+    }
     out.push(("privacy.resistFingerprinting", Pref::Bool(paranoid)));
     out.push(("privacy.fingerprintingProtection", Pref::Bool(true)));
     out.push((
@@ -1485,6 +1491,13 @@ mod tests {
     #[test]
     fn defaults_are_everyday_friendly() {
         let p = prefs(&Config::default());
+        assert_eq!(
+            pref(&p, "browser.cache.memory.capacity"),
+            Some(&Pref::Int(16_384))
+        );
+        let mut ram_only = Config::default();
+        ram_only.privacy = Privacy::Paranoid;
+        assert!(pref(&prefs(&ram_only), "browser.cache.memory.capacity").is_none());
         assert_eq!(pref(&p, "browser.startup.page"), Some(&Pref::Int(3)));
         assert_eq!(pref(&p, "signon.rememberSignons"), Some(&Pref::Bool(true)));
         assert_eq!(

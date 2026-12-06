@@ -32,7 +32,8 @@ isolated capability slots** that both humans and AI agents can drive.
   telemetry/studies/Pocket/ads, WebRender pinned to 120 Hz, WebGPU enabled,
   `userChrome.css` enabled, the Remote Debugging Protocol enabled without a
   prompt (it only listens when launched with `--start-debugger-server`, on
-  loopback), and unsigned side-loading allowed where the channel permits it.
+  loopback; Strict brings the prompt back when the launcher does not use
+  it), and unsigned side-loading allowed where the channel permits it.
 - `engine/policies/policies.json` enforces enterprise anti-bloat policies and
   allows the HUD extension.
 - `engine/chrome/userChrome.css` and

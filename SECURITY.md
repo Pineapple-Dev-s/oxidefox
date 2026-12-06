@@ -64,6 +64,9 @@ What OxideFox defends against, and what it does not:
   (`devtools.debugger.prompt-connection`), because the launcher connects
   unattended; any local program could therefore connect to that port while
   the browser runs. Run untrusted programs under another Windows account.
+  When the launcher does not need that server (the standalone OxideFox
+  loads the HUD from the profile), the Strict and Paranoid levels turn the
+  prompt back on, so a connection (the Browser Toolbox included) asks first.
 - Extension signatures are not required (`xpinstall.signatures.required`
   false, honoured by ESR and unbranded builds), so the unsigned HUD can be
   installed. To keep that from becoming a door, `ExtensionSettings` only

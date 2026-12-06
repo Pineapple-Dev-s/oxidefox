@@ -15,8 +15,37 @@ permissions:
   contents: write
 
 jobs:
+  # A release is only built from a commit whose CI run succeeded: it waits
+  # for a CI run still in progress, and stops on a failed, cancelled or
+  # missing one.
+  ci-green:
+    name: CI is green for this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Wait for the CI run of ${{ github.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 140); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion != "cancelled" and .conclusion != "skipped")] | first // empty | "\(.status) \(.conclusion) \(.html_url)"')
+            echo "attempt $attempt: ${run:-no CI run yet}"
+            case "$run" in
+              "completed success "*) echo "CI passed: ${run##* }"; exit 0 ;;
+              completed*) echo "::error::CI did not pass for $GITHUB_SHA: ${run##* }"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run for $GITHUB_SHA (push the commit to a branch first)"
+          exit 1
+
   build:
     name: Build ${{ matrix.target }}
+    needs: ci-green
     strategy:
       fail-fast: false
       matrix:
@@ -127,11 +156,14 @@ jobs:
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
+      - name: Release notes (summary + the version's CHANGELOG section)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "OxideFox $GITHUB_REF_NAME" \
-            --notes-file .github/release-notes.md \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease --verify-tag

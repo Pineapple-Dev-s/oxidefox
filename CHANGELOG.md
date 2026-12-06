@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Releases:** the release page now adds the version's full CHANGELOG section after the summary (`scripts/release-notes.mjs`), and the Release workflow only builds a tag whose commit passed CI (it waits for a CI run in progress).
+- **Debugger prompt and a smaller memory cache:** when the launcher does not start Gecko's debugger server (the standalone build), Strict and Paranoid make every remote-debugging connection ask first. With the disk cache on, the memory cache is capped at 16 MB instead of Gecko's automatic size.
 - **X-Ray password advice:** the m12 panel lists password fields with a missing, generic or wrong `autocomplete` and suggests `current-password`, `new-password` or `one-time-code`. Advisory only; the score is unchanged.
 - **Command bar searches:** in the Alt+K bar, `?` (or a bare `@` / `!`) lists the 36 keyword engines and the bangs with a filter; `@gh tokio spawn` or `!w Guadeloupe` opens that search in a new tab next to the current one. The background parses the query again, so a page can only open a known engine.
 - Federated search: `!all <words>` on the start page (or `oxidefox search … !all`) opens your engine plus the shortcuts of the new `federated_search` setting (default `w, gh, so, mdn, yt`) in background tabs, six at most; the CLI uses the same bang addresses as the start page (a test compares them).

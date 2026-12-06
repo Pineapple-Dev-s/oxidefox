@@ -33,3 +33,20 @@ test("Scoop, winget and Chocolatey agree on the version and the archive's SHA-25
   const pkg = version.match(/^(\d+)\.(\d+)\.(\d+)/).slice(1).map(Number);
   assert.ok(pkg[0] * 1e6 + pkg[1] * 1e3 + pkg[2] <= cargo[0] * 1e6 + cargo[1] * 1e3 + cargo[2], `${version} is newer than Cargo.toml`);
 });
+
+test("release notes add the version's CHANGELOG section, and releases wait for a green CI", async () => {
+  const { changelogSection, releaseBody } = await import("../../scripts/release-notes.mjs");
+  const log = "# Changelog\n\n## Unreleased\n\n- next\n\n## 0.8.0-preview.1\n\n- strict\n- tor\n\n## 0.7.0-preview.1\n\n- old\n";
+  assert.equal(changelogSection(log, "v0.8.0-preview.1"), "- strict\n- tor");
+  assert.equal(changelogSection(log, "0.7.0-preview.1"), "- old");
+  assert.equal(changelogSection(log, "0.8.0"), null, "no prefix match");
+  assert.equal(releaseBody("Summary\n- one\n", log, "v0.8.0-preview.1"), "Summary\n- one\n\n## Full changelog\n\n- strict\n- tor\n");
+  assert.match(releaseBody("S", log, "v9.9.9"), /## Full changelog\n\n- next\n$/, "an untagged version falls back to Unreleased");
+  assert.equal(releaseBody("S", "# Changelog\n", "v1"), "S\n");
+  // The summary stays first, so its bullets remain the update highlights.
+  const real = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
+  assert.ok(changelogSection(real, "v0.8.0-preview.1"));
+  const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+  assert.match(workflow, /needs: ci-green/);
+  assert.match(workflow, /node scripts\/release-notes\.mjs "\$GITHUB_REF_NAME"/);
+});

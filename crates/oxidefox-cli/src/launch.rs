@@ -1081,6 +1081,7 @@ fn run_engine_once(
     let mut profile_options = ProfileOptions::new(profile_dir);
     profile_options.daemon_port = daemon_port;
     profile_options.rdp_port = rdp_port;
+    profile_options.debugger_server = install_over_rdp;
     profile_options.extension = Some(extension.to_path_buf());
     profile_options.config = config.clone();
     profile_options.overrides = overrides;

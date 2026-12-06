@@ -110,7 +110,7 @@ export const GROUPS = Object.freeze([
   { id: "browsing", keys: ["homepage", "search", "federated_search", "restore_session", "passwords", "adblock", "blocker", "drm"] },
   { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations"] },
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
-  { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "check_updates", "auto_update", "update_channel"] },
+  { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "keep_cookies", "check_updates", "auto_update", "update_channel"] },
   { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
   { id: "agents", keys: ["agent_permissions", "ai_endpoint", "ai_model"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
@@ -171,6 +171,7 @@ export const LABELS = Object.freeze({
       update_channel: "Versions proposées",
       reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
+      keep_cookies: "Rester connecté à",
       check_updates: "Signaler les nouvelles versions",
       auto_update: "Mettre à jour automatiquement",
       daemon_port: "Port du daemon",
@@ -204,6 +205,7 @@ export const LABELS = Object.freeze({
       update_channel: "Stable : ignore les préversions.",
       reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
       clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
+      keep_cookies: "Sites dont les cookies sont gardés quand les cookies sont effacés à la fermeture, pour y rester connecté (ex. google.com, accounts.google.com, youtube.com).",
       privacy: "Strict (recommandé) : protection renforcée contre le pistage, les connexions (Google…) restent possibles. Paranoïaque ajoute la résistance totale aux empreintes et un cache en mémoire, au prix de sites cassés.",
       restore_session: "Retrouver vos onglets au démarrage.",
       warn_on_close: "Évite de fermer une fenêtre pleine d'onglets par erreur.",
@@ -410,6 +412,7 @@ export const LABELS = Object.freeze({
       update_channel: "Releases offered",
       reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
+      keep_cookies: "Stay signed in to",
       check_updates: "Tell me about new releases",
       auto_update: "Update automatically",
       daemon_port: "Daemon port",
@@ -443,6 +446,7 @@ export const LABELS = Object.freeze({
       update_channel: "Stable: skips previews.",
       reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
       clear_on_exit: "What is erased when OxideFox closes.",
+      keep_cookies: "Sites whose cookies are kept when cookies are erased on closing, so you stay signed in (e.g. google.com, accounts.google.com, youtube.com).",
       privacy: "Strict (recommended): stronger tracking protection; signing in (Google…) still works. Paranoid adds full fingerprinting resistance and a memory-only cache, at the cost of broken sites.",
       restore_session: "Get your tabs back at start.",
       warn_on_close: "Avoids closing a window full of tabs by mistake.",
@@ -763,6 +767,7 @@ export function validateField(key, value, lang) {
     case "backup_dir":
       return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
     case "sleep_exceptions":
+    case "keep_cookies":
       return text
         .split(/[\s,]+/)
         .filter(Boolean)
@@ -833,6 +838,7 @@ export const SEARCH_ALIASES = Object.freeze({
   ai_endpoint: "ia ai assistant chatgpt openai openrouter mistral groq ollama clé api key llm",
   ai_model: "ia ai assistant modèle model gpt llama mistral llm",
   clear_on_exit: "effacer fermeture cookies historique",
+  keep_cookies: "connecté connexion compte google cookies garder signed in",
   search: "moteur recherche engine google duckduckgo",
   search_suggestions: "suggestions recherche",
 });

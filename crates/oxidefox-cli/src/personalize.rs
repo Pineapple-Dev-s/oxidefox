@@ -1308,6 +1308,19 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         ]),
     };
     policies["PasswordManagerEnabled"] = Json::Bool(config.passwords);
+    // Sites allowed to keep their cookies: Firefox spares them when it
+    // erases cookies on exit, so you stay signed in there.
+    let keep = config::keep_cookie_hosts(config);
+    if !keep.is_empty() {
+        let origins = keep
+            .iter()
+            .map(|host| Json::String(format!("https://{host}")))
+            .collect();
+        policies["Cookies"] = Json::obj(vec![
+            ("Allow", Json::Array(origins)),
+            ("Locked", Json::Bool(false)),
+        ]);
+    }
     let engine = config::search_engine(config);
     let mut added = Vec::new();
     if !engine.built_in {
@@ -1524,6 +1537,34 @@ mod tests {
         assert_eq!(urls[2], "https://crates.io/search?q=rust%20async");
         assert_eq!(urls[3], "https://github.com/search?q=rust%20async");
         assert!(federated_addresses(&words[..1], "https://x/?q={q}", &shortcuts).is_none());
+    }
+
+    #[test]
+    fn kept_sites_keep_their_cookies_when_cookies_are_erased_on_exit() {
+        let base = Json::parse(r#"{"policies":{}}"#).unwrap();
+        let mut c = Config::default();
+        assert!(policies(&base, &c, 9477)["policies"]
+            .get("Cookies")
+            .is_none());
+        c.clear_on_exit = "all".into();
+        crate::config::apply(
+            &mut c,
+            "keep_cookies",
+            &Json::String("https://Google.com/, accounts.google.com".into()),
+        )
+        .unwrap();
+        assert_eq!(c.keep_cookies, "google.com, accounts.google.com");
+        let out = policies(&base, &c, 9477);
+        assert_eq!(
+            out["policies"]["Cookies"]["Allow"],
+            Json::Array(vec![
+                Json::String("https://google.com".into()),
+                Json::String("https://accounts.google.com".into()),
+            ])
+        );
+        assert!(
+            crate::config::apply(&mut c, "keep_cookies", &Json::String("a b/c".into())).is_err()
+        );
     }
 
     #[test]

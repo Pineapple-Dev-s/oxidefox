@@ -141,6 +141,9 @@ pub struct Config {
     /// Sites whose tabs never go to sleep, comma-separated host names
     /// (`mail.example.org, music.example`).
     pub sleep_exceptions: String,
+    /// Sites whose cookies are kept when `clear_on_exit` erases cookies (to
+    /// stay signed in), comma-separated host names.
+    pub keep_cookies: String,
     /// Search shortcuts (`w`, `gh`, `so`…) that `!all` opens next to the
     /// default engine, comma-separated (at most [`FEDERATED_MAX`]).
     pub federated_search: String,
@@ -226,6 +229,7 @@ impl Default for Config {
             search_bar: false,
             ui_text_scale: 100,
             sleep_exceptions: String::new(),
+            keep_cookies: String::new(),
             federated_search: FEDERATED_DEFAULT.into(),
             backup_keep: 5,
             backup_every: 7,
@@ -495,6 +499,16 @@ fn want_hosts(value: &Json) -> Result<String, String> {
     Ok(hosts.join(", "))
 }
 
+/// The `keep_cookies` host names as a list.
+pub fn keep_cookie_hosts(config: &Config) -> Vec<String> {
+    config
+        .keep_cookies
+        .split(',')
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .collect()
+}
+
 /// The `sleep_exceptions` host names as a list.
 pub fn sleep_exception_hosts(config: &Config) -> Vec<String> {
     config
@@ -758,6 +772,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "erase cookies and site data, history (and the session), or both when OxideFox closes",
     },
     KeyDoc {
+        key: "keep_cookies",
+        values: "host names, comma-separated",
+        help: "sites whose cookies survive clear_on_exit, to stay signed in (google.com, accounts.google.com…)",
+    },
+    KeyDoc {
         key: "daemon_port",
         values: "1024–65535",
         help: "OxideFox daemon port",
@@ -975,6 +994,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "search_bar" => config.search_bar = want_bool(value)?,
         "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
         "sleep_exceptions" => config.sleep_exceptions = want_hosts(value)?,
+        "keep_cookies" => config.keep_cookies = want_hosts(value)?,
         "federated_search" => config.federated_search = want_shortcuts(value)?,
         "ai_endpoint" => config.ai_endpoint = want_endpoint(value)?,
         "ai_model" => config.ai_model = want_model(value)?,
@@ -1189,6 +1209,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "download_dir"
                         | "backup_dir"
                         | "sleep_exceptions"
+                        | "keep_cookies"
                         | "federated_search"
                         | "ai_endpoint"
                         | "ai_model"
@@ -1229,6 +1250,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "search_bar" => Json::Bool(config.search_bar),
         "ui_text_scale" => Json::Number(f64::from(config.ui_text_scale)),
         "sleep_exceptions" => Json::String(config.sleep_exceptions.clone()),
+        "keep_cookies" => Json::String(config.keep_cookies.clone()),
         "federated_search" => Json::String(config.federated_search.clone()),
         "ai_endpoint" => Json::String(config.ai_endpoint.clone()),
         "ai_model" => Json::String(config.ai_model.clone()),

@@ -162,6 +162,10 @@ supprimiez ce dossier.
 4. Les cookies, connexions, extensions et l'historique de l'un ne sont
    jamais vus par l'autre ; vos comptes de test et serveurs locaux vivent
    dans *Dev*.
+5. Pour oublier tous les sites à la fermeture sauf Google : *Effacer à la
+   fermeture* = *Cookies et données de sites*, et *Rester connecté à* =
+   `google.com, accounts.google.com, youtube.com`
+   (`oxidefox-cli config set keep_cookies "google.com, accounts.google.com, youtube.com"`).
 
 **Google demande une vérification** (« Ce navigateur n'est peut-être pas
 sécurisé », captcha répété) : c'est presque toujours le niveau

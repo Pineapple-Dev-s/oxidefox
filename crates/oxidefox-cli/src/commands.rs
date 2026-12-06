@@ -320,6 +320,25 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         }
         Err(err) => doc.report(false, "engine", err.clone()),
     }
+    if let Some(problems) = engine
+        .as_ref()
+        .ok()
+        .and_then(|e| oxidefox_cli::engine_check::check(e.dir()?, true))
+    {
+        if problems.is_empty() {
+            doc.report(
+                true,
+                "integrity",
+                "every listed executable and library is intact (SHA-256)".into(),
+            );
+        } else {
+            doc.report(
+                false,
+                "integrity",
+                oxidefox_cli::engine_check::summary(&problems),
+            );
+        }
+    }
     if let Some((days, bundled)) = engine
         .as_ref()
         .ok()

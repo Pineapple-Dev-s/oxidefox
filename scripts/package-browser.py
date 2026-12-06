@@ -33,6 +33,7 @@ Taskcluster index, downloads it, and renames the brand strings inside
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -246,6 +247,26 @@ def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | 
     return installed
 
 
+ENGINE_SUMS = "oxidefox-engine.sha256"
+ENGINE_BINARY_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".ja"}
+ENGINE_BINARY_NAMES = {"firefox", "firefox-bin", "plugin-container", "XUL"}
+
+
+def write_engine_sums(gecko: Path) -> None:
+    """List the engine's executables and libraries (size and SHA-256) for the
+    launcher's start-up check and `oxidefox doctor` (engine_check.rs)."""
+    lines = []
+    for path in sorted(p for p in gecko.rglob("*") if p.is_file() and not p.is_symlink()):
+        rel = path.relative_to(gecko).as_posix()
+        if rel.startswith("distribution/"):
+            continue
+        if path.suffix.lower() in ENGINE_BINARY_SUFFIXES or path.name in ENGINE_BINARY_NAMES:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            lines.append(f"{digest}  {path.stat().st_size}  {rel}")
+    (gecko / ENGINE_SUMS).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    log(f"integrity: {len(lines)} engine files listed in {ENGINE_SUMS}")
+
+
 def engine_version(gecko: Path) -> str:
     ini = (gecko / "application.ini").read_text(encoding="utf-8", errors="replace")
     match = re.search(r"(?m)^Version=(.+)$", ini)
@@ -323,6 +344,8 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
+
+    write_engine_sums(gecko)
 
     # Executables, HUD, docs.
     shutil.copy(args.browser, stage / f"OxideFox{exe}")

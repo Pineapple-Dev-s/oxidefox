@@ -45,6 +45,7 @@ What OxideFox defends against, and what it does not:
 | Network observers | HTTPS-First, encrypted DNS (Quad9), ECH where offered | the IP address and the site's address are still visible; use a VPN or Tor Browser |
 | Tracking by IP | not handled by OxideFox | Tor Browser (a separate program) through the hand-off |
 | The AI provider key stolen | stored in `ai-key.bin` encrypted with DPAPI (Windows; the user's own file elsewhere), never returned by any RPC method, passed to `curl` on its standard input, used only after the user allows it for a session (60 minutes), `browser.ai.*` refused to content scripts by the HUD hub | a program running as the same user can ask DPAPI too; a page sent to the provider is read by that provider |
+| A damaged engine | the engine's executables and libraries are listed with size and SHA-256; sizes checked at each start, hashes by `oxidefox doctor` | detects damage (extraction, disk, antivirus quarantine), not someone who rewrites the list too; the archives are not signed yet |
 | Malware downloads | Safe Browsing lists, a warning before opening programs | no antivirus inside the browser |
 
 ## Hardening posture
@@ -116,7 +117,7 @@ its features use, and nothing else:
 | `clipboardWrite` | copy captures, prompts and reports from the HUD |
 | `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
 | `menus` | the right-click entries (steal, extract, X-ray, close duplicates, "Search with") |
-| `notifications` | tell the user a download finished while OxideFox was in the background |
+| `notifications` | tell the user a download finished while OxideFox was in the background, and that an AI agent was blocked after refusals |
 | `storage` | captures, the m09 vault, the start page's pins and notes, settings handed over by the launcher (`storage.managed`) |
 | `sessions` | "Recently closed" on the start page and restoring tabs after a restart |
 | `tabs` | tab sleep, duplicate tabs, workspaces, the responsive wall |

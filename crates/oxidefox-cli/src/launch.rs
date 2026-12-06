@@ -782,6 +782,18 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             "installed Firefox"
         }
     ));
+    // Sizes only: a few stat calls. `oxidefox doctor` compares contents.
+    if let Some(problems) = engine
+        .dir()
+        .and_then(|dir| crate::engine_check::check(dir, false))
+    {
+        if !problems.is_empty() {
+            log(&format!(
+                "warning: {}",
+                crate::engine_check::summary(&problems)
+            ));
+        }
+    }
 
     // A second launch while OxideFox runs: Gecko forwards the arguments to
     // the running instance (new window / URL). Leave its profile alone.

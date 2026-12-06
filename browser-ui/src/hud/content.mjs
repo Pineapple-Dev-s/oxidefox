@@ -97,8 +97,8 @@ export function boot(env = {}) {
     }));
   let tweaker = null;
   let watcher = null;
-  /** Agents the user let act on this page (until it reloads). */
-  const agentOptIns = new Set();
+  /** Agent name -> when the user's opt-in on this page ends (the prompt says how long). */
+  const agentOptIns = new Map();
 
   doc.addEventListener(
     "focusin",
@@ -486,14 +486,14 @@ export function boot(env = {}) {
               });
             }),
         );
-      if (!agentOptIns.has(agent)) {
+      if (!((agentOptIns.get(agent) ?? 0) > Date.now())) {
         const prompt = buildOptInPrompt({ tabId: 1, origin: win.location.origin, lang, scope: { maxActions: 24, maxDepth: 16, expiresInMs: 300000 } });
         const who = fr ? `L'agent « ${agent} » demande à lire cette page et à y agir.` : `The agent "${agent}" asks to read this page and act on it.`;
         const choice = await ask(prompt.title, [h(doc, "p", {}, who), h(doc, "p", {}, prompt.message), h(doc, "ul", {}, prompt.details.map((d) => h(doc, "li", { class: "hint" }, d)))], prompt.actions);
         if (choice.params?.optIn !== true && choice.id !== "allow") {
           return { ok: true, optIn: false, url: win.location.href, title: doc.title, denied: 1, allowed: 0 };
         }
-        agentOptIns.add(agent);
+        agentOptIns.set(agent, Date.now() + 300000);
         allowed += 1;
       }
       const tree = captureAccessibilityTree(doc.body, { maxNodes: 4000, keepElements: true });

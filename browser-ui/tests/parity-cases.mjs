@@ -224,7 +224,7 @@ export const PARITY_CASES = [
         fields: [
           { name: "first_name" }, { name: "lname", label: "Surname" }, { name: "org", placeholder: "Company" },
           { name: "zip" }, { name: "city" }, { name: "country" }, { name: "addr", label: "Street address" },
-          { name: "site", type: "url" }, { name: "homepage", label: "Website" }, { name: "pw", type: "password" },
+          { name: "site", type: "url" }, { name: "homepage", label: "Website" }, { name: "pw", type: "password" }, { name: "key", label: "API key" }, { name: "access_token" },
           { name: "n1", type: "number", min: 10, max: 2 }, { name: "n2", type: "range", min: 0.5, max: 0.7 },
           { name: "n3", type: "number", min: -1e12, max: 1e12 }, { name: "t", type: "time" },
           { name: "dt", type: "datetime-local" }, { name: "m", type: "month" }, { name: "c", type: "color" },

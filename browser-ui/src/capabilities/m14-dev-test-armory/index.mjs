@@ -571,7 +571,7 @@ const FR = Object.freeze({
 const HINTS_FR = [
   ["naissance", "date"], ["courriel", "email"], ["mail", "email"], ["portable", "tel"], ["prénom", "firstName"], ["prenom", "firstName"],
   ["nom de famille", "lastName"], ["raison sociale", "company"], ["société", "company"], ["entreprise", "company"],
-  ["code postal", "postalCode"], ["ville", "city"], ["commune", "city"], ["pays", "country"], ["adresse", "street"], ["nom", "lastName"],
+  ["jeton", "apiKey"], ["clé d'api", "apiKey"], ["clé api", "apiKey"], ["code postal", "postalCode"], ["ville", "city"], ["commune", "city"], ["pays", "country"], ["adresse", "street"], ["nom", "lastName"],
 ];
 /** Strip accents for e-mail addresses ("Léa" → "lea"). */
 const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -585,6 +585,9 @@ const HINTS = [
   ["company", "company"], ["organization", "company"], ["name", "fullName"], ["zip", "postalCode"], ["postal", "postalCode"],
   ["city", "city"], ["country", "country"], ["address", "street"], ["street", "street"],
 ];
+
+/** Hints of an API key or token field: filled with an obvious placeholder. */
+const SECRET_HINTS = ["api key", "api_key", "apikey", "api-key", "token", "secret"];
 
 /**
  * Infer what a field wants from its type, then from name/label/placeholder.
@@ -603,6 +606,7 @@ export function fieldKind(fieldType, hint, locale = "en") {
   if (locale === "fr") for (const [needle, kind] of HINTS_FR) if (h.toLowerCase().includes(needle)) return kind;
   if (h.includes("birth") || h.includes("dob")) return "date";
   if (h.includes("website") || h.includes("url")) return "url";
+  if (SECRET_HINTS.some((n) => h.includes(n))) return "apiKey";
   for (const [needle, kind] of HINTS) if (h.includes(needle)) return kind;
   return "text";
 }
@@ -703,6 +707,10 @@ function fillValue(kind, f, rng, locale = "en") {
     }
     case "month":
       return ymd(7305 + rng.below(12000)).slice(0, 7);
+    case "apiKey":
+      // Low entropy and self-describing on purpose: secret scanners and
+      // reviewers never mistake it for a leaked credential.
+      return `EXAMPLE-NOT-A-REAL-KEY-${pad(rng.below(10000), 4)}`;
     case "password": {
       const ALL = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_";
       const p = Array.from({ length: 16 }, () => ALL[rng.below(ALL.length)]);

@@ -97,6 +97,11 @@ test("m14 form filling is deterministic, field-independent, and respects constra
   assert.deepEqual(fillFields("seed", []).notes, ["The form has no fillable inputs."]);
   assert.equal(fieldKind("text", "billing_zip"), "postalCode");
   assert.equal(fieldKind("hidden", "email"), "skip");
+  assert.equal(fieldKind("text", "OpenAI API key"), "apiKey");
+  assert.equal(fieldKind("text", "Jeton d'accès", "fr"), "apiKey");
+  assert.equal(fieldKind("password", "client secret"), "password");
+  const keys = fillFields("seed", [{ name: "api_key" }, { name: "github_token" }]).fields.map((f) => f.value);
+  for (const key of keys) assert.match(key, /^EXAMPLE-NOT-A-REAL-KEY-\d{4}$/, "test keys never look like real ones");
 });
 
 test("m14 fills a live form and fires input/change events", () => {

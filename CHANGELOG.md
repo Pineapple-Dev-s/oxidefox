@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **m14 test keys:** API key, token and secret fields are filled with `EXAMPLE-NOT-A-REAL-KEY-0042`-style placeholders (Rust and JS, parity-checked) instead of lorem ipsum, so secret scanners and reviewers never mistake test data for a leak.
 - **Memory benchmark:** CI also measures uBlock Origin with its standard lists next to the Maximum ones, and the memory after Gecko's *Minimize memory usage* with every tab still awake.
 - **Leaner pages (saver):** decoded images are capped at 512 MB (Gecko allowed a quarter of the RAM, up to 2 GB) and the JavaScript heap grows 1.2x between collections instead of 1.5x to 3x; still no tab unloaded. CI's 20-tab benchmark measured 2.3 GB before this change, so the 1 GB target is still far.
 - **Site:** the workbench overview has a download card (direct links to the newest release, the visitor's system first, scoop and winget lines, the French guide), the memory CI measured (20 mixed tabs: 2.3 GB, above the 1 GB target, said plainly), an honest comparison with other browsers, the newest release highlights, an honest *What OxideFox does not promise* list, and a parity count kept in step with the tests.

@@ -742,6 +742,9 @@ const HINTS: [(&str, &str); 19] = [
     ("street", "street"),
 ];
 
+/// Hints of an API key or token field: filled with an obvious placeholder.
+const SECRET_HINTS: [&str; 6] = ["api key", "api_key", "apikey", "api-key", "token", "secret"];
+
 /// Infer what a field wants from its type, then from name/label/placeholder.
 pub fn field_kind(field_type: &str, hint: &str) -> String {
     let t = field_type.to_ascii_lowercase();
@@ -763,6 +766,9 @@ pub fn field_kind(field_type: &str, hint: &str) -> String {
     }
     if h.contains("website") || h.contains("url") {
         return "url".into();
+    }
+    if SECRET_HINTS.iter().any(|n| h.contains(n)) {
+        return "apiKey".into();
     }
     for (needle, kind) in HINTS {
         if h.contains(needle) {
@@ -836,6 +842,9 @@ fn fill_value(kind: &str, field: &Json, rng: &mut Rng) -> Json {
             s(format!("{}T{:02}:{:02}", d, h, rng.below(60)))
         }
         "month" => s(ymd(7305 + rng.below(12_000) as i64)[..7].to_string()),
+        // Low entropy and self-describing on purpose: secret scanners and
+        // reviewers never mistake it for a leaked credential.
+        "apiKey" => s(format!("EXAMPLE-NOT-A-REAL-KEY-{:04}", rng.below(10_000))),
         "password" => {
             const ALL: &[u8] =
                 b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_";
@@ -1325,6 +1334,20 @@ mod tests {
         assert_eq!(field_kind("TEXTAREA", ""), "paragraph");
         assert_eq!(field_kind("submit", "name"), "skip");
         assert_eq!(field_kind("search", "query"), "text");
+        assert_eq!(field_kind("text", "OpenAI API key"), "apiKey");
+        assert_eq!(field_kind("text", "access_token"), "apiKey");
+        assert_eq!(field_kind("password", "client secret"), "password");
+    }
+
+    #[test]
+    fn api_key_fields_get_obvious_placeholders() {
+        let field = Json::Null;
+        for seed in ["a", "b", "c"] {
+            let v = fill_value("apiKey", &field, &mut Rng::from_seed(seed));
+            let v = v.as_string().unwrap().to_string();
+            assert!(v.starts_with("EXAMPLE-NOT-A-REAL-KEY-"), "{v}");
+            assert_eq!(v.len(), "EXAMPLE-NOT-A-REAL-KEY-".len() + 4);
+        }
     }
 
     #[test]

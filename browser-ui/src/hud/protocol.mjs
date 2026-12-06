@@ -108,6 +108,7 @@ export const PLAN = Object.freeze({
   "open-help": { where: WHERE.BACKGROUND, slot: "m11" },
   "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
   "search-with": { where: WHERE.BACKGROUND, slot: "m11" },
+  "copy-page-markdown": { where: WHERE.BACKGROUND, slot: "m10" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
 });
 

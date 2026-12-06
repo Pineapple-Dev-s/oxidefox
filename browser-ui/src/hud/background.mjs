@@ -402,6 +402,9 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
         return ok({ command: id, openedTab: created?.id ?? null });
       }
+      case "copy-page-markdown":
+        // Read in the page itself (the background cannot see the DOM).
+        return sendToPage(tab, "page-markdown");
       case "search-with": {
         // The query is parsed again here: a page cannot make the background
         // open an arbitrary address, only one of the known engines.

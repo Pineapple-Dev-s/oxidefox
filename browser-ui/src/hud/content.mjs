@@ -35,6 +35,7 @@ import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs
 import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
 import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { pageMarkdown } from "./page-markdown.mjs";
 import { scanPage, audit, watchAudit, reportMarkdown, passwordAdvice, scanPasswordFields } from "../capabilities/m12-anti-slop-xray/index.mjs";
 import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
 
@@ -388,6 +389,14 @@ export function boot(env = {}) {
       search();
       input.focus();
       return { ok: true, entries: vault.size };
+    },
+
+    "page-markdown": async () => {
+      const root = doc.querySelector("main, article, [role=main]") ?? doc.body;
+      const { markdown, truncated, links } = pageMarkdown(root, { base: doc.baseURI, title: doc.title, url: win.location.href });
+      const copied = await copyText(markdown);
+      ui.toast(copied ? `Page copied as Markdown (${markdown.length} characters, ${links} links${truncated ? ", cut" : ""})` : "Could not copy to the clipboard", copied ? "ok" : "warn", 4000);
+      return { ok: copied, characters: markdown.length, links, truncated };
     },
 
     "pilot-tabs": async () => {

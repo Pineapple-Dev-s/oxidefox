@@ -224,6 +224,10 @@ réglages vous le demande.
   déconnecter, ou agir sur une page qui contient peut-être des instructions
   cachées pour les IA (« injection de prompt ») : l'agent attend toujours
   votre confirmation.
+- Pour donner une page à une IA vous-même : Alt+K > *Copy Page as
+  Markdown* copie le contenu principal (titres, listes, liens, code,
+  tableaux) sans le texte masqué, les menus ni les formulaires, et masque
+  les jetons dans les adresses.
 - Le journal des agents (*Réglages > Journal des agents IA*, ou
   `oxidefox-cli agent-log`) liste ce qu'ils ont fait, sur ce PC seulement ;
   le texte tapé n'y est jamais écrit, seulement sa longueur.

@@ -28,6 +28,7 @@ export const HUD_COMMANDS = Object.freeze(
     ["close-duplicate-tabs", "Close Duplicate Tabs", "browser"],
     ["open-help", "Open Help", "browser"],
     ["search-with", "Search With… (@keyword or !bang)", "browser"],
+    ["copy-page-markdown", "Copy Page as Markdown", "browser"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 

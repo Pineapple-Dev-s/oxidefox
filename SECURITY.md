@@ -117,16 +117,21 @@ its features use, and nothing else:
 |---|---|
 | `<all_urls>` | the in-page HUD (Alt+K command bar, Alt+Click stealing, X-ray, error pipe) must run on any site the user opens; at the `extreme` memory level it is only injected on local origins, and elsewhere on demand when a command is run |
 | `activeTab` | run a command on the current tab from the toolbar or a shortcut |
+| `bookmarks` | the command bar's local search (bookmarks), duplicate and dead-bookmark checks in the sidebar |
 | `browserSettings` | the light/dark toggle for sites (`overrideContentColorScheme`) |
 | `browsingData` | the "nuke this origin" command (cookies and storage of one site) |
 | `clipboardWrite` | copy captures, prompts and reports from the HUD |
 | `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
+| `history` | `history_days` (erase history older than the chosen days) and the command bar's local search (history) |
+| `management` | the extensions check in the sidebar (extensions without an update for a long time, turning one off for this profile) |
 | `menus` | the right-click entries (steal, extract, X-ray, close duplicates, "Search with") |
 | `notifications` | tell the user a download finished while OxideFox was in the background, and that an AI agent was blocked after refusals |
 | `storage` | captures, the m09 vault, the start page's pins and notes, settings handed over by the launcher (`storage.managed`) |
 | `sessions` | "Recently closed" on the start page and restoring tabs after a restart |
 | `tabs` | tab sleep, duplicate tabs, workspaces, the responsive wall |
 | `topSites` | the start page's shortcuts |
+| `webRequest` | `ua_compat` only (with `webRequestBlocking`): the User-Agent header of the hosts the user listed is replaced by Chrome's; no other request is looked at (the listener is registered for those hosts alone, and not at all when the list is empty) |
+| `webRequestBlocking` | lets that `ua_compat` listener change the header before the request leaves |
 
 The extension talks only to `https://api.github.com` (update check, once a
 day at most) and to the local daemon on `127.0.0.1` (its CSP enforces both).

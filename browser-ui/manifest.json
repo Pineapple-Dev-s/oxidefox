@@ -86,16 +86,21 @@
   "permissions": [
     "<all_urls>",
     "activeTab",
+    "bookmarks",
     "browserSettings",
     "browsingData",
     "clipboardWrite",
     "downloads",
+    "history",
+    "management",
     "menus",
     "notifications",
     "storage",
     "sessions",
     "tabs",
-    "topSites"
+    "topSites",
+    "webRequest",
+    "webRequestBlocking"
   ],
   "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.github.com ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
 }

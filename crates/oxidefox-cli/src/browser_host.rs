@@ -564,6 +564,48 @@ impl BrowserHost {
         crate::launch::shared_dir(&self.data_dir())
     }
 
+    /// Open one of the engine's own pages (`about:logins`…), which an
+    /// extension may not open, in a new tab of the running browser: the
+    /// engine is started again on the same profile and hands the address to
+    /// the running instance.
+    fn open_page(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let name = match params.get("page") {
+            Some(Json::String(s)) => s.as_str(),
+            _ => "",
+        };
+        let Some(url) = internal_page(name) else {
+            let names: Vec<&str> = INTERNAL_PAGES.iter().map(|(n, _)| *n).collect();
+            return Err((
+                ERR_INVALID_PARAMS,
+                format!("page must be one of: {}", names.join(", ")),
+            ));
+        };
+        let field = |key: &str| match self.info.get(key) {
+            Some(Json::String(s)) if !s.is_empty() => Some(PathBuf::from(s)),
+            _ => None,
+        };
+        let (Some(engine), Some(profile)) = (field("engine"), field("profile")) else {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "the engine and profile of the running browser are unknown".into(),
+            ));
+        };
+        let opened = std::process::Command::new(&engine)
+            .arg("--profile")
+            .arg(&profile)
+            .arg("-new-tab")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .is_ok();
+        Ok(Json::obj(vec![
+            ("opened", Json::Bool(opened)),
+            ("url", Json::String(url.into())),
+        ]))
+    }
+
     /// Show the data folder (profile, config, backups, logs) or the launch
     /// log in the system's file manager / text viewer.
     fn open_folder(&self, params: &Json) -> Result<Json, (i64, String)> {
@@ -973,6 +1015,11 @@ impl BrowserHost {
                 let mut saved = loaded.config.clone();
                 saved.ai_endpoint = applied.ai_endpoint.clone();
                 saved.ai_model = applied.ai_model.clone();
+                // Nor for what the HUD or the launcher's updater apply live.
+                saved.history_days = applied.history_days;
+                saved.locked = applied.locked.clone();
+                saved.ua_compat = applied.ua_compat.clone();
+                saved.update_speed_limit = applied.update_speed_limit;
                 *applied != saved
             })
             .unwrap_or(false);
@@ -1012,6 +1059,20 @@ impl BrowserHost {
         ])
     }
 
+    /// The defaults, except locked settings (and the lock list), which keep
+    /// their current values.
+    fn reset_config(&self) -> Config {
+        let current = config::load(&self.config_file).config;
+        let mut fresh = Config::default();
+        for key in config::locked_keys(&current) {
+            if let Some(value) = config::get(&current, &key) {
+                let _ = config::apply(&mut fresh, &key, &value);
+            }
+        }
+        fresh.locked = current.locked;
+        fresh
+    }
+
     fn set(&self, params: &Json) -> Result<Json, (i64, String)> {
         let values = match params.get("values") {
             Some(Json::Object(map)) if !map.is_empty() => map,
@@ -1024,7 +1085,14 @@ impl BrowserHost {
         };
         let mut next = config::load(&self.config_file).config;
         let mut errors = Vec::new();
+        let locked = config::locked_keys(&next);
         for (key, value) in values {
+            // A family profile's locked settings (and the lock list itself)
+            // change only in config.json, never from the HUD or an agent.
+            if key == "locked" || locked.iter().any(|k| k == key) {
+                errors.push(format!("{key}: locked (edit config.json to change it)"));
+                continue;
+            }
             if let Err(err) = config::apply(&mut next, key, value) {
                 errors.push(format!("{key}: {err}"));
             }
@@ -1038,6 +1106,34 @@ impl BrowserHost {
         config::save(&self.config_file, &next).map_err(|e| (ERR_SAVE_FAILED, e))?;
         Ok(self.snapshot())
     }
+}
+
+/// The engine pages `browser.page.open` may open, by name. Extensions may
+/// not open these privileged pages themselves.
+pub const INTERNAL_PAGES: &[(&str, &str)] = &[
+    ("logins", "about:logins"),
+    ("privacy", "about:preferences#privacy"),
+    ("permissions", "about:preferences#privacy"),
+    ("https", "about:preferences#privacy"),
+    ("import", "about:preferences#general"),
+    ("sync", "about:preferences#sync"),
+    ("protections", "about:protections"),
+    ("crashes", "about:crashes"),
+    ("addons", "about:addons"),
+    ("support", "about:support"),
+    ("memory", "about:memory"),
+    ("processes", "about:processes"),
+    ("translations", "about:translations"),
+    ("downloads", "about:downloads"),
+    ("policies", "about:policies"),
+];
+
+/// The address of the engine page called `name`.
+pub fn internal_page(name: &str) -> Option<&'static str> {
+    INTERNAL_PAGES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, url)| *url)
 }
 
 /// Selectable options for enumerated keys: `[{ value, label }]`.
@@ -1061,6 +1157,15 @@ fn options(key: &str) -> Option<Json> {
             ("standard".into(), "uBlock Origin defaults".into()),
             ("max".into(), "Maximum".into()),
         ],
+        "frame_rate" => vec![
+            ("auto".into(), "Screen rate".into()),
+            ("60".into(), "60 per second".into()),
+            ("30".into(), "30 per second (battery)".into()),
+        ],
+        "translate_to" => config::TRANSLATION_TARGETS
+            .iter()
+            .map(|code| (code.to_string(), code.to_string()))
+            .collect(),
         "doh" => std::iter::once(("off".to_string(), "Off".to_string()))
             .chain(
                 DOH_RESOLVERS
@@ -1167,7 +1272,7 @@ impl BrowserHost {
             }
             "browser.config.get" => Ok(self.snapshot()),
             "browser.config.set" => self.set(params),
-            "browser.config.reset" => config::save(&self.config_file, &Config::default())
+            "browser.config.reset" => config::save(&self.config_file, &self.reset_config())
                 .map(|_| self.snapshot())
                 .map_err(|e| (ERR_SAVE_FAILED, e)),
             "browser.restart" => {
@@ -1179,6 +1284,7 @@ impl BrowserHost {
             "browser.update.get" => Ok(self.update_get()),
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
+            "browser.page.open" => self.open_page(params),
             "browser.tor.get" => Ok(tor_state()),
             "browser.network.check" => Ok(crate::netcheck::to_json(&crate::netcheck::run())),
             "browser.presets.get" => Ok(presets_json()),
@@ -1616,6 +1722,8 @@ mod tests {
         c.safe_browsing = false;
         c.doh = "off".into();
         c.prefs.insert("x".into(), Json::Bool(true));
+        c.sync = "mozilla".into();
+        c.https_exceptions = "printer.lan".into();
         let mut keys: Vec<&str> = config::weakened(&c).into_iter().map(|(k, _)| k).collect();
         c.blocker = "standard".into();
         keys.extend(config::weakened(&c).into_iter().map(|(k, _)| k));
@@ -1623,7 +1731,7 @@ mod tests {
         keys.extend(config::weakened(&c).into_iter().map(|(k, _)| k));
         keys.sort();
         keys.dedup();
-        assert_eq!(keys.len(), 7);
+        assert_eq!(keys.len(), 9);
         let js = include_str!("../../../browser-ui/src/hud/settings-model.mjs");
         let costs = &js[js.find("export const WEAKENED_COST").unwrap()..];
         let costs = &costs[..costs.find("});").unwrap()];
@@ -1633,6 +1741,87 @@ mod tests {
         let (host, dir) = host("weakened");
         let snap = host.snapshot();
         assert_eq!(snap["weakened"], Json::Array(vec![]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn locked_settings_change_only_in_the_file() {
+        let (host, dir) = host("locked");
+        let mut c = Config::default();
+        config::apply(&mut c, "locked", &Json::String("privacy, adblock".into())).unwrap();
+        config::save(&config::config_path(&dir), &c).unwrap();
+        let err = host
+            .call(
+                "browser.config.set",
+                &values(vec![
+                    ("privacy", Json::String("balanced".into())),
+                    ("theme", Json::String("light".into())),
+                ]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert!(err.1.contains("privacy: locked"), "{}", err.1);
+        let err = host
+            .call(
+                "browser.config.set",
+                &values(vec![("locked", Json::String(String::new()))]),
+            )
+            .unwrap()
+            .unwrap_err();
+        assert!(err.1.contains("locked: locked"), "{}", err.1);
+        // Nothing is saved when one key is refused.
+        assert_eq!(
+            config::load(&config::config_path(&dir)).config.theme,
+            config::Theme::Dark
+        );
+        let ok = host
+            .call(
+                "browser.config.set",
+                &values(vec![("theme", Json::String("light".into()))]),
+            )
+            .unwrap();
+        assert!(ok.is_ok());
+        // A reset keeps the locked values and the lock.
+        let mut file = config::load(&config::config_path(&dir)).config;
+        file.adblock = false;
+        config::save(&config::config_path(&dir), &file).unwrap();
+        host.call("browser.config.reset", &Json::Null)
+            .unwrap()
+            .unwrap();
+        let after = config::load(&config::config_path(&dir)).config;
+        assert!(!after.adblock, "locked value kept");
+        assert_eq!(after.theme, config::Theme::Dark, "unlocked value reset");
+        assert_eq!(after.locked, "privacy, adblock");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn engine_pages_come_from_a_fixed_list() {
+        assert_eq!(internal_page("logins"), Some("about:logins"));
+        assert_eq!(internal_page("protections"), Some("about:protections"));
+        assert_eq!(internal_page("about:config"), None);
+        assert!(INTERNAL_PAGES
+            .iter()
+            .all(|(_, url)| url.starts_with("about:")));
+        let (host, dir) = host("pages");
+        let bad = Json::obj(vec![("page", Json::String("javascript:alert(1)".into()))]);
+        let err = host.call("browser.page.open", &bad).unwrap().unwrap_err();
+        assert_eq!(err.0, ERR_INVALID_PARAMS);
+        assert!(err.1.contains("logins"), "{}", err.1);
+        let ok = Json::obj(vec![("page", Json::String("logins".into()))]);
+        let err = host.call("browser.page.open", &ok).unwrap().unwrap_err();
+        assert!(
+            err.1.contains("unknown"),
+            "no engine in this test: {}",
+            err.1
+        );
+        // The settings page offers only pages the launcher knows.
+        let js = include_str!("../../../browser-ui/src/hud/settings-model.mjs");
+        let list = &js[js.find("export const ENGINE_PAGES").unwrap()..];
+        let list = &list[..list.find("]);").unwrap()];
+        for name in list.split('"').skip(1).step_by(2) {
+            assert!(internal_page(name).is_some(), "{name}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

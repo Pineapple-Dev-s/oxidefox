@@ -129,16 +129,19 @@ export function networkLine(result, lang) {
   return `${L.networkVerdicts[kind]} ${list}`;
 }
 
+/** Engine pages the settings page offers (`browser.page.open` names). */
+export const ENGINE_PAGES = Object.freeze(["logins", "permissions", "https", "import", "protections", "crashes", "addons", "sync", "translations", "processes", "support", "policies"]);
+
 /** Display order and grouping of the settings. */
 export const GROUPS = Object.freeze([
-  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "language"] },
+  { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "mica", "language"] },
   { id: "browsing", keys: ["homepage", "search", "federated_search", "restore_session", "passwords", "adblock", "blocker", "drm"] },
-  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations"] },
-  { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
-  { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "keep_cookies", "check_updates", "auto_update", "update_channel"] },
+  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations", "translate_to", "ua_compat"] },
+  { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions", "frame_rate"] },
+  { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "keep_cookies", "history_days", "https_exceptions", "primary_password", "sync", "check_updates", "auto_update", "update_channel", "update_speed_limit"] },
   { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
   { id: "agents", keys: ["agent_permissions", "ai_endpoint", "ai_model"] },
-  { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
+  { id: "advanced", keys: ["locked", "daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
 /** Labels per language. */
@@ -197,6 +200,16 @@ export const LABELS = Object.freeze({
       reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
       keep_cookies: "Rester connecté à",
+      mica: "Fond translucide Mica (Windows 11)",
+      primary_password: "Mot de passe principal",
+      sync: "Synchronisation (Firefox Sync)",
+      history_days: "Garder l'historique (jours)",
+      frame_rate: "Fréquence d'affichage",
+      translate_to: "Traduire les pages en",
+      locked: "Réglages verrouillés",
+      ua_compat: "Sites en mode compatibilité Chrome",
+      https_exceptions: "Exceptions HTTPS",
+      update_speed_limit: "Vitesse max. des mises à jour (Ko/s)",
       check_updates: "Signaler les nouvelles versions",
       auto_update: "Mettre à jour automatiquement",
       daemon_port: "Port du daemon",
@@ -230,6 +243,16 @@ export const LABELS = Object.freeze({
       update_channel: "Stable : ignore les préversions.",
       reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
       clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
+      mica: "Windows 11 : l'arrière-plan du bureau transparaît derrière les onglets (avec le thème Système).",
+      primary_password: "Firefox demande de créer un mot de passe principal : il chiffre les mots de passe enregistrés, demandés à chaque ouverture.",
+      sync: "Désactivée par défaut : tout reste sur ce PC. « mozilla » : favoris, historique et mots de passe chiffrés de bout en bout sur les serveurs de Mozilla (et l'envoi d'onglets vers vos autres appareils). Ou l'adresse https:// d'un serveur auto-hébergé (syncstorage-rs).",
+      history_days: "L'historique plus ancien est effacé (vérifié au démarrage puis chaque jour). 0 : tout garder.",
+      frame_rate: "Auto : celle de l'écran. 60 ou 30 images par seconde économisent la batterie (les onglets en arrière-plan ne sont jamais redessinés).",
+      translate_to: "Langue proposée en premier par la traduction sur l'ordinateur. Auto : celle de l'interface.",
+      locked: "Clés de réglages que ni les Réglages ni les agents ne peuvent changer (profil Famille). Seule une modification de config.json les change.",
+      ua_compat: "Uniquement pour les sites qui refusent Firefox : ils reçoivent l'identité de Chrome. Nulle part ailleurs.",
+      https_exceptions: "Sites autorisés en HTTP simple malgré le mode HTTPS uniquement (imprimante, box…). Chacun compte comme une protection affaiblie.",
+      update_speed_limit: "Limite le téléchargement des mises à jour en arrière-plan. 0 : sans limite.",
       keep_cookies: "Sites dont les cookies sont gardés quand les cookies sont effacés à la fermeture, pour y rester connecté (ex. google.com, accounts.google.com, youtube.com).",
       privacy: "Strict (recommandé) : protection renforcée contre le pistage, les connexions (Google…) restent possibles. Paranoïaque ajoute la résistance totale aux empreintes et un cache en mémoire, au prix de sites cassés.",
       restore_session: "Retrouver vos onglets au démarrage.",
@@ -270,6 +293,23 @@ export const LABELS = Object.freeze({
     network: "Diagnostic réseau",
     networkHint: "Vérifie que ce PC joint le DNS chiffré (Quad9), le site des extensions et les mises à jour d'OxideFox.",
     networkCheck: "Vérifier",
+    enginePages: "Pages du moteur",
+    enginePagesHint: "Mots de passe (et alertes de fuites), autorisations par site, exceptions HTTPS, import depuis Chrome/Edge, pisteurs bloqués, plantages…",
+    openPage: "Ouvrir",
+    pageNames: {
+      logins: "Mots de passe enregistrés et fuites",
+      permissions: "Autorisations par site (caméra, micro, notifications…)",
+      https: "Exceptions du mode HTTPS uniquement",
+      import: "Importer depuis Chrome, Edge ou Brave (favoris, mots de passe, historique)",
+      protections: "Tableau de bord des pisteurs bloqués",
+      crashes: "Rapports de plantage (restent sur ce PC)",
+      addons: "Extensions",
+      sync: "Synchronisation",
+      translations: "Traduire un texte (sur l'ordinateur)",
+      processes: "Processus et mémoire par onglet",
+      support: "Informations de dépannage",
+      policies: "Politiques appliquées",
+    },
     networkStates: { reached: "joint", "no-name": "nom introuvable", blocked: "bloqué" },
     networkVerdicts: {
       ok: "Tout ce dont OxideFox a besoin est joignable.",
@@ -386,6 +426,8 @@ export const LABELS = Object.freeze({
       theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
       privacy: { balanced: "Équilibré", strict: "Strict", paranoid: "Paranoïaque" },
       blocker: { standard: "Celles d'uBlock Origin", max: "Maximum" },
+      frame_rate: { auto: "Celle de l'écran", 60: "60 par seconde", 30: "30 par seconde (batterie)" },
+      translate_to: { auto: "Langue de l'interface" },
       doh: { off: "Désactivé" },
       language: { auto: "Automatique (système)" },
       density: { normal: "Normale", compact: "Compacte", touch: "Tactile" },
@@ -453,6 +495,16 @@ export const LABELS = Object.freeze({
       reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
       keep_cookies: "Stay signed in to",
+      mica: "Mica translucent backdrop (Windows 11)",
+      primary_password: "Primary password",
+      sync: "Sync (Firefox Sync)",
+      history_days: "Keep history (days)",
+      frame_rate: "Refresh rate",
+      translate_to: "Translate pages into",
+      locked: "Locked settings",
+      ua_compat: "Sites in Chrome compatibility mode",
+      https_exceptions: "HTTPS exceptions",
+      update_speed_limit: "Update speed limit (KB/s)",
       check_updates: "Tell me about new releases",
       auto_update: "Update automatically",
       daemon_port: "Daemon port",
@@ -486,6 +538,16 @@ export const LABELS = Object.freeze({
       update_channel: "Stable: skips previews.",
       reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
       clear_on_exit: "What is erased when OxideFox closes.",
+      mica: "Windows 11: the desktop shows through behind the tabs (with the System theme).",
+      primary_password: "Firefox asks you to create a primary password: it encrypts saved passwords and is asked once per session.",
+      sync: "Off by default: everything stays on this PC. \"mozilla\": bookmarks, history and passwords end-to-end encrypted on Mozilla's servers (and sending tabs to your other devices). Or the https:// address of a self-hosted server (syncstorage-rs).",
+      history_days: "Older history is erased (checked at start, then daily). 0: keep everything.",
+      frame_rate: "Auto: the screen's. 60 or 30 frames per second save battery (background tabs are never repainted).",
+      translate_to: "Language on-device translation offers first. Auto: the interface language.",
+      locked: "Setting keys neither Settings nor agents can change (family profile). Only editing config.json changes them.",
+      ua_compat: "Only for sites that refuse Firefox: they get Chrome's identity. Nowhere else.",
+      https_exceptions: "Sites allowed over plain HTTP despite HTTPS-Only mode (printer, router…). Each one counts as a lowered protection.",
+      update_speed_limit: "Limits background update downloads. 0: no limit.",
       keep_cookies: "Sites whose cookies are kept when cookies are erased on closing, so you stay signed in (e.g. google.com, accounts.google.com, youtube.com).",
       privacy: "Strict (recommended): stronger tracking protection; signing in (Google…) still works. Paranoid adds full fingerprinting resistance and a memory-only cache, at the cost of broken sites.",
       restore_session: "Get your tabs back at start.",
@@ -526,6 +588,23 @@ export const LABELS = Object.freeze({
     network: "Network check",
     networkHint: "Checks that this PC reaches encrypted DNS (Quad9), the add-ons site and OxideFox updates.",
     networkCheck: "Check",
+    enginePages: "Engine pages",
+    enginePagesHint: "Passwords (and breach alerts), per-site permissions, HTTPS exceptions, import from Chrome/Edge, blocked trackers, crashes…",
+    openPage: "Open",
+    pageNames: {
+      logins: "Saved passwords and breaches",
+      permissions: "Per-site permissions (camera, microphone, notifications…)",
+      https: "HTTPS-Only exceptions",
+      import: "Import from Chrome, Edge or Brave (bookmarks, passwords, history)",
+      protections: "Blocked trackers dashboard",
+      crashes: "Crash reports (stay on this PC)",
+      addons: "Extensions",
+      sync: "Sync",
+      translations: "Translate text (on the computer)",
+      processes: "Processes and memory per tab",
+      support: "Troubleshooting information",
+      policies: "Active policies",
+    },
     networkStates: { reached: "reached", "no-name": "name not found", blocked: "blocked" },
     networkVerdicts: {
       ok: "Every server OxideFox needs is reachable.",
@@ -642,6 +721,8 @@ export const LABELS = Object.freeze({
       theme: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Same as the system" },
       privacy: { balanced: "Balanced", strict: "Strict", paranoid: "Paranoid" },
       blocker: { standard: "uBlock Origin's own", max: "Maximum" },
+      frame_rate: { auto: "The screen's", 60: "60 per second", 30: "30 per second (battery)" },
+      translate_to: { auto: "Interface language" },
       doh: { off: "Off" },
       language: { auto: "Automatic (system)" },
       density: { normal: "Normal", compact: "Compact", touch: "Touch" },
@@ -791,7 +872,7 @@ const INVALID = Object.freeze({
 });
 
 /** Accepted ranges of the number settings (same as the launcher's). */
-export const RANGES = Object.freeze({ font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
+export const RANGES = Object.freeze({ history_days: [0, 3650], update_speed_limit: [0, 65535], font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
 
 /**
  * Check a value as it is typed, before the launcher sees it: the message
@@ -823,6 +904,8 @@ export function validateField(key, value, lang) {
       return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
     case "sleep_exceptions":
     case "keep_cookies":
+    case "ua_compat":
+    case "https_exceptions":
       return text
         .split(/[\s,]+/)
         .filter(Boolean)
@@ -897,6 +980,16 @@ export const SEARCH_ALIASES = Object.freeze({
   ai_model: "ia ai assistant modèle model gpt llama mistral llm",
   clear_on_exit: "effacer fermeture cookies historique",
   keep_cookies: "connecté connexion compte google cookies garder signed in",
+  mica: "transparence translucide windows 11 fond backdrop",
+  primary_password: "mot de passe principal maître master primary password verrou lock",
+  sync: "synchronisation synchroniser sync compte account autre appareil devices cloud envoyer onglet send tab",
+  history_days: "historique durée conservation effacer jours history retention days",
+  frame_rate: "hz fps images batterie battery fréquence refresh rate",
+  translate_to: "traduction traduire langue translate translation language",
+  locked: "verrou verrouiller famille enfant family parental lock",
+  ua_compat: "user agent compatibilité chrome site refuse compatibility",
+  https_exceptions: "http exception imprimante box routeur printer router insecure",
+  update_speed_limit: "bande passante vitesse débit bandwidth speed limit",
   search: "moteur recherche engine google duckduckgo",
   search_suggestions: "suggestions recherche",
 });
@@ -960,6 +1053,8 @@ export const WEAKENED_COST = Object.freeze({
     https_only: "les pages en HTTP simple se chargent sans demander",
     safe_browsing: "plus d'avertissement avant les sites et téléchargements dangereux",
     doh: "DNS non chiffré (votre réseau ou votre VPN voit chaque site)",
+    sync: "Firefox Sync copie favoris, historique et mots de passe (chiffrés) sur un serveur",
+    https_exceptions: "certains sites se chargent en HTTP simple, lisible et modifiable sur le réseau",
     prefs: "des réglages Gecko personnalisés peuvent annuler n'importe quelle protection",
   },
   en: {
@@ -969,6 +1064,8 @@ export const WEAKENED_COST = Object.freeze({
     https_only: "plain-HTTP pages load without asking",
     safe_browsing: "no warning before dangerous sites and downloads",
     doh: "DNS requests are not encrypted (your network or VPN provider sees each site)",
+    sync: "Firefox Sync copies bookmarks, history and passwords (encrypted) to a server",
+    https_exceptions: "some sites load over plain HTTP, readable and modifiable on the network",
     prefs: "custom Gecko prefs can override any protection",
   },
 });

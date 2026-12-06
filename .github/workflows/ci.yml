@@ -145,6 +145,17 @@ jobs:
           echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
           exit $status
 
+      - name: Engine checks (HTTPS exceptions, sandbox, rendering, uBlock lists, HTTP/3, crashed tab)
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-${{ matrix.target }}
+          set +e
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}" --engine-checks --timeout 180 2>&1 | tee engine.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E "browser-e2e" engine.log | tail -20 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=engine-checks ${{ matrix.target }}::$summary"
+          exit $status
+
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
         shell: bash
         run: |

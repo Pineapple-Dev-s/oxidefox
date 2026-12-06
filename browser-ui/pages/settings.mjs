@@ -9,7 +9,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
-import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -893,7 +893,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1010,6 +1010,30 @@ function networkRow() {
     const result = await rpc("browser.network.check").catch(() => null);
     small.textContent = networkLine(result, lang());
     button.disabled = false;
+  });
+  return row;
+}
+
+/** Engine pages (about:logins…), which only the launcher can open. */
+function enginePagesRow() {
+  const { row, small, button } = actionRow(L.enginePages, L.enginePagesHint, L.openPage, "engine-page-open");
+  row.dataset.key = "mots de passe passwords autorisations permissions caméra micro https exceptions importer import chrome edge pisteurs trackers plantage crash extensions addons";
+  const pick = document.createElement("select");
+  pick.id = "engine-page";
+  pick.setAttribute("aria-label", L.enginePages);
+  for (const page of ENGINE_PAGES) pick.append(new Option(L.pageNames[page], page));
+  const buttons = document.createElement("span");
+  buttons.className = "buttons";
+  buttons.append(pick, button);
+  row.classList.add("with-buttons");
+  row.append(buttons);
+  button.addEventListener("click", async () => {
+    try {
+      const r = await rpc("browser.page.open", { page: pick.value });
+      small.textContent = r.opened ? `${L.pageNames[pick.value]} · ${r.url}` : r.url;
+    } catch (err) {
+      banner(String(err.message ?? err), "error");
+    }
   });
   return row;
 }

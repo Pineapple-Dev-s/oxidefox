@@ -300,8 +300,10 @@ test("lowering a protection is detected, explained and never silent", async () =
   assert.deepEqual(weakenedKeys({ ...base, adblock: false, blocker: "standard" }), ["adblock"]);
   assert.deepEqual(loweredBy({ ...base, https_only: false }, { https_only: false }, "en"), [], "already lowered");
   assert.deepEqual(weakenedKeys({ ...base, prefs: { "x.y": 1 } }), ["prefs"]);
+  assert.deepEqual(weakenedKeys({ ...base, sync: "off", https_exceptions: "" }), []);
+  assert.deepEqual(weakenedKeys({ ...base, sync: "mozilla", https_exceptions: "printer.lan", prefs: { "x.y": 1 } }), ["sync", "https_exceptions", "prefs"], "same order as config::weakened");
   for (const lang of ["fr", "en"]) {
-    assert.deepEqual(Object.keys(WEAKENED_COST[lang]).sort(), ["adblock", "blocker", "doh", "https_only", "prefs", "privacy", "safe_browsing"]);
+    assert.deepEqual(Object.keys(WEAKENED_COST[lang]).sort(), ["adblock", "blocker", "doh", "https_exceptions", "https_only", "prefs", "privacy", "safe_browsing", "sync"]);
     assert.ok(LABELS[lang].lessProtected && LABELS[lang].confirmLower(["a"]).includes("• a"));
   }
 });

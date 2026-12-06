@@ -27,6 +27,8 @@ shows them).
 | Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
 | AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
 | Network check | `dns.quad9.net`, `addons.mozilla.org`, `api.github.com` | only when you run `oxidefox doctor` or press *Check* in Settings > System | a TCP connection to port 443 of each, closed at once (nothing is sent), to tell offline from a blocked server | do not run it |
+| Firefox Sync | `accounts.firefox.com` and `sync.services.mozilla.com`, or your own token server | only with `sync` set to `mozilla` or a URL (off by default) | bookmarks, history, passwords and open tabs, end-to-end encrypted with a key only your devices know | `config set sync off` (the default) |
+| Breach alerts | `firefox.settings.services.mozilla.com` (with the other remote settings) | with remote settings | the list of known website breaches; about:logins compares it with your saved logins on the computer | — (nothing about your logins is sent) |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage
@@ -34,7 +36,7 @@ ping, studies and Nimbus experiments, crash-report uploads, Pocket, Firefox
 Suggest and its weather and Yelp results, sponsored tiles (Contile), the
 region lookup, the captive-portal check, push notifications, network
 prediction and prefetching, link pre-connections, Firefox accounts and
-Sync, the default-browser agent (a scheduled task that reports to Mozilla
+Sync (unless you turn `sync` on), the default-browser agent (a scheduled task that reports to Mozilla
 on Windows), the Mozilla VPN and Focus promotions, the privacy-preserving
 attribution of ads (PPA) and hyperlink auditing (`ping=`).
 

@@ -192,6 +192,11 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
 | `agent_permissions` | what AI agents may do per site, `{"pattern": mode}` with `example.org`, `*.example.org` (the domain and its subdomains) or `*`; modes `deny` (no page, no action), `read` (read only), `confirm_all` (every action waits for you), `ask` (secrets, irreversible commands and suspected injections wait). The most specific pattern wins, then the strictest. The launcher hands these rules to m10 on every call, replacing any an agent sends | `{}` (every site: `ask`) |
+| `mica` · `frame_rate` | Windows 11 Mica backdrop behind the tabs (System theme) · repaint rate `auto`, `60`, `30` (battery; background tabs are never repainted) | `false` · `auto` |
+| `translate_to` · `ua_compat` | language on-device translation offers first (`auto`: the interface's) · hosts that refuse Gecko and get Chrome's user-agent, nowhere else | `auto` · `""` |
+| `history_days` · `https_exceptions` | erase history older than this many days (0–3650, 0 keeps all) · hosts allowed over plain HTTP despite HTTPS-Only (bundled engine; each is a lowered protection) | `0` · `""` |
+| `primary_password` · `sync` | ask for a primary password (encrypts saved passwords) · Firefox Sync, end-to-end encrypted: `off`, `mozilla`, or a self-hosted `https://` token server (a lowered protection: data leaves the PC) | `false` · `off` |
+| `locked` · `update_speed_limit` | setting keys Settings and agents cannot change (a family profile; only `config.json` changes them) · background update download limit in KB/s (0: none) | `""` · `0` |
 | `ai_endpoint` · `ai_model` | the AI assistant's OpenAI-compatible provider (`https://…/v1`, or `http://localhost:…/v1` for a local model such as Ollama) and the model it asks; the API key is stored apart (`oxidefox ai key` or the sidebar), encrypted with DPAPI on Windows, and used only after you allow it for the session | `""` · `""` |
 
 ```bash

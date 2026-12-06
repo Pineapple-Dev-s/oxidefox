@@ -19,6 +19,7 @@ import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
+import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -930,6 +931,46 @@ export function createBackground(browser, deps = {}) {
     return ids;
   }
 
+  /**
+   * `history_days` and `ua_compat` from the launcher (storage.managed).
+   * @returns {Promise<{ historyDays: number, uaCompat: string[] }>}
+   */
+  async function siteSettings() {
+    try {
+      const m = (await browser.storage.managed?.get(["historyDays", "uaCompat"])) ?? {};
+      return { historyDays: Number(m.historyDays) || 0, uaCompat: Array.isArray(m.uaCompat) ? m.uaCompat : [] };
+    } catch {
+      return { historyDays: 0, uaCompat: [] };
+    }
+  }
+
+  /**
+   * Erase history older than `days` (nothing when 0).
+   * @param {number} days
+   * @returns {Promise<boolean>} whether a range was erased
+   */
+  async function pruneHistory(days) {
+    const end = historyCutoff(days, (deps.now ?? Date.now)());
+    if (end === null || !browser.history?.deleteRange) return false;
+    await browser.history.deleteRange({ startTime: 0, endTime: end });
+    return true;
+  }
+
+  let uaScript = null;
+  /**
+   * Give Chrome's identity to the `ua_compat` sites only.
+   * @param {string[]} hosts
+   * @returns {Promise<string[]>} the match patterns
+   */
+  async function applyUaCompat(hosts) {
+    const urls = uaCompatPatterns(hosts);
+    if (urls.length === 0 || !browser.webRequest?.onBeforeSendHeaders) return [];
+    browser.webRequest.onBeforeSendHeaders.addListener((details) => ({ requestHeaders: withUserAgent(details.requestHeaders) }), { urls }, ["blocking", "requestHeaders"]);
+    await uaScript?.unregister?.().catch?.(() => {});
+    uaScript = await browser.contentScripts?.register?.({ matches: urls, js: [{ code: navigatorOverrideCode() }], runAt: "document_start", allFrames: true });
+    return urls;
+  }
+
   /** Wire every listener and start the daemon connection. */
   async function install() {
     browser.runtime.onInstalled?.addListener((details) => {
@@ -1036,6 +1077,12 @@ export function createBackground(browser, deps = {}) {
     sleepAfter = sleepMinutes(memory.tabSleepMinutes);
     sleepExceptions = memory.sleepExceptions ?? [];
     if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
+    const site = await siteSettings();
+    await applyUaCompat(site.uaCompat).catch(() => []);
+    if (site.historyDays > 0) {
+      pruneHistory(site.historyDays).catch(() => false);
+      timers.setInterval?.(() => pruneHistory(site.historyDays).catch(() => false), HISTORY_PRUNE_EVERY_MS);
+    }
   }
 
   /** Whether an OxideFox window has the focus (true when unknown). */
@@ -1045,7 +1092,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

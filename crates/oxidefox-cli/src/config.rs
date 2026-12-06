@@ -186,6 +186,35 @@ pub struct Config {
     pub ai_endpoint: String,
     /// The model name sent to `ai_endpoint` (`gpt-4o-mini`, `llama3.2`…).
     pub ai_model: String,
+    /// Windows 11's translucent Mica backdrop behind the tab strip (with
+    /// the System theme).
+    pub mica: bool,
+    /// Ask for a primary password that protects saved passwords (Gecko's
+    /// `PrimaryPassword` policy).
+    pub primary_password: bool,
+    /// Firefox Sync (end-to-end encrypted): `"off"`, `"mozilla"` (Mozilla's
+    /// servers) or the `https://` token-server address of a self-hosted
+    /// server. Off by default: data stays on the computer.
+    pub sync: String,
+    /// Erase history older than this many days (0: keep everything).
+    pub history_days: u16,
+    /// Screen refresh rate the engine paints at: `"auto"` (the screen's),
+    /// `"60"` or `"30"` (saves battery).
+    pub frame_rate: String,
+    /// Language pages are translated into: `"auto"` (the interface
+    /// language) or a language code (`"fr"`, `"en"`, `"de"`…).
+    pub translate_to: String,
+    /// Settings that the HUD and agents cannot change, comma-separated keys
+    /// (a family profile); only editing `config.json` changes them.
+    pub locked: String,
+    /// Sites that refuse Gecko and get Chrome's user-agent string instead,
+    /// comma-separated host names (nowhere else).
+    pub ua_compat: String,
+    /// Sites allowed over plain HTTP despite HTTPS-Only mode,
+    /// comma-separated host names (bundled engine).
+    pub https_exceptions: String,
+    /// Download speed limit for background updates in KB/s (0: no limit).
+    pub update_speed_limit: u16,
     /// Extra Gecko prefs written last into `user.js`.
     pub prefs: BTreeMap<String, Json>,
 }
@@ -246,6 +275,16 @@ impl Default for Config {
             agent_permissions: BTreeMap::new(),
             ai_endpoint: String::new(),
             ai_model: String::new(),
+            mica: false,
+            primary_password: false,
+            sync: "off".into(),
+            history_days: 0,
+            frame_rate: "auto".into(),
+            translate_to: "auto".into(),
+            locked: String::new(),
+            ua_compat: String::new(),
+            https_exceptions: String::new(),
+            update_speed_limit: 0,
             prefs: BTreeMap::new(),
         }
     }
@@ -337,6 +376,15 @@ pub const NOTIFICATIONS: &[&str] = &["ask", "block"];
 
 /// Accepted `blocker` values.
 pub const BLOCKERS: &[&str] = &["standard", "max"];
+
+/// Accepted `frame_rate` values.
+pub const FRAME_RATES: &[&str] = &["auto", "60", "30"];
+
+/// Languages Firefox's on-device translation can produce (`translate_to`).
+pub const TRANSLATION_TARGETS: &[&str] = &[
+    "auto", "fr", "en", "de", "es", "it", "pt", "nl", "pl", "cs", "da", "fi", "hu", "ro", "sv",
+    "tr", "uk", "ru", "bg", "el", "et", "lt", "lv", "sk", "sl", "ca", "hr", "ja", "ko", "zh",
+];
 
 /// Accepted `update_channel` values.
 pub const UPDATE_CHANNELS: &[&str] = &["preview", "stable"];
@@ -497,6 +545,72 @@ fn want_hosts(value: &Json) -> Result<String, String> {
         }
     }
     Ok(hosts.join(", "))
+}
+
+/// `"off"`, `"mozilla"` or an `https://` token-server address.
+fn want_sync(value: &Json) -> Result<String, String> {
+    let s = want_str(value)?.trim().to_string();
+    match s.to_ascii_lowercase().as_str() {
+        "off" | "" | "false" => Ok("off".into()),
+        "mozilla" | "on" | "true" => Ok("mozilla".into()),
+        _ if s.starts_with("https://")
+            && s.len() > "https://".len()
+            && !s
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '"') =>
+        {
+            Ok(s)
+        }
+        _ => Err(format!(
+            "'{s}' is not off, mozilla or the https:// address of a token server"
+        )),
+    }
+}
+
+/// Documented setting keys, comma-separated (`locked`).
+fn want_keys(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected setting keys separated by commas".into());
+    };
+    let mut keys: Vec<String> = Vec::new();
+    for raw in s.split(|c: char| c == ',' || c.is_whitespace()) {
+        let key = raw.trim();
+        if key.is_empty() {
+            continue;
+        }
+        if key == "locked" {
+            return Err("\"locked\" cannot lock itself".into());
+        }
+        if !KEYS.iter().any(|k| k.key == key) {
+            return Err(format!("'{key}' is not a setting"));
+        }
+        if !keys.iter().any(|k| k == key) {
+            keys.push(key.to_string());
+        }
+    }
+    Ok(keys.join(", "))
+}
+
+/// The `locked` keys as a list.
+pub fn locked_keys(config: &Config) -> Vec<String> {
+    split_list(&config.locked)
+}
+
+/// The `ua_compat` host names as a list.
+pub fn ua_compat_hosts(config: &Config) -> Vec<String> {
+    split_list(&config.ua_compat)
+}
+
+/// The `https_exceptions` host names as a list.
+pub fn https_exception_hosts(config: &Config) -> Vec<String> {
+    split_list(&config.https_exceptions)
+}
+
+fn split_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .collect()
 }
 
 /// The `keep_cookies` host names as a list.
@@ -817,6 +931,56 @@ pub const KEYS: &[KeyDoc] = &[
         help: "the model the AI assistant asks",
     },
     KeyDoc {
+        key: "mica",
+        values: "true | false",
+        help: "Windows 11: translucent Mica backdrop behind the tabs (with the System theme)",
+    },
+    KeyDoc {
+        key: "primary_password",
+        values: "true | false",
+        help: "ask for a primary password that encrypts saved passwords and protects the profile",
+    },
+    KeyDoc {
+        key: "sync",
+        values: "off | mozilla | https://token-server",
+        help: "Firefox Sync, end-to-end encrypted: off (data stays on the computer), Mozilla's servers or your own",
+    },
+    KeyDoc {
+        key: "history_days",
+        values: "0–3650",
+        help: "erase history older than this many days (0: keep everything)",
+    },
+    KeyDoc {
+        key: "frame_rate",
+        values: "auto | 60 | 30",
+        help: "how often pages are repainted: the screen's rate, or 60/30 per second to save battery",
+    },
+    KeyDoc {
+        key: "translate_to",
+        values: "auto | fr | en | de | es | it | …",
+        help: "language pages are translated into (auto: the interface language)",
+    },
+    KeyDoc {
+        key: "locked",
+        values: "setting keys, comma-separated",
+        help: "settings the HUD and agents cannot change (a family profile); edit config.json to change them",
+    },
+    KeyDoc {
+        key: "ua_compat",
+        values: "host names, comma-separated",
+        help: "sites that refuse Gecko get Chrome's user-agent string (only these sites)",
+    },
+    KeyDoc {
+        key: "https_exceptions",
+        values: "host names, comma-separated",
+        help: "sites allowed over plain HTTP despite HTTPS-Only mode (each one is a lowered protection)",
+    },
+    KeyDoc {
+        key: "update_speed_limit",
+        values: "0–65535 (KB/s)",
+        help: "speed limit of background update downloads (0: no limit)",
+    },
+    KeyDoc {
         key: "prefs",
         values: "{\"pref.name\": value, …}",
         help: "extra Gecko prefs (advanced)",
@@ -995,6 +1159,16 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
         "sleep_exceptions" => config.sleep_exceptions = want_hosts(value)?,
         "keep_cookies" => config.keep_cookies = want_hosts(value)?,
+        "ua_compat" => config.ua_compat = want_hosts(value)?,
+        "https_exceptions" => config.https_exceptions = want_hosts(value)?,
+        "mica" => config.mica = want_bool(value)?,
+        "primary_password" => config.primary_password = want_bool(value)?,
+        "sync" => config.sync = want_sync(value)?,
+        "history_days" => config.history_days = want_int(value, 0, 3650)?,
+        "frame_rate" => config.frame_rate = want_choice(value, FRAME_RATES)?,
+        "translate_to" => config.translate_to = want_choice(value, TRANSLATION_TARGETS)?,
+        "locked" => config.locked = want_keys(value)?,
+        "update_speed_limit" => config.update_speed_limit = want_int(value, 0, 65535)?,
         "federated_search" => config.federated_search = want_shortcuts(value)?,
         "ai_endpoint" => config.ai_endpoint = want_endpoint(value)?,
         "ai_model" => config.ai_model = want_model(value)?,
@@ -1179,7 +1353,7 @@ fn is_pref_name(name: &str) -> bool {
 pub fn value_from_cli(key: &str, raw: &str) -> Json {
     match key {
         "daemon_port" | "rdp_port" | "font_size" | "ui_text_scale" | "backup_keep"
-        | "backup_every" => raw
+        | "backup_every" | "history_days" | "update_speed_limit" => raw
             .trim()
             .parse::<f64>()
             .map(Json::Number)
@@ -1215,6 +1389,12 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "ai_model"
                         | "update_channel"
                         | "blocker"
+                        | "sync"
+                        | "frame_rate"
+                        | "translate_to"
+                        | "locked"
+                        | "ua_compat"
+                        | "https_exceptions"
                 ) =>
             {
                 Json::Bool(b)
@@ -1286,6 +1466,16 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
                 .map(|(k, v)| (k.clone(), Json::String(v.clone())))
                 .collect(),
         ),
+        "mica" => Json::Bool(config.mica),
+        "primary_password" => Json::Bool(config.primary_password),
+        "sync" => Json::String(config.sync.clone()),
+        "history_days" => Json::Number(f64::from(config.history_days)),
+        "frame_rate" => Json::String(config.frame_rate.clone()),
+        "translate_to" => Json::String(config.translate_to.clone()),
+        "locked" => Json::String(config.locked.clone()),
+        "ua_compat" => Json::String(config.ua_compat.clone()),
+        "https_exceptions" => Json::String(config.https_exceptions.clone()),
+        "update_speed_limit" => Json::Number(f64::from(config.update_speed_limit)),
         "prefs" => Json::Object(config.prefs.clone()),
         _ => return None,
     })
@@ -1615,6 +1805,18 @@ pub fn weakened(config: &Config) -> Vec<(&'static str, &'static str)> {
             "DNS requests are not encrypted (your network or VPN provider sees each site)",
         ));
     }
+    if config.sync != "off" {
+        out.push((
+            "sync",
+            "Firefox Sync copies bookmarks, history and passwords (encrypted) to a server",
+        ));
+    }
+    if !config.https_exceptions.is_empty() {
+        out.push((
+            "https_exceptions",
+            "some sites load over plain HTTP, readable and modifiable on the network",
+        ));
+    }
     if !config.prefs.is_empty() {
         out.push(("prefs", "custom Gecko prefs can override any protection"));
     }
@@ -1700,6 +1902,37 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_settings_validate_their_values() {
+        let mut c = Config::default();
+        assert_eq!(c.sync, "off");
+        for (key, good, bad) in [
+            ("sync", "https://sync.example/token/1.0/sync/1.5", "ftp://x"),
+            ("frame_rate", "30", "144"),
+            ("translate_to", "de", "klingon"),
+            ("history_days", "90", "-1"),
+            ("update_speed_limit", "500", "70000"),
+            ("locked", "privacy, adblock", "locked"),
+            ("ua_compat", "bank.example", "a b/c"),
+            ("https_exceptions", "printer.lan", "a/b c"),
+            ("mica", "true", "maybe"),
+            ("primary_password", "true", "maybe"),
+        ] {
+            let raw = |s: &str| value_from_cli(key, s);
+            assert!(apply(&mut c, key, &raw(good)).is_ok(), "{key} = {good}");
+            assert!(apply(&mut c, key, &raw(bad)).is_err(), "{key} = {bad}");
+            assert!(get(&c, key).is_some(), "{key} readable");
+        }
+        assert!(apply(&mut c, "locked", &Json::String("nope".into())).is_err());
+        assert_eq!(locked_keys(&c), vec!["privacy", "adblock"]);
+        apply(&mut c, "sync", &Json::String("Mozilla".into())).unwrap();
+        assert_eq!(c.sync, "mozilla");
+        assert!(weakened(&c).iter().any(|(k, _)| *k == "sync"));
+        assert!(weakened(&c).iter().any(|(k, _)| *k == "https_exceptions"));
+        assert_eq!(https_exception_hosts(&c), vec!["printer.lan"]);
+        assert_eq!(ua_compat_hosts(&c), vec!["bank.example"]);
+    }
 
     #[test]
     fn a_preset_is_one_atomic_write_with_one_history_line_per_key() {

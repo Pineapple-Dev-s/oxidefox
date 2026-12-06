@@ -24,6 +24,8 @@ export function weakenedKeys(config) {
   if (c.https_only === false) out.push("https_only");
   if (c.safe_browsing === false) out.push("safe_browsing");
   if (c.doh === "off") out.push("doh");
+  if (typeof c.sync === "string" && c.sync !== "off") out.push("sync");
+  if (typeof c.https_exceptions === "string" && c.https_exceptions.trim() !== "") out.push("https_exceptions");
   if (c.prefs && typeof c.prefs === "object" && Object.keys(c.prefs).length > 0) out.push("prefs");
   return out;
 }

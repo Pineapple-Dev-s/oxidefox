@@ -1132,10 +1132,19 @@ fn run_engine_once(
             if let Some(secret) = agent_secret {
                 policies = crate::personalize::with_agent_secret(&policies, secret);
             }
-            match crate::autoconfig::sync(&dir, &config.memory) {
-                Ok(true) => log("memory trimmer: on (minimize memory after the start and when idle; no tab unloaded)"),
-                Ok(false) => {}
-                Err(err) => log(&format!("warning: memory trimmer not written ({err})")),
+            match crate::autoconfig::sync(&dir)
+                .and_then(|_| crate::autoconfig::write_settings(profile_dir, config))
+            {
+                Ok(()) => {
+                    if config.memory != "standard" {
+                        log("memory trimmer: on (minimize memory after the start and when idle; no tab unloaded)");
+                    }
+                    let exceptions = crate::config::https_exception_hosts(config);
+                    if !exceptions.is_empty() {
+                        log(&format!("HTTPS-Only exceptions: {}", exceptions.join(", ")));
+                    }
+                }
+                Err(err) => log(&format!("warning: engine script not written ({err})")),
             }
             let written = fs::create_dir_all(dir.join("distribution"))
                 .and_then(|_| fs::write(&target, policies));

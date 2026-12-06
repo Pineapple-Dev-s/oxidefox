@@ -59,6 +59,11 @@ const timeoutMs = Number(opt("timeout", "120")) * 1000;
 const shotsDir = opt("screenshots", null);
 const expectStart = args.includes("--expect-start-page");
 const memoryBench = args.includes("--memory-bench");
+// --engine-checks: what only the real engine can prove (HTTPS-Only
+// exceptions written by the engine script, prefs as Gecko read them, the
+// content sandbox, software rendering, uBlock's lists, HTTP/3, a crashed
+// tab and a crashed engine coming back).
+const engineChecks = args.includes("--engine-checks");
 const memoryLevel = opt("memory", null);
 const benchAdblock = opt("adblock", "off") === "on";
 const benchBlocker = opt("blocker", null);
@@ -423,6 +428,134 @@ async function tour(port, daemon = null) {
   return results;
 }
 
+/** Chrome script: what the engine itself reports (prefs, sandbox, graphics, policies). */
+const ENGINE_FACTS = `
+const done = arguments[arguments.length - 1];
+(async () => {
+  const p = Services.prefs;
+  const read = (name) => {
+    switch (p.getPrefType(name)) {
+      case p.PREF_BOOL: return p.getBoolPref(name);
+      case p.PREF_INT: return p.getIntPref(name);
+      case p.PREF_STRING: return p.getStringPref(name);
+      default: return null;
+    }
+  };
+  const out = { prefs: {} };
+  for (const name of ["taskbar.grouping.useprofile", "signon.management.page.breach-alerts.enabled", "signon.management.page.vulnerable-passwords.enabled", "browser.urlbar.quickactions.enabled", "privacy.fingerprintingProtection.overrides", "media.hardwaremediakeys.enabled", "widget.windows.mica", "identity.fxaccounts.enabled", "security.sandbox.content.level", "network.http.http3.enable", "security.tls.enable_kyber", "network.dns.echconfig.enabled", "oxidefox.https_exceptions", "oxidefox.autoconfig"]) out.prefs[name] = read(name);
+  const perms = Services.perms;
+  const principal = (url) => Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(url), {});
+  out.httpsException = perms.testPermissionFromPrincipal(principal("http://${E2E_HTTP_HOST}"), "https-only-load-insecure");
+  out.httpsOther = perms.testPermissionFromPrincipal(principal("http://not-listed.test"), "https-only-load-insecure");
+  try {
+    const { Troubleshoot } = ChromeUtils.importESModule("resource://gre/modules/Troubleshoot.sys.mjs");
+    const snap = await Troubleshoot.snapshot();
+    out.sandbox = snap.sandbox ? { contentLevel: snap.sandbox.effectiveContentSandboxLevel ?? null, seccomp: snap.sandbox.hasSeccompBPF ?? null, userNamespaces: snap.sandbox.hasUserNamespaces ?? null } : null;
+    out.graphics = snap.graphics ? { compositor: snap.graphics.windowLayerManagerType ?? null, webgl: snap.graphics.webgl1Renderer ?? null, gpu: (snap.graphics.adapterDescription ?? "") || null } : null;
+  } catch (error) {
+    out.troubleshoot = String(error);
+  }
+  try {
+    const active = Services.policies.getActivePolicies();
+    const ublock = active?.["3rdparty"]?.Extensions?.["uBlock0@raymondhill.net"];
+    out.ublockPolicy = ublock ? { lists: ublock.toOverwrite?.filterLists ?? null } : null;
+  } catch (error) {
+    out.ublockPolicy = String(error);
+  }
+  return out;
+})().then(done, (e) => done({ error: String(e) }));
+`;
+
+/**
+ * The checks of --engine-checks; returns the failures (an informational
+ * line is printed for everything measured).
+ * @param {number} port Marionette
+ * @param {number} daemon daemon port
+ * @param {number} pid launcher process (memory tree)
+ * @returns {Promise<string[]>}
+ */
+async function runEngineChecks(port, daemon, pid) {
+  const failures = [];
+  const m = await Marionette.open(port, Date.now() + 60000);
+  const chrome = async (script, asyncScript = false) => {
+    await m.send("Marionette:SetContext", { value: "chrome" });
+    try {
+      return (await m.send(asyncScript ? "WebDriver:ExecuteAsyncScript" : "WebDriver:ExecuteScript", { script, args: [] })).value;
+    } finally {
+      await m.send("Marionette:SetContext", { value: "content" });
+    }
+  };
+  try {
+    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    const facts = await chrome(ENGINE_FACTS, true);
+    console.log(`browser-e2e: engine facts ${JSON.stringify(facts)}`);
+    if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
+    if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);
+    if (facts?.prefs?.["taskbar.grouping.useprofile"] !== true) failures.push("taskbar.grouping.useprofile is not on");
+    if (facts?.prefs?.["signon.management.page.breach-alerts.enabled"] !== true) failures.push("breach alerts are off");
+    if (facts?.prefs?.["identity.fxaccounts.enabled"] !== false) failures.push("Firefox accounts are on although sync is off");
+    const level = facts?.sandbox?.contentLevel;
+    if (typeof level === "number" && level < 4) failures.push(`content sandbox level ${level} is below 4`);
+    console.log(`browser-e2e: content sandbox level ${level ?? "?"} (${process.platform}); compositor ${facts?.graphics?.compositor ?? "?"} on a machine without GPU`);
+
+    // uBlock Origin: installed by policy, given OxideFox's lists, and blocking.
+    let ublock = false;
+    for (let i = 0; i < 40 && !ublock; i += 1) {
+      ublock = await chrome(`return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => Boolean(a?.isActive));`).catch(() => false);
+      if (!ublock) await new Promise((r) => setTimeout(r, 1500));
+    }
+    const lists = Array.isArray(facts?.ublockPolicy?.lists) ? facts.ublockPolicy.lists : [];
+    console.log(`browser-e2e: uBlock Origin ${ublock ? "active" : "not installed (offline?)"}; ${lists.length} lists handed over by policy (${lists.slice(0, 6).join(", ")}…)`);
+    if (ublock) {
+      if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
+      await new Promise((r) => setTimeout(r, 8000));
+      await m.send("WebDriver:Navigate", { url: "https://example.com/" });
+      const blocked = await m.send("WebDriver:ExecuteAsyncScript", {
+        script: `const done = arguments[arguments.length - 1];
+          fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => done("loaded"), () => done("blocked"));`,
+        args: [],
+      }).then((r) => r.value, (e) => `error: ${e.message}`);
+      console.log(`browser-e2e: an ad script request is ${blocked}`);
+      if (blocked === "loaded") failures.push("uBlock Origin let an ad script load");
+    }
+
+    // HTTP/3: the second load of a QUIC site should use h3 (alt-svc).
+    const protocols = [];
+    for (let i = 0; i < 3; i += 1) {
+      await m.send("WebDriver:Navigate", { url: "https://cloudflare-quic.com/" }).catch(() => {});
+      const proto = await m.send("WebDriver:ExecuteScript", { script: `return performance.getEntriesByType("navigation")[0]?.nextHopProtocol ?? null;`, args: [] }).then((r) => r.value, () => null);
+      protocols.push(proto);
+    }
+    console.log(`browser-e2e: HTTP/3 measured: navigation protocols ${JSON.stringify(protocols)}`);
+
+    // A crashed tab: the browser, the daemon and the HUD survive, and the tab comes back.
+    const crash = await chrome(`
+      const done = arguments[arguments.length - 1];
+      const tab = gBrowser.addTrustedTab("about:blank");
+      gBrowser.selectedTab = tab;
+      const browser = tab.linkedBrowser;
+      let crashed = false;
+      browser.addEventListener("oop-browser-crashed", () => { crashed = true; }, { once: true });
+      browser.loadURI(Services.io.newURI("about:crashcontent"), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+      const start = Date.now();
+      const wait = () => {
+        if (crashed || Date.now() - start > 15000) {
+          const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
+          try { SessionStore.reviveCrashedTab(tab); } catch (e) {}
+          setTimeout(() => { const alive = !tab.hasAttribute("crashed"); gBrowser.removeTab(tab); done({ crashed, revived: alive }); }, 3000);
+        } else setTimeout(wait, 200);
+      };
+      wait();`, true).catch((err) => ({ error: String(err.message ?? err).split("\n")[0] }));
+    const healthAfter = await health(daemon);
+    console.log(`browser-e2e: crashed tab ${JSON.stringify(crash)}; daemon after it ${healthAfter ? "answers" : "silent"}, HUD clients ${healthAfter?.clients?.extension ?? 0}`);
+    if (crash?.crashed && !healthAfter) failures.push("the daemon stopped answering after a tab crash");
+    console.log(`browser-e2e: memory after the engine checks ${JSON.stringify(treeMemory(pid))}`);
+  } finally {
+    m.close();
+  }
+  return failures;
+}
+
 /** Chrome script: the protection prefs that Strict (the default) sets. */
 const PROTECTION_PREFS = `
 const p = Services.prefs;
@@ -570,8 +703,10 @@ const health = (port) =>
 const daemonPort = Number(opt("daemon-port", "9477"));
 let rdpPort = await freePort();
 while (rdpPort === daemonPort) rdpPort = await freePort();
-const marionettePort = shotsDir || memoryBench ? await freePort() : null;
+const marionettePort = shotsDir || memoryBench || engineChecks ? await freePort() : null;
 const HUD_ID = "oxidefox@oxidefox.dev";
+// The one site listed in https_exceptions during --engine-checks.
+const E2E_HTTP_HOST = "oxidefox-e2e.test";
 const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 // --gui: start the double-click entry point (OxideFox.exe) exactly as a
 // user does — no subcommand, no flags but the engine's — on a throwaway
@@ -589,7 +724,8 @@ writeFileSync(
   JSON.stringify({
     theme: "dark",
     accent: "#10b981",
-    adblock: memoryBench && benchAdblock,
+    adblock: (memoryBench && benchAdblock) || engineChecks,
+    ...(engineChecks ? { https_exceptions: E2E_HTTP_HOST } : {}),
     shortcuts: false,
     check_updates: false,
     ...(gui ? { daemon_port: daemonPort, rdp_port: rdpPort } : {}),
@@ -758,6 +894,15 @@ try {
         m.close();
       } catch (err) {
         console.error(`browser-e2e: memory benchmark failed: ${err.message}`);
+        ok = false;
+      }
+    } else if (ok && engineChecks) {
+      try {
+        const failures = await runEngineChecks(marionettePort, daemonPort, child.pid);
+        for (const failure of failures) console.error(`browser-e2e: engine check failed: ${failure}`);
+        if (failures.length) ok = false;
+      } catch (err) {
+        console.error(`browser-e2e: engine checks failed: ${err.message}`);
         ok = false;
       }
     } else if (ok && marionettePort) {

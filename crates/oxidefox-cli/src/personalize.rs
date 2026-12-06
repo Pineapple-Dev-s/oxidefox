@@ -212,6 +212,26 @@ pub const TRR_EXCLUDED: &str = "test,internal,lan,home.arpa,localhost,local";
 /// and promotions off, developer tools tuned.
 pub fn base_prefs() -> Vec<(&'static str, Pref)> {
     vec![
+        // Saved passwords: about:logins flags sites with a known breach and
+        // passwords already exposed in a breach, by comparing them on the
+        // computer with a downloaded list (nothing about them is sent).
+        (
+            "signon.management.page.breach-alerts.enabled",
+            Pref::Bool(true),
+        ),
+        (
+            "signon.management.page.vulnerable-passwords.enabled",
+            Pref::Bool(true),
+        ),
+        // Windows: the taskbar identity (AppUserModelID) is derived from the
+        // profile, so OxideFox windows never group with an installed
+        // Firefox, and each OxideFox profile gets its own taskbar button.
+        ("taskbar.grouping.useprofile", Pref::Bool(true)),
+        // Address bar quick actions: type "screenshot", "downloads",
+        // "settings"… (or ">" for the list) to run them.
+        ("browser.urlbar.quickactions.enabled", Pref::Bool(true)),
+        ("browser.urlbar.suggest.quickactions", Pref::Bool(true)),
+        ("browser.urlbar.shortcuts.quickactions", Pref::Bool(true)),
         // Windows: `\\server\share` links would send the Windows (NTLM)
         // credentials to that server.
         ("network.file.disable_unc_paths", Pref::Bool(true)),
@@ -401,6 +421,12 @@ pub fn paranoid_prefs() -> Vec<(&'static str, Pref)> {
 
 /// Hardening for the strict and paranoid levels that keeps signed-in sites
 /// (Google, GitHub…) working.
+/// The fingerprinting targets strict adds to Firefox's default set:
+/// processor count (reported as 2), the graphics card behind WebGL, system
+/// fonts limited to the base set, gamepads, motion sensors, network type,
+/// audio sample rate and screen colour depth.
+pub const STRICT_FPP_OVERRIDES: &str = "+NavigatorHWConcurrency,+WebGLRenderInfo,+FontVisibilityBaseSystem,+FontVisibilityLangPack,+Gamepad,+DeviceSensors,+NetworkConnection,+AudioSampleRate,+ScreenPixelDepth";
+
 fn strict_prefs() -> Vec<(&'static str, Pref)> {
     vec![
         // PDF files run no embedded JavaScript.
@@ -937,6 +963,27 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         &config.memory,
         config::tab_sleep_minutes(config) > 0,
     ));
+    // A fixed repaint rate (after the memory level, which may set its own).
+    if config.frame_rate != "auto" {
+        if let Ok(rate) = config.frame_rate.parse::<i64>() {
+            out.push(("layout.frame_rate", Pref::Int(rate)));
+        }
+    }
+    // Pages are offered in this language first by on-device translation.
+    if config.translate_to != "auto" {
+        out.push((
+            "browser.translations.mostRecentTargetLanguages",
+            s(&config.translate_to),
+        ));
+    }
+    // Windows 11 Mica backdrop behind the tab strip (ignored elsewhere).
+    out.push(("widget.windows.mica", Pref::Bool(config.mica)));
+    // Firefox Sync, end-to-end encrypted; off unless chosen.
+    let sync = config.sync != "off";
+    out.push(("identity.fxaccounts.enabled", Pref::Bool(sync)));
+    if config.sync.starts_with("https://") {
+        out.push(("identity.sync.tokenserver.uri", s(&config.sync)));
+    }
     out.push((
         "browser.search.suggest.enabled",
         Pref::Bool(config.search_suggestions),
@@ -1041,6 +1088,15 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     }
     out.push(("privacy.resistFingerprinting", Pref::Bool(paranoid)));
     out.push(("privacy.fingerprintingProtection", Pref::Bool(true)));
+    if strict && !paranoid {
+        // Strict: more fingerprinting targets than Firefox's defaults, all
+        // compatible with Google sign-in, Docs and Meet (no time zone,
+        // locale, screen-size or media-device spoofing).
+        out.push((
+            "privacy.fingerprintingProtection.overrides",
+            s(STRICT_FPP_OVERRIDES),
+        ));
+    }
     out.push((
         "browser.contentblocking.category",
         s(if strict { "strict" } else { "standard" }),
@@ -1286,6 +1342,19 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
         "updateChannel".into(),
         Json::String(config.update_channel.clone()),
     );
+    map.insert(
+        "historyDays".into(),
+        Json::Number(f64::from(config.history_days)),
+    );
+    map.insert(
+        "uaCompat".into(),
+        Json::Array(
+            config::ua_compat_hosts(config)
+                .into_iter()
+                .map(Json::String)
+                .collect(),
+        ),
+    );
     map.insert("version".into(), Json::String(release_version().into()));
     Json::Object(map)
 }
@@ -1311,6 +1380,14 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         ]),
     };
     policies["PasswordManagerEnabled"] = Json::Bool(config.passwords);
+    // `PrimaryPassword: false` would forbid one, so only `true` is written.
+    if config.primary_password {
+        policies["PrimaryPassword"] = Json::Bool(true);
+    }
+    // Firefox accounts stay off (base policies) unless Sync is chosen.
+    if config.sync != "off" {
+        policies["DisableFirefoxAccounts"] = Json::Bool(false);
+    }
     // Sites allowed to keep their cookies: Firefox spares them when it
     // erases cookies on exit, so you stay signed in there.
     let keep = config::keep_cookie_hosts(config);
@@ -1473,6 +1550,94 @@ mod tests {
         assert!(
             (2..=3).contains(&primary.len()) && primary.chars().all(|c| c.is_ascii_alphabetic()),
             "{language}"
+        );
+    }
+
+    #[test]
+    fn the_new_settings_reach_the_engine() {
+        let mut c = Config::default();
+        let find = |c: &Config, name: &str| {
+            prefs(c)
+                .into_iter()
+                .rev()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v)
+        };
+        // Defaults: no Mica, screen rate, no Sync, the strict extras.
+        assert_eq!(find(&c, "widget.windows.mica"), Some(Pref::Bool(false)));
+        assert_eq!(
+            find(&c, "identity.fxaccounts.enabled"),
+            Some(Pref::Bool(false))
+        );
+        assert_eq!(find(&c, "layout.frame_rate"), Some(Pref::Int(-1)));
+        assert_eq!(
+            find(&c, "privacy.fingerprintingProtection.overrides"),
+            Some(s(STRICT_FPP_OVERRIDES))
+        );
+        assert_eq!(
+            find(&c, "taskbar.grouping.useprofile"),
+            Some(Pref::Bool(true))
+        );
+        assert_eq!(
+            find(&c, "signon.management.page.breach-alerts.enabled"),
+            Some(Pref::Bool(true))
+        );
+        for target in [
+            "JSDateTimeUTC",
+            "JSLocale",
+            "MediaDevices",
+            "ScreenRect",
+            "AllTargets",
+        ] {
+            assert!(
+                !STRICT_FPP_OVERRIDES.contains(target),
+                "{target} would break Google"
+            );
+        }
+        let base = Json::parse(r#"{"policies":{"DisableFirefoxAccounts":true}}"#).unwrap();
+        let p = policies(&base, &c, 9477);
+        assert_eq!(
+            p["policies"].get("PrimaryPassword"),
+            None,
+            "false would forbid one"
+        );
+        assert_eq!(p["policies"]["DisableFirefoxAccounts"], Json::Bool(true));
+
+        c.mica = true;
+        c.frame_rate = "30".into();
+        c.translate_to = "fr".into();
+        c.sync = "https://sync.example/token/1.0/sync/1.5".into();
+        c.primary_password = true;
+        assert_eq!(find(&c, "widget.windows.mica"), Some(Pref::Bool(true)));
+        assert_eq!(find(&c, "layout.frame_rate"), Some(Pref::Int(30)));
+        assert_eq!(
+            find(&c, "browser.translations.mostRecentTargetLanguages"),
+            Some(s("fr"))
+        );
+        assert_eq!(
+            find(&c, "identity.fxaccounts.enabled"),
+            Some(Pref::Bool(true))
+        );
+        assert_eq!(
+            find(&c, "identity.sync.tokenserver.uri"),
+            Some(s("https://sync.example/token/1.0/sync/1.5"))
+        );
+        let p = policies(&base, &c, 9477);
+        assert_eq!(p["policies"]["PrimaryPassword"], Json::Bool(true));
+        assert_eq!(p["policies"]["DisableFirefoxAccounts"], Json::Bool(false));
+        c.privacy = Privacy::Paranoid;
+        assert_eq!(
+            find(&c, "privacy.fingerprintingProtection.overrides"),
+            None,
+            "RFP covers it"
+        );
+        c.history_days = 30;
+        c.ua_compat = "bank.example".into();
+        let m = managed_storage(&c, 9477);
+        assert_eq!(m["historyDays"], Json::Number(30.0));
+        assert_eq!(
+            m["uaCompat"],
+            Json::Array(vec![Json::String("bank.example".into())])
         );
     }
 

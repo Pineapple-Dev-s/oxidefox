@@ -281,8 +281,11 @@ pub fn lnk_bytes(
     let u32le = |n: usize| (n as u32).to_le_bytes();
 
     // Flags: HasLinkInfo, HasName, HasWorkingDir, HasArguments (when any),
-    // HasIconLocation (when any), IsUnicode.
-    let mut flags: u32 = 0x02 | 0x04 | 0x10 | 0x80;
+    // HasIconLocation (when any), IsUnicode, HasExpString. The shell builds
+    // the target's item list from the EnvironmentVariableDataBlock when it
+    // loads the link (CI showed that LinkInfo alone leaves IShellLink's
+    // target path empty).
+    let mut flags: u32 = 0x02 | 0x04 | 0x10 | 0x80 | 0x200;
     if !args.is_empty() {
         flags |= 0x20;
     }
@@ -359,7 +362,20 @@ pub fn lnk_bytes(
     if let Some(icon) = icon {
         string(&strip_verbatim_prefix(&icon.display().to_string()));
     }
-    out.extend_from_slice(&0u32.to_le_bytes()); // no extra data
+    // EnvironmentVariableDataBlock: the target as ANSI (260 bytes) and
+    // Unicode (520 bytes) strings, NUL-padded.
+    out.extend_from_slice(&0x314u32.to_le_bytes());
+    out.extend_from_slice(&0xA000_0001u32.to_le_bytes());
+    let mut ansi_target = ansi(&target);
+    ansi_target.resize(260, 0);
+    ansi_target[259] = 0;
+    out.extend_from_slice(&ansi_target);
+    let mut wide_target = wide(&target);
+    wide_target.resize(520, 0);
+    wide_target[518] = 0;
+    wide_target[519] = 0;
+    out.extend_from_slice(&wide_target);
+    out.extend_from_slice(&0u32.to_le_bytes()); // terminal block
     Some(out)
 }
 
@@ -618,8 +634,8 @@ mod tests {
         assert_eq!(&lnk[4..8], &[0x01, 0x14, 0x02, 0x00], "LinkCLSID");
         assert_eq!(
             u32_at(0x14),
-            0xF6,
-            "LinkInfo, name, workdir, args, icon, Unicode"
+            0x2F6,
+            "LinkInfo, name, workdir, args, icon, Unicode, ExpString"
         );
         // LinkInfo: sizes and offsets stay inside the block.
         let info = 0x4C;
@@ -658,6 +674,19 @@ mod tests {
             assert!(text.contains(part), "{part} in {text:?}");
         }
         assert_eq!(&lnk[lnk.len() - 4..], &[0, 0, 0, 0], "terminal block");
+        // The EnvironmentVariableDataBlock carries the target too.
+        let env = lnk.len() - 4 - 0x314;
+        assert_eq!(u32_at(env), 0x314);
+        assert_eq!(u32_at(env + 4), 0xA000_0001);
+        let env_units: Vec<u16> = lnk[env + 8 + 260..env + 8 + 260 + 520]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|u| *u != 0)
+            .collect();
+        assert_eq!(
+            String::from_utf16(&env_units).unwrap(),
+            exe.display().to_string()
+        );
         let _ = fs::remove_dir_all(&dir);
         // Network paths are left to the shell.
         assert!(lnk_bytes(
@@ -670,7 +699,7 @@ mod tests {
         let plain = lnk_bytes(Path::new(r"D:\OxideFox.exe"), "", "OxideFox", None).unwrap();
         assert_eq!(
             u32::from_le_bytes(plain[0x14..0x18].try_into().unwrap()),
-            0x96
+            0x296
         );
     }
 

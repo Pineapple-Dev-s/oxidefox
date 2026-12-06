@@ -112,11 +112,11 @@ const freePort = () =>
     });
   });
 
-const rpc = (port, method, params = null) =>
+const rpc = (port, method, params = null, timeout = 5000) =>
   new Promise((resolve) => {
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
     const req = request(
-      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout: 5000, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
+      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
       (res) => {
         let text = "";
         res.on("data", (c) => (text += c));
@@ -190,7 +190,56 @@ class Marionette {
   }
 }
 
-async function tour(port) {
+/** Content script: accept the HUD's agent prompt when Marionette can reach it. */
+const CLICK_ALLOW = `
+const host = document.querySelector("oxidefox-hud");
+if (!host) return "no-hud";
+let root = null;
+try { root = host.openOrClosedShadowRoot; } catch { root = null; }
+if (!root) return "closed";
+const button = [...root.querySelectorAll("button")].find((b) => /^(Allow|Autoriser)/.test(b.textContent.trim()));
+if (!button) return "no-button";
+button.click();
+return "clicked";
+`;
+
+/**
+ * Agents on real tabs, in the real engine: an agent asks to read a page it
+ * opens; the HUD must pick the request up (managed secret, long poll), open
+ * the tab and show its prompt. Marionette accepts the prompt when it can
+ * reach the HUD's closed shadow root; otherwise the request times out, which
+ * still proves the path up to the prompt. Informational: never fails the run.
+ */
+async function agentProbe(m, daemon) {
+  const out = { tab: false, clicks: [] };
+  out.before = (await rpc(daemon, "browser.agent.status"))?.result ?? null;
+  const url = "https://example.org/?oxidefox-agent-e2e";
+  let reply = null;
+  const act = rpc(daemon, "browser.agent.act", { agent: "e2e", open: url, actions: [{ action: "read", target: "n1" }], timeoutMs: 30000 }, 45000).then((r) => (reply = r));
+  const deadline = Date.now() + 32000;
+  while (reply === null && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const got = await m.send("WebDriver:GetWindowHandles").catch(() => null);
+    const handles = Array.isArray(got) ? got : Array.isArray(got?.value) ? got.value : [];
+    for (const handle of handles) {
+      await m.send("WebDriver:SwitchToWindow", { handle }).catch(() => {});
+      const here = await m.send("WebDriver:GetCurrentURL").catch(() => null);
+      if (!String(here?.value ?? here ?? "").includes("oxidefox-agent-e2e")) continue;
+      out.tab = true;
+      const clicked = await m.send("WebDriver:ExecuteScript", { script: CLICK_ALLOW, args: [] }).catch((err) => ({ value: `error: ${err.message.trim().slice(0, 80)}` }));
+      const value = String(clicked?.value ?? clicked);
+      if (out.clicks.at(-1) !== value) out.clicks.push(value);
+      break;
+    }
+  }
+  await act;
+  const result = reply?.result;
+  out.reply = result ? { ok: result.ok, optIn: result.optIn, reads: result.reads?.length ?? 0, denied: result.denied, allowed: result.allowed, injection: result.injection?.suspected ?? null } : (reply?.error ?? null);
+  out.after = (await rpc(daemon, "browser.agent.status"))?.result ?? null;
+  return out;
+}
+
+async function tour(port, daemon = null) {
   const results = { startPage: false, settings: false, hiddenOk: true, panels: [], shots: [] };
   mkdirSync(shotsDir, { recursive: true });
   const m = await Marionette.open(port, Date.now() + 60000);
@@ -349,6 +398,14 @@ async function tour(port) {
     await shot("03-web-page");
     // Global Privacy Control, as a web page sees it.
     results.gpcPage = await run("return navigator.globalPrivacyControl === true;");
+    if (daemon) {
+      try {
+        results.agent = await agentProbe(m, daemon);
+        console.log(`browser-e2e: agent on a real tab ${JSON.stringify(results.agent)}`);
+      } catch (err) {
+        console.log(`browser-e2e: agent probe unavailable (${err.message.trim()})`);
+      }
+    }
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });
@@ -705,7 +762,7 @@ try {
       }
     } else if (ok && marionettePort) {
       try {
-        const t = await tour(marionettePort);
+        const t = await tour(marionettePort, daemonPort);
         console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);
         if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
         if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");

@@ -367,6 +367,7 @@ function paintCaptures(captures) {
           "div",
           { class: "row" },
           el("button", { type: "button", onclick: () => navigator.clipboard.writeText(c.prompt) }, "Copy prompt"),
+          el("button", { type: "button", title: "Put this capture's prompt in the AI assistant's question box", onclick: () => assistant.prefill(c.prompt) }, "→ Assistant"),
           el("button", { type: "button", onclick: () => show(c, "m01 capture") }, "Show"),
           el("button", { type: "button", title: "Delete this capture", onclick: () => forget({ removeAt: c.at }) }, "Delete"),
         ),

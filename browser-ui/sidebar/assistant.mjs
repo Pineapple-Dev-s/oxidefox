@@ -19,7 +19,7 @@ import { PROVIDERS, SESSION_MINUTES, aiLabels, buildMessages, isLocalEndpoint, l
  * Mount the assistant into `root`.
  * @param {HTMLElement} root  an empty section
  * @param {{ send: (message: object) => Promise<any>, lang?: string, clipboard?: { writeText: (s: string) => Promise<void> } }} deps
- * @returns {{ refresh: () => Promise<void> }}
+ * @returns {{ refresh: () => Promise<void>, prefill: (text: string) => void }}
  */
 export function mountAssistant(root, { send, lang = "en", clipboard = globalThis.navigator?.clipboard }) {
   const doc = root.ownerDocument;
@@ -230,6 +230,14 @@ export function mountAssistant(root, { send, lang = "en", clipboard = globalThis
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run("ask");
   });
 
+  /** Put `text` (an m01 capture's prompt…) in the question box, to review before asking. */
+  function prefill(text) {
+    question.value = String(text ?? "").slice(0, 20000);
+    attach.checked = false;
+    root.scrollIntoView?.({ block: "start" });
+    question.focus();
+  }
+
   paintProvider();
-  return { refresh };
+  return { refresh, prefill };
 }

@@ -150,4 +150,10 @@ test("the sidebar assistant asks before using the key and before sending an inje
   await byText(root, "BUTTON", "Annuler").click();
   await again;
   assert.ok(!calls.includes("browser.ai.chat"), "nothing is sent after Cancel");
+
+  // An m01 capture goes to the question box, to be reviewed, not sent.
+  calls.length = 0;
+  ui.prefill("Rebuild this <button> in Tailwind");
+  assert.equal(all(root).find((n) => n.tagName === "TEXTAREA").value, "Rebuild this <button> in Tailwind");
+  assert.deepEqual(calls, []);
 });

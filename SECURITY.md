@@ -96,6 +96,11 @@ What OxideFox defends against, and what it does not:
   text never stored), shown and cleared in the settings.
 - Lowering protection is never silent: the CLI warns, `config diff` and the
   doctor show it, and the settings page asks before saving it.
+- Sensitive launcher calls (settings changes, the AI key, AI consent,
+  agents unblocked, backups, updates, profiles, the Tor hand-off) are
+  written to `audit.log` with the time and the outcome, never their
+  parameters (`oxidefox logs --audit`). Whoever can write that file can
+  edit it: it is a record for the user, not tamper-proof evidence.
 - `policies.json` disables engine updates, telemetry, studies and network
   prediction. Safe Browsing stays on (local hash lists, no remote verdict
   on downloads); see [docs/PRIVACY.md](docs/PRIVACY.md) for every

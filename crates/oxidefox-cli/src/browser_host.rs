@@ -1136,6 +1136,28 @@ fn options(key: &str) -> Option<Json> {
 
 impl HostMethods for BrowserHost {
     fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+        let result = self.route(method, params)?;
+        let dir = self.data_dir();
+        if crate::audit::is_sensitive(method) && dir.is_dir() && dir != Path::new("") {
+            crate::audit::record(&dir, method, result.as_ref().err().map(|e| e.0));
+        }
+        Some(result)
+    }
+
+    /// m10 always runs with the user's `agent_permissions`: a caller's own
+    /// `permissions` are replaced, so an agent cannot widen its access.
+    fn prepare_execute(&self, slot: &str, params: &Json) -> Option<Json> {
+        if slot != "m10" {
+            return None;
+        }
+        let rules = config::load(&self.config_file).config.agent_permissions;
+        Some(with_agent_permissions(params, &rules))
+    }
+}
+
+impl BrowserHost {
+    /// The answer to one host method, or `None` when it is not one.
+    fn route(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
         Some(match method {
             "browser.info" => {
                 let mut info = self.info.clone();
@@ -1192,16 +1214,6 @@ impl HostMethods for BrowserHost {
             "browser.users.duplicate" => self.users_duplicate(params),
             _ => return None,
         })
-    }
-
-    /// m10 always runs with the user's `agent_permissions`: a caller's own
-    /// `permissions` are replaced, so an agent cannot widen its access.
-    fn prepare_execute(&self, slot: &str, params: &Json) -> Option<Json> {
-        if slot != "m10" {
-            return None;
-        }
-        let rules = config::load(&self.config_file).config.agent_permissions;
-        Some(with_agent_permissions(params, &rules))
     }
 }
 
@@ -1645,7 +1657,7 @@ mod tests {
     fn every_browser_method_is_documented() {
         let api = include_str!("../../../docs/API.md");
         let source = include_str!("browser_host.rs");
-        let call = &source[source.find("impl HostMethods for BrowserHost").unwrap()..];
+        let call = &source[source.find("fn route(&self, method: &str").unwrap()..];
         let call = &call[..call.find("\n}\n").unwrap()];
         let mut count = 0;
         for line in call.lines() {

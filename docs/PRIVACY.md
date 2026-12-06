@@ -54,7 +54,8 @@ A SOCKS proxy (a VPN client's local proxy, or Tor's) resolves names itself:
 
 ## Where your data lives
 
-Everything (profile, settings, backups, the agent log) stays on this PC: in
+Everything (profile, settings, backups, the agent log, the audit log of
+sensitive calls in `audit.log`) stays on this PC: in
 `%LOCALAPPDATA%\OxideFox`, in the `data` folder of a portable copy, or in
 `$OXIDEFOX_HOME`. Nothing is synchronised.
 

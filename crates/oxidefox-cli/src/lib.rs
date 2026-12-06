@@ -26,6 +26,7 @@
 pub mod agent_bridge;
 pub mod agent_log;
 pub mod ai;
+pub mod audit;
 pub mod autoconfig;
 pub mod backup;
 pub mod browser_host;

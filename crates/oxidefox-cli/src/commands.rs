@@ -1866,11 +1866,16 @@ pub fn tail_lines(text: &str, count: usize) -> Vec<&str> {
 /// launch log (`launch.log` in the data folder), the first thing to read
 /// when OxideFox does not start.
 pub fn cmd_logs(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--path"]) {
+    let (flags, _) = match parse_flags(rest, &["--path", "--audit"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
-    let log = launch::data_dir(&env_var).join("launch.log");
+    let audit = flag(&flags, "--audit").is_some();
+    let log = launch::data_dir(&env_var).join(if audit {
+        oxidefox_cli::audit::FILE
+    } else {
+        "launch.log"
+    });
     if flag(&flags, "--path").is_some() {
         println!("{}", log.display());
         return ExitCode::SUCCESS;
@@ -1880,6 +1885,17 @@ pub fn cmd_logs(rest: &[String]) -> ExitCode {
         Some(Ok(n)) => n,
         Some(Err(_)) => return usage_error("--lines needs a number"),
     };
+    if audit {
+        let lines = oxidefox_cli::audit::read(&launch::data_dir(&env_var), count);
+        println!("== {} ==", log.display());
+        if lines.is_empty() {
+            println!("no sensitive call recorded yet");
+        }
+        for line in lines {
+            println!("{line}");
+        }
+        return ExitCode::SUCCESS;
+    }
     match fs::read(&log) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);

@@ -145,7 +145,7 @@ cargo run -q -p oxidefox-cli --offline -- launch -- https://example.org   # engi
 4. Loads the HUD from the profile (unbranded engine) or installs it over RDP (branded Firefox).
 5. Waits for the browser to exit, and starts it again when the settings page asked for a restart.
 
-A second launch while OxideFox runs opens a new window in the running browser (links from other apps included). `oxidefox-cli open <url>` does the same from a terminal, and `oxidefox-cli logs` prints the end of the launch log.
+A second launch while OxideFox runs opens a new window in the running browser (links from other apps included). `oxidefox-cli open <url>` does the same from a terminal, and `oxidefox-cli logs` prints the end of the launch log (`--audit`: the audit log of sensitive calls — settings changes, AI key, agents unblocked, backups, updates, profiles — with time and outcome, never their parameters).
 
 ### Troubleshooting (Windows)
 

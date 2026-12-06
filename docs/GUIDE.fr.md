@@ -234,6 +234,10 @@ réglages vous le demande.
   les ports publiés par Docker rejoignent le radar des serveurs. Alt+K →
   *Docker Containers* donne le résumé. Tout est en lecture seule, et Docker
   ou Git absent donne un message, jamais un blocage (3 secondes au plus).
+- **Retrouver un onglet ou une page** : Alt+K puis `#` suivi de quelques
+  mots (`#facture edf`) cherche dans les onglets ouverts, les marque-pages
+  et l'historique, sans rien envoyer en ligne ; Entrée bascule sur l'onglet
+  ou ouvre la page.
 
 ## 6. Agents IA
 

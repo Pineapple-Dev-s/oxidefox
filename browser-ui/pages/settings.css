@@ -458,6 +458,12 @@ fieldset[id] {
   width: 15em;
 }
 
+/* Engine pages: the page list next to its Open button. */
+.row .buttons select#engine-page {
+  width: auto;
+  min-width: 12em;
+}
+
 /* A setting that takes effect without a restart. */
 /* The Maximum blocker's lists, folded under its row. */
 .row details.lists {

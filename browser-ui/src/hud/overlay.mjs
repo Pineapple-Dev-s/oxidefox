@@ -269,9 +269,11 @@ export function createOverlay(doc) {
    * Open the m11 command bar; `onRun` receives the chosen command id (and,
    * for `search-with`, the typed query). `?` or `@` lists the keyword
    * engines; `@gh words` or `!w words` searches one.
-   * @param {{ onRun: (commandId: string, params?: object) => void, recent?: string[] }} options
+   * Text that matches no command (or starts with `#`) searches open tabs,
+   * bookmarks and history through `localSearch`.
+   * @param {{ onRun: (commandId: string, params?: object) => void, recent?: string[], localSearch?: (query: string) => Promise<object[]> }} options
    */
-  function commandBar({ onRun, recent = [] }) {
+  function commandBar({ onRun, recent = [], localSearch = null }) {
     ensure();
     if (barEl) {
       closeBar();
@@ -279,7 +281,7 @@ export function createOverlay(doc) {
     }
     const bar = new CommandBar(orderByRecent(COMMANDS, recent));
     bar.open();
-    const input = h(doc, "input", { type: "text", placeholder: "Type a command, or ? for search engines…  (↑↓ Enter Esc)", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
+    const input = h(doc, "input", { type: "text", placeholder: "Type a command, # to search tabs, bookmarks and history, ? for search engines…", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
     const list = h(doc, "ul", { role: "listbox" });
     const foot = h(doc, "div", { class: "foot" });
     // Search mode: what keywordQuery() made of the input, and its active row.
@@ -320,8 +322,57 @@ export function createOverlay(doc) {
       input.dispatchEvent(new Event("input"));
       input.focus();
     };
+    // Local mode: open tabs, bookmarks and history matching the input.
+    let local = null;
+    let localActive = 0;
+    let localQuery = "";
+    const KIND = { tab: "tab", bookmark: "bookmark", history: "history" };
+    const paintLocal = () => {
+      const rows = local ?? [];
+      localActive = Math.min(Math.max(0, localActive), Math.max(0, rows.length - 1));
+      list.replaceChildren(
+        ...(rows.length === 0
+          ? [h(doc, "li", { class: "empty" }, local === null ? "Searching tabs, bookmarks and history…" : "Nothing in your tabs, bookmarks or history. Try @keyword words to search the web.")]
+          : rows.map((row, i) =>
+              h(
+                doc,
+                "li",
+                { class: i === localActive ? "active" : "", role: "option", "aria-selected": i === localActive ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => runLocal(i) },
+                h(doc, "span", {}, row.title),
+                h(doc, "span", { class: "muted" }, String(row.url).replace(/^https?:\/\/(www\.)?/, "").slice(0, 80)),
+                h(doc, "span", { class: "cat" }, KIND[row.kind] ?? row.kind),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      foot.replaceChildren(h(doc, "span", {}, "Enter switches to the tab or opens the page"), h(doc, "span", {}, "# searches tabs · bookmarks · history"));
+    };
+    const runLocal = (i) => {
+      const row = (local ?? [])[i];
+      if (!row) return;
+      closeBar();
+      onRun("open-local", { kind: row.kind, tabId: row.tabId, url: row.url });
+    };
+    const wantsLocal = (value) => Boolean(localSearch) && (value.startsWith("#") || (bar.matches.length === 0 && value.trim().length >= 2));
+    const startLocal = (value) => {
+      localQuery = value;
+      local = null;
+      localActive = 0;
+      paintLocal();
+      Promise.resolve(localSearch(value))
+        .then((rows) => {
+          if (localQuery !== value || !barEl) return;
+          local = Array.isArray(rows) ? rows : [];
+          paintLocal();
+        })
+        .catch(() => {
+          local = [];
+          if (barEl) paintLocal();
+        });
+    };
     const paint = () => {
       if (search) return paintSearch();
+      if (localQuery) return paintLocal();
       const model = renderModel(bar);
       list.replaceChildren(
         ...(model.emptyState
@@ -356,7 +407,11 @@ export function createOverlay(doc) {
     input.addEventListener("input", () => {
       search = keywordQuery(input.value);
       searchActive = 0;
-      if (!search) bar.setQuery(input.value);
+      localQuery = "";
+      if (!search) {
+        bar.setQuery(input.value.startsWith("#") ? "" : input.value);
+        if (wantsLocal(input.value)) return startLocal(input.value);
+      }
       paint();
     });
     input.addEventListener("keydown", (e) => {
@@ -364,6 +419,12 @@ export function createOverlay(doc) {
       if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape"].includes(e.key)) {
         e.preventDefault();
         if (e.key === "Escape") return closeBar();
+        if (localQuery) {
+          if (e.key === "Enter") return runLocal(localActive);
+          const last = (local ?? []).length - 1;
+          localActive = e.key === "Home" ? 0 : e.key === "End" ? last : localActive + (e.key === "ArrowDown" ? 1 : -1);
+          return paintLocal();
+        }
         if (search) {
           if (e.key === "Enter") return runSearch(searchActive);
           const last = searchRows().length - 1;

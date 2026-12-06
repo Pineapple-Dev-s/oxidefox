@@ -580,11 +580,25 @@ pub fn with_proxy(command: &mut Command) {
     }
 }
 
+/// curl's `--limit-rate` value for `update_speed_limit` (KB/s; 0: none).
+pub fn rate_limit_arg(kilobytes_per_second: u16) -> Option<String> {
+    (kilobytes_per_second > 0).then(|| format!("{kilobytes_per_second}k"))
+}
+
 /// Download `url` into `dest`, resuming a partial file (`curl -C -`); a
 /// call to [`cancel`] stops it within a quarter of a second.
 pub fn download(url: &str, dest: &Path) -> io::Result<()> {
+    download_limited(url, dest, 0)
+}
+
+/// [`download`] at most `limit_kbs` KB/s (0: as fast as the network goes),
+/// so a background update leaves the bandwidth to the pages.
+pub fn download_limited(url: &str, dest: &Path, limit_kbs: u16) -> io::Result<()> {
     let mut command = system_tool("curl");
     with_proxy(&mut command);
+    if let Some(rate) = rate_limit_arg(limit_kbs) {
+        command.arg("--limit-rate").arg(rate);
+    }
     let mut child = command
         .args([
             "-fsSL",
@@ -749,7 +763,18 @@ pub fn stage(
     data_dir: &Path,
     log: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
-    let out = stage_inner(release, data_dir, log);
+    stage_limited(release, data_dir, log, 0)
+}
+
+/// [`stage`] with the download held to `limit_kbs` KB/s (the background
+/// update and `update_speed_limit`; 0: no limit).
+pub fn stage_limited(
+    release: &Release,
+    data_dir: &Path,
+    log: &mut dyn FnMut(&str),
+    limit_kbs: u16,
+) -> Result<PathBuf, String> {
+    let out = stage_inner(release, data_dir, log, limit_kbs);
     match &out {
         Ok(_) => record(
             data_dir,
@@ -767,6 +792,7 @@ fn stage_inner(
     release: &Release,
     data_dir: &Path,
     log: &mut dyn FnMut(&str),
+    limit_kbs: u16,
 ) -> Result<PathBuf, String> {
     let dir = update_dir(data_dir);
     let _ = fs::remove_dir_all(dir.join("staged"));
@@ -793,7 +819,10 @@ fn stage_inner(
         } else if have > 0 {
             log(&format!("resuming at {} MB", have / (1 << 20)));
         }
-        download(&release.url, &archive).map_err(|e| e.to_string())?;
+        if limit_kbs > 0 {
+            log(&format!("limited to {limit_kbs} KB/s (update_speed_limit)"));
+        }
+        download_limited(&release.url, &archive, limit_kbs).map_err(|e| e.to_string())?;
     }
     if let Some(sums_url) = &release.sums_url {
         let sums = fetch(sums_url, None).map_err(|e| e.to_string())?;
@@ -1039,6 +1068,16 @@ mod tests {
             None
         );
         assert_eq!(proxy_from_reg(""), None);
+    }
+
+    #[test]
+    fn the_background_download_can_be_held_to_a_speed() {
+        assert_eq!(rate_limit_arg(0), None);
+        assert_eq!(rate_limit_arg(500).as_deref(), Some("500k"));
+        let source = include_str!("update.rs");
+        let code = &source[..source.find("#[cfg(test)]").unwrap()];
+        assert!(code.contains("\"--limit-rate\""));
+        assert!(include_str!("browser_host.rs").contains("update::stage_limited("));
     }
 
     #[test]

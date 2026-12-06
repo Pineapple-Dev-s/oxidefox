@@ -67,6 +67,11 @@ export const MSG = Object.freeze({
    * `unblock: "name"` let a blocked agent ask again.
    */
   AGENTS: "oxidefox:agents",
+  /**
+   * content (command bar) → background: open tabs, bookmarks and history
+   * matching `{ query }` → `{ results: [{ kind, title, url, tabId? }] }`.
+   */
+  LOCAL_SEARCH: "oxidefox:local-search",
 });
 
 /**
@@ -133,6 +138,8 @@ export const PLAN = Object.freeze({
   "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
   "search-with": { where: WHERE.BACKGROUND, slot: "m11" },
   "copy-page-markdown": { where: WHERE.BACKGROUND, slot: "m10" },
+  // A local search result picked in the command bar (not listed itself).
+  "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
 });
 

@@ -19,6 +19,7 @@ import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
+import { rankLocal, openableUrl } from "./local-search.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -498,6 +499,19 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: found.url, ...(tab?.index != null ? { index: tab.index + 1 } : {}) });
         return ok({ command: id, engine: found.name, openedTab: created?.id ?? null });
       }
+      case "open-local": {
+        // A local search result: switch to the open tab, or open the
+        // bookmark / history address (web, file or FTP only).
+        const tabId = Number(params?.tabId);
+        if (Number.isInteger(tabId) && params?.kind === "tab") {
+          const target = await browser.tabs.update(tabId, { active: true });
+          if (target?.windowId !== undefined) await browser.windows?.update?.(target.windowId, { focused: true });
+          return ok({ command: id, tab: tabId });
+        }
+        if (!openableUrl(params?.url)) return fail("only web, file and FTP addresses open from the local search");
+        const created = await browser.tabs.create({ url: params.url, ...(tab?.index != null ? { index: tab.index + 1 } : {}) });
+        return ok({ command: id, openedTab: created?.id ?? null });
+      }
       case "duplicate-tab": {
         if (tab?.id == null) return fail("no tab to duplicate");
         const copy = await browser.tabs.duplicate(tab.id);
@@ -603,6 +617,8 @@ export function createBackground(browser, deps = {}) {
         return activeTab().then((tab) =>
           sendToPage(tab, "page-markdown", { copy: false }).then((reply) => (reply?.ok === false ? reply : { ...reply, title: tab?.title ?? "", url: tab?.url ?? "" })),
         );
+      case MSG.LOCAL_SEARCH:
+        return localSearch(String(message.query ?? "")).then((results) => ({ ok: true, results }));
       case MSG.SHOW_TAB:
         // An agent prompt is about to show in this page: bring it forward.
         if (!sender.tab) return Promise.resolve(fail("no tab"));
@@ -932,6 +948,22 @@ export function createBackground(browser, deps = {}) {
   }
 
   /**
+   * Open tabs, bookmarks and history matching `query` (the command bar's
+   * local search; nothing leaves the computer).
+   * @param {string} query
+   */
+  async function localSearch(query) {
+    const text = query.replace(/^#/, "").trim().slice(0, 200);
+    if (!text) return [];
+    const [tabs, bookmarks, history] = await Promise.all([
+      browser.tabs?.query?.({})?.catch?.(() => []) ?? [],
+      browser.bookmarks?.search?.(text)?.catch?.(() => []) ?? [],
+      browser.history?.search?.({ text, maxResults: 40, startTime: 0 })?.catch?.(() => []) ?? [],
+    ]);
+    return rankLocal(text, { tabs, bookmarks, history });
+  }
+
+  /**
    * `history_days` and `ua_compat` from the launcher (storage.managed).
    * @returns {Promise<{ historyDays: number, uaCompat: string[] }>}
    */
@@ -1092,7 +1124,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

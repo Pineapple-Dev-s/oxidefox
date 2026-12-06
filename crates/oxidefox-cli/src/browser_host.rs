@@ -812,10 +812,9 @@ impl BrowserHost {
         let download = Arc::clone(&self.download);
         let data = self.update_home();
         crate::update::clear_cancel();
-        let stable_only = crate::config::load(&crate::config::config_path(&self.data_dir()))
-            .config
-            .update_channel
-            == "stable";
+        let saved = crate::config::load(&crate::config::config_path(&self.data_dir())).config;
+        let stable_only = saved.update_channel == "stable";
+        let limit_kbs = saved.update_speed_limit;
         let set = move |state: &str, message: String| {
             if let Ok(mut g) = shared.lock() {
                 *g = (state.to_string(), message);
@@ -833,7 +832,8 @@ impl BrowserHost {
                         }
                         set("downloading", release.tag.clone());
                         let mut ignore = |_: &str| {};
-                        match crate::update::stage(&release, &data, &mut ignore) {
+                        match crate::update::stage_limited(&release, &data, &mut ignore, limit_kbs)
+                        {
                             Ok(_) => set("ready", release.tag),
                             Err(err) if err == crate::update::CANCELLED => {
                                 set("cancelled", String::new())

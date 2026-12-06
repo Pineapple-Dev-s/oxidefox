@@ -184,6 +184,7 @@ export function boot(env = {}) {
       const recent = saved?.[RECENT_KEY] ?? [];
       ui.commandBar({
         recent,
+        localSearch: (query) => send({ type: MSG.LOCAL_SEARCH, query }).then((reply) => reply?.results ?? []),
         onRun: (command, params) => {
           store?.set({ [RECENT_KEY]: rememberCommand(recent, command) }).catch(() => {});
           send({ type: MSG.RUN, command, params }).then((reply) => {

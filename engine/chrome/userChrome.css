@@ -167,3 +167,100 @@ toolbarbutton:focus-visible,
 :root[privatebrowsingmode="temporary"] #navigator-toolbox {
   border-top: 2px solid #a855f7 !important;
 }
+
+/* ---- Menus and panels ----
+   Popups (main menu, downloads, bookmarks, extensions) on the same canvas
+   as the toolbars, with the accent for the primary button. */
+:root {
+  --arrowpanel-background: var(--ox-carbon) !important;
+  --arrowpanel-color: var(--ox-titanium) !important;
+  --arrowpanel-border-color: var(--ox-hairline) !important;
+  --panel-separator-color: var(--ox-hairline) !important;
+  --button-primary-bgcolor: var(--ox-accent, var(--ox-rust)) !important;
+  --button-primary-color: var(--ox-on-accent, var(--ox-obsidian)) !important;
+  --toolbar-bgcolor: var(--ox-obsidian) !important;
+  --toolbar-color: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill-attention: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+menupopup,
+panel {
+  --panel-background: var(--ox-carbon) !important;
+  --panel-color: var(--ox-titanium) !important;
+  --panel-border-color: var(--ox-hairline) !important;
+}
+
+/* ---- Toolbar icons ----
+   One stroke colour for every icon, the accent while hovered or active
+   (a download in progress, a blocked pop-up…). */
+toolbarbutton .toolbarbutton-icon {
+  fill: var(--ox-titanium) !important;
+}
+
+toolbarbutton:hover .toolbarbutton-icon,
+toolbarbutton[open="true"] .toolbarbutton-icon,
+toolbarbutton[checked="true"] .toolbarbutton-icon,
+#downloads-button[progress] .toolbarbutton-icon {
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Downloads panel ----
+   The progress bar in the accent, a finished download in green, a failed
+   one in amber; file names stay readable on the dark canvas. */
+#downloadsPanel {
+  --panel-background: var(--ox-carbon) !important;
+}
+
+#downloadsListBox richlistitem {
+  border-bottom: 1px solid var(--ox-hairline) !important;
+}
+
+#downloadsListBox richlistitem[selected] {
+  background: var(--ox-hairline) !important;
+}
+
+.downloadProgress::-moz-progress-bar {
+  background-color: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+.downloadProgress {
+  background-color: var(--ox-hairline) !important;
+  border: none !important;
+}
+
+richlistitem[state="1"] .downloadDetails {
+  color: var(--ox-green) !important;
+}
+
+richlistitem[state="2"] .downloadDetails,
+richlistitem[state="3"] .downloadDetails {
+  color: var(--ox-amber) !important;
+}
+
+/* ---- Bookmarks toolbar ----
+   Folders get the accent on their icon so they stand out from links; every
+   item is a flat pill on hover. */
+#PersonalToolbar {
+  background: var(--ox-obsidian) !important;
+  border-bottom: 1px solid var(--ox-hairline) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item {
+  border-radius: 6px !important;
+  padding-inline: 6px !important;
+  color: var(--ox-titanium) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item:hover {
+  background: var(--ox-hairline) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item[container] .toolbarbutton-icon {
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+  -moz-context-properties: fill;
+}
+
+#PlacesToolbarItems > .bookmark-item[container] .toolbarbutton-text {
+  font-weight: 600;
+}

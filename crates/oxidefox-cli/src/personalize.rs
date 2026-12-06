@@ -1319,6 +1319,27 @@ pub fn content_palette_css(config: &Config) -> String {
     )
 }
 
+/// The name of an extra OxideFox profile (Perso, Travail…) as a badge in
+/// the accent colour at the start of the navigation bar, so two profile
+/// windows side by side are never confused. The main profile has none.
+/// Profile names are letters, digits, `-` and `_` only (see
+/// `launch::valid_user_name`), so they are safe inside a CSS string.
+pub fn profile_badge_css(user: Option<&str>) -> String {
+    let Some(name) = user.filter(|n| {
+        !n.is_empty()
+            && n.chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    }) else {
+        return String::new();
+    };
+    format!(
+        "\n/* ==== Profile badge — generated at launch (profile: {name}) ==== */\n\
+         #nav-bar::before {{\n  content: \"{name}\";\n  align-self: center;\n  margin-inline: 6px 2px;\n  padding: 2px 8px;\n  \
+         border-radius: 6px;\n  background: var(--ox-accent, var(--ox-rust));\n  color: var(--ox-on-accent, #09090b);\n  \
+         font: 600 11px ui-monospace, \"SF Mono\", Menlo, Consolas, monospace;\n  letter-spacing: 0.02em;\n}}\n"
+    )
+}
+
 /// The palette block appended to `userChrome.css`.
 pub fn palette_css(config: &Config) -> String {
     let accent = &config.accent;
@@ -2043,6 +2064,16 @@ mod tests {
         assert!(js.contains("user_pref(\"general.useragent.locale\", \"fr \\\"x\\\"\");"));
         let last = js.rfind("browser.startup.page").unwrap();
         assert!(js[last..].starts_with("browser.startup.page\", 0);"));
+    }
+
+    #[test]
+    fn extra_profiles_get_a_badge() {
+        assert_eq!(profile_badge_css(None), "");
+        assert_eq!(profile_badge_css(Some("bad\"name")), "");
+        let css = profile_badge_css(Some("Travail"));
+        assert!(css.contains("#nav-bar::before"));
+        assert!(css.contains("content: \"Travail\""));
+        assert_eq!(css.matches('{').count(), css.matches('}').count());
     }
 
     #[test]

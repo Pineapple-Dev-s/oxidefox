@@ -227,7 +227,13 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
         (root.join("user.js"), user_js(options)),
         (
             root.join("chrome/userChrome.css"),
-            user_chrome_css(&options.config),
+            format!(
+                "{}{}",
+                user_chrome_css(&options.config),
+                personalize::profile_badge_css(
+                    crate::launch::current_user(&|name| std::env::var(name).ok()).as_deref()
+                )
+            ),
         ),
         (
             root.join("chrome/userContent.css"),

@@ -567,6 +567,23 @@ fn timed<T>(
     out
 }
 
+/// File, next to the settings, that holds the daemon's client token while
+/// `daemon_token` is on (`oxidefox call` reads it).
+pub const DAEMON_TOKEN_FILE: &str = "daemon-token.txt";
+
+/// Write `text` to `path`, readable by the current user only on Unix (on
+/// Windows the per-user data folder already keeps other users out).
+fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    io::Write::write_all(&mut options.open(path)?, text.as_bytes())
+}
+
 /// Ping a daemon on `127.0.0.1:port` with the line protocol.
 pub fn daemon_answers(port: u16) -> bool {
     use std::io::{BufRead, BufReader, Write};
@@ -682,6 +699,7 @@ pub fn serve_in_background(
     vault_file: Option<PathBuf>,
     traps_file: Option<PathBuf>,
     gate: Option<oxidefox_daemon::server::ExtensionGate>,
+    client_token: Option<String>,
 ) -> io::Result<DaemonHandle> {
     let listener = bind_loopback(port)?;
     let mut server = Server::with_config(
@@ -702,6 +720,9 @@ pub fn serve_in_background(
     }
     if let Some(gate) = gate {
         server = server.with_extension_gate(gate);
+    }
+    if let Some(token) = client_token {
+        server = server.with_client_token(token);
     }
     let handle = DaemonHandle(server.clone());
     thread::Builder::new()
@@ -1073,6 +1094,18 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             let errors = config
                 .keep_error_log
                 .then(|| config_file.with_file_name("errors.json"));
+            // A fresh client token at each launch, when the user asked
+            // for one; scripts read it from daemon-token.txt.
+            let token_file = config_file.with_file_name(DAEMON_TOKEN_FILE);
+            let token = if config.daemon_token {
+                let token = crate::agent_bridge::new_secret();
+                write_private(&token_file, &token)
+                    .map_err(|err| format!("could not write {}: {err}", token_file.display()))?;
+                Some(token)
+            } else {
+                let _ = fs::remove_file(&token_file);
+                None
+            };
             _daemon = Some(
                 serve_in_background(
                     daemon_port,
@@ -1080,6 +1113,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                     Some(vault),
                     errors,
                     Some(hud_gate(profile_dir.clone())),
+                    token,
                 )
                 .map_err(|err| {
                     format!("could not serve the daemon on port {daemon_port}: {err}")
@@ -1817,7 +1851,7 @@ mod tests {
             .unwrap()
             .port();
         assert!(!daemon_answers(port));
-        let _daemon = serve_in_background(port, None, None, None, None).unwrap();
+        let _daemon = serve_in_background(port, None, None, None, None, None).unwrap();
         assert!(daemon_answers(port));
     }
 }

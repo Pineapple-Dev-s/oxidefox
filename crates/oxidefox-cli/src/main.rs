@@ -24,7 +24,7 @@
 
 mod commands;
 
-use oxidefox_cli::{profile, rdp};
+use oxidefox_cli::{config, launch, profile, rdp};
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, TcpStream};
@@ -360,8 +360,8 @@ const USAGE: &[&str] = &[
     "  oxidefox capabilities",
     "  oxidefox profile-build <target-dir> [--extension <dir> | --no-extension] [--config <config.json>]",
     "                         [--daemon-port <n>] [--rdp-port <n>]",
-    "  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]...",
-    "  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>]",
+    "  oxidefox serve [--port <n>] [--bind <loopback-ip>] [--allow-origin <origin>]... [--token <t>]",
+    "  oxidefox call <method> [json-params] [--port <n>] [--wait <secs>] [--token <t>]",
     "  oxidefox install-addon [extension-dir] [--rdp-port <n>] [--wait <secs>]",
     "  oxidefox exec <slot> [json-params]   run a slot in-process, print JSON",
     "  oxidefox launch [--gecko <firefox>] [--profile <dir>] [--extension <dir>] [--config <file>]",
@@ -691,13 +691,16 @@ fn cmd_serve(rest: &[String]) -> ExitCode {
         registry.len()
     );
     let _ = std::io::stdout().flush();
-    let server = Server::with_config(
+    let mut server = Server::with_config(
         registry,
         ServerConfig {
             port,
             allowed_origins,
         },
     );
+    if let Some(token) = flag(&flags, "--token") {
+        server = server.with_client_token(token.to_string());
+    }
     match server.serve(listener) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -712,8 +715,6 @@ const CONNECT_RETRY: Duration = Duration::from_millis(100);
 /// How long a single JSON-RPC call may take (a capability can be slow).
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Send one line-protocol request to `127.0.0.1:port`, retrying the connect
-/// until `wait` has elapsed.
 /// How long to wait for `method`'s answer: an agent's request waits for the
 /// user (`timeoutMs`, 120 s by default) plus a margin.
 fn call_timeout(method: &str, params: &Json) -> Duration {
@@ -727,7 +728,31 @@ fn call_timeout(method: &str, params: &Json) -> Duration {
     Duration::from_millis(ms) + Duration::from_secs(10)
 }
 
-fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<Json, String> {
+/// The client token the running browser wrote (`daemon_token` on), if any.
+fn daemon_token(flags: &[(String, String)]) -> Option<String> {
+    if let Some(token) = flag(flags, "--token") {
+        return Some(token.to_string());
+    }
+    let env = |name: &str| std::env::var(name).ok();
+    let file = flag(flags, "--config")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| config::config_path(&launch::data_dir(&env)))
+        .with_file_name(launch::DAEMON_TOKEN_FILE);
+    std::fs::read_to_string(file)
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+/// Send one line-protocol request to `127.0.0.1:port`, retrying the connect
+/// until `wait` has elapsed; with `token`, authenticate first.
+fn call_daemon(
+    port: u16,
+    method: &str,
+    params: Json,
+    wait: Duration,
+    token: Option<&str>,
+) -> Result<Json, String> {
     let start = Instant::now();
     let stream = loop {
         match TcpStream::connect(("127.0.0.1", port)) {
@@ -746,13 +771,31 @@ fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<
         ("params", params),
     ]);
     let mut writer = stream.try_clone().map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    if let Some(token) = token {
+        let auth = Json::obj(vec![
+            ("jsonrpc", Json::String("2.0".into())),
+            ("id", Json::Number(0.0)),
+            ("method", Json::String("auth".into())),
+            (
+                "params",
+                Json::obj(vec![("token", Json::String(token.into()))]),
+            ),
+        ]);
+        writer
+            .write_all(format!("{}\n", auth).as_bytes())
+            .map_err(|e| e.to_string())?;
+        reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if !line.contains("authorized") {
+            return Json::parse(line.trim()).map_err(|e| format!("bad reply: {e}"));
+        }
+        line.clear();
+    }
     writer
         .write_all(format!("{}\n", request).as_bytes())
         .map_err(|e| e.to_string())?;
-    let mut line = String::new();
-    BufReader::new(stream)
-        .read_line(&mut line)
-        .map_err(|e| e.to_string())?;
+    reader.read_line(&mut line).map_err(|e| e.to_string())?;
     Json::parse(line.trim()).map_err(|e| format!("bad reply: {e}"))
 }
 
@@ -778,7 +821,8 @@ fn cmd_call(rest: &[String]) -> ExitCode {
         (Ok(p), Ok(w)) => (p, w),
         (Err(err), _) | (_, Err(err)) => return usage_error(&err),
     };
-    match call_daemon(port, method, params, wait) {
+    let token = daemon_token(&flags);
+    match call_daemon(port, method, params, wait, token.as_deref()) {
         Ok(reply) => {
             if let Some(error) = reply.get("error") {
                 eprintln!("{error}");
@@ -961,7 +1005,7 @@ mod tests {
         std::thread::spawn(move || {
             let _ = server.serve(listener);
         });
-        let reply = call_daemon(port, "ping", Json::Null, Duration::from_secs(2)).unwrap();
+        let reply = call_daemon(port, "ping", Json::Null, Duration::from_secs(2), None).unwrap();
         assert_eq!(reply["result"], Json::String("pong".into()));
     }
 }

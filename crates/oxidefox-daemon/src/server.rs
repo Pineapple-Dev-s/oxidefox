@@ -36,6 +36,9 @@ pub const ERR_METHOD_NOT_FOUND: i64 = -32601;
 pub const ERR_INVALID_PARAMS: i64 = -32602;
 /// The daemon is stopping ([`Server::drain`]) and takes no new request.
 pub const ERR_SHUTTING_DOWN: i64 = -32000;
+/// A non-browser client did not present the client token
+/// ([`Server::with_client_token`]).
+pub const ERR_UNAUTHORIZED: i64 = -32001;
 
 /// The default daemon port (`oxidefox serve`, the HUD, and the launcher).
 pub const DEFAULT_PORT: u16 = 9477;
@@ -284,6 +287,7 @@ pub struct Server {
     traps_file: Option<Arc<TrapsFile>>,
     extension_gate: Option<ExtensionGate>,
     subscribers: Arc<Mutex<Vec<Subscriber>>>,
+    client_token: Option<Arc<String>>,
 }
 
 /// The write side of a WebSocket, shared by its connection loop and the
@@ -430,6 +434,7 @@ impl Server {
             traps_file: None,
             extension_gate: None,
             subscribers: Arc::new(Mutex::new(Vec::new())),
+            client_token: None,
             state: DaemonState::default(),
         }
     }
@@ -579,6 +584,33 @@ impl Server {
             unpinned: Vec::new(),
             recent: a.strings("recent").unwrap_or_default(),
         })
+    }
+
+    /// Require `token` from every client that is not an allowed extension:
+    /// HTTP and WebSocket clients send `Authorization: Bearer <token>` (or
+    /// `?token=<token>` on the upgrade URL), line clients send
+    /// `{"method":"auth","params":{"token":…}}` first. `GET /health` stays
+    /// open (liveness only). Without a token, loopback clients need none.
+    pub fn with_client_token(mut self, token: String) -> Self {
+        self.client_token = (!token.is_empty()).then(|| Arc::new(token));
+        self
+    }
+
+    /// Whether `presented` matches the client token (always, without one).
+    /// The comparison takes the same time whatever the first difference.
+    fn token_ok(&self, presented: Option<&str>) -> bool {
+        let Some(token) = &self.client_token else {
+            return true;
+        };
+        let Some(given) = presented else {
+            return false;
+        };
+        let (a, b) = (token.as_bytes(), given.as_bytes());
+        let mut diff = a.len() ^ b.len();
+        for (i, x) in a.iter().enumerate() {
+            diff |= (*x ^ b.get(i).copied().unwrap_or(0)) as usize;
+        }
+        diff == 0
     }
 
     /// Register a WebSocket for the notifications of `topics` (unknown
@@ -1030,9 +1062,50 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     Stats::bump(&server.stats.line);
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
+    let mut authorized = server.client_token.is_none();
     loop {
         let trimmed = line.trim();
-        if !trimmed.is_empty() {
+        if !trimmed.is_empty() && !authorized {
+            // The first message must carry the client token.
+            let doc = Json::parse(trimmed).ok();
+            let id = doc
+                .as_ref()
+                .and_then(|d| d.get("id"))
+                .and_then(Json::as_number)
+                .map_or(0, |n| n as u64);
+            let token = doc
+                .as_ref()
+                .filter(|d| {
+                    d.get("method")
+                        .and_then(Json::as_string)
+                        .map(String::as_str)
+                        == Some("auth")
+                })
+                .and_then(|d| d.get("params"))
+                .and_then(|p| p.get("token"))
+                .and_then(Json::as_string)
+                .cloned();
+            let method = doc
+                .as_ref()
+                .and_then(|d| d.get("method"))
+                .and_then(Json::as_string)
+                .cloned()
+                .unwrap_or_default();
+            let reply = if method == "ping" {
+                // Liveness stays open, like GET /health.
+                RpcResponse::ok(id, Json::String("pong".into()))
+            } else if server.token_ok(token.as_deref()) {
+                authorized = true;
+                RpcResponse::ok(id, Json::obj(vec![("authorized", Json::Bool(true))]))
+            } else {
+                RpcResponse::err(id, ERR_UNAUTHORIZED, "send {\"method\":\"auth\",\"params\":{\"token\":…}} first (the client token is in daemon-token.txt)")
+            };
+            stream.write_all(format!("{}\n", reply.to_json()).as_bytes())?;
+            stream.flush()?;
+            if !authorized && method != "ping" {
+                break;
+            }
+        } else if !trimmed.is_empty() {
             pacer.pace();
             let out = format!("{}\n", server.handle_text(trimmed));
             stream.write_all(out.as_bytes())?;
@@ -1087,6 +1160,27 @@ fn handle_http(
             &mut stream,
             "403 Forbidden",
             "this extension may not use the daemon",
+        );
+    }
+
+    // Non-browser clients present the client token, when there is one.
+    let presented = head
+        .header("authorization")
+        .and_then(|v| v.strip_prefix("Bearer ").map(str::trim))
+        .map(str::to_string)
+        .or_else(|| {
+            head.path
+                .split_once('?')
+                .and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("token=")))
+                .map(str::to_string)
+        });
+    let health =
+        head.method == "GET" && matches!(head.path.split('?').next(), Some("/health") | Some("/"));
+    if !from_extension && !health && !server.token_ok(presented.as_deref()) {
+        return respond(
+            &mut stream,
+            "401 Unauthorized",
+            "send Authorization: Bearer <token> (the client token is in daemon-token.txt)",
         );
     }
 
@@ -2140,6 +2234,68 @@ mod tests {
         assert!(plain.contains("needs a WebSocket"), "{plain}");
         drop(reader);
         drop(stream);
+    }
+
+    #[test]
+    fn a_client_token_guards_non_browser_clients() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = server().with_client_token("s3cret-token".into());
+        let serving = srv.clone();
+        thread::spawn(move || {
+            let _ = serving.serve(listener);
+        });
+        let http = |extra: &str| {
+            let mut s = TcpStream::connect(addr).unwrap();
+            let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+            write!(
+                s,
+                "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        assert!(http("").starts_with("HTTP/1.1 401"), "no token");
+        assert!(http("Authorization: Bearer wrong\r\n").starts_with("HTTP/1.1 401"));
+        assert!(http("Authorization: Bearer s3cret-token\r\n").contains("pong"));
+        // The HUD (an allowed extension) needs no token.
+        assert!(http("Origin: moz-extension://abc\r\n").contains("pong"));
+        // Line clients authenticate first; a wrong token closes the line.
+        let line = |first: &str| {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(
+                format!("{first}\n{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}}\n")
+                    .as_bytes(),
+            )
+            .unwrap();
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        let good =
+            line(r#"{"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"s3cret-token"}}"#);
+        assert!(
+            good.contains("authorized") && good.contains("pong"),
+            "{good}"
+        );
+        let bad = line(r#"{"jsonrpc":"2.0","id":1,"method":"modules.list"}"#);
+        assert!(bad.contains("-32001") && !bad.contains("pong"), "{bad}");
+        // A ping stays open (liveness), without unlocking anything else.
+        let ping = line(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        assert!(ping.contains("pong"), "{ping}");
+        assert!(
+            srv.token_ok(Some("s3cret-token"))
+                && !srv.token_ok(Some("s3cret-tokenX"))
+                && !srv.token_ok(None)
+        );
+        assert!(
+            server().token_ok(None),
+            "no token configured: open to loopback clients"
+        );
     }
 
     #[test]

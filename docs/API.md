@@ -75,6 +75,7 @@ it. Match on the code, never on the message.
 | `-32700` | the message is not valid JSON or not a JSON-RPC request |
 | `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
 | `-32602` | invalid parameters (the message says which) |
+| `-32001` | `daemon_token` is on and the client did not present the token: send `{"method":"auth","params":{"token":…}}` first on a line connection, or `Authorization: Bearer <token>` over HTTP and WebSocket (HTTP answers `401`) |
 | `-32000` | the daemon is shutting down (OxideFox is closing): it finishes the requests it was answering and takes no new one |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
 | `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
@@ -100,6 +101,16 @@ fails when it is stale).
 | `capability.ping` | `{id}` | a liveness answer from one capability |
 | `capability.execute` | `{id, ...params}` | the capability's JSON result; deterministic and offline |
 | `events.subscribe` | `{topics: ["traps" \| "vault"…]}` (WebSocket only) | `{topics}` kept; the socket then receives notifications (see below) |
+
+#### Client token
+
+With `daemon_token` on, the launcher writes a fresh token at each launch to
+`daemon-token.txt` next to the settings. Every client but the HUD presents it:
+`Authorization: Bearer <token>` (or `?token=` on the WebSocket URL), or, on a
+line connection, `{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"…"}}`
+as the first message (answer `{authorized: true}`; a wrong token closes the
+connection with `-32001`). `ping` and `GET /health` need no token.
+`oxidefox call` reads the file itself, or takes `--token`.
 
 #### Notifications (server → client)
 

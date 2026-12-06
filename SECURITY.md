@@ -37,7 +37,8 @@ What OxideFox defends against, and what it does not:
 | Threat | Defence | Limit |
 |---|---|---|
 | Trackers and ads | strict tracking protection, uBlock Origin at Maximum, GPC, partitioned storage | a site can still refuse to work without them; no blocker is undetectable |
-| A website driving the local daemon | loopback-only bind, `Host` and `Origin` checks | another local program can reach loopback ports |
+| A website driving the local daemon | loopback-only bind, `Host` and `Origin` checks | another local program can reach loopback ports, unless `daemon_token` is on |
+| Another local program driving the daemon | with `daemon_token` on, every client but the HUD must present a per-launch token (`daemon-token.txt`, owner-only on Unix), compared in constant time; `ping` and `GET /health` stay open | a program running as the same user can read the token file |
 | Another extension driving the daemon | inside OxideFox only the HUD's own `moz-extension://<uuid>` origin is let in (the UUID Gecko recorded in the profile) | on the very first start, before Gecko has recorded the UUID, any extension origin is accepted |
 | Prompt injection against agents | m10 phrase scan, hidden-text count, mandatory confirmation, per-site `agent_permissions` imposed by the launcher; on real tabs (`browser.agent.act`) the prompts are shown by the HUD in the page and only the HUD, holding a per-launch secret from the engine's policies, can answer, so an agent cannot confirm for the user; an agent blocked after three denied prompts in a row | phrasing it does not know gets through; when in doubt, the user decides; an agent that also runs shell commands as the same user can read that secret |
 | Secrets leaking to an agent | redaction of key-like text and password / `protected` fields; credential query parameters (`?token=`, `?api_key=`, `X-Amz-Signature`) masked in m01 captures, m08 records and replayed requests | a secret in an unusual format can be missed |

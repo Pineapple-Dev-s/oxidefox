@@ -40,6 +40,11 @@ pub fn candidates(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     }
     if cfg!(windows) {
         let exe = Path::new("Tor Browser").join("Browser").join("firefox.exe");
+        // The real Desktop first (it follows OneDrive or a move), then the
+        // usual names.
+        if let Some(desktop) = env(crate::shortcuts::DESKTOP_KEY).filter(|d| !d.is_empty()) {
+            out.push(PathBuf::from(desktop).join(&exe));
+        }
         if let Some(home) = env("USERPROFILE") {
             let home = PathBuf::from(home);
             for desktop in ["Desktop", "OneDrive\\Desktop", "OneDrive\\Bureau", "Bureau"] {
@@ -94,7 +99,7 @@ pub fn candidates(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
 
 /// The installed Tor Browser executable, if any.
 pub fn find() -> Option<PathBuf> {
-    candidates(&|k| std::env::var(k).ok())
+    candidates(&crate::shortcuts::system_env)
         .into_iter()
         .find(|p| p.is_file())
 }
@@ -155,6 +160,38 @@ pub fn launch(url: Option<&str>) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tor_browser_is_found_under_a_user_folder_with_accents() {
+        let home = std::env::temp_dir().join(format!("Hélène Gérard-Ñúñez {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let exe = if cfg!(windows) {
+            home.join("OneDrive")
+                .join("Bureau")
+                .join("Tor Browser")
+                .join("Browser")
+                .join("firefox.exe")
+        } else if cfg!(target_os = "macos") {
+            home.join("Tor Browser.app").join("firefox")
+        } else {
+            home.join("tor-browser")
+                .join("Browser")
+                .join("start-tor-browser")
+        };
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "").unwrap();
+        let home_str = home.display().to_string();
+        let exe_str = exe.display().to_string();
+        let env = |name: &str| match name {
+            "USERPROFILE" | "HOME" => Some(home_str.clone()),
+            // macOS only looks in /Applications; the variable covers it.
+            TOR_ENV if cfg!(target_os = "macos") => Some(exe_str.clone()),
+            _ => None,
+        };
+        let found = candidates(&env).into_iter().find(|p| p.is_file());
+        assert_eq!(found.as_deref(), Some(exe.as_path()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn no_unwrap_outside_tests_and_every_public_item_documented() {

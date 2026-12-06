@@ -20,6 +20,114 @@ pub enum Place {
     Desktop,
 }
 
+/// Pseudo-variable of the environment lookups that carries the user's
+/// real Desktop folder (see [`system_env`] and [`desktop_dir`]).
+pub const DESKTOP_KEY: &str = "OXIDEFOX_DESKTOP";
+
+/// The process environment, plus [`DESKTOP_KEY`]: the Desktop folder the
+/// system really uses (Windows: the known folder, which follows OneDrive or
+/// a move to another drive; Linux: `XDG_DESKTOP_DIR`, e.g. `~/Bureau`).
+/// An explicit `OXIDEFOX_DESKTOP` variable wins.
+pub fn system_env(name: &str) -> Option<String> {
+    let value = env::var(name).ok().filter(|v| !v.is_empty());
+    if name != DESKTOP_KEY || value.is_some() {
+        return value;
+    }
+    known_desktop().map(|p| p.display().to_string())
+}
+
+/// The user's Desktop folder: [`DESKTOP_KEY`] when the lookup knows it,
+/// else `Desktop` in the home folder.
+pub fn desktop_dir(env_var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    if let Some(dir) = env_var(DESKTOP_KEY).filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    let home = if cfg!(windows) {
+        env_var("USERPROFILE")
+    } else {
+        env_var("HOME")
+    };
+    home.map(|h| PathBuf::from(h).join("Desktop"))
+}
+
+/// `XDG_DESKTOP_DIR` from a `user-dirs.dirs` file (`"$HOME/Bureau"`).
+pub fn xdg_desktop(user_dirs: &str, home: &str) -> Option<PathBuf> {
+    let line = user_dirs
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("XDG_DESKTOP_DIR="))?;
+    let value = line["XDG_DESKTOP_DIR=".len()..].trim().trim_matches('"');
+    let path = match value.strip_prefix("$HOME") {
+        Some(rest) => format!("{home}{rest}"),
+        None if value.starts_with('/') => value.to_string(),
+        None => return None,
+    };
+    // `$HOME/` alone means "no desktop folder" in xdg-user-dirs.
+    (path.trim_end_matches('/') != home.trim_end_matches('/')).then(|| PathBuf::from(path))
+}
+
+#[cfg(windows)]
+fn known_desktop() -> Option<PathBuf> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+    // FOLDERID_Desktop {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
+    const DESKTOP: Guid = Guid {
+        data1: 0xB4BF_CC3A,
+        data2: 0xDB2C,
+        data3: 0x424C,
+        data4: [0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41],
+    };
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHGetKnownFolderPath(
+            rfid: *const Guid,
+            flags: u32,
+            token: *mut c_void,
+            path: *mut *mut u16,
+        ) -> i32;
+    }
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoTaskMemFree(pv: *mut c_void);
+    }
+    let mut raw: *mut u16 = std::ptr::null_mut();
+    // SAFETY: documented call; the returned buffer is NUL-terminated and
+    // freed with CoTaskMemFree whatever the result.
+    unsafe {
+        let hr = SHGetKnownFolderPath(&DESKTOP, 0, std::ptr::null_mut(), &mut raw);
+        let path = if hr == 0 && !raw.is_null() {
+            let mut len = 0;
+            while *raw.add(len) != 0 {
+                len += 1;
+            }
+            Some(PathBuf::from(String::from_utf16_lossy(
+                std::slice::from_raw_parts(raw, len),
+            )))
+        } else {
+            None
+        };
+        CoTaskMemFree(raw.cast());
+        path
+    }
+}
+
+#[cfg(not(windows))]
+fn known_desktop() -> Option<PathBuf> {
+    let home = env::var("HOME").ok()?;
+    let config = env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| format!("{home}/.config"));
+    let dirs = fs::read_to_string(Path::new(&config).join("user-dirs.dirs")).ok()?;
+    xdg_desktop(&dirs, &home)
+}
+
 /// Path of the shortcut file for `place`.
 pub fn shortcut_path(place: Place, env_var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     shortcut_path_for(place, None, env_var)
@@ -52,9 +160,7 @@ pub fn shortcut_path_for(
                     .join("Microsoft\\Windows\\Start Menu\\Programs")
                     .join(&lnk)
             }),
-            Place::Desktop => {
-                env_var("USERPROFILE").map(|d| PathBuf::from(d).join("Desktop").join(&lnk))
-            }
+            Place::Desktop => desktop_dir(env_var).map(|d| d.join(&lnk)),
         }
     } else if cfg!(target_os = "macos") {
         None
@@ -68,7 +174,11 @@ pub fn shortcut_path_for(
                     .join("applications")
                     .join(&desktop),
             ),
-            Place::Desktop => Some(home.join("Desktop").join(&desktop)),
+            Place::Desktop => Some(
+                desktop_dir(env_var)
+                    .unwrap_or_else(|| home.join("Desktop"))
+                    .join(&desktop),
+            ),
         }
     }
 }
@@ -184,7 +294,7 @@ pub fn create_for(
     icon: Option<&Path>,
     user: Option<&str>,
 ) -> io::Result<PathBuf> {
-    let path = shortcut_path_for(place, user, &|name| env::var(name).ok()).ok_or_else(|| {
+    let path = shortcut_path_for(place, user, &system_env).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
             "shortcuts are not supported on this system",
@@ -229,7 +339,7 @@ pub fn remove(place: Place) -> io::Result<bool> {
 
 /// Remove the shortcut at `place` for the OxideFox profile `user`.
 pub fn remove_for(place: Place, user: Option<&str>) -> io::Result<bool> {
-    match shortcut_path_for(place, user, &|name| env::var(name).ok()) {
+    match shortcut_path_for(place, user, &system_env) {
         Some(path) if path.exists() => fs::remove_file(path).map(|_| true),
         _ => Ok(false),
     }
@@ -253,7 +363,7 @@ pub fn ensure_menu_shortcut(
     marker: &Path,
 ) -> io::Result<Option<PathBuf>> {
     let target = exe.display().to_string();
-    let menu = shortcut_path(Place::Menu, &|name| env::var(name).ok());
+    let menu = shortcut_path(Place::Menu, &system_env);
     let up_to_date = fs::read_to_string(marker).map_or(false, |t| t.trim() == target)
         && menu.as_ref().map_or(false, |p| p.exists());
     if up_to_date {
@@ -270,6 +380,44 @@ pub fn ensure_menu_shortcut(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_desktop_follows_onedrive_or_a_renamed_folder() {
+        let moved = |name: &str| match name {
+            DESKTOP_KEY => Some("D:\\OneDrive - Perso\\Bureau".to_string()),
+            "USERPROFILE" | "HOME" => Some("/home/a".to_string()),
+            _ => None,
+        };
+        assert_eq!(
+            desktop_dir(&moved),
+            Some(PathBuf::from("D:\\OneDrive - Perso\\Bureau"))
+        );
+        let plain =
+            |name: &str| (name == "USERPROFILE" || name == "HOME").then(|| "/home/a".to_string());
+        assert_eq!(
+            desktop_dir(&plain),
+            Some(PathBuf::from("/home/a").join("Desktop"))
+        );
+        if !cfg!(target_os = "macos") {
+            let lnk = shortcut_path(Place::Desktop, &moved).unwrap();
+            assert!(
+                lnk.starts_with("D:\\OneDrive - Perso\\Bureau"),
+                "{}",
+                lnk.display()
+            );
+        }
+        let dirs = "# written by xdg-user-dirs-update\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\nXDG_DESKTOP_DIR=\"$HOME/Bureau\"\n";
+        assert_eq!(
+            xdg_desktop(dirs, "/home/léa"),
+            Some(PathBuf::from("/home/léa/Bureau"))
+        );
+        assert_eq!(
+            xdg_desktop("XDG_DESKTOP_DIR=\"/data/Desk\"", "/home/a"),
+            Some(PathBuf::from("/data/Desk"))
+        );
+        assert_eq!(xdg_desktop("XDG_DESKTOP_DIR=\"$HOME/\"", "/home/a"), None);
+        assert_eq!(xdg_desktop("", "/home/a"), None);
+    }
 
     #[test]
     fn a_shortcut_is_checked_against_the_current_program() {

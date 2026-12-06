@@ -639,7 +639,7 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
         (Place::Menu, "shortcut"),
         (Place::Desktop, "desktop shortcut"),
     ] {
-        let Some(path) = shortcuts::shortcut_path(place, &env_var) else {
+        let Some(path) = shortcuts::shortcut_path(place, &shortcuts::system_env) else {
             continue;
         };
         let points = program

@@ -309,8 +309,8 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     for (i, row) in d.iter_mut().enumerate() {
         row[0] = i;
     }
-    for j in 0..=b.len() {
-        d[0][j] = j;
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
     }
     for i in 1..=a.len() {
         for j in 1..=b.len() {
@@ -821,7 +821,9 @@ pub fn search(vault: &Vault, query: &Query, mut warnings: Vec<String>) -> Json {
     let mut visited = 0usize;
     let mut scanned = 0usize;
 
-    let mut ordered: Vec<(usize, &'static str, i64, Vec<(usize, usize)>)> = Vec::new();
+    // (entry index, match kind, score, highlighted ranges)
+    type Ranked = (usize, &'static str, i64, Vec<(usize, usize)>);
+    let mut ordered: Vec<Ranked> = Vec::new();
     let mut suggestion = Json::Null;
     let mut message = Json::Null;
     if q.is_empty() {

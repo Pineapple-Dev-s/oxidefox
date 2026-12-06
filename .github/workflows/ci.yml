@@ -42,13 +42,12 @@ jobs:
       - name: Spelling of the English documentation (codespell, see .codespellrc)
         run: pipx run codespell README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine
 
-      - name: Clippy (bugs and suspicious code are errors)
+      - name: Clippy (zero warnings)
         env:
           CARGO_TERM_COLOR: never
         run: |
-          # Blocking: compiler warnings and clippy's correctness and
-          # suspicious lints. Style, complexity and performance advice is
-          # counted below without failing the build (see docs/KNOWN_ISSUES.md).
+          # Blocking: compiler warnings and every default clippy lint
+          # (correctness, suspicious, style, complexity, performance).
           lint() { cargo clippy --workspace --all-targets --offline --message-format=short "$@" > "$RUNNER_TEMP/clippy.log" 2>&1; }
           report() {
             grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: (warning|error)' "$RUNNER_TEMP/clippy.log" | sort -u > "$RUNNER_TEMP/clippy.short" || true
@@ -65,13 +64,11 @@ jobs:
               echo "::notice title=Clippy $2 list::$chunk"
             done
           }
-          if ! lint -- -D warnings -A clippy::style -A clippy::complexity -A clippy::perf; then
+          if ! lint -- -D warnings; then
             cat "$RUNNER_TEMP/clippy.log"
             report error blocking
             exit 1
           fi
-          lint -- -W clippy::all || true
-          report warning advice
           cat "$RUNNER_TEMP/clippy.log"
 
   coverage:

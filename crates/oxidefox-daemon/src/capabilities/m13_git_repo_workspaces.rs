@@ -122,9 +122,7 @@ pub fn parse_origin(url: &str) -> Option<(String, String, Option<u16>)> {
     let url = url.trim_matches(is_ws);
     let (scheme, rest) = url.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
-    let end = rest
-        .find(|c| c == '/' || c == '?' || c == '#')
-        .unwrap_or(rest.len());
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
     let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
     let (host, port_text) = if let Some(after) = authority.strip_prefix('[') {

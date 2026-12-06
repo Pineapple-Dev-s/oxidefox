@@ -139,3 +139,15 @@ test("m01 copy prompt and Alt+Click installer", async () => {
   uninstall();
   assert.deepEqual(Object.keys(listeners), []);
 });
+
+test("m01 redacts credentials in the query of captured addresses", async () => {
+  const { redactUrl, isSecretParam } = await import("../src/core/dom-distiller.mjs");
+  assert.equal(redactUrl("https://x.org/a?token=abc&page=2#t"), "https://x.org/a?token=[REDACTED]&page=2#t");
+  assert.equal(redactUrl("/s?X-Amz-Signature=1&sig=2&q=key"), "/s?X-Amz-Signature=[REDACTED]&sig=[REDACTED]&q=key");
+  assert.equal(redactUrl("/plain#a?token=1"), "/plain#a?token=1", "a fragment is not a query");
+  assert.equal(isSecretParam("api_key"), true);
+  assert.equal(isSecretParam("keyword"), false);
+  const { attributes, redacted } = redactAttributes([["href", "/a?session_id=s"], ["title", "token=1"]]);
+  assert.deepEqual(attributes, [["href", "/a?session_id=[REDACTED]"], ["title", "token=1"]]);
+  assert.deepEqual(redacted, ["href"]);
+});

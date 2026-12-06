@@ -29,6 +29,9 @@
  * stock engine settings (`standard`). `--adblock on` keeps uBlock Origin as
  * users get it (installed by policy; the run waits for it). It then puts the
  * background tabs to sleep, as `tab_sleep` does, and measures again.
+ * `--workload mixed20` opens the reference scenario instead: twenty tabs
+ * mixing development (docs, repositories, registries) and everyday sites
+ * (news, video, maps, a sign-in page), all kept loaded.
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -62,6 +65,28 @@ const BENCH_SITES = [
   "https://news.ycombinator.com/",
   "https://www.bbc.com/news",
 ];
+/**
+ * The reference scenario for the memory goal (under 1 GB, not promised):
+ * twenty mixed tabs, development and everyday, none signed in.
+ */
+const MIXED_20 = [
+  ...BENCH_SITES,
+  "https://www.youtube.com/",
+  "https://www.openstreetmap.org/#map=12/16.2650/-61.5510",
+  "https://stackoverflow.com/questions/tagged/rust",
+  "https://docs.rs/tokio/latest/tokio/",
+  "https://crates.io/crates/serde",
+  "https://www.npmjs.com/package/react",
+  "https://docs.python.org/3/library/asyncio.html",
+  "https://www.lemonde.fr/",
+  "https://accounts.google.com/",
+  "https://github.com/microsoft/vscode/issues",
+  "https://learn.microsoft.com/en-us/windows/",
+  "https://www.reddit.com/r/rust/",
+  "https://caniuse.com/",
+  "https://hub.docker.com/_/postgres",
+];
+const workload = opt("workload", "six") === "mixed20" ? MIXED_20 : BENCH_SITES;
 if (!launcher) {
   console.error("usage: browser-e2e.mjs --launcher <oxidefox> [--gecko <firefox>] [--addon auto|rdp|profile]");
   process.exit(2);
@@ -540,7 +565,7 @@ try {
           console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
           await new Promise((r) => setTimeout(r, 3000));
         }
-        for (const url of BENCH_SITES) {
+        for (const url of workload) {
           const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
           await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
           await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
@@ -548,7 +573,7 @@ try {
         await new Promise((r) => setTimeout(r, 15000));
         const usage = treeMemory(child.pid);
         const label = `${memoryLevel ?? "saver"}${benchAdblock ? "+ublock" : ""}`;
-        console.log(`browser-e2e: memory-bench ${label} ${BENCH_SITES.length} sites ${JSON.stringify(usage)}`);
+        console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
         // Sleeping tabs: discard every background tab, as tabs.discard does.
         const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
         if (slept !== null) {

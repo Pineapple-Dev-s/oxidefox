@@ -132,3 +132,13 @@ test("m03 createPipe is reusable for streaming input", () => {
   assert.equal(pipe.push({ message: "a" }).forwarded, true, "evicted fingerprints are forwarded again");
   assert.equal(pipe.stats.evicted, 2);
 });
+
+test("m08: the sniffer never stores a credential found in a request's address", async () => {
+  const target = { fetch: async () => ({ status: 200, headers: new Map([["content-type", "application/json"]]), clone: () => ({ text: async () => "{}" }) }) };
+  const sniffer = createSniffer(target, { now: () => 0 });
+  await target.fetch("https://api.example/v1/items?api_key=sk-live-123&page=2", { headers: { Authorization: "Bearer x" } });
+  const [record] = sniffer.records();
+  assert.equal(record.url, "https://api.example/v1/items?api_key=[REDACTED]&page=2");
+  assert.equal(record.request_headers.authorization, "[REDACTED]");
+  sniffer.restore();
+});

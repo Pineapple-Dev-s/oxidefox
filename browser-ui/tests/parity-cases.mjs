@@ -7,6 +7,22 @@ export const PARITY_CASES = [
   { slot: "m01", name: "sample", params: {} },
   {
     slot: "m01",
+    name: "credentials in addresses",
+    params: {
+      capture: {
+        tag: "a",
+        attributes: [
+          ["href", "https://s3.example/f.png?X-Amz-Signature=abc&X-Amz-Credential=k1&size=2#top"],
+          ["src", "/img?access_token=xyz&w=80"],
+          ["data-href", "/oauth?code=42&state=ok&key="],
+          ["title", "token=visible"],
+        ],
+        text: "Download",
+      },
+    },
+  },
+  {
+    slot: "m01",
     name: "shadow + frame",
     params: { capture: { tag: "button", selector: "button.primary", hostSelector: "ox-card", crossOrigin: true } },
   },

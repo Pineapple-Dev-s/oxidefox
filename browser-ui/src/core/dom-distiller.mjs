@@ -138,8 +138,46 @@ export function isSensitiveAttribute(name) {
   );
 }
 
+/** Attributes holding an address whose query may carry a credential. */
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "poster", "data-src", "data-href"]);
+/** Query parameter names (letters and digits only) that are credentials. */
+const SECRET_PARAMS = new Set(["key", "sig", "code", "sid", "auth"]);
+/** Fragments that make a query parameter name a credential. */
+const SECRET_PARAM_PARTS = ["token", "secret", "password", "passwd", "apikey", "credential", "session", "signature"];
+
+/** Whether a query parameter name carries a credential (`token=`, `X-Amz-Signature=`…). */
+export function isSecretParam(name) {
+  const squashed = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return SECRET_PARAMS.has(squashed) || SECRET_PARAM_PARTS.some((part) => squashed.includes(part));
+}
+
 /**
- * Redact sensitive attribute values.
+ * The address with the value of every credential-like query parameter
+ * replaced by {@link REDACTED}; everything else is kept byte for byte.
+ * @param {string} url
+ * @returns {string}
+ */
+export function redactUrl(url) {
+  const q = url.indexOf("?");
+  const fragment = url.indexOf("#");
+  if (q < 0 || (fragment >= 0 && fragment < q)) return url;
+  const hash = url.indexOf("#", q);
+  const end = hash < 0 ? url.length : hash;
+  const query = url
+    .slice(q + 1, end)
+    .split("&")
+    .map((pair) => {
+      const eq = pair.indexOf("=");
+      if (eq < 0 || eq === pair.length - 1) return pair;
+      return isSecretParam(pair.slice(0, eq)) ? `${pair.slice(0, eq + 1)}${REDACTED}` : pair;
+    })
+    .join("&");
+  return `${url.slice(0, q + 1)}${query}${url.slice(end)}`;
+}
+
+/**
+ * Redact sensitive attribute values, and credentials in the query of
+ * address attributes (`href`, `src`…).
  * @param {Array<[string, string]>} attrs
  * @returns {{ attributes: Array<[string, string]>, redacted: string[] }}
  */
@@ -149,6 +187,13 @@ export function redactAttributes(attrs) {
     if (isSensitiveAttribute(k)) {
       redacted.push(k);
       return [k, REDACTED];
+    }
+    if (URL_ATTRS.has(k.toLowerCase())) {
+      const clean = redactUrl(v);
+      if (clean !== v) {
+        redacted.push(k);
+        return [k, clean];
+      }
     }
     return [k, v];
   });

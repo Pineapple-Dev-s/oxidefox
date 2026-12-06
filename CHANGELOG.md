@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Credentials in addresses are masked: m01 captures and m08 network records replace the value of `token`, `api_key`, `X-Amz-Signature`, `code` and similar query parameters with `[REDACTED]` (Rust and UI, parity-tested).
 - Protection at every level: UNC paths blocked, downloads kept in a temporary folder until finished, single words never looked up as host names, HTTPS-First, CRLite revocation, post-quantum key exchange (ML-KEM) and ECH over HTTP/3, bounce and email tracking protection, partitioned cookies (CHIPS), Global Privacy Control in private windows, SOCKS proxies resolve names themselves, geolocation through Windows instead of Google, the remaining telemetry, promotions and Firefox View off. Encrypted DNS skips development names (`.test`, `.localhost`, `.internal`, `.lan`, `.home.arpa`, `.local`).
 - Strict also turns PDF scripts off, blocks passive mixed content and stops storing cards; Paranoid (applied last) sends no cross-site referrer, turns WebRTC and the JavaScript JIT off, stops connectivity checks and denies notifications and location.
 - Memory: tabs restored lazily (pinned ones too), shorter session history, capped media cache and history; Extreme also drops Gecko's accessibility engine and interface animations. Still no tab is ever unloaded unless you ask for it.
@@ -20,7 +21,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - New commands: `oxidefox search <words…> [@alias]` opens a search in OxideFox from a terminal (`oxidefox search tokio spawn @gh`); `oxidefox tor --install` installs the official Tor Browser with winget; `oxidefox tor --status --json`. `oxidefox doctor` also reports the Maximum blocker and whether a Docker engine is reachable.
 - Settings: a *Presets* row (Everyday, Development, Paranoid) fills the form from the launcher's presets (`browser.presets.get`, one source shared with the CLI); nothing is saved before *Save*, and a weaker value still asks first.
 - Welcome page: the blocker choice (Maximum first and recommended) and a tip to keep a separate Dev profile beside the everyday Google one.
-- Package-manager manifests in `packaging/`: Scoop (with `checkver`/`autoupdate`), winget (portable zip, manifest 1.6) and Chocolatey, checked against each other by a test. Profiles stay in `%LOCALAPPDATA%\\OxideFox` across package upgrades.
+- Package-manager manifests in `packaging/`: Scoop (with `checkver`/`autoupdate`), winget (portable zip, manifest 1.6) and Chocolatey, checked against each other by a test. Profiles stay in `%LOCALAPPDATA%\OxideFox` across package upgrades.
 - `oxidefox memory --watch` measures every 2 seconds until Ctrl+C; `--json` adds `mb` (for a yasb widget).
 - README: a *Vision* section saying what OxideFox does not promise, an honest comparison with Brave, LibreWolf and Mullvad Browser (replacing the old Chrome/Electron table), and why Tor is not built in. CONTRIBUTING: how to add a search shortcut, a uBlock list or a setting.
 - Guide: installing with Scoop, winget or Chocolatey; adopting new defaults after an update; memory tips for 20 tabs without unloading; a Google profile and a dev profile step by step; what to do when Google asks for verification; komorebi rules, a yasb widget and mkcert certificates.

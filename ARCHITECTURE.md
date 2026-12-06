@@ -255,6 +255,16 @@ screen. They reload on click. With `off`, `browser.tabs.unloadOnLowMemory` is
 off too: no tab is ever unloaded behind the user's back, the memory savings
 come from the prefs above instead.
 
+**Measuring.** CI's *Memory with six real sites* step runs
+`scripts/browser-e2e.mjs --memory-bench` once per level (proportional set
+size of the whole process tree, Linux) and once with the reference scenario,
+`--workload mixed20`: twenty tabs mixing development (MDN, docs.rs, GitHub,
+crates.io, npm, Stack Overflow, Docker Hub…) and everyday sites (news,
+YouTube, OpenStreetMap, a Google sign-in page), all kept loaded, at `saver`
+with uBlock Origin. The goal for that scenario is under 1 GB; it is a
+target, not a promise, because a single heavy site can exceed it alone.
+The results are in the step's notice.
+
 The HUD itself costs almost nothing per tab: the background page registers a
 small loader (`content-loader.js`) that imports the HUD modules only on
 local dev servers or on first use (a shortcut, a menu, the Alt key), and in

@@ -279,7 +279,68 @@ pub fn is_sensitive_attribute(name: &str) -> bool {
         || SENSITIVE_ATTRS.contains(&n.as_str())
 }
 
-/// Redact sensitive attribute values. Returns the redacted list and the names.
+/// Attributes holding an address whose query may carry a credential.
+const URL_ATTRS: [&str; 7] = [
+    "href",
+    "src",
+    "action",
+    "formaction",
+    "poster",
+    "data-src",
+    "data-href",
+];
+/// Query parameter names (letters and digits only) that are credentials.
+const SECRET_PARAMS: [&str; 5] = ["key", "sig", "code", "sid", "auth"];
+/// Fragments that make a query parameter name a credential.
+const SECRET_PARAM_PARTS: [&str; 8] = [
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "apikey",
+    "credential",
+    "session",
+    "signature",
+];
+
+/// Whether a query parameter name carries a credential (`token=`,
+/// `X-Amz-Signature=`…).
+pub fn is_secret_param(name: &str) -> bool {
+    let squashed: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    SECRET_PARAMS.contains(&squashed.as_str())
+        || SECRET_PARAM_PARTS.iter().any(|p| squashed.contains(p))
+}
+
+/// The address with the value of every credential-like query parameter
+/// replaced by [`REDACTED`]; everything else is kept byte for byte.
+pub fn redact_url(url: &str) -> String {
+    let Some(q) = url.find('?') else {
+        return url.to_string();
+    };
+    if url.find('#').is_some_and(|f| f < q) {
+        return url.to_string();
+    }
+    let end = url[q..].find('#').map_or(url.len(), |h| q + h);
+    let query = url[q + 1..end]
+        .split('&')
+        .map(|pair| match pair.find('=') {
+            Some(eq) if eq + 1 < pair.len() && is_secret_param(&pair[..eq]) => {
+                format!("{}{REDACTED}", &pair[..=eq])
+            }
+            _ => pair.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{}{query}{}", &url[..=q], &url[end..])
+}
+
+/// Redact sensitive attribute values, and credentials in the query of
+/// address attributes (`href`, `src`…). Returns the redacted list and the
+/// names.
 pub fn redact_attributes(attrs: &[(String, String)]) -> (Vec<(String, String)>, Vec<String>) {
     let mut redacted = Vec::new();
     let out = attrs
@@ -287,10 +348,16 @@ pub fn redact_attributes(attrs: &[(String, String)]) -> (Vec<(String, String)>, 
         .map(|(k, v)| {
             if is_sensitive_attribute(k) {
                 redacted.push(k.clone());
-                (k.clone(), REDACTED.to_string())
-            } else {
-                (k.clone(), v.clone())
+                return (k.clone(), REDACTED.to_string());
             }
+            if URL_ATTRS.contains(&k.to_ascii_lowercase().as_str()) {
+                let clean = redact_url(v);
+                if clean != *v {
+                    redacted.push(k.clone());
+                    return (k.clone(), clean);
+                }
+            }
+            (k.clone(), v.clone())
         })
         .collect();
     (out, redacted)
@@ -733,6 +800,25 @@ mod tests {
             nth_of_type: nth,
             of_type_count: count,
         }
+    }
+
+    #[test]
+    fn credentials_in_captured_addresses_are_redacted() {
+        assert_eq!(
+            redact_url("https://x.org/a?token=abc&page=2#t"),
+            "https://x.org/a?token=[REDACTED]&page=2#t"
+        );
+        assert_eq!(redact_url("/plain#a?token=1"), "/plain#a?token=1");
+        assert_eq!(redact_url("/q?key=&x=1"), "/q?key=&x=1");
+        assert!(is_secret_param("X-Amz-Signature") && is_secret_param("api_key"));
+        assert!(!is_secret_param("keyword"));
+        let (attrs, names) = redact_attributes(&[
+            ("href".into(), "/a?session_id=s".into()),
+            ("title".into(), "token=1".into()),
+        ]);
+        assert_eq!(attrs[0].1, "/a?session_id=[REDACTED]");
+        assert_eq!(attrs[1].1, "token=1");
+        assert_eq!(names, vec!["href".to_string()]);
     }
 
     #[test]

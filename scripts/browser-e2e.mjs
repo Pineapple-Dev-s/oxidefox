@@ -215,7 +215,7 @@ async function agentProbe(m, daemon) {
   out.before = (await rpc(daemon, "browser.agent.status"))?.result ?? null;
   const url = "https://example.org/?oxidefox-agent-e2e";
   let reply = null;
-  const act = rpc(daemon, "browser.agent.act", { agent: "e2e", open: url, actions: [{ action: "read", target: "n1" }], timeoutMs: 30000 }, 45000).then((r) => (reply = r));
+  const act = rpc(daemon, "browser.agent.act", { agent: "e2e", open: url, actions: [{ type: "read", target: "n1" }], timeoutMs: 30000 }, 45000).then((r) => (reply = r));
   const deadline = Date.now() + 32000;
   while (reply === null && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1500));

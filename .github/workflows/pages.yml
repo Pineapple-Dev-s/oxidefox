@@ -39,6 +39,12 @@ jobs:
         run: node --test browser-ui/tests/workbench.test.mjs browser-ui/tests/capabilities.test.mjs
       - name: Build site
         run: node scripts/build-site.mjs --out _site
+      - name: Wallpaper as PNG (Windows cannot use an SVG as wallpaper)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q librsvg2-bin > /dev/null
+          rsvg-convert -w 3840 -h 2160 assets/brand/wallpaper.svg -o _site/assets/brand/wallpaper-3840x2160.png
+          rsvg-convert -w 1920 -h 1080 assets/brand/wallpaper.svg -o _site/assets/brand/wallpaper-1920x1080.png
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

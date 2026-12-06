@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   # A release is only built from a commit whose CI run succeeded: it waits
@@ -107,6 +108,9 @@ jobs:
             --cli target/release/oxidefox${{ matrix.exe }} \
             --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
           stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          # The engine version, published with the release so the weekly
+          # engine watch knows which Gecko users have.
+          python -c "import json,sys; print(json.load(open(sys.argv[1]))['gecko'])" "$stage/gecko/oxidefox-engine.json" > "dist/ENGINE-${{ matrix.target }}.txt"
           "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}"
           # What users double-click: OxideFox(.exe), no subcommand.
@@ -139,6 +143,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.xpi
+            dist/ENGINE-*.txt
           if-no-files-found: error
 
   release:
@@ -156,8 +161,17 @@ jobs:
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
-      - name: Release notes (summary + the version's CHANGELOG section)
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: Memory measured by the CI run of this commit
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n memory-bench -D "$RUNNER_TEMP/bench" || true; fi
+          ls "$RUNNER_TEMP/bench" 2>/dev/null || echo "no memory measurements for this commit"
+
+      - name: Release notes (summary + CHANGELOG section + memory + known issues)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
 
       - name: Create the release
         env:

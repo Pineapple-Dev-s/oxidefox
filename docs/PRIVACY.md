@@ -31,6 +31,7 @@ shows them).
 | Breach alerts | `firefox.settings.services.mozilla.com` (with the other remote settings) | with remote settings | the list of known website breaches; about:logins compares it with your saved logins on the computer | — (nothing about your logins is sent) |
 | Dead-bookmark check | the bookmarked sites (one-byte requests) | only when you press *Check links* in the Library panel | find bookmarks that no longer answer | do not press it |
 | Extension check | `addons.mozilla.org` (the ids of your extensions) | only when you press *Check extensions* in the Library panel | when each extension was last updated | do not press it |
+| Problem report | `github.com` (a new issue, pre-filled with the OxideFox and Gecko versions and the OS family) | only when you press *Report a problem* in the help (F1), and nothing is posted until you send it on GitHub | tell the project about a bug | do not press it |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage

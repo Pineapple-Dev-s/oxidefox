@@ -1,6 +1,6 @@
 // OxideFox help page (F1): offline help in French or English, searchable.
 
-import { HELP, filterHelp } from "../src/hud/help-model.mjs";
+import { HELP, filterHelp, osFamily, reportUrl } from "../src/hud/help-model.mjs";
 import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -65,6 +65,11 @@ async function main() {
   $("q").placeholder = help.search;
   $("q").setAttribute("aria-label", help.search);
   $("none").textContent = help.noMatch;
+  const report = $("report");
+  report.textContent = help.report;
+  report.title = help.reportHint;
+  const engine = (navigator.userAgent.match(/rv:([\d.]+)/) ?? [])[1];
+  report.href = reportUrl({ version: settings.version, engine, os: osFamily(navigator.userAgent), lang });
   $("q").addEventListener("input", () => render(help));
   render(help);
   const wanted = location.hash.slice(1);

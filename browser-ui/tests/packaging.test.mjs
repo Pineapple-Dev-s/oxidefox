@@ -43,12 +43,26 @@ test("release notes add the version's CHANGELOG section, and releases wait for a
   assert.equal(releaseBody("Summary\n- one\n", log, "v0.8.0-preview.1"), "Summary\n- one\n\n## Full changelog\n\n- strict\n- tor\n");
   assert.match(releaseBody("S", log, "v9.9.9"), /## Full changelog\n\n- next\n$/, "an untagged version falls back to Unreleased");
   assert.equal(releaseBody("S", "# Changelog\n", "v1"), "S\n");
+  // Each release publishes the memory its own CI measured, and the known issues.
+  const { measurementsSection } = await import("../../scripts/release-notes.mjs");
+  assert.equal(measurementsSection("nothing here"), "");
+  const body = releaseBody("S", log, "v0.8.0-preview.1", {
+    bench: "noise\nbrowser-e2e: memory-bench standard pss 842 MB\n",
+    knownIssues: "# Known issues\n\n- the 1 GB goal is not met\n",
+  });
+  assert.match(body, /## Mémoire mesurée[\s\S]*```\nmemory-bench standard pss 842 MB\n```/);
+  assert.match(body, /## Problèmes connus \/ Known issues\n\n- the 1 GB goal is not met\n$/);
+  assert.ok(body.indexOf("Full changelog") < body.indexOf("Mémoire mesurée"));
+  assert.ok(readFileSync(new URL("../../docs/KNOWN_ISSUES.md", import.meta.url), "utf8").startsWith("# "));
   // The summary stays first, so its bullets remain the update highlights.
   const real = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
   assert.ok(changelogSection(real, "v0.8.0-preview.1"));
   const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
   assert.match(workflow, /needs: ci-green/);
   assert.match(workflow, /node scripts\/release-notes\.mjs "\$GITHUB_REF_NAME"/);
+  assert.match(workflow, /gh run download/, "the release fetches its CI memory measurements");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /name: memory-bench/);
 });
 
 test("the JS lint flags undocumented exports, eval, HTML injection and console.log", async () => {
@@ -64,4 +78,19 @@ test("the JS lint flags undocumented exports, eval, HTML injection and console.l
   assert.deepEqual(rules("eval(code);\nnew Function('x');\ndevtools.inspectedWindow.eval(s);\n"), ["eval", "eval"]);
   assert.deepEqual(rules(" * eval( and innerHTML = are named in comments\n"), []);
   assert.deepEqual(rules("debugger;\n"), ["debugger"]);
+});
+
+test("the engine watch flags a release whose Gecko is behind Mozilla's", async () => {
+  const { compareVersions, verdict } = await import("../../scripts/engine-watch.mjs");
+  assert.ok(compareVersions("146.0", "146.0.1") < 0);
+  assert.equal(compareVersions("146.0.0", "146.0"), 0);
+  assert.ok(compareVersions("147.0", "146.0.9") > 0);
+  assert.equal(verdict("146.0.1", "146.0"), "behind: 146.0 < 146.0.1");
+  assert.equal(verdict("146.0.1", "146.0.1"), "current");
+  assert.equal(verdict("146.0.1", ""), "unknown");
+  const release = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+  assert.match(release, /dist\/ENGINE-\*\.txt/, "releases publish their engine version");
+  const watch = readFileSync(new URL("../../.github/workflows/engine-watch.yml", import.meta.url), "utf8");
+  assert.match(watch, /schedule:/);
+  assert.match(watch, /node scripts\/engine-watch\.mjs/);
 });

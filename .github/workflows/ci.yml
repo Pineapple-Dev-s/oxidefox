@@ -13,14 +13,21 @@ jobs:
   verify:
     name: Verify (slots · JS · Rust · CLI)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
       - name: Set up Rust (stable, no network crates needed)
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
+
+      - name: Cache the Rust build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-verify-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-verify-
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -32,6 +39,15 @@ jobs:
         env:
           OXIDEFOX_REQUIRE_FMT: "1"
 
+      - name: Clippy (every warning is an error)
+        run: |
+          if ! cargo clippy --workspace --all-targets --offline -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; then
+            cat "$RUNNER_TEMP/clippy.log"
+            summary=$(grep -E -A4 "^(error|warning)" "$RUNNER_TEMP/clippy.log" | head -150 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Clippy::${summary}"
+            exit 1
+          fi
+
   windows:
     name: Windows (Rust tests · release build · launcher dry run)
     runs-on: windows-latest
@@ -41,6 +57,13 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-windows-
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -102,6 +125,13 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-
 
       - name: Set up Node
         uses: actions/setup-node@v5
@@ -193,6 +223,17 @@ jobs:
           run --memory saver --adblock on --workload mixed20
           summary=$(grep -E "memory-bench|failed" bench.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=memory-bench ${{ matrix.target }}::$summary"
+          grep -E "memory-bench" bench.log > memory-bench.txt || true
+
+      - name: Keep the memory measurements (published with the release)
+        if: matrix.target == 'linux-x64'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-bench
+          path: memory-bench.txt
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()

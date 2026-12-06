@@ -24,6 +24,8 @@ export const HELP = Object.freeze({
     subtitle: "Tout ce qu'il faut savoir, sans connexion : cette page est dans le navigateur.",
     search: "Rechercher dans l'aide",
     noMatch: "Aucune section ne correspond.",
+    report: "Signaler un problème",
+    reportHint: "Ouvre un ticket GitHub prérempli avec la version d'OxideFox et le système, rien d'autre ; vous relisez tout avant d'envoyer.",
     sections: [
       {
         id: "start",
@@ -153,6 +155,8 @@ export const HELP = Object.freeze({
             "Un site est cassé, dans l'ordre : 1) rechargez avec Ctrl+F5 ; 2) bouclier à gauche de l'adresse > désactiver la protection renforcée pour ce site (vous seul décidez, rien n'est débloqué automatiquement) ; 3) icône uBlock Origin > mode « bloquer moins » pour ce site, ou signalez le site depuis uBlock ; 4) une fenêtre privée pour comparer. Les publicités ne sont jamais autorisées : si un site exige qu'on les voie, l'élément anti-bloqueur peut souvent être masqué avec la pipette d'uBlock.",
             "Aucun bloqueur n'est indétectable à 100 % : un site peut toujours constater qu'une publicité ne s'est pas chargée. uBlock Origin et ses listes « Quick fixes » contournent la plupart des détections ; OxideFox ne promet pas le reste.",
             "Mode sans échec : maintenez Maj en lançant OxideFox (préférences avancées mises de côté, et Gecko propose son mode dépannage sans extensions), ou « oxidefox-cli launch -- --safe-mode » pour le seul mode dépannage de Gecko.",
+            "Vérifier une archive téléchargée : dans PowerShell, « Get-FileHash .\\OxideFox-…-windows-x64.zip » doit afficher la même empreinte que la ligne du fichier dans SHA256SUMS.txt (même release). Les mises à jour faites par OxideFox vérifient cette empreinte elles-mêmes.",
+            "Signaler un problème : bouton en haut de cette page. Les problèmes connus sont listés dans les notes de chaque version.",
           ],
         ],
       },
@@ -244,6 +248,8 @@ export const HELP = Object.freeze({
     subtitle: "Everything you need, offline: this page lives in the browser.",
     search: "Search the help",
     noMatch: "No section matches.",
+    report: "Report a problem",
+    reportHint: "Opens a pre-filled GitHub issue with the OxideFox version and the system, nothing else; you read everything before sending.",
     sections: [
       {
         id: "start",
@@ -373,6 +379,8 @@ export const HELP = Object.freeze({
             "A site breaks, in order: 1) reload with Ctrl+F5; 2) the shield left of the address > turn enhanced protection off for this site (only you decide; nothing is unblocked automatically); 3) the uBlock Origin icon > \"block less\" for this site, or report the site from uBlock; 4) a private window to compare. Ads are never allowed: when a site demands them, uBlock's element picker can often hide the anti-blocker wall.",
             "No blocker is 100% undetectable: a site can always notice that an ad did not load. uBlock Origin and its \"Quick fixes\" list get around most detection; OxideFox does not promise the rest.",
             "Safe mode: hold Shift while starting OxideFox (advanced prefs left out, and Gecko offers its troubleshoot mode without extensions), or \"oxidefox-cli launch -- --safe-mode\" for Gecko's troubleshoot mode alone.",
+            "Check a downloaded archive: in PowerShell, \"Get-FileHash .\\OxideFox-…-windows-x64.zip\" must print the same hash as the file's line in SHA256SUMS.txt (same release). Updates made by OxideFox check that hash themselves.",
+            "Report a problem: the button at the top of this page. Known problems are listed in every release's notes.",
           ],
         ],
       },
@@ -460,6 +468,49 @@ export const HELP = Object.freeze({
     ],
   },
 });
+
+/** Where problems are reported. */
+export const ISSUES_URL = "https://github.com/Pineapple-Dev-s/oxidefox/issues/new";
+
+/**
+ * A pre-filled "new issue" link: the OxideFox version, the engine version
+ * and the operating system family, nothing else (no address, no tab, no
+ * setting); the user reads and completes it on GitHub before sending.
+ * @param {{ version?: string, engine?: string, os?: string, lang?: string }} facts
+ * @returns {string}
+ */
+export function reportUrl(facts = {}) {
+  const fr = facts.lang === "fr";
+  const clean = (value) =>
+    String(value ?? "")
+      .replace(/[^\w .()-]/g, "")
+      .slice(0, 40) || "?";
+  const body = [
+    fr ? "**Ce qui se passe :**" : "**What happens:**",
+    "",
+    fr ? "**Ce qui devrait se passer :**" : "**What should happen:**",
+    "",
+    fr ? "**Étapes :**" : "**Steps:**",
+    "1. ",
+    "",
+    `OxideFox ${clean(facts.version)} · Gecko ${clean(facts.engine)} · ${clean(facts.os)}`,
+  ].join("\n");
+  const params = new URLSearchParams({ title: "", body, labels: "bug" });
+  return `${ISSUES_URL}?${params.toString()}`;
+}
+
+/**
+ * The operating system family from a user agent (Windows, macOS, Linux).
+ * @param {string} userAgent
+ * @returns {string}
+ */
+export function osFamily(userAgent) {
+  const ua = String(userAgent ?? "");
+  if (/Windows/i.test(ua)) return "Windows";
+  if (/Mac OS X|Macintosh/i.test(ua)) return "macOS";
+  if (/Linux|X11/i.test(ua)) return "Linux";
+  return "other";
+}
 
 /**
  * The sections matching `query` (every word, accent- and case-insensitive),

@@ -8,6 +8,9 @@ administrateur. Ce guide va de l'installation aux réglages utiles.
 
 1. Téléchargez `OxideFox-…-windows-x64.zip` sur la
    [page des versions](https://github.com/Pineapple-Dev-s/oxidefox/releases).
+   *Facultatif, vérifier le fichier :* dans PowerShell,
+   `Get-FileHash .\OxideFox-…-windows-x64.zip` doit afficher la même
+   empreinte que la ligne de ce fichier dans `SHA256SUMS.txt` (même page).
 2. **Extrayez tout** le fichier : clic droit sur le .zip > *Extraire tout…*,
    par exemple dans `Documents\OxideFox`. Lancer depuis l'intérieur du .zip
    ne fonctionne pas : OxideFox le détecte et l'explique.
@@ -317,8 +320,9 @@ réglages vous le demande.
    interrompue) : `oxidefox-cli repair` retélécharge la même version, la
    vérifie et la réinstalle par-dessus ; vos profils ne sont pas touchés.
 
-Signalez un problème sur
-[GitHub](https://github.com/Pineapple-Dev-s/oxidefox/issues) avec le texte du
+Signalez un problème avec le bouton *Signaler un problème* de l'aide (F1 ;
+il ouvre un ticket prérempli avec la version et le système, rien d'autre) ou
+sur [GitHub](https://github.com/Pineapple-Dev-s/oxidefox/issues) avec le texte du
 bouton *Copier le diagnostic* des Réglages (il ne contient aucune donnée
 personnelle).
 
@@ -326,6 +330,10 @@ personnelle).
 
 - Préversion : exécutables non signés (avertissement SmartScreen), testée
   surtout en intégration continue.
-- Pas de synchronisation entre appareils (Firefox Sync est désactivé) :
-  utilisez l'export des réglages et les sauvegardes.
+- La synchronisation entre appareils est coupée par défaut. Pour l'activer :
+  `oxidefox-cli config set sync mozilla` (Firefox Sync, chiffré de bout en
+  bout) ou l'adresse de votre propre serveur ; on vous demande de confirmer.
+  Avec Sync, *Envoyer l'onglet à un appareil* (clic droit sur un onglet)
+  fonctionne avec vos autres Firefox/OxideFox. Sans Sync : export des
+  réglages et sauvegardes.
 - Le moteur se met à jour avec les versions d'OxideFox, pas en continu.

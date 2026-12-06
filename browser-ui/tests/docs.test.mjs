@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir, access } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -78,4 +79,15 @@ test("the README documents every settings key and every CLI command", async () =
   assert.ok(commands.length >= 25, `${commands.length} commands found`);
   const missing = commands.filter((c) => !new RegExp(`oxidefox(?:-cli)? ${c}\\b`).test(readme));
   assert.deepEqual(missing, [], "commands missing from the README");
+});
+
+test("the self-critique is regenerated for every version", () => {
+  const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+  const cargo = read("Cargo.toml").match(/^version = "([^"]+)"/m)[1];
+  const title = read("docs/AUTOCRITIQUE.md").split("\n")[0];
+  assert.equal(title, `# Autocritique d'OxideFox — ${cargo}`, "bump the version, then regenerate docs/AUTOCRITIQUE.md");
+  // Its counts add up.
+  const m = read("docs/AUTOCRITIQUE.md").match(/(\d+) points, dont (\d+) faits\*\* \(cochés\) et \*\*(\d+) encore ouverts/);
+  assert.ok(m, "the summary line is present");
+  assert.equal(Number(m[2]) + Number(m[3]), Number(m[1]));
 });

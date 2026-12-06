@@ -310,6 +310,22 @@ test("pins: move keeps the others in order, clamps, ignores unknown URLs", () =>
   assert.equal(titles(pins), "abcd", "the input is not mutated");
 });
 
+test("help: the problem report link carries the version and the system, nothing else", async () => {
+  const { reportUrl, osFamily, ISSUES_URL, HELP } = await import("../src/hud/help-model.mjs");
+  const url = new URL(reportUrl({ version: "0.9.0", engine: "140.0", os: osFamily("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0)"), lang: "fr" }));
+  assert.equal(`${url.origin}${url.pathname}`, ISSUES_URL);
+  const body = url.searchParams.get("body");
+  assert.match(body, /OxideFox 0\.9\.0 · Gecko 140\.0 · Windows$/);
+  assert.match(body, /Ce qui se passe/);
+  assert.equal(url.searchParams.get("labels"), "bug");
+  // Whatever is passed in, no address or markup can ride along.
+  const sneaky = new URL(reportUrl({ version: "<img src=x>https://evil/?q=secret", os: "Linux" })).searchParams.get("body");
+  assert.doesNotMatch(sneaky, /https:|<img|\?q=/);
+  assert.equal(osFamily("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0)"), "macOS");
+  assert.equal(osFamily("Mozilla/5.0 (X11; Linux x86_64)"), "Linux");
+  for (const lang of ["fr", "en"]) assert.ok(HELP[lang].report && HELP[lang].reportHint);
+});
+
 test("help: both languages have the same sections, search folds accents", async () => {
   const { HELP, filterHelp } = await import("../src/hud/help-model.mjs");
   const ids = (lang) => HELP[lang].sections.map((s) => s.id);

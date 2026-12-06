@@ -44,6 +44,10 @@ background colour, never white on a light accent. Contrast is at least
 
 ## Logo
 
+- `assets/brand/wallpaper.svg` is the desktop wallpaper (vector, so it
+  scales to any screen). The site publishes it as PNG for Windows
+  (Settings > Personalisation > Background):
+  `assets/brand/wallpaper-3840x2160.png` and `wallpaper-1920x1080.png`.
 - `assets/brand/logo.svg` is the vector logo, `browser-ui/icons/icon.svg`
   the square icon the HUD uses; the window and taskbar icons (`oxidefox.ico`
   and the PNG sizes) live in the engine branding folder that

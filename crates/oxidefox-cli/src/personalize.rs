@@ -202,6 +202,12 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
             "browser.download.open_pdf_attachments_inline",
             Pref::Bool(true),
         ),
+        // A file type seen for the first time (a program, a script…) asks
+        // whether to open or save it instead of being handled silently.
+        (
+            "browser.download.always_ask_before_handling_new_types",
+            Pref::Bool(true),
+        ),
         // A third-party subresource may not show a login prompt (phishing).
         ("network.auth.subresource-http-auth-allow", Pref::Int(1)),
         // Pages may not move or resize the window.
@@ -1543,6 +1549,11 @@ mod tests {
     #[test]
     fn defaults_are_everyday_friendly() {
         let p = prefs(&Config::default());
+        assert_eq!(
+            pref(&p, "browser.download.always_ask_before_handling_new_types"),
+            Some(&Pref::Bool(true)),
+            "a new file type asks before it is opened"
+        );
         assert_eq!(
             pref(&p, "browser.cache.memory.capacity"),
             Some(&Pref::Int(16_384))

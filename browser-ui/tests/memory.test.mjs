@@ -175,3 +175,38 @@ test(".onion pages go to Tor Browser once and the tab steps back", async () => {
   assert.deepEqual(calls, [["browser.tor.open", { url: "http://abcdef.onion/" }]]);
   assert.deepEqual(back, [4]);
 });
+
+test("a .onion tab without history closes, and a missing Tor Browser is explained in French or English", async () => {
+  for (const lang of ["fr-FR", "en-US"]) {
+    const removed = [];
+    const notes = [];
+    const opened = [];
+    const browser = {
+      runtime: { id: "x", getURL: (p) => p },
+      i18n: { getUILanguage: () => lang },
+      tabs: {
+        // A tab opened straight on the .onion address has nothing to go back to.
+        goBack: async () => Promise.reject(new Error("no history")),
+        remove: async (id) => removed.push(id),
+        create: async (o) => opened.push(o.url),
+      },
+      notifications: { create: async (id, o) => notes.push([id, o]) },
+    };
+    const bg = createBackground(browser, { now: () => 5000, WebSocketImpl: class { close() {} } });
+    bg.daemon.call = async () => Promise.reject(new Error("Tor Browser is not installed"));
+    assert.equal(await bg.handleOnion(7, { url: "http://abcdefghijklmnop.onion/" }), true);
+    assert.deepEqual(removed, [7], "the empty tab closes");
+    assert.equal(notes.length, 1);
+    const [id, note] = notes[0];
+    assert.equal(id, "tor:missing");
+    if (lang.startsWith("fr")) {
+      assert.equal(note.title, "OxideFox : Tor Browser");
+      assert.match(note.message, /Impossible d'ouvrir ce site dans Tor Browser .*Installez la version officielle/);
+    } else {
+      assert.equal(note.title, "OxideFox: Tor Browser");
+      assert.match(note.message, /Could not open this site in Tor Browser .*Install the official one/);
+    }
+    assert.equal(opened.length, 1, "the download page opens");
+    assert.match(opened[0], /torproject\.org/);
+  }
+});

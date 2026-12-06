@@ -264,3 +264,21 @@ richlistitem[state="3"] .downloadDetails {
 #PlacesToolbarItems > .bookmark-item[container] .toolbarbutton-text {
   font-weight: 600;
 }
+
+/* ---- Compact density ----
+   density: compact (browser.uidensity 1) also tightens OxideFox's own
+   additions: shorter tabs, a slimmer address bar and bookmarks toolbar. */
+:root[uidensity="compact"] {
+  --tab-min-height: 26px !important;
+  --toolbarbutton-inner-padding: 5px !important;
+  --urlbar-min-height: 26px !important;
+}
+
+:root[uidensity="compact"] .tabbrowser-tab {
+  border-top-left-radius: 6px !important;
+  border-top-right-radius: 6px !important;
+}
+
+:root[uidensity="compact"] #PlacesToolbarItems > .bookmark-item {
+  padding-block: 1px !important;
+}

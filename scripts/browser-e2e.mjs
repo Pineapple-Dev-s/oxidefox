@@ -513,6 +513,50 @@ const done = arguments[arguments.length - 1];
 `;
 
 /**
+ * Copy a fake password the way about:logins does and check that the
+ * clipboard guard (AutoConfig window actor) empties the clipboard.
+ * @param {Marionette} m
+ * @param {(script: string, asyncScript?: boolean) => Promise<unknown>} chrome
+ * @returns {Promise<object>}
+ */
+async function clipboardGuardCheck(m, chrome) {
+  const secret = `oxidefox-e2e-${Date.now()}`;
+  const installed = await chrome('return Services.prefs.getDefaultBranch("").getBoolPref("oxidefox.clipboard.guard", false);');
+  if (!installed) return { installed };
+  const read = `try {
+      const t = Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);
+      t.init(null);
+      t.addDataFlavor("text/plain");
+      Services.clipboard.getData(t, Ci.nsIClipboard.kGlobalClipboard);
+      const data = {};
+      t.getTransferData("text/plain", data);
+      return data.value.QueryInterface(Ci.nsISupportsString).data;
+    } catch (err) {
+      return "";
+    }`;
+  await chrome(`Services.prefs.setIntPref("oxidefox.clipboard.clear_secs", 2);
+    Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(${JSON.stringify(secret)});
+    return true;`);
+  const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+  await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+  await m.send("WebDriver:Navigate", { url: "about:logins" });
+  await m.send("WebDriver:ExecuteScript", {
+    script: `document.dispatchEvent(new CustomEvent("AboutLoginsCopyLoginDetail", { bubbles: true, detail: ${JSON.stringify(secret)} })); return true;`,
+    args: [],
+  });
+  const before = await chrome(read);
+  await new Promise((r) => setTimeout(r, 4500));
+  const after = await chrome(read);
+  const clears = await chrome('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.clipboard.clears", -1);');
+  await chrome('Services.prefs.clearUserPref("oxidefox.clipboard.clear_secs"); return true;');
+  await m.send("WebDriver:CloseWindow", {}).catch(() => {});
+  const handles = await m.send("WebDriver:GetWindowHandles", {}).catch(() => null);
+  const first = Array.isArray(handles) ? handles[0] : handles?.value?.[0];
+  if (first) await m.send("WebDriver:SwitchToWindow", { handle: first, focus: true }).catch(() => {});
+  return { installed, secret, copied: before === secret, after, cleared: after !== secret, clears };
+}
+
+/**
  * The checks of --engine-checks; returns the failures (an informational
  * line is printed for everything measured).
  * @param {number} port Marionette
@@ -552,6 +596,12 @@ async function runEngineChecks(port, daemon, pid) {
       if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
       else if (typeof l10n.devtoolsEn === "string" && l10n.devtoolsEn && !String(l10n.devtoolsEn).startsWith("error") && l10n.devtoolsFr === l10n.devtoolsEn) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
     }
+    // Clipboard guard: a password copied from about:logins leaves the
+    // clipboard after oxidefox.clipboard.clear_secs (2 s here), and only if
+    // the clipboard still holds it.
+    const guard = await clipboardGuardCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
+    console.log(`browser-e2e: clipboard guard ${JSON.stringify(guard)}`);
+    if (guard?.installed && guard.after === guard.secret) failures.push("a password copied from about:logins was still in the clipboard after the guard's delay");
     if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
     if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);
     if (facts?.prefs?.["taskbar.grouping.useprofile"] !== true) failures.push("taskbar.grouping.useprofile is not on");

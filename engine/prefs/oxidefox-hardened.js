@@ -192,8 +192,9 @@ user_pref("browser.download.warnOnQuit", true);
 // Keep an HTML copy of the bookmarks (bookmarks.html in the profile) on exit:
 // readable by any browser, and part of every profile backup.
 user_pref("browser.bookmarks.autoExportHTML", true);
-// Password generator on sign-up forms; passwords copied from the password
-// manager are erased from the clipboard after a while.
+// Password generator on sign-up forms. (Passwords copied from about:logins
+// leave the clipboard after 30 s: the launcher's engine script does that,
+// oxidefox.clipboard.clear_secs; Firefox itself never clears them.)
 user_pref("signon.generation.enabled", true);
 user_pref("signon.firefoxRelay.feature", "disabled");
 // Firefox Sync is not part of OxideFox (no Mozilla account): hide its entry

@@ -120,6 +120,10 @@ et un bouton « Rétablir ».
   domaines malveillants connus), effacement à la fermeture, uBlock Origin
   avec les listes *Maximum*. Si un site casse, rien n'est débloqué en
   silence : coupez vous-même son bouclier (icône à gauche de l'adresse).
+  Un mot de passe copié depuis le gestionnaire (about:logins) quitte le
+  presse-papiers 30 secondes plus tard, sauf si vous avez copié autre chose
+  entre-temps (délai : `oxidefox.clipboard.clear_secs` dans about:config,
+  `0` pour désactiver).
 - **Recherche :** tapez un raccourci `@` puis votre recherche dans la barre
   d'adresse : `@gh` (GitHub), `@ghi` (tickets GitHub), `@grep` (code),
   `@mdn`, `@so`, `@crates`, `@std`, `@npm`, `@pypi`, `@py`, `@go`,

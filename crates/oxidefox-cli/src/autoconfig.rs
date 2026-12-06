@@ -27,6 +27,16 @@
 //! Gecko's "load insecurely" permission (the one the HTTPS-Only error page's
 //! *Continue to HTTP Site* button grants); sites removed from the list lose
 //! it. The list is remembered in `oxidefox.https_exceptions`.
+//!
+//! **Clipboard guard.** Firefox's password manager (about:logins) copies a
+//! password or user name to the clipboard and leaves it there. The script
+//! registers a small window actor pair on about:logins ([`ACTORS_DIR`],
+//! written next to the script): when the page copies a login detail, the
+//! browser process remembers a SHA-256 of it and, [`CLIPBOARD_SECS`] seconds
+//! later, empties the clipboard **only if it still holds that text** (what
+//! the user copied since is never touched). The delay is the pref
+//! `oxidefox.clipboard.clear_secs` (0 turns the guard off); the default-branch
+//! pref `oxidefox.clipboard.clears` counts the clears (never saved).
 
 use std::fs;
 use std::io;
@@ -42,6 +52,75 @@ pub const STARTUP_SECS: u32 = 120;
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
 pub const MIN_GAP_SECS: u32 = 600;
+
+/// Seconds before a password copied from about:logins leaves the clipboard.
+pub const CLIPBOARD_SECS: u32 = 30;
+/// Folder of the engine's window actors, next to [`CFG_FILE`]; mapped to
+/// `resource://oxidefox-actors/`.
+pub const ACTORS_DIR: &str = "oxidefox-actors";
+/// Child half of the clipboard guard (runs in about:logins' process).
+pub const GUARD_CHILD: &str = r#"// OxideFox clipboard guard, written by the launcher: about:logins side.
+// Tells the browser process when the page copies a login detail.
+export class OxideFoxClipboardGuardChild extends JSWindowActorChild {
+  handleEvent(event) {
+    const detail = event.detail;
+    if (event.type === "AboutLoginsCopyLoginDetail" && typeof detail === "string" && detail) {
+      this.sendAsyncMessage("OxideFox:LoginDetailCopied", { text: detail });
+    }
+  }
+}
+"#;
+/// Parent half of the clipboard guard (browser process).
+pub const GUARD_PARENT: &str = r#"// OxideFox clipboard guard, written by the launcher: browser side.
+// A login detail copied from about:logins leaves the clipboard after
+// oxidefox.clipboard.clear_secs seconds, if the clipboard still holds it.
+const digest = (text) => {
+  const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
+  hash.init(Ci.nsICryptoHash.SHA256);
+  const bytes = new TextEncoder().encode(text);
+  hash.update(bytes, bytes.length);
+  return hash.finish(true);
+};
+const clipboardText = () => {
+  try {
+    const transferable = Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);
+    transferable.init(null);
+    transferable.addDataFlavor("text/plain");
+    Services.clipboard.getData(transferable, Ci.nsIClipboard.kGlobalClipboard);
+    const data = {};
+    transferable.getTransferData("text/plain", data);
+    return data.value.QueryInterface(Ci.nsISupportsString).data;
+  } catch {
+    return null;
+  }
+};
+let pending = null;
+export class OxideFoxClipboardGuardParent extends JSWindowActorParent {
+  receiveMessage({ name, data }) {
+    if (name !== "OxideFox:LoginDetailCopied" || typeof data?.text !== "string") return;
+    const secs = Services.prefs.getIntPref("oxidefox.clipboard.clear_secs", 0);
+    if (secs <= 0) return;
+    const copied = digest(data.text);
+    pending?.cancel();
+    const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    timer.initWithCallback(
+      {
+        notify() {
+          if (pending === timer) pending = null;
+          const now = clipboardText();
+          if (now === null || digest(now) !== copied) return;
+          Services.clipboard.emptyClipboard(Ci.nsIClipboard.kGlobalClipboard);
+          const defaults = Services.prefs.getDefaultBranch("");
+          defaults.setIntPref("oxidefox.clipboard.clears", defaults.getIntPref("oxidefox.clipboard.clears", 0) + 1);
+        },
+      },
+      secs * 1000,
+      Ci.nsITimer.TYPE_ONE_SHOT,
+    );
+    pending = timer;
+  }
+}
+"#;
 
 /// The per-profile settings file the script reads, in the profile folder.
 pub const SETTINGS_FILE: &str = "oxidefox-autoconfig.json";
@@ -77,6 +156,8 @@ pub fn cfg_file() -> String {
 // Memory trimmer: Gecko's "Minimize memory usage" {STARTUP_SECS} s after the start and after
 // {IDLE_SECS} s of inactivity, at most once every {MIN_GAP_SECS} s, with every tab still loaded.
 // HTTPS-Only exceptions: the sites the user listed in https_exceptions, and no other.
+// Clipboard guard: a login detail copied from about:logins leaves the clipboard after
+// {CLIPBOARD_SECS} s (oxidefox.clipboard.clear_secs) if the clipboard still holds it.
 // Delete nothing here: the launcher rewrites it.
 try {{
   const Cc = Components.classes;
@@ -86,6 +167,33 @@ try {{
   const user = prefs.getBranch("");
   defaults.setBoolPref("oxidefox.autoconfig", true);
   defaults.setIntPref("oxidefox.memory.trims", 0);
+  defaults.setIntPref("oxidefox.clipboard.clear_secs", {CLIPBOARD_SECS});
+  defaults.setIntPref("oxidefox.clipboard.clears", 0);
+  try {{
+    // Next to this script: the GRE folder (or, on macOS, the executable's).
+    const actors = ["GreD", "XCurProcD"]
+      .map((key) => {{
+        const dir = Cc["@mozilla.org/file/directory_service;1"].getService(Ci.nsIProperties).get(key, Ci.nsIFile);
+        dir.append("{ACTORS_DIR}");
+        return dir;
+      }})
+      .find((dir) => dir.exists());
+    if (actors) {{
+      const io = Cc["@mozilla.org/network/io-service;1"].getService(Ci.nsIIOService);
+      io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler).setSubstitution("{ACTORS_DIR}", io.newFileURI(actors));
+      ChromeUtils.registerWindowActor("OxideFoxClipboardGuard", {{
+        parent: {{ esModuleURI: "resource://{ACTORS_DIR}/ClipboardGuardParent.sys.mjs" }},
+        child: {{
+          esModuleURI: "resource://{ACTORS_DIR}/ClipboardGuardChild.sys.mjs",
+          events: {{ AboutLoginsCopyLoginDetail: {{ wantUntrusted: true }} }},
+        }},
+        matches: ["about:logins", "about:logins?*"],
+      }});
+      defaults.setBoolPref("oxidefox.clipboard.guard", true);
+    }}
+  }} catch (error) {{
+    Components.utils.reportError("OxideFox clipboard guard: " + error);
+  }}
   let settings = {{ trim: true, httpsExceptions: [] }};
   try {{
     const file = Cc["@mozilla.org/file/directory_service;1"].getService(Ci.nsIProperties).get("ProfD", Ci.nsIFile);
@@ -156,7 +264,11 @@ pub fn sync(engine_dir: &Path) -> io::Result<()> {
     let pref_dir = engine_dir.join("defaults").join("pref");
     fs::create_dir_all(&pref_dir)?;
     write_if_changed(&pref_dir.join(PREF_FILE), &pref_file())?;
-    write_if_changed(&engine_dir.join(CFG_FILE), &cfg_file())
+    write_if_changed(&engine_dir.join(CFG_FILE), &cfg_file())?;
+    let actors = engine_dir.join(ACTORS_DIR);
+    fs::create_dir_all(&actors)?;
+    write_if_changed(&actors.join("ClipboardGuardChild.sys.mjs"), GUARD_CHILD)?;
+    write_if_changed(&actors.join("ClipboardGuardParent.sys.mjs"), GUARD_PARENT)
 }
 
 /// Write the profile's [`SETTINGS_FILE`].
@@ -208,6 +320,42 @@ mod tests {
             settings_json(&config),
             r#"{"httpsExceptions":["printer.lan","router.home"],"trim":false}"#
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_clipboard_guard_is_installed_and_only_clears_what_it_saw_copied() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-guard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        sync(&dir).unwrap();
+        let child =
+            fs::read_to_string(dir.join(ACTORS_DIR).join("ClipboardGuardChild.sys.mjs")).unwrap();
+        let parent =
+            fs::read_to_string(dir.join(ACTORS_DIR).join("ClipboardGuardParent.sys.mjs")).unwrap();
+        assert!(
+            child.contains("export class OxideFoxClipboardGuardChild extends JSWindowActorChild")
+        );
+        assert!(parent
+            .contains("export class OxideFoxClipboardGuardParent extends JSWindowActorParent"));
+        assert!(
+            parent.contains("digest(now) !== copied) return;"),
+            "never clears what the user copied since"
+        );
+        assert!(
+            !parent.contains("console.log"),
+            "the copied text is never logged"
+        );
+        let cfg = cfg_file();
+        assert!(cfg.contains(&format!(
+            "\"oxidefox.clipboard.clear_secs\", {CLIPBOARD_SECS})"
+        )));
+        assert!(cfg.contains("registerWindowActor(\"OxideFoxClipboardGuard\""));
+        assert!(cfg.contains("AboutLoginsCopyLoginDetail"));
+        for module in [child, parent] {
+            for (open, close) in [('{', '}'), ('(', ')'), ('[', ']')] {
+                assert_eq!(module.matches(open).count(), module.matches(close).count());
+            }
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -53,12 +53,20 @@ What OxideFox defends against, and what it does not:
 ## Hardening posture
 
 - **Zero telemetry, zero studies, zero Pocket, zero ads** by policy.
-- With `memory: saver` (the default) or `extreme`, the launcher of a bundled
-  engine writes a Gecko AutoConfig script (`gecko/oxidefox.cfg`, enabled from
-  `gecko/defaults/pref/oxidefox-autoconfig.js`) at every start. It runs with
-  chrome privileges and only calls *Minimize memory usage* (after the start
-  and when you are idle); `memory: standard` removes both files. Anyone who
-  can write the engine folder could already replace the engine itself.
+- The launcher of a bundled engine writes a Gecko AutoConfig script
+  (`gecko/oxidefox.cfg`, enabled from
+  `gecko/defaults/pref/oxidefox-autoconfig.js`) and two small window-actor
+  modules (`gecko/oxidefox-actors/`) at every start. The script runs with
+  chrome privileges and does three things only: *Minimize memory usage*
+  after the start and when you are idle (`memory: saver`, the default, or
+  `extreme`), the HTTPS-Only exceptions you listed (`https_exceptions`), and
+  the **clipboard guard**: a password or user name copied from the password
+  manager (about:logins) is emptied from the clipboard 30 seconds later, if
+  the clipboard still holds it (only a SHA-256 of it is kept meanwhile;
+  what you copied since is never touched; Firefox alone never clears it).
+  The delay is the `about:config` pref `oxidefox.clipboard.clear_secs`
+  (`0` turns it off). Anyone who can write the engine folder could already
+  replace the engine itself.
 - The daemon binds to the loopback interface only (`--bind` rejects any
   non-loopback address) and trusts no caller identity.
 - Its WebSocket and HTTP endpoints refuse a non-loopback `Host` with `421`

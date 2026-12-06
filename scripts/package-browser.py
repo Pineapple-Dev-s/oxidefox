@@ -65,6 +65,7 @@ TARGET_ARTIFACT = re.compile(r"^public/build/target\.(zip|tar\.bz2|tar\.xz)$")
 # new profiles from gecko/distribution/extensions/). English is built in.
 LANGPACKS = ["fr", "es-ES", "de", "it", "pt-BR", "nl", "pl"]
 ARCHIVE = "https://archive.mozilla.org/pub/firefox/releases"
+CANDIDATES = "https://archive.mozilla.org/pub/firefox/candidates"
 ARCHIVE_PLATFORM = {"windows-x64": "win64", "linux-x64": "linux-x86_64"}
 BRANDING = ROOT / "engine" / "branding"
 HUD_RUNTIME = ["manifest.json", "_locales", "background", "sidebar", "devtools", "pages", "icons", "src"]
@@ -270,13 +271,36 @@ def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | 
                     continue
                 shutil.copy(source, dest / name)
             else:
-                url = f"{ARCHIVE}/{version}/{ARCHIVE_PLATFORM[target]}/xpi/{locale}.xpi"
-                with urllib.request.urlopen(url, timeout=120) as response:
-                    (dest / name).write_bytes(response.read())
+                (dest / name).write_bytes(fetch_langpack(version, target, locale))
             installed.append(locale)
         except OSError as err:
             log(f"warning: language pack {locale} unavailable ({err})")
     return installed
+
+
+def langpack_urls(version: str, target: str, locale: str) -> list[str]:
+    """Where Mozilla publishes the language pack of `version`: the release
+    folder once the version has shipped, the release candidates before (the
+    engine build often comes out a few days before the release)."""
+    tail = f"{ARCHIVE_PLATFORM[target]}/xpi/{locale}.xpi"
+    urls = [f"{ARCHIVE}/{version}/{tail}"]
+    for build in range(6, 0, -1):
+        urls.append(f"{CANDIDATES}/{version}-candidates/build{build}/{tail}")
+    return urls
+
+
+def fetch_langpack(version: str, target: str, locale: str) -> bytes:
+    """The first language pack found at [`langpack_urls`]."""
+    last: OSError | None = None
+    for url in langpack_urls(version, target, locale):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                data = response.read()
+            log(f"language pack {locale}: {url}")
+            return data
+        except OSError as err:
+            last = err
+    raise last or OSError("no URL")
 
 
 UBLOCK_ID = "uBlock0@raymondhill.net"

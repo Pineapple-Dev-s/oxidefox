@@ -295,6 +295,12 @@ pub fn data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     if let Some(root) = portable_root() {
         return root;
     }
+    standard_data_root(env_var)
+}
+
+/// The per-user OxideFox folder, whatever [`HOME_ENV`] or portable mode
+/// say: where an installed OxideFox keeps its data.
+pub fn standard_data_root(env_var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     if cfg!(windows) {
         let base = env_var("LOCALAPPDATA")
             .or_else(|| env_var("APPDATA"))

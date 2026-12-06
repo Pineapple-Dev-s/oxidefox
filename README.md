@@ -226,7 +226,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 
 | Command | What it does |
 |---|---|
-| `oxidefox doctor [--fix] [--json]` | checks the engine (and its age), HUD, config, profile, disk space, ports, policies, crashes, backups and the default browser, and tells you what to fix; `--fix` rewrites a broken config, moves a taken port and clears the crash counter |
+| `oxidefox doctor [--fix] [--json]` | checks the engine (and its age), HUD, config, profile, disk space, ports, policies, crashes, backups, the default browser and a second, forgotten OxideFox data folder (portable copy next to an earlier install), and tells you what to fix; `--fix` rewrites a broken config, moves a taken port and clears the crash counter |
 | `oxidefox default-browser [--status] [--remove]` | registers OxideFox per user, without admin rights (Windows registry under `HKCU`, `xdg-settings` on Linux) for web links, web pages (`.html`, `.svg`…) and PDF documents, each with OxideFox's icon in Explorer; the settings page has the same button |
 | `oxidefox install [--desktop]` · `oxidefox uninstall [--delete-data] [--yes]` | copies the extracted folder to `%LOCALAPPDATA%\Programs\OxideFox` (`~/.local/opt/oxidefox` on Linux) without admin rights, with a Start-menu shortcut and an entry in Windows' *Installed apps*; its *Uninstall* button (or `uninstall`) removes the shortcuts, the default-browser registration, the entry and the program folder, and your profiles only when you ask; deployment tools can pass `/S` to either for a silent run |
 | `oxidefox shortcuts [--desktop] [--remove]` | Start-menu / desktop shortcut (also refreshed automatically when the folder moves) |

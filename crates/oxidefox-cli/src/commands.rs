@@ -717,7 +717,28 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             _ => {}
         }
     }
+    // Two OxideFox data folders (a portable copy or OXIDEFOX_HOME next to
+    // an earlier install): each has its own bookmarks and passwords, and
+    // the other one is not used. Worth knowing, never touched.
+    let active = launch::data_root(&env_var);
+    let standard = launch::standard_data_root(&env_var);
+    if let Some(note) = other_data_folder(&active, &standard) {
+        doc.warn("data", note);
+    }
     doc.finish(fix)
+}
+
+/// A note when `standard` (the installed OxideFox's folder) holds a profile
+/// with data while OxideFox uses `active` instead.
+fn other_data_folder(active: &Path, standard: &Path) -> Option<String> {
+    if active == standard || !backup::has_user_data(&standard.join("profile")) {
+        return None;
+    }
+    Some(format!(
+        "this OxideFox uses {} (portable or OXIDEFOX_HOME), but {} also holds a profile with bookmarks or passwords (an earlier install?). They are separate; copy what you need with `oxidefox backup` or the bookmarks export, then delete the one you no longer use",
+        active.display(),
+        standard.display()
+    ))
 }
 
 /// The checks of `oxidefox doctor`, printed as they run (or kept for
@@ -2603,6 +2624,25 @@ pub fn cmd_ai(rest: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_second_data_folder_is_pointed_out() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("oxf-two-homes-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (active, standard) = (root.join("usb/data"), root.join("local/OxideFox"));
+        assert_eq!(super::other_data_folder(&standard, &standard), None);
+        assert_eq!(
+            super::other_data_folder(&active, &standard),
+            None,
+            "no data there"
+        );
+        fs::create_dir_all(standard.join("profile")).unwrap();
+        fs::write(standard.join("profile/places.sqlite"), "x").unwrap();
+        let note = super::other_data_folder(&active, &standard).unwrap();
+        assert!(note.contains("earlier install"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
     use super::{data_folder_problem, install_path_warnings, tail_lines};
 
     #[test]

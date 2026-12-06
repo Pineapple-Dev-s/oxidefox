@@ -84,6 +84,23 @@ Clic droit sur un onglet : groupes d'onglets nommés et colorés, dupliquer,
 onglet pour son aperçu ; tapez `%` dans la barre d'adresse pour chercher
 parmi les onglets ouverts.
 
+Tous ces raccourcis OxideFox se changent dans *Réglages > Système >
+Raccourcis clavier*.
+
+**L'onglet « OxideFox » des DevTools** (F12, puis l'onglet *OxideFox*) :
+
+- *Network to code* (m08) : la liste des requêtes de la page ; cliquez-en
+  une pour obtenir ses types TypeScript (`types.ts`), un schéma Zod avec son
+  client (`schema.ts`), un faux serveur Rust (`mock.rs`) et la commande qui
+  la rejoue (`curl` ou `fetch`), jetons et clés masqués. Le filtre cherche
+  dans les adresses.
+- *Console error pipe* (m03) : *Attach to page* capte les erreurs, les rejets
+  de promesses et les réponses 5xx de l'onglet, groupés par source ; *Copy
+  feed for an AI* copie le tout, prêt à coller dans un assistant.
+- *Daemon console* : envoie une méthode JSON-RPC au démon local (par
+  exemple `health.status`, ou `capability.execute` avec `{"id":"m12"}`) et
+  affiche la réponse ; la pastille en haut dit si le démon répond.
+
 ## 4. Les réglages qui comptent
 
 Ouvrez les Réglages (Ctrl+,). Chaque réglage indique sa valeur par défaut

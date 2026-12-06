@@ -107,7 +107,56 @@ export const BANGS = Object.freeze({
   ia: { name: "Internet Archive", url: "https://archive.org/search?query={q}" },
   marg: { name: "Marginalia", url: "https://marginalia-search.com/search?query={q}" },
   onion: { name: "Ahmia (.onion)", url: "https://ahmia.fi/search/?q={q}" },
+  caniuse: { name: "Can I use", url: "https://caniuse.com/?search={q}" },
+  osv: { name: "OSV", url: "https://osv.dev/list?q={q}" },
+  learn: { name: "Microsoft Learn", url: "https://learn.microsoft.com/search/?terms={q}" },
+  winget: { name: "winget (winstall)", url: "https://winstall.app/search?q={q}" },
 });
+
+/**
+ * The `@` keyword engines of the address bar (`@gh fetch api`), mirrored
+ * from `personalize::SEARCH_SHORTCUTS` so the start-page box understands
+ * them too; a Rust test keeps both lists identical.
+ */
+export const KEYWORDS = Object.freeze({
+  gh: { name: "GitHub code", url: "https://github.com/search?type=code&q={q}" },
+  grep: { name: "grep.app", url: "https://grep.app/search?q={q}" },
+  sg: { name: "Sourcegraph", url: "https://sourcegraph.com/search?q={q}" },
+  mdn: { name: "MDN Web Docs", url: "https://developer.mozilla.org/search?q={q}" },
+  dd: { name: "DevDocs", url: "https://devdocs.io/#q={q}" },
+  so: { name: "Stack Overflow", url: "https://stackoverflow.com/search?q={q}" },
+  crates: { name: "crates.io", url: "https://crates.io/search?q={q}" },
+  docs: { name: "docs.rs", url: "https://docs.rs/releases/search?query={q}" },
+  npm: { name: "npm", url: "https://www.npmjs.com/search?q={q}" },
+  pypi: { name: "PyPI", url: "https://pypi.org/search/?q={q}" },
+  go: { name: "Go packages", url: "https://pkg.go.dev/search?q={q}" },
+  docker: { name: "Docker Hub", url: "https://hub.docker.com/search?q={q}" },
+  hn: { name: "Hacker News", url: "https://hn.algolia.com/?q={q}" },
+  arxiv: { name: "arXiv", url: "https://arxiv.org/search/?searchtype=all&query={q}" },
+  wb: { name: "Wayback Machine", url: "https://web.archive.org/web/*/{q}" },
+  ia: { name: "Internet Archive", url: "https://archive.org/search?query={q}" },
+  marg: { name: "Marginalia", url: "https://marginalia-search.com/search?query={q}" },
+  mojeek: { name: "Mojeek", url: "https://www.mojeek.com/search?q={q}" },
+  onion: { name: "Ahmia (.onion)", url: "https://ahmia.fi/search/?q={q}" },
+  caniuse: { name: "Can I use", url: "https://caniuse.com/?search={q}" },
+  rfc: { name: "RFC Editor", url: "https://www.rfc-editor.org/search/rfc_search_detail.php?title={q}" },
+  osv: { name: "OSV (package vulnerabilities)", url: "https://osv.dev/list?q={q}" },
+  cve: { name: "CVE", url: "https://www.cve.org/CVERecord/SearchResults?query={q}" },
+  learn: { name: "Microsoft Learn", url: "https://learn.microsoft.com/search/?terms={q}" },
+  winget: { name: "winget (winstall)", url: "https://winstall.app/search?q={q}" },
+  scoop: { name: "Scoop", url: "https://scoop.sh/#/apps?q={q}" },
+  choco: { name: "Chocolatey", url: "https://community.chocolatey.org/packages?q={q}" },
+  reddit: { name: "Reddit", url: "https://www.reddit.com/search/?q={q}" },
+  hf: { name: "Hugging Face", url: "https://huggingface.co/models?search={q}" },
+  codeberg: { name: "Codeberg", url: "https://codeberg.org/explore/repos?q={q}" },
+  gitlab: { name: "GitLab", url: "https://gitlab.com/search?search={q}" },
+  man: { name: "Manual pages", url: "https://man.archlinux.org/search?q={q}" },
+  ghi: { name: "GitHub issues", url: "https://github.com/search?type=issues&q={q}" },
+  std: { name: "Rust std", url: "https://doc.rust-lang.org/std/?search={q}" },
+  py: { name: "Python docs", url: "https://docs.python.org/3/search.html?q={q}" },
+  dockerdocs: { name: "Docker docs", url: "https://docs.docker.com/search/?q={q}" },
+});
+
 
 /**
  * Whether `url` is an `http(s)` address on a `.onion` host: such pages are
@@ -160,11 +209,17 @@ export function bangTarget(input) {
 }
 
 /**
- * Find a bang at the start or the end of the input.
+ * Find a bang at the start or the end of the input, or an `@` keyword
+ * engine at the start (`@crates serde`).
  * @param {string} text trimmed input
  * @returns {{url: string, query: string} | null}
  */
 export function parseBang(text) {
+  const keyword = /^@(\w+)\s+(.+)$/.exec(text);
+  if (keyword) {
+    const engine = KEYWORDS[keyword[1].toLowerCase()];
+    if (engine) return { url: engine.url, query: keyword[2].trim() };
+  }
   const match = /^!(\w+)\s+(.+)$/.exec(text) ?? /^(.+?)\s+!(\w+)$/.exec(text);
   if (!match) return null;
   const [key, query] = text.startsWith("!") ? [match[1], match[2]] : [match[2], match[1]];
@@ -596,9 +651,11 @@ export const KEY_SHEET = Object.freeze({
         ["!gh", "GitHub"],
         ["!m", "Carte OpenStreetMap"],
         ["!mdn", "Documentation web MDN"],
-        ["!so · !code · !crates · !npm · !pypi", "Stack Overflow, code source, paquets"],
+        ["!so · !code · !crates · !npm · !pypi · !hn", "Stack Overflow, code source, paquets, Hacker News"],
         ["!wb · !ia · !marg · !onion", "Archives du web, petit web, index des sites .onion"],
-        ["@gh, @mdn, @wb… (barre d'adresse)", "Mêmes recherches depuis la barre d'adresse"],
+        ["!caniuse · !osv · !learn · !winget", "Compatibilité web, failles des paquets, Microsoft Learn, winget"],
+        ["!we · !g · !ddg · !rs", "Wikipedia (anglais), Google, DuckDuckGo, docs.rs"],
+        ["@gh, @mdn, @std, @osv… (barre d'adresse et ici)", "36 moteurs par mot-clé — liste complète dans l'aide"],
       ],
     },
     {
@@ -652,9 +709,11 @@ export const KEY_SHEET = Object.freeze({
         ["!gh", "GitHub"],
         ["!m", "OpenStreetMap map"],
         ["!mdn", "MDN web docs"],
-        ["!so · !code · !crates · !npm · !pypi", "Stack Overflow, source code, packages"],
+        ["!so · !code · !crates · !npm · !pypi · !hn", "Stack Overflow, source code, packages, Hacker News"],
         ["!wb · !ia · !marg · !onion", "Web archives, the small web, the .onion index"],
-        ["@gh, @mdn, @wb… (address bar)", "The same searches from the address bar"],
+        ["!caniuse · !osv · !learn · !winget", "Web compatibility, package vulnerabilities, Microsoft Learn, winget"],
+        ["!w · !g · !ddg · !rs", "Wikipedia (French), Google, DuckDuckGo, docs.rs"],
+        ["@gh, @mdn, @std, @osv… (address bar and here)", "36 keyword engines — full list in the help"],
       ],
     },
     {

@@ -23,6 +23,7 @@ import {
   searchWithUrl,
   SEARCH_WITH,
   BANGS,
+  KEYWORDS,
   TIPS,
   tipOfTheDay,
   recentDownloads,
@@ -372,4 +373,25 @@ test("a wrong system clock gets a notice", () => {
     assert.equal(clockNotice(CLOCK_FLOOR - 1, null, s), s.clockWrong);
     assert.ok(s.clockWrong.length > 40);
   }
+});
+
+test("every bang is listed in both shortcut sheets and points to HTTPS", () => {
+  for (const lang of ["fr", "en"]) {
+    const text = KEY_SHEET[lang].flatMap((g) => g.rows.map(([combo]) => combo)).join(" ");
+    for (const key of Object.keys(BANGS)) {
+      assert.match(text, new RegExp(`!${key}(?![a-z])`), `${lang}: !${key}`);
+    }
+  }
+  for (const { url } of [...Object.values(BANGS), ...Object.values(KEYWORDS)]) {
+    assert.ok(url.startsWith("https://") && url.includes("{q}"), url);
+  }
+});
+
+test("@ keyword engines work in the start-page box", () => {
+  assert.equal(resolveInput("@crates serde json"), "https://crates.io/search?q=serde%20json");
+  assert.equal(resolveInput("@STD vec"), "https://doc.rust-lang.org/std/?search=vec");
+  assert.deepEqual(parseBang("@osv lodash"), { url: KEYWORDS.osv.url, query: "lodash" });
+  // An unknown keyword is an ordinary search.
+  assert.equal(parseBang("@nope x"), null);
+  assert.equal(resolveInput("!caniuse :has"), "https://caniuse.com/?search=%3Ahas");
 });

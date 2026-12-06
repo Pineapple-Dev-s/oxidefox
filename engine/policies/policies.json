@@ -4,9 +4,11 @@
     "DisableDefaultBrowserAgent": true,
     "DisableFeedbackCommands": true,
     "DisableFirefoxStudies": true,
+    "DisableFirefoxAccounts": true,
     "DisablePocket": true,
     "DisableTelemetry": true,
     "DontCheckDefaultBrowser": true,
+    "SkipTermsOfUse": true,
     "NetworkPrediction": false,
     "CaptivePortal": false,
     "OverrideFirstRunPage": "",
@@ -39,9 +41,13 @@
       "UrlbarInterventions": false,
       "SkipOnboarding": true,
       "MoreFromMozilla": false,
+      "FirefoxLabs": false,
       "Locked": false
     },
     "ExtensionSettings": {
+      "*": {
+        "install_sources": ["https://addons.mozilla.org/*"]
+      },
       "oxidefox@oxidefox.dev": {
         "installation_mode": "allowed",
         "private_browsing": true

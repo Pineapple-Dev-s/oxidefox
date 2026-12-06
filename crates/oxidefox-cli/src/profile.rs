@@ -326,6 +326,78 @@ mod tests {
     }
 
     #[test]
+    fn hardened_prefs_never_set_a_pref_twice() {
+        let mut seen = std::collections::BTreeSet::new();
+        for line in HARDENED_PREFS.lines() {
+            if let Some(rest) = line.trim().strip_prefix("user_pref(\"") {
+                let name = rest.split('"').next().unwrap();
+                assert!(seen.insert(name.to_string()), "{name} is set twice");
+            }
+        }
+        assert!(seen.len() > 100);
+    }
+
+    /// Policy names Firefox knows (Mozilla's policy-templates). A typo would
+    /// be ignored by Firefox without any error, so the file is checked here.
+    const KNOWN_POLICIES: &[&str] = &[
+        "CaptivePortal",
+        "DNSOverHTTPS",
+        "DisableAppUpdate",
+        "DisableDefaultBrowserAgent",
+        "DisableFeedbackCommands",
+        "DisableFirefoxAccounts",
+        "DisableFirefoxStudies",
+        "DisablePocket",
+        "DisableTelemetry",
+        "DontCheckDefaultBrowser",
+        "EncryptedMediaExtensions",
+        "ExtensionSettings",
+        "FirefoxHome",
+        "FirefoxSuggest",
+        "NetworkPrediction",
+        "OverrideFirstRunPage",
+        "OverridePostUpdatePage",
+        "SkipTermsOfUse",
+        "UserMessaging",
+    ];
+
+    #[test]
+    fn policies_file_uses_only_known_policies_and_keeps_the_essentials() {
+        let parsed = oxidefox_protocol::Json::parse(POLICIES).unwrap();
+        let oxidefox_protocol::Json::Object(policies) = &parsed["policies"] else {
+            panic!("policies must be an object");
+        };
+        for name in policies.keys() {
+            assert!(
+                KNOWN_POLICIES.contains(&name.as_str()),
+                "unknown policy {name}"
+            );
+        }
+        for name in [
+            "DisableTelemetry",
+            "DisableFirefoxStudies",
+            "DisableFeedbackCommands",
+            "DisableDefaultBrowserAgent",
+            "DisableAppUpdate",
+            "DisableFirefoxAccounts",
+        ] {
+            assert_eq!(
+                policies.get(name),
+                Some(&oxidefox_protocol::Json::Bool(true)),
+                "{name}"
+            );
+        }
+        let sources = &policies["ExtensionSettings"]["*"]["install_sources"];
+        assert_eq!(
+            sources,
+            &oxidefox_protocol::Json::Array(vec![oxidefox_protocol::Json::String(
+                "https://addons.mozilla.org/*".into()
+            )])
+        );
+        assert!(HARDENED_PREFS.contains("user_pref(\"extensions.enabledScopes\", 5);"));
+    }
+
+    #[test]
     fn user_chrome_inlines_the_m15_slot() {
         let css = user_chrome_css(&Config::default());
         assert!(css.contains("--ox-obsidian"));

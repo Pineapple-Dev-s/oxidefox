@@ -136,6 +136,23 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         ("browser.cache.disk.smart_size.enabled", Pref::Bool(false)),
         ("browser.cache.disk.capacity", Pref::Int(262_144)),
         ("browser.sessionstore.interval", Pref::Int(30_000)),
+        // Tabs restored at start-up load only when shown (pinned ones too):
+        // nothing is unloaded, but nothing is loaded before it is needed.
+        ("browser.sessionstore.restore_on_demand", Pref::Bool(true)),
+        (
+            "browser.sessionstore.restore_pinned_tabs_on_demand",
+            Pref::Bool(true),
+        ),
+        ("browser.sessionstore.restore_tabs_lazily", Pref::Bool(true)),
+        // Shorter per-tab history, and a session file without the forward
+        // pages and with a short back list.
+        ("browser.sessionhistory.max_entries", Pref::Int(25)),
+        ("browser.sessionstore.max_serialize_back", Pref::Int(5)),
+        ("browser.sessionstore.max_serialize_forward", Pref::Int(0)),
+        // Media kept in memory capped at 16 MB (default 64 MB); a smaller
+        // history database.
+        ("media.memory_cache_max_size", Pref::Int(16_384)),
+        ("places.history.expiration.max_pages", Pref::Int(50_000)),
     ];
     if extreme {
         out.extend([
@@ -148,15 +165,217 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
                 Pref::Bool(false),
             ),
             ("image.mem.surfacecache.max_size_kb", Pref::Int(262_144)),
+            // Gecko's accessibility engine stays off even when a Windows
+            // tool asks for it (it can cost hundreds of MB); screen-reader
+            // users should not pick this level.
+            ("accessibility.force_disabled", Pref::Int(1)),
+            ("toolkit.cosmeticAnimations.enabled", Pref::Bool(false)),
         ]);
     }
     out
+}
+
+/// Domains never sent to the DNS-over-HTTPS resolver: development and
+/// local-network names that only the system resolver knows.
+pub const TRR_EXCLUDED: &str = "test,internal,lan,home.arpa,localhost,local";
+
+/// Protection and comfort at every level: leaks closed, Mozilla telemetry
+/// and promotions off, developer tools tuned.
+pub fn base_prefs() -> Vec<(&'static str, Pref)> {
+    vec![
+        // Windows: `\\server\share` links would send the Windows (NTLM)
+        // credentials to that server.
+        ("network.file.disable_unc_paths", Pref::Bool(true)),
+        // Downloads: written to a temporary folder until complete, files
+        // opened from the panel deleted at exit, nothing added to Windows'
+        // recent documents, PDF attachments opened in the built-in reader.
+        (
+            "browser.download.start_downloads_in_tmp_dir",
+            Pref::Bool(true),
+        ),
+        ("browser.helperApps.deleteTempFileOnExit", Pref::Bool(true)),
+        (
+            "browser.download.manager.addToRecentDocs",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.download.open_pdf_attachments_inline",
+            Pref::Bool(true),
+        ),
+        // A third-party subresource may not show a login prompt (phishing).
+        ("network.auth.subresource-http-auth-allow", Pref::Int(1)),
+        // Pages may not move or resize the window.
+        ("dom.disable_window_move_resize", Pref::Bool(true)),
+        // A single word typed in the address bar is searched, not resolved.
+        (
+            "browser.urlbar.dnsResolveSingleWordsAfterSearch",
+            Pref::Int(0),
+        ),
+        // DNS over HTTPS skips development and local-network names.
+        (
+            "network.trr.excluded-domains",
+            Pref::Str(TRR_EXCLUDED.into()),
+        ),
+        // HTTPS-Only sends no plain-HTTP probe; without it, HTTPS-First.
+        (
+            "dom.security.https_only_mode_send_http_background_request",
+            Pref::Bool(false),
+        ),
+        ("dom.security.https_first", Pref::Bool(true)),
+        // Revocation through CRLite filters, without OCSP requests that tell
+        // the certificate authority which sites you visit.
+        ("security.pki.crlite_mode", Pref::Int(2)),
+        // Post-quantum key exchange (ML-KEM), TLS and HTTP/3; Encrypted
+        // Client Hello over HTTP/3 too.
+        ("security.tls.enable_kyber", Pref::Bool(true)),
+        ("network.http.http3.enable_kyber", Pref::Bool(true)),
+        ("network.dns.http3_echconfig.enabled", Pref::Bool(true)),
+        // Bounce trackers, email trackers, partitioned cookies on request
+        // (CHIPS), Global Privacy Control in private windows too.
+        ("privacy.bounceTrackingProtection.mode", Pref::Int(1)),
+        (
+            "privacy.trackingprotection.emailtracking.enabled",
+            Pref::Bool(true),
+        ),
+        (
+            "network.cookie.cookieBehavior.optInPartitioning",
+            Pref::Bool(true),
+        ),
+        (
+            "privacy.globalprivacycontrol.pbmode.enabled",
+            Pref::Bool(true),
+        ),
+        // A SOCKS proxy (a VPN client, Tor's proxy) resolves names itself.
+        ("network.proxy.socks_remote_dns", Pref::Bool(true)),
+        // Location from Windows rather than Google's service; the region is
+        // not looked up at Mozilla.
+        ("geo.provider.ms-windows-location", Pref::Bool(true)),
+        ("browser.region.update.enabled", Pref::Bool(false)),
+        ("browser.region.network.url", Pref::Str(String::new())),
+        // Telemetry and experiments that `oxidefox-hardened.js` predates.
+        ("datareporting.usage.uploadEnabled", Pref::Bool(false)),
+        (
+            "messaging-system.rsexperimentloader.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "network.trr.confirmation_telemetry_enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "security.certerrors.recordEventTelemetry",
+            Pref::Bool(false),
+        ),
+        (
+            "security.protectionspopup.recordEventTelemetry",
+            Pref::Bool(false),
+        ),
+        ("security.app_menu.recordEventTelemetry", Pref::Bool(false)),
+        ("extensions.webcompat-reporter.enabled", Pref::Bool(false)),
+        (
+            "browser.search.serpEventTelemetryCategorization.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.crashReports.unsubmittedCheck.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.urlbar.quicksuggest.dataCollection.enabled",
+            Pref::Bool(false),
+        ),
+        ("browser.places.interactions.enabled", Pref::Bool(false)),
+        (
+            "dom.private-attribution.submission.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.safebrowsing.provider.google4.dataSharing.enabled",
+            Pref::Bool(false),
+        ),
+        // Firefox Suggest, its weather and Yelp results, sponsored tiles.
+        ("browser.urlbar.quicksuggest.enabled", Pref::Bool(false)),
+        ("browser.urlbar.weather.featureGate", Pref::Bool(false)),
+        ("browser.urlbar.yelp.featureGate", Pref::Bool(false)),
+        ("browser.topsites.contile.enabled", Pref::Bool(false)),
+        // Promotions, Firefox View, restart by Windows after a reboot.
+        ("browser.vpn_promo.enabled", Pref::Bool(false)),
+        ("browser.promo.focus.enabled", Pref::Bool(false)),
+        ("browser.promo.pin.enabled", Pref::Bool(false)),
+        ("browser.preferences.moreFromMozilla", Pref::Bool(false)),
+        ("browser.tabs.firefox-view", Pref::Bool(false)),
+        ("toolkit.winRegisterApplicationRestart", Pref::Bool(false)),
+        // Developer comfort: logs kept across navigations, timestamps,
+        // page messages in the browser console, rulers, measure and
+        // screenshot buttons, wrapped and highlighted view-source, readable
+        // copied URLs, every find match highlighted, no middle-click
+        // clipboard search.
+        ("devtools.webconsole.persistlog", Pref::Bool(true)),
+        ("devtools.netmonitor.persistlog", Pref::Bool(true)),
+        ("devtools.webconsole.timestampMessages", Pref::Bool(true)),
+        ("devtools.browserconsole.contentMessages", Pref::Bool(true)),
+        ("devtools.command-button-rulers.enabled", Pref::Bool(true)),
+        ("devtools.command-button-measure.enabled", Pref::Bool(true)),
+        (
+            "devtools.command-button-screenshot.enabled",
+            Pref::Bool(true),
+        ),
+        (
+            "devtools.responsive.reloadNotification.enabled",
+            Pref::Bool(false),
+        ),
+        ("view_source.wrap_long_lines", Pref::Bool(true)),
+        ("view_source.syntax_highlight", Pref::Bool(true)),
+        ("browser.urlbar.decodeURLsOnCopy", Pref::Bool(true)),
+        ("findbar.highlightAll", Pref::Bool(true)),
+        (
+            "browser.tabs.searchclipboardfor.middleclick",
+            Pref::Bool(false),
+        ),
+    ]
+}
+
+/// The paranoid level on top of strict: what Tor Browser's "Safest" and
+/// arkenfox do, at the cost of broken sites and sign-ins.
+pub fn paranoid_prefs() -> Vec<(&'static str, Pref)> {
+    vec![
+        // No referrer at all from one site to another.
+        ("network.http.referer.XOriginPolicy", Pref::Int(2)),
+        // No insecure TLS renegotiation.
+        ("security.ssl.require_safe_negotiation", Pref::Bool(true)),
+        // WebRTC off: no address can leak (video calls stop working).
+        ("media.peerconnection.enabled", Pref::Bool(false)),
+        // No connectivity checks to Mozilla (captive portals are already off
+        // by policy).
+        ("network.connectivity-service.enabled", Pref::Bool(false)),
+        // Passwords filled only when you pick them.
+        ("signon.autofillForms", Pref::Bool(false)),
+        // No optimising JavaScript compilers (smaller attack surface, less
+        // memory, slower scripts).
+        ("javascript.options.ion", Pref::Bool(false)),
+        ("javascript.options.baselinejit", Pref::Bool(false)),
+        // Sites cannot ask for notifications or location.
+        ("permissions.default.desktop-notification", Pref::Int(2)),
+        ("permissions.default.geo", Pref::Int(2)),
+    ]
 }
 
 /// Hardening for the strict and paranoid levels that keeps signed-in sites
 /// (Google, GitHub…) working.
 fn strict_prefs() -> Vec<(&'static str, Pref)> {
     vec![
+        // PDF files run no embedded JavaScript.
+        ("pdfjs.enableScripting", Pref::Bool(false)),
+        // HTTP images and media in HTTPS pages are blocked.
+        (
+            "security.mixed_content.block_display_content",
+            Pref::Bool(true),
+        ),
+        // Card numbers are not stored by the browser.
+        (
+            "extensions.formautofill.creditCards.enabled",
+            Pref::Bool(false),
+        ),
         // Cross-site requests send only the origin as referrer.
         ("network.http.referer.XOriginTrimmingPolicy", Pref::Int(2)),
         // Look-alike internationalised domains show as punycode.
@@ -292,6 +511,87 @@ pub const SEARCH_SHORTCUTS: &[(&str, &str, &str)] = &[
         "@onion",
         "https://ahmia.fi/search/?q={searchTerms}",
     ),
+    (
+        "Can I use",
+        "@caniuse",
+        "https://caniuse.com/?search={searchTerms}",
+    ),
+    (
+        "RFC Editor",
+        "@rfc",
+        "https://www.rfc-editor.org/search/rfc_search_detail.php?title={searchTerms}",
+    ),
+    (
+        "OSV (package vulnerabilities)",
+        "@osv",
+        "https://osv.dev/list?q={searchTerms}",
+    ),
+    (
+        "CVE",
+        "@cve",
+        "https://www.cve.org/CVERecord/SearchResults?query={searchTerms}",
+    ),
+    (
+        "Microsoft Learn",
+        "@learn",
+        "https://learn.microsoft.com/search/?terms={searchTerms}",
+    ),
+    (
+        "winget (winstall)",
+        "@winget",
+        "https://winstall.app/search?q={searchTerms}",
+    ),
+    ("Scoop", "@scoop", "https://scoop.sh/#/apps?q={searchTerms}"),
+    (
+        "Chocolatey",
+        "@choco",
+        "https://community.chocolatey.org/packages?q={searchTerms}",
+    ),
+    (
+        "Reddit",
+        "@reddit",
+        "https://www.reddit.com/search/?q={searchTerms}",
+    ),
+    (
+        "Hugging Face",
+        "@hf",
+        "https://huggingface.co/models?search={searchTerms}",
+    ),
+    (
+        "Codeberg",
+        "@codeberg",
+        "https://codeberg.org/explore/repos?q={searchTerms}",
+    ),
+    (
+        "GitLab",
+        "@gitlab",
+        "https://gitlab.com/search?search={searchTerms}",
+    ),
+    (
+        "Manual pages",
+        "@man",
+        "https://man.archlinux.org/search?q={searchTerms}",
+    ),
+    (
+        "GitHub issues",
+        "@ghi",
+        "https://github.com/search?type=issues&q={searchTerms}",
+    ),
+    (
+        "Rust std",
+        "@std",
+        "https://doc.rust-lang.org/std/?search={searchTerms}",
+    ),
+    (
+        "Python docs",
+        "@py",
+        "https://docs.python.org/3/search.html?q={searchTerms}",
+    ),
+    (
+        "Docker docs",
+        "@dockerdocs",
+        "https://docs.docker.com/search/?q={searchTerms}",
+    ),
 ];
 
 /// A `SearchEngines.Add` policy entry.
@@ -359,6 +659,20 @@ pub fn regional_blocker_lists(language: &str) -> &'static [&'static str] {
         "tr" => &["TUR-0"],
         "ja" => &["JPN-1"],
         "zh" => &["CHN-0"],
+        "sv" => &["SWE-1"],
+        "cs" | "sk" => &["CZE-0"],
+        "el" => &["GRC-0"],
+        "hu" => &["HUN-0"],
+        "ko" => &["KOR-1"],
+        "ro" => &["ROU-1"],
+        "fi" => &["FIN-0"],
+        "nb" | "nn" | "no" => &["NOR-0"],
+        "he" => &["ISR-0"],
+        "vi" => &["VIE-1"],
+        "id" => &["IDN-0"],
+        "bg" => &["BGR-0"],
+        "hr" => &["HRV-0"],
+        "ar" => &["ara-0"],
         _ => &[],
     }
 }
@@ -387,13 +701,27 @@ pub fn system_language() -> Option<String> {
     }
 }
 
-/// uBlock Origin's managed settings: with `blocker = "max"`, every list of
-/// [`MAX_BLOCKER_LISTS`] plus the regional one, re-applied at each start;
-/// with `"standard"`, nothing (uBlock keeps its defaults and the user's
-/// choices).
+/// uBlock Origin's managed settings. Always: privacy settings (no
+/// prefetching, no hyperlink auditing, no CSP reports, local IP address
+/// hidden from WebRTC, network held until the lists are loaded so no ad
+/// slips through at start-up, no cloud storage). With `blocker = "max"`,
+/// also every list of [`MAX_BLOCKER_LISTS`] plus the regional ones,
+/// re-applied at each start; with `"standard"`, uBlock keeps its default
+/// lists and the user's choices.
 pub fn ublock_managed(config: &Config) -> Option<Json> {
+    let setting = |name: &str, value: &str| {
+        Json::Array(vec![Json::String(name.into()), Json::String(value.into())])
+    };
+    let settings = Json::Array(vec![
+        setting("prefetchingDisabled", "true"),
+        setting("hyperlinkAuditingDisabled", "true"),
+        setting("noCSPReports", "true"),
+        setting("webrtcIPAddressHidden", "true"),
+        setting("suspendUntilListsAreLoaded", "true"),
+        setting("cloudStorageEnabled", "false"),
+    ]);
     if config.blocker != "max" {
-        return None;
+        return Some(Json::obj(vec![("userSettings", settings)]));
     }
     let language = if config.language == "auto" {
         system_language().unwrap_or_default()
@@ -405,21 +733,12 @@ pub fn ublock_managed(config: &Config) -> Option<Json> {
         .chain(regional_blocker_lists(&language))
         .map(|l| Json::String((*l).into()))
         .collect();
-    let setting =
-        |name: &str| Json::Array(vec![Json::String(name.into()), Json::String("true".into())]);
     Some(Json::obj(vec![
         (
             "toOverwrite",
             Json::obj(vec![("filterLists", Json::Array(lists))]),
         ),
-        (
-            "userSettings",
-            Json::Array(vec![
-                setting("prefetchingDisabled"),
-                setting("hyperlinkAuditingDisabled"),
-                setting("noCSPReports"),
-            ]),
-        ),
+        ("userSettings", settings),
     ]))
 }
 
@@ -503,10 +822,7 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("extensions.activeThemeID", s(theme_id)));
     out.push(("browser.theme.toolbar-theme", Pref::Int(scheme)));
     out.push(("browser.theme.content-theme", Pref::Int(scheme)));
-    out.push((
-        "layout.css.prefers-color-scheme.content-override",
-        Pref::Int(scheme),
-    ));
+    // The colour scheme sites see follows `site_theme` below.
     out.push(("devtools.theme", s(devtools)));
 
     // Tabs, toolbars, reading comfort.
@@ -575,6 +891,7 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
     // Sites are told not to sell or share data (Global Privacy Control).
     out.push(("privacy.globalprivacycontrol.enabled", Pref::Bool(true)));
+    out.extend(base_prefs());
     if strict {
         out.extend(strict_prefs());
     }
@@ -682,6 +999,10 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
             out.push(("network.trr.custom_uri", Pref::Str(url)));
         }
         None => out.push(("network.trr.mode", Pref::Int(5))),
+    }
+    // Last, so it wins over the per-setting values above.
+    if paranoid {
+        out.extend(paranoid_prefs());
     }
     out
 }
@@ -1160,6 +1481,95 @@ mod tests {
         assert_eq!(css.matches('{').count(), css.matches('}').count());
     }
 
+    /// Every pref set twice in one generated list gets the same value both
+    /// times, so no section silently undoes another.
+    fn assert_consistent(list: &[(&'static str, Pref)]) {
+        let mut seen: BTreeMap<&str, &Pref> = BTreeMap::new();
+        for (name, value) in list {
+            if let Some(before) = seen.insert(name, value) {
+                assert_eq!(before, value, "{name} is set to two different values");
+            }
+        }
+    }
+
+    #[test]
+    fn levels_never_contradict_themselves() {
+        let mut c = Config::default();
+        assert_consistent(&prefs(&c));
+        c.memory = "extreme".into();
+        c.privacy = Privacy::Balanced;
+        assert_consistent(&prefs(&c));
+        c.memory = "standard".into();
+        c.doh = "off".into();
+        assert_consistent(&prefs(&c));
+        // Paranoid is applied last on purpose: its values are the final ones.
+        c.privacy = Privacy::Paranoid;
+        let p = prefs(&c);
+        for (name, value) in paranoid_prefs() {
+            assert_eq!(pref(&p, name), Some(&value), "{name}");
+        }
+        let cut = p.len() - paranoid_prefs().len();
+        assert_consistent(&p[..cut]);
+    }
+
+    #[test]
+    fn every_level_closes_the_known_leaks() {
+        for privacy in [Privacy::Balanced, Privacy::Strict, Privacy::Paranoid] {
+            let mut c = Config::default();
+            c.privacy = privacy;
+            let p = prefs(&c);
+            for (name, want) in [
+                ("network.file.disable_unc_paths", Pref::Bool(true)),
+                (
+                    "browser.urlbar.dnsResolveSingleWordsAfterSearch",
+                    Pref::Int(0),
+                ),
+                ("privacy.bounceTrackingProtection.mode", Pref::Int(1)),
+                (
+                    "dom.private-attribution.submission.enabled",
+                    Pref::Bool(false),
+                ),
+                ("datareporting.usage.uploadEnabled", Pref::Bool(false)),
+                ("network.proxy.socks_remote_dns", Pref::Bool(true)),
+                ("devtools.netmonitor.persistlog", Pref::Bool(true)),
+                ("security.tls.enable_kyber", Pref::Bool(true)),
+            ] {
+                assert_eq!(pref(&p, name), Some(&want), "{name} at {privacy:?}");
+            }
+            assert_eq!(
+                pref(&p, "network.trr.excluded-domains"),
+                Some(&Pref::Str(TRR_EXCLUDED.into()))
+            );
+            let strict = privacy != Privacy::Balanced;
+            assert_eq!(
+                pref(&p, "pdfjs.enableScripting").is_some(),
+                strict,
+                "PDF scripts off from strict up"
+            );
+        }
+        assert!(TRR_EXCLUDED.split(',').any(|d| d == "test"));
+    }
+
+    #[test]
+    fn saver_restores_lazily_and_extreme_drops_accessibility() {
+        let mut c = Config::default();
+        let p = prefs(&c);
+        assert_eq!(
+            pref(&p, "browser.sessionstore.restore_pinned_tabs_on_demand"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.sessionstore.max_serialize_forward"),
+            Some(&Pref::Int(0))
+        );
+        assert!(pref(&p, "accessibility.force_disabled").is_none());
+        c.memory = "extreme".into();
+        assert_eq!(
+            pref(&prefs(&c), "accessibility.force_disabled"),
+            Some(&Pref::Int(1))
+        );
+    }
+
     #[test]
     fn regional_lists_follow_the_language() {
         assert_eq!(regional_blocker_lists("fr-FR"), &["FRA-0"]);
@@ -1170,6 +1580,92 @@ mod tests {
         let m = ublock_managed(&c).unwrap();
         let text = pretty(&m);
         assert!(text.contains("FRA-0") && text.contains("prefetchingDisabled"));
+        assert_eq!(regional_blocker_lists("sv-SE"), &["SWE-1"]);
+        assert_eq!(regional_blocker_lists("cs"), &["CZE-0"]);
+    }
+
+    /// uBlock Origin's filter-list ids (a frozen copy of its `assets.json`):
+    /// a misspelt id would be silently ignored by uBlock.
+    const UBLOCK_CATALOG: &str = "ALB-0 BGR-0 CHN-0 CZE-0 DEU-0 EST-0 FIN-0 FRA-0 GRC-0 HRV-0 \
+        HUN-0 IDN-0 IND-0 IRN-0 ISL-0 ISR-0 ITA-0 JPN-1 KOR-1 LTU-0 LVA-0 MKD-0 NLD-0 NOR-0 \
+        POL-0 POL-3 ROU-1 RUS-0 RUS-1 SVN-0 SWE-1 THA-0 TUR-0 UKR-0 VIE-1 adguard-cookies \
+        adguard-generic adguard-mobile adguard-mobile-app-banners adguard-other-annoyances \
+        adguard-popup-overlays adguard-social adguard-spyware-url adguard-widgets ara-0 \
+        block-lan curben-phishing dpollock-0 easylist easylist-annoyances easylist-chat \
+        easylist-newsletters easylist-notifications easyprivacy fanboy-ai-suggestions \
+        fanboy-cookiemonster fanboy-social fanboy-thirdparty_social plowe-0 spa-0 spa-1 \
+        ublock-annoyances ublock-badware ublock-cookies-adguard ublock-cookies-easylist \
+        ublock-experimental ublock-filters ublock-privacy ublock-quick-fixes ublock-unbreak \
+        urlhaus-1";
+
+    #[test]
+    fn search_shortcuts_are_unique_https_templates() {
+        let mut aliases = std::collections::BTreeSet::new();
+        for (name, alias, url) in SEARCH_SHORTCUTS {
+            assert!(alias.starts_with('@') && alias.len() > 1, "{alias}");
+            assert!(
+                alias[1..].chars().all(|c| c.is_ascii_lowercase()),
+                "{alias}"
+            );
+            assert!(aliases.insert(*alias), "{alias} is used twice");
+            assert!(url.starts_with("https://"), "{name}: {url}");
+            assert!(url.contains("{searchTerms}"), "{name}: {url}");
+            assert!(!name.is_empty());
+        }
+        assert!(SEARCH_SHORTCUTS.len() >= 36);
+    }
+
+    #[test]
+    fn start_page_knows_every_keyword_engine() {
+        let js = include_str!("../../../browser-ui/src/hud/start-model.mjs");
+        let keywords = &js[js.find("export const KEYWORDS").unwrap()..];
+        let keywords = &keywords[..keywords.find("});").unwrap()];
+        for (name, alias, url) in SEARCH_SHORTCUTS {
+            let line = format!(
+                "  {}: {{ name: \"{name}\", url: \"{}\" }},",
+                &alias[1..],
+                url.replace("{searchTerms}", "{q}")
+            );
+            assert!(keywords.contains(&line), "missing in KEYWORDS: {line}");
+        }
+        assert_eq!(keywords.matches(" name: ").count(), SEARCH_SHORTCUTS.len());
+    }
+
+    #[test]
+    fn every_blocker_list_exists_in_the_ublock_catalog() {
+        let catalog: Vec<&str> = UBLOCK_CATALOG.split_whitespace().collect();
+        for id in MAX_BLOCKER_LISTS {
+            assert!(*id == "user-filters" || catalog.contains(id), "{id}");
+        }
+        for lang in [
+            "fr", "de", "it", "es", "pt", "nl", "pl", "ru", "uk", "tr", "ja", "zh", "sv", "cs",
+            "sk", "el", "hu", "ko", "ro", "fi", "nb", "he", "vi", "id", "bg", "hr", "ar",
+        ] {
+            let lists = regional_blocker_lists(lang);
+            assert!(!lists.is_empty(), "{lang}");
+            for id in lists {
+                assert!(catalog.contains(id), "{lang}: {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn ublock_privacy_settings_apply_with_the_standard_lists_too() {
+        let mut c = Config::default();
+        c.blocker = "standard".into();
+        let text = pretty(&ublock_managed(&c).unwrap());
+        assert!(
+            !text.contains("toOverwrite"),
+            "standard keeps uBlock's lists"
+        );
+        for name in [
+            "webrtcIPAddressHidden",
+            "suspendUntilListsAreLoaded",
+            "cloudStorageEnabled",
+            "noCSPReports",
+        ] {
+            assert!(text.contains(name), "{name}");
+        }
     }
 
     #[test]
@@ -1210,9 +1706,9 @@ mod tests {
         assert_eq!(Json::parse(&pretty(&doc)).unwrap(), doc);
         c.blocker = "standard".into();
         let doc = policies(&base, &c, 1);
-        assert!(doc["policies"]["3rdparty"]["Extensions"]
-            .get(UBLOCK_ID)
-            .is_none());
+        let ublock = &doc["policies"]["3rdparty"]["Extensions"][UBLOCK_ID];
+        assert!(ublock.get("toOverwrite").is_none());
+        assert!(ublock.get("userSettings").is_some());
         c.adblock = false;
         assert!(
             policies(&base, &c, 1).get("policies").unwrap()["ExtensionSettings"]

@@ -208,7 +208,10 @@ user_pref("widget.non-native-theme.use-theme-accent", true);
 // `profile-build --extension <dir>` writes an extension proxy file into the
 // profile. Sideloaded add-ons must not be auto-disabled for that to work.
 user_pref("extensions.autoDisableScopes", 0);
-user_pref("extensions.enabledScopes", 15);
+// …so only the profile (1) and the install folder (4) are scanned: an add-on
+// another program drops into the user's or the system's extension folders
+// is ignored instead of being enabled silently.
+user_pref("extensions.enabledScopes", 5);
 // Honoured by Firefox ESR, Developer Edition, Nightly and unbranded builds
 // only; release Firefox gets the HUD as a temporary add-on via the launcher.
 user_pref("xpinstall.signatures.required", false);

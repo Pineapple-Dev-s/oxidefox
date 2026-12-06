@@ -1352,6 +1352,10 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
         Json::Number(f64::from(config.history_days)),
     );
     map.insert(
+        "maxDownloads".into(),
+        Json::Number(f64::from(config.max_downloads)),
+    );
+    map.insert(
         "uaCompat".into(),
         Json::Array(
             config::ua_compat_hosts(config)

@@ -209,6 +209,9 @@ pub struct Config {
     pub sync: String,
     /// Erase history older than this many days (0: keep everything).
     pub history_days: u16,
+    /// Downloads that may run at once; the others wait, paused, and resume
+    /// in order (0: no limit).
+    pub max_downloads: u16,
     /// Screen refresh rate the engine paints at: `"auto"` (the screen's),
     /// `"60"` or `"30"` (saves battery).
     pub frame_rate: String,
@@ -291,6 +294,7 @@ impl Default for Config {
             keep_error_log: false,
             daemon_token: false,
             bookmarks_file: String::new(),
+            max_downloads: 0,
             sync: "off".into(),
             history_days: 0,
             frame_rate: "auto".into(),
@@ -975,6 +979,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "Firefox Sync, end-to-end encrypted: off (data stays on the computer), Mozilla's servers or your own",
     },
     KeyDoc {
+        key: "max_downloads",
+        values: "0–20",
+        help: "downloads that may run at once; the others wait, paused, and resume in order (0: no limit)",
+    },
+    KeyDoc {
         key: "history_days",
         values: "0–3650",
         help: "erase history older than this many days (0: keep everything)",
@@ -1225,6 +1234,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "bookmarks_file" => config.bookmarks_file = want_html_file(value)?,
         "sync" => config.sync = want_sync(value)?,
         "history_days" => config.history_days = want_int(value, 0, 3650)?,
+        "max_downloads" => config.max_downloads = want_int(value, 0, 20)?,
         "frame_rate" => config.frame_rate = want_choice(value, FRAME_RATES)?,
         "translate_to" => config.translate_to = want_choice(value, TRANSLATION_TARGETS)?,
         "locked" => config.locked = want_keys(value)?,
@@ -1533,6 +1543,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "bookmarks_file" => Json::String(config.bookmarks_file.clone()),
         "sync" => Json::String(config.sync.clone()),
         "history_days" => Json::Number(f64::from(config.history_days)),
+        "max_downloads" => Json::Number(f64::from(config.max_downloads)),
         "frame_rate" => Json::String(config.frame_rate.clone()),
         "translate_to" => Json::String(config.translate_to.clone()),
         "locked" => Json::String(config.locked.clone()),
@@ -1983,6 +1994,7 @@ mod tests {
             ("primary_password", "true", "maybe"),
             ("keep_error_log", "true", "maybe"),
             ("daemon_token", "true", "maybe"),
+            ("max_downloads", "3", "21"),
             (
                 "bookmarks_file",
                 "/home/me/Dropbox/bookmarks.html",

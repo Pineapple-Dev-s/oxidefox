@@ -136,7 +136,7 @@ export const ENGINE_PAGES = Object.freeze(["logins", "permissions", "https", "im
 export const GROUPS = Object.freeze([
   { id: "look", keys: ["theme", "accent", "site_theme", "density", "vertical_tabs", "bookmarks_bar", "font_size", "ui_text_scale", "search_bar", "smooth_scrolling", "reduce_motion", "mica", "language"] },
   { id: "browsing", keys: ["homepage", "search", "federated_search", "restore_session", "passwords", "adblock", "blocker", "drm"] },
-  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations", "translate_to", "ua_compat"] },
+  { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "max_downloads", "containers", "translations", "translate_to", "ua_compat"] },
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions", "frame_rate"] },
   { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "keep_cookies", "history_days", "https_exceptions", "primary_password", "sync", "check_updates", "auto_update", "update_channel", "update_speed_limit"] },
   { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir", "bookmarks_file"] },
@@ -197,6 +197,7 @@ export const LABELS = Object.freeze({
       backup_every: "Sauvegarde automatique tous les … jours",
       backup_dir: "Dossier des sauvegardes",
       bookmarks_file: "Fichier de favoris partagé",
+      max_downloads: "Téléchargements simultanés",
       update_channel: "Versions proposées",
       reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
@@ -243,6 +244,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Les plus anciennes sont supprimées au-delà (1 à 30).",
       backup_every: "Intervalle entre deux copies automatiques du profil (1 à 90 jours).",
       backup_dir: "Chemin complet, par ex. un disque externe (E:\\Sauvegardes). Vide : le dossier de données d'OxideFox.",
+      max_downloads: "Au-delà, les nouveaux téléchargements attendent en pause et reprennent dans l'ordre. 0 : sans limite.",
       bookmarks_file: "Chemin complet d'un fichier .html dans un dossier OneDrive ou Dropbox (ex. C:\\Users\\vous\\OneDrive\\favoris.html) : OxideFox y écrit vos favoris en se fermant et les reprend au lancement quand un autre PC l'a modifié (le dernier PC fermé l'emporte ; les sauvegardes quotidiennes de favoris gardent l'état précédent). Vide : désactivé.",
       update_channel: "Stable : ignore les préversions.",
       reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
@@ -500,6 +502,7 @@ export const LABELS = Object.freeze({
       backup_every: "Automatic backup every … days",
       backup_dir: "Backups folder",
       bookmarks_file: "Shared bookmarks file",
+      max_downloads: "Simultaneous downloads",
       update_channel: "Releases offered",
       reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
@@ -546,6 +549,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Older ones are deleted beyond that (1 to 30).",
       backup_every: "Time between two automatic profile copies (1 to 90 days).",
       backup_dir: "Full path, e.g. an external drive (E:\\Backups). Empty: OxideFox's data folder.",
+      max_downloads: "Beyond this, new downloads wait, paused, and resume in order. 0: no limit.",
       bookmarks_file: "Full path of an .html file in a OneDrive or Dropbox folder (e.g. C:\\Users\\you\\OneDrive\\bookmarks.html): OxideFox writes your bookmarks there when it closes and takes them back at launch when another PC changed it (the last PC closed wins; the daily bookmark backups keep the previous state). Empty: off.",
       update_channel: "Stable: skips previews.",
       reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
@@ -890,7 +894,7 @@ const INVALID = Object.freeze({
 });
 
 /** Accepted ranges of the number settings (same as the launcher's). */
-export const RANGES = Object.freeze({ history_days: [0, 3650], update_speed_limit: [0, 65535], font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
+export const RANGES = Object.freeze({ history_days: [0, 3650], max_downloads: [0, 20], update_speed_limit: [0, 65535], font_size: [10, 32], ui_text_scale: [100, 200], backup_keep: [1, 30], backup_every: [1, 90], daemon_port: [1024, 65535], rdp_port: [1024, 65535] });
 
 /**
  * Check a value as it is typed, before the launcher sees it: the message
@@ -1003,6 +1007,7 @@ export const SEARCH_ALIASES = Object.freeze({
   mica: "transparence translucide windows 11 fond backdrop",
   primary_password: "mot de passe principal maître master primary password verrou lock",
   keep_error_log: "erreurs console journal log m03 traps garder persist redémarrage restart",
+  max_downloads: "téléchargements simultanés limite file attente downloads simultaneous limit queue",
   bookmarks_file: "favoris bookmarks fichier file partage sync synchroniser onedrive dropbox html pc",
   daemon_token: "jeton token démon daemon sécurité security scripts agents programmes authentification auth",
   sync: "synchronisation synchroniser sync compte account autre appareil devices cloud envoyer onglet send tab",

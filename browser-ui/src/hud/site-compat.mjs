@@ -81,3 +81,35 @@ export function historyCutoff(days, now) {
   if (!Number.isInteger(n) || n <= 0) return null;
   return now - n * 24 * 60 * 60 * 1000;
 }
+
+/**
+ * Downloads to pause so that at most `max` run at once (`max_downloads`):
+ * the most recently started ones beyond the limit. Nothing when `max` is 0.
+ * @param {{ id: number, startTime?: string }[]} running downloads in progress and not paused
+ * @param {unknown} max
+ * @returns {number[]} ids to pause
+ */
+export function downloadsToPause(running, max) {
+  const n = Number(max);
+  if (!Number.isInteger(n) || n <= 0 || running.length <= n) return [];
+  return [...running]
+    .sort((a, b) => String(a.startTime ?? "").localeCompare(String(b.startTime ?? "")) || a.id - b.id)
+    .slice(n)
+    .map((d) => d.id);
+}
+
+/**
+ * The next waiting download to resume when one finished: the oldest paused
+ * by the limiter that still exists and can resume, or null.
+ * @param {number[]} queue ids paused by the limiter, oldest first
+ * @param {{ id: number, paused?: boolean, canResume?: boolean, state?: string }[]} items their current state
+ * @returns {number | null}
+ */
+export function nextQueuedDownload(queue, items) {
+  const byId = new Map(items.map((d) => [d.id, d]));
+  for (const id of queue) {
+    const d = byId.get(id);
+    if (d && d.state === "in_progress" && d.paused && d.canResume !== false) return id;
+  }
+  return null;
+}

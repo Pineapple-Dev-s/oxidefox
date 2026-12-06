@@ -19,7 +19,7 @@ import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, S
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
-import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS } from "./site-compat.mjs";
+import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -1057,11 +1057,45 @@ export function createBackground(browser, deps = {}) {
    */
   async function siteSettings() {
     try {
-      const m = (await browser.storage.managed?.get(["historyDays", "uaCompat"])) ?? {};
-      return { historyDays: Number(m.historyDays) || 0, uaCompat: Array.isArray(m.uaCompat) ? m.uaCompat : [] };
+      const m = (await browser.storage.managed?.get(["historyDays", "uaCompat", "maxDownloads"])) ?? {};
+      return { historyDays: Number(m.historyDays) || 0, uaCompat: Array.isArray(m.uaCompat) ? m.uaCompat : [], maxDownloads: Number(m.maxDownloads) || 0 };
     } catch {
-      return { historyDays: 0, uaCompat: [] };
+      return { historyDays: 0, uaCompat: [], maxDownloads: 0 };
     }
+  }
+
+  /** Downloads paused by the limiter, oldest first. */
+  const downloadQueue = [];
+  /**
+   * Keep at most `max` downloads running (`max_downloads`): the newest ones
+   * beyond it are paused and resume, oldest first, as the others finish.
+   * @param {number} max
+   * @returns {boolean} whether the limiter is on
+   */
+  function limitDownloads(max) {
+    if (!(max > 0) || !browser.downloads?.onCreated) return false;
+    const balance = async () => {
+      const running = await browser.downloads.search({ state: "in_progress", paused: false });
+      for (const id of downloadsToPause(running, max)) {
+        await browser.downloads.pause(id).then(() => downloadQueue.includes(id) || downloadQueue.push(id)).catch(() => {});
+      }
+      if (running.length >= max || downloadQueue.length === 0) return;
+      const waiting = await browser.downloads.search({ state: "in_progress", paused: true });
+      // Forget the ones the user resumed, cancelled or that ended.
+      for (let i = downloadQueue.length - 1; i >= 0; i--) {
+        if (!waiting.some((d) => d.id === downloadQueue[i])) downloadQueue.splice(i, 1);
+      }
+      const next = nextQueuedDownload(downloadQueue, waiting);
+      if (next !== null) {
+        downloadQueue.splice(downloadQueue.indexOf(next), 1);
+        await browser.downloads.resume(next).catch(() => {});
+      }
+    };
+    browser.downloads.onCreated.addListener(() => balance().catch(() => {}));
+    browser.downloads.onChanged?.addListener((delta) => {
+      if (delta?.state || delta?.paused) balance().catch(() => {});
+    });
+    return true;
   }
 
   /**
@@ -1219,6 +1253,7 @@ export function createBackground(browser, deps = {}) {
     if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
     const site = await siteSettings();
     await applyUaCompat(site.uaCompat).catch(() => []);
+    limitDownloads(site.maxDownloads);
     if (site.historyDays > 0) {
       pruneHistory(site.historyDays).catch(() => false);
       timers.setInterval?.(() => pruneHistory(site.historyDays).catch(() => false), HISTORY_PRUNE_EVERY_MS);
@@ -1232,7 +1267,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

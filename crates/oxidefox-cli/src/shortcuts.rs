@@ -246,6 +246,127 @@ pub fn desktop_entry_for(exe: &Path, icon: Option<&Path>, user: Option<&str>) ->
     entry
 }
 
+/// A Windows shortcut (`.lnk`, the MS-SHLLINK format) that opens `exe`
+/// with `args`, written without PowerShell or COM: the target is given by a
+/// LinkInfo block (local drive path, ANSI and Unicode) and the name,
+/// working folder, arguments and icon as Unicode strings. `None` when `exe`
+/// is not on a drive letter (a network path), which needs the shell.
+pub fn lnk_bytes(
+    exe: &Path,
+    args: &str,
+    description: &str,
+    icon: Option<&Path>,
+) -> Option<Vec<u8>> {
+    let target = strip_verbatim_prefix(&exe.display().to_string());
+    let bytes = target.as_bytes();
+    let on_drive = bytes.len() > 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    if !on_drive {
+        return None;
+    }
+    let target = target.replace('/', "\\");
+    let workdir = match target.rfind('\\') {
+        Some(2) => target[..3].to_string(),
+        Some(i) => target[..i].to_string(),
+        None => return None,
+    };
+    let wide = |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let ansi = |s: &str| -> Vec<u8> {
+        s.chars()
+            .map(|c| if c.is_ascii() { c as u8 } else { b'?' })
+            .collect()
+    };
+    let u32le = |n: usize| (n as u32).to_le_bytes();
+
+    // Flags: HasLinkInfo, HasName, HasWorkingDir, HasArguments (when any),
+    // HasIconLocation (when any), IsUnicode.
+    let mut flags: u32 = 0x02 | 0x04 | 0x10 | 0x80;
+    if !args.is_empty() {
+        flags |= 0x20;
+    }
+    if icon.is_some() {
+        flags |= 0x40;
+    }
+    let mut out = Vec::with_capacity(512);
+    out.extend_from_slice(&0x4Cu32.to_le_bytes());
+    out.extend_from_slice(&[
+        0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x46,
+    ]);
+    out.extend_from_slice(&flags.to_le_bytes());
+    out.extend_from_slice(&0x20u32.to_le_bytes()); // FILE_ATTRIBUTE_ARCHIVE
+    out.extend_from_slice(&[0; 24]); // creation, access, write times
+    out.extend_from_slice(&0u32.to_le_bytes()); // file size
+    out.extend_from_slice(&0i32.to_le_bytes()); // icon index
+    out.extend_from_slice(&1u32.to_le_bytes()); // SW_SHOWNORMAL
+    out.extend_from_slice(&[0; 2 + 2 + 4 + 4]); // hot key, reserved
+    debug_assert_eq!(out.len(), 0x4C);
+
+    // LinkInfo with a VolumeID (fixed drive, no label) and the path.
+    const HEADER: usize = 0x24;
+    let volume: Vec<u8> = [
+        &u32le(0x11)[..],
+        &3u32.to_le_bytes(),
+        &[0; 4],
+        &u32le(0x10),
+        &[0],
+    ]
+    .concat();
+    let mut base = ansi(&target);
+    base.push(0);
+    let mut base_wide = wide(&target);
+    base_wide.extend_from_slice(&[0, 0]);
+    let volume_at = HEADER;
+    let base_at = volume_at + volume.len();
+    let suffix_at = base_at + base.len();
+    let base_wide_at = suffix_at + 1;
+    let suffix_wide_at = base_wide_at + base_wide.len();
+    let size = suffix_wide_at + 2;
+    for field in [
+        size,
+        HEADER,
+        1,
+        volume_at,
+        base_at,
+        0,
+        suffix_at,
+        base_wide_at,
+        suffix_wide_at,
+    ] {
+        out.extend_from_slice(&u32le(field));
+    }
+    out.extend_from_slice(&volume);
+    out.extend_from_slice(&base);
+    out.push(0);
+    out.extend_from_slice(&base_wide);
+    out.extend_from_slice(&[0, 0]);
+
+    // StringData: counted UTF-16 strings, in the order of their flags.
+    let mut string = |s: &str| {
+        let units: Vec<u16> = s.encode_utf16().collect();
+        out.extend_from_slice(&(units.len().min(u16::MAX as usize) as u16).to_le_bytes());
+        for u in units.iter().take(u16::MAX as usize) {
+            out.extend_from_slice(&u.to_le_bytes());
+        }
+    };
+    string(description);
+    string(&workdir);
+    if !args.is_empty() {
+        string(args);
+    }
+    if let Some(icon) = icon {
+        string(&strip_verbatim_prefix(&icon.display().to_string()));
+    }
+    out.extend_from_slice(&0u32.to_le_bytes()); // no extra data
+    Some(out)
+}
+
+fn strip_verbatim_prefix(path: &str) -> String {
+    crate::profile::strip_verbatim(path)
+}
+
 /// The PowerShell snippet that writes a `.lnk` with WScript.Shell.
 pub fn powershell_lnk_script(lnk: &Path, exe: &Path, icon: Option<&Path>) -> String {
     powershell_lnk_script_for(lnk, exe, icon, None)
@@ -303,7 +424,13 @@ pub fn create_for(
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    if cfg!(windows) {
+    let args = user.map(|u| format!("--user {u}")).unwrap_or_default();
+    let native = lnk_bytes(exe, &args, &display_name(user), icon);
+    if let (true, Some(bytes)) = (cfg!(windows), native) {
+        // Written directly: no PowerShell (absent or blocked on some
+        // systems, such as Windows 10 LTSC images or locked-down PCs).
+        fs::write(&path, bytes)?;
+    } else if cfg!(windows) {
         let mut command = Command::new("powershell.exe");
         command.args([
             "-NoProfile",
@@ -478,6 +605,73 @@ mod tests {
         assert!(entry.contains("Exec=\"/opt/Oxide Fox/OxideFox\" %u\n"));
         assert!(entry.contains("Icon=/opt/ox/icon.png\n"));
         assert!(entry.contains("x-scheme-handler/https;"));
+    }
+
+    #[test]
+    fn a_native_lnk_follows_ms_shllink() {
+        let exe = Path::new(r"C:\Users\Élodie\AppData\Local\Programs\OxideFox\OxideFox.exe");
+        let icon =
+            Path::new(r"C:\Users\Élodie\AppData\Local\Programs\OxideFox\branding\oxidefox.ico");
+        let lnk = lnk_bytes(exe, "--user Travail", "OxideFox (Travail)", Some(icon)).unwrap();
+        let u32_at = |i: usize| u32::from_le_bytes(lnk[i..i + 4].try_into().unwrap()) as usize;
+        assert_eq!(u32_at(0), 0x4C, "header size");
+        assert_eq!(&lnk[4..8], &[0x01, 0x14, 0x02, 0x00], "LinkCLSID");
+        assert_eq!(
+            u32_at(0x14),
+            0xF6,
+            "LinkInfo, name, workdir, args, icon, Unicode"
+        );
+        // LinkInfo: sizes and offsets stay inside the block.
+        let info = 0x4C;
+        let size = u32_at(info);
+        assert_eq!(u32_at(info + 4), 0x24);
+        assert_eq!(u32_at(info + 8), 1, "VolumeIDAndLocalBasePath");
+        let wide_at = info + u32_at(info + 0x1C);
+        assert!(wide_at < info + size);
+        let units: Vec<u16> = lnk[wide_at..info + size]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|u| *u != 0)
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            exe.display().to_string()
+        );
+        // The existing checker recognises the target, and the strings follow.
+        let dir = std::env::temp_dir().join(format!("oxf-lnk-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("OxideFox.lnk");
+        fs::write(&file, &lnk).unwrap();
+        assert_eq!(points_to(&file, exe), Some(true));
+        let text = String::from_utf16_lossy(
+            &lnk[info + size..]
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect::<Vec<_>>(),
+        );
+        for part in [
+            "OxideFox (Travail)",
+            "--user Travail",
+            "branding\\oxidefox.ico",
+            r"Programs\OxideFox",
+        ] {
+            assert!(text.contains(part), "{part} in {text:?}");
+        }
+        assert_eq!(&lnk[lnk.len() - 4..], &[0, 0, 0, 0], "terminal block");
+        let _ = fs::remove_dir_all(&dir);
+        // Network paths are left to the shell.
+        assert!(lnk_bytes(
+            Path::new(r"\\server\share\OxideFox.exe"),
+            "",
+            "OxideFox",
+            None
+        )
+        .is_none());
+        let plain = lnk_bytes(Path::new(r"D:\OxideFox.exe"), "", "OxideFox", None).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(plain[0x14..0x18].try_into().unwrap()),
+            0x96
+        );
     }
 
     #[test]

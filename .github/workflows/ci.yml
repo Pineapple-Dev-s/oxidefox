@@ -289,6 +289,8 @@ jobs:
           if (Test-Path $lnk) {
             $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
             Check ($target.TargetPath -like '*OxideFox.exe' -and $target.Arguments -like '*--user*CiTest*') "shortcut target: $($target.TargetPath) $($target.Arguments)"
+            Check ($target.WorkingDirectory -and (Test-Path $target.WorkingDirectory)) "shortcut working folder: $($target.WorkingDirectory)"
+            Check ($target.Description -like '*CiTest*') "shortcut name (written without PowerShell): $($target.Description)"
           }
           $list = (& $cli users list) -join "`n"
           Check ($list -match 'CiTest') 'users list shows the new profile'

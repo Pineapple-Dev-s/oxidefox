@@ -120,7 +120,14 @@ jobs:
         shell: bash
         run: |
           ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
-          node scripts/browser-e2e.mjs --launcher target/release/oxidefox${{ matrix.exe }}
+          set +e
+          node scripts/browser-e2e.mjs --launcher target/release/oxidefox${{ matrix.exe }} 2>&1 | tee rdp-e2e.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            summary=$(grep -vE "^\s*$" rdp-e2e.log | tail -40 | cut -c1-400 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=rdp-e2e ${{ matrix.target }}::$summary"
+          fi
+          exit $status
 
       - name: Package the standalone browser (Mozilla unbranded Gecko)
         shell: bash

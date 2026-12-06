@@ -38,6 +38,7 @@ What OxideFox defends against, and what it does not:
 |---|---|---|
 | Trackers and ads | strict tracking protection, uBlock Origin at Maximum, GPC, partitioned storage | a site can still refuse to work without them; no blocker is undetectable |
 | A website driving the local daemon | loopback-only bind, `Host` and `Origin` checks | another local program can reach loopback ports |
+| Another extension driving the daemon | inside OxideFox only the HUD's own `moz-extension://<uuid>` origin is let in (the UUID Gecko recorded in the profile) | on the very first start, before Gecko has recorded the UUID, any extension origin is accepted |
 | Prompt injection against agents | m10 phrase scan, hidden-text count, mandatory confirmation, per-site `agent_permissions` imposed by the launcher; on real tabs (`browser.agent.act`) the prompts are shown by the HUD in the page and only the HUD, holding a per-launch secret from the engine's policies, can answer, so an agent cannot confirm for the user; an agent blocked after three denied prompts in a row | phrasing it does not know gets through; when in doubt, the user decides; an agent that also runs shell commands as the same user can read that secret |
 | Secrets leaking to an agent | redaction of key-like text and password / `protected` fields; credential query parameters (`?token=`, `?api_key=`, `X-Amz-Signature`) masked in m01 captures, m08 records and replayed requests | a secret in an unusual format can be missed |
 | Local project details exposed | `browser.dev.docker` / `browser.dev.git` are launcher host methods (same `Host`/`Origin` checks), read-only, bounded to 3 s, and `dev.git` needs an absolute folder the user typed | the extension can read the branch and changed file names of any folder it is given |
@@ -63,8 +64,18 @@ What OxideFox defends against, and what it does not:
   (DNS rebinding) and any `Origin` other than none, a `moz-extension://` /
   `chrome-extension://` origin, or one explicitly passed with
   `--allow-origin` with `403`, so a website you visit cannot drive the
-  daemon. Messages are capped in size; malformed frames close the
-  connection.
+  daemon. Inside OxideFox the extension origins are narrowed further to
+  the HUD's own UUID, so another installed extension gets `403` too.
+  Messages are capped in size; malformed frames close the connection;
+  at most 256 connections and 1000 requests per second per connection.
+- Audit of the daemon's surface (each line is a test in
+  `crates/oxidefox-daemon/src/server.rs` or `ws.rs`): a non-loopback
+  `Host` → 421; a website, `null` or unknown-extension `Origin` → 403
+  (WebSocket and plain HTTP alike); oversized lines and frames refused
+  without buffering them; a silent WebSocket pinged then dropped; 1000
+  requests from 10 clients answered with flat memory; on exit, running
+  requests finish and new ones get `-32000`; a daemon thread that panics
+  is restarted (five times at most).
 - The Remote Debugging Protocol only listens when the launcher passes
   `--start-debugger-server <port>`, and only on loopback
   (`devtools.debugger.force-local`). It is

@@ -175,6 +175,37 @@ pub trait HostMethods: Send + Sync {
     }
 }
 
+/// Give every error message the same shape, whoever produced it (the
+/// daemon, a slot, the launcher, a tool's output): one line, single
+/// spaces, at most 300 characters, no final period. The codes say what
+/// happened; the message says why, in a short lower-case phrase.
+pub fn uniform_message(message: &str) -> String {
+    let mut out = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if out.chars().count() > 300 {
+        out = out.chars().take(299).collect::<String>() + "…";
+    }
+    while out.ends_with('.') && !out.ends_with("...") {
+        out.pop();
+    }
+    if out.is_empty() {
+        out = "failed".to_string();
+    }
+    out
+}
+
+fn uniform_error(response: &mut RpcResponse) {
+    let Some(Json::Object(pairs)) = response.error.as_mut() else {
+        return;
+    };
+    for (key, value) in pairs.iter_mut() {
+        if key == "message" {
+            if let Json::String(text) = value {
+                *text = uniform_message(text);
+            }
+        }
+    }
+}
+
 /// Connection and request counters reported by `health.status`.
 #[derive(Debug, Default)]
 pub struct Stats {
@@ -250,7 +281,12 @@ pub struct Server {
     host: Option<Arc<dyn HostMethods>>,
     state: DaemonState,
     vault_file: Option<Arc<VaultFile>>,
+    extension_gate: Option<ExtensionGate>,
 }
+
+/// Decides whether an extension origin (`moz-extension://<uuid>`) may talk
+/// to the daemon; see [`Server::with_extension_gate`].
+pub type ExtensionGate = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Where the vault's own changes (saved entries, removed built-ins) are
 /// kept between launches; see [`Server::with_vault_file`].
@@ -330,6 +366,7 @@ impl Server {
             started: Instant::now(),
             host: None,
             vault_file: None,
+            extension_gate: None,
             state: DaemonState::default(),
         }
     }
@@ -488,6 +525,26 @@ impl Server {
             changes: Mutex::new((entries, removed)),
         }));
         self
+    }
+
+    /// Only let the extension origins `gate` accepts connect (by default
+    /// every extension may). The launcher passes the HUD's own origin, so
+    /// another installed extension cannot drive the daemon.
+    pub fn with_extension_gate(mut self, gate: ExtensionGate) -> Self {
+        self.extension_gate = Some(gate);
+        self
+    }
+
+    /// Whether `origin` (an extension's) passes the gate, if any. Origins
+    /// listed in `allowed_origins` always pass.
+    fn extension_allowed(&self, origin: &str) -> bool {
+        let origin = origin.trim();
+        if self.config.allowed_origins.iter().any(|o| o == origin) {
+            return true;
+        }
+        self.extension_gate
+            .as_ref()
+            .map_or(true, |gate| gate(origin))
     }
 
     /// Add host-provided methods (see [`HostMethods`]).
@@ -650,7 +707,8 @@ impl Server {
         Stats::bump(&self.stats.requests);
         let response = match Json::parse(text.trim()).and_then(|v| RpcRequest::from_json(&v)) {
             Ok(request) => {
-                let response = self.dispatch(&request);
+                let mut response = self.dispatch(&request);
+                uniform_error(&mut response);
                 self.stats.record(&request.method, response.error.is_some());
                 response
             }
@@ -832,6 +890,14 @@ fn handle_http(
     let from_extension = origin.as_deref().map_or(false, |o| {
         o.starts_with("moz-extension://") || o.starts_with("chrome-extension://")
     });
+
+    if from_extension && !server.extension_allowed(origin.as_deref().unwrap_or("")) {
+        return respond(
+            &mut stream,
+            "403 Forbidden",
+            "this extension may not use the daemon",
+        );
+    }
 
     if head.header("upgrade").is_some() {
         let accept = match ws::check_upgrade(&head, &server.config.allowed_origins) {
@@ -1593,6 +1659,94 @@ mod tests {
         assert_eq!(frame(&mut reader).0, 0x89);
         assert_eq!(frame(&mut reader), (0x88, 1001u16.to_be_bytes().to_vec()));
         assert!(loop_thread.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn error_messages_share_one_shape() {
+        assert_eq!(
+            uniform_message("Bad thing.\n  happened  here."),
+            "Bad thing. happened here"
+        );
+        assert_eq!(uniform_message("wait..."), "wait...");
+        assert_eq!(uniform_message("  "), "failed");
+        assert_eq!(uniform_message(&"x".repeat(400)).chars().count(), 300);
+        // Literal messages in the sources: a lower-case phrase (or a name)
+        // with no final period.
+        let names = [
+            "Tor Browser",
+            "OxideFox",
+            "Gecko",
+            "Firefox",
+            "AI ",
+            "HTTP",
+            "JSON",
+            "DPAPI",
+        ];
+        for (file, text) in [
+            ("server.rs", include_str!("server.rs")),
+            (
+                "browser_host.rs",
+                include_str!("../../oxidefox-cli/src/browser_host.rs"),
+            ),
+        ] {
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for piece in code.split("(ERR_").skip(1) {
+                let Some(start) = piece.find('"') else {
+                    continue;
+                };
+                if piece[..start].contains(')') || piece[..start].len() > 40 {
+                    continue;
+                }
+                let rest = &piece[start + 1..];
+                let message = &rest[..rest.find('"').unwrap_or(0)];
+                let first = message.chars().next().unwrap_or('a');
+                assert!(
+                    !first.is_uppercase() || names.iter().any(|n| message.starts_with(n)),
+                    "{file}: \"{message}\" should start in lower case"
+                );
+                assert!(
+                    !message.ends_with('.'),
+                    "{file}: \"{message}\" ends with a period"
+                );
+            }
+        }
+        let s = server();
+        let res = call(&s, "capability.describe", r#"{"id":"zz"}"#);
+        assert_eq!(
+            res["error"]["message"],
+            Json::String("slot not found".into())
+        );
+    }
+
+    #[test]
+    fn the_extension_gate_keeps_other_extensions_out() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+            .with_extension_gate(Arc::new(|o: &str| o == "moz-extension://hud-uuid"));
+        let background = srv.clone();
+        thread::spawn(move || {
+            let _ = background.serve(listener);
+        });
+        let status = |origin: &str, upgrade: bool| {
+            let mut stream = TcpStream::connect(addr).unwrap();
+            let request = if upgrade {
+                format!("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: {origin}\r\n\r\n")
+            } else {
+                format!("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: {origin}\r\n\r\n")
+            };
+            stream.write_all(request.as_bytes()).unwrap();
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).unwrap();
+            line
+        };
+        assert!(status("moz-extension://hud-uuid", true).starts_with("HTTP/1.1 101"));
+        assert!(status("moz-extension://other-uuid", true).starts_with("HTTP/1.1 403"));
+        assert!(status("moz-extension://other-uuid", false).starts_with("HTTP/1.1 403"));
+        assert!(status("chrome-extension://abc", false).starts_with("HTTP/1.1 403"));
+        assert!(status("https://evil.example", false).starts_with("HTTP/1.1 403"));
+        assert!(status("null", false).starts_with("HTTP/1.1 403"));
+        assert!(status("moz-extension://hud-uuid", false).starts_with("HTTP/1.1 200"));
     }
 
     #[test]

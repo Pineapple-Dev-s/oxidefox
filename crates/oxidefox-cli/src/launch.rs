@@ -25,7 +25,7 @@ use std::io;
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -625,6 +625,52 @@ impl Drop for DaemonHandle {
     }
 }
 
+/// The HUD's internal UUID in `profile`, as Gecko recorded it (`user.js`
+/// first, where a preset one lives, then `prefs.js`).
+fn hud_uuid(profile: &Path) -> Option<String> {
+    ["user.js", "prefs.js"].iter().find_map(|name| {
+        let text = fs::read_to_string(profile.join(name)).ok()?;
+        crate::backup::extension_uuids(&text)
+            .into_iter()
+            .find(|(id, _)| id == crate::profile::EXTENSION_ID)
+            .map(|(_, uuid)| uuid)
+    })
+}
+
+/// Let only the HUD's own pages (`moz-extension://<its uuid>`) use the
+/// daemon, so another installed extension cannot drive it. The UUID is
+/// read from the profile, again at most every two seconds when an unknown
+/// one knocks (the HUD was just reinstalled); before Gecko has recorded
+/// any (the very first start) every extension is let in.
+pub fn hud_gate(profile: PathBuf) -> oxidefox_daemon::server::ExtensionGate {
+    let known: Mutex<(Option<String>, Option<Instant>)> = Mutex::new((None, None));
+    Arc::new(move |origin: &str| {
+        let Some(uuid) = origin
+            .strip_prefix("moz-extension://")
+            .map(|rest| rest.trim_end_matches('/'))
+        else {
+            return false;
+        };
+        let Ok(mut known) = known.lock() else {
+            return false;
+        };
+        if known.0.as_deref() == Some(uuid) {
+            return true;
+        }
+        if known
+            .1
+            .map_or(true, |at| at.elapsed() >= Duration::from_secs(2))
+        {
+            known.0 = hud_uuid(&profile);
+            known.1 = Some(Instant::now());
+        }
+        match known.0.as_deref() {
+            Some(hud) => hud.eq_ignore_ascii_case(uuid),
+            None => true,
+        }
+    })
+}
+
 /// Serve the daemon from a background thread of this process, with the
 /// launcher's `browser.*` methods when `host` is given. The thread is
 /// supervised ([`supervise`]): if the daemon stops or panics, it is bound
@@ -633,6 +679,7 @@ pub fn serve_in_background(
     port: u16,
     host: Option<Arc<dyn HostMethods>>,
     vault_file: Option<PathBuf>,
+    gate: Option<oxidefox_daemon::server::ExtensionGate>,
 ) -> io::Result<DaemonHandle> {
     let listener = bind_loopback(port)?;
     let mut server = Server::with_config(
@@ -647,6 +694,9 @@ pub fn serve_in_background(
     }
     if let Some(path) = vault_file {
         server = server.with_vault_file(path);
+    }
+    if let Some(gate) = gate {
+        server = server.with_extension_gate(gate);
     }
     let handle = DaemonHandle(server.clone());
     thread::Builder::new()
@@ -1015,7 +1065,13 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             // The m09 vault's own entries are kept next to the settings.
             let vault = config_file.with_file_name("vault.json");
             _daemon = Some(
-                serve_in_background(daemon_port, Some(methods), Some(vault)).map_err(|err| {
+                serve_in_background(
+                    daemon_port,
+                    Some(methods),
+                    Some(vault),
+                    Some(hud_gate(profile_dir.clone())),
+                )
+                .map_err(|err| {
                     format!("could not serve the daemon on port {daemon_port}: {err}")
                 })?,
             );
@@ -1430,6 +1486,30 @@ mod tests {
     }
 
     #[test]
+    fn only_the_huds_pages_pass_the_gate_once_its_uuid_is_known() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-gate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let gate = super::hud_gate(dir.clone());
+        // First start: nothing recorded yet, so the HUD is not locked out.
+        assert!(gate("moz-extension://11111111-2222-4333-8444-555555555555"));
+        assert!(!gate("chrome-extension://abc"));
+        let hud = "0f0e0d0c-0b0a-4908-8706-050403020100";
+        fs::write(
+            dir.join("prefs.js"),
+            format!("user_pref(\"extensions.webextensions.uuids\", \"{{\\\"oxidefox@oxidefox.dev\\\":\\\"{hud}\\\"}}\");\n"),
+        )
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(2100));
+        assert!(gate(&format!("moz-extension://{hud}")));
+        assert!(gate(&format!("moz-extension://{hud}/")));
+        assert!(!gate(
+            "moz-extension://11111111-2222-4333-8444-555555555555"
+        ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_panicking_daemon_is_restarted_a_bounded_number_of_times() {
         let mut runs = 0;
         let made = super::supervise(
@@ -1724,7 +1804,7 @@ mod tests {
             .unwrap()
             .port();
         assert!(!daemon_answers(port));
-        let _daemon = serve_in_background(port, None, None).unwrap();
+        let _daemon = serve_in_background(port, None, None, None).unwrap();
         assert!(daemon_answers(port));
     }
 }

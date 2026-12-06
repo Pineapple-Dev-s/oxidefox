@@ -66,6 +66,10 @@ method takes none.
 
 ### Error codes
 
+The code says what happened; `message` says why, as one short line (no
+final period, at most 300 characters) whichever part of OxideFox produced
+it. Match on the code, never on the message.
+
 | Code | Meaning |
 |---|---|
 | `-32700` | the message is not valid JSON or not a JSON-RPC request |

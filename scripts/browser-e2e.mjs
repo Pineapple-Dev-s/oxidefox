@@ -48,7 +48,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -995,11 +995,29 @@ function treeMemory(pgid, descendants = false) {
       /* the process exited */
     }
   }
+  const below = (pid) => {
+    for (let at = pid, hops = 0; at > 1 && hops < 64; at = parents.get(at) ?? 0, hops += 1) if (at === pgid) return true;
+    return false;
+  };
+  const exe = (pid) => {
+    try {
+      return readlinkSync(`/proc/${pid}/exe`);
+    } catch {
+      return "";
+    }
+  };
+  // Brave re-parents its zygote (and so every renderer) away from the main
+  // process: with `descendants`, any process run from the same program
+  // folder as one below `pgid` counts too (nothing else runs it in CI).
+  const folders = new Set();
+  // Only a browser's own folder (/opt/brave.com/brave), never /usr/bin.
+  if (descendants) for (const pid of parents.keys()) if (below(pid) && /\/(brave|chrome|chromium)[^/]*$/i.test(exe(pid))) folders.add(exe(pid).replace(/\/[^/]*$/, ""));
+  for (const shared of ["/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin"]) folders.delete(shared);
+  folders.delete("");
   const ours = (pid) => {
     if (groups.get(pid) === pgid) return true;
     if (!descendants) return false;
-    for (let at = pid, hops = 0; at > 1 && hops < 64; at = parents.get(at) ?? 0, hops += 1) if (at === pgid) return true;
-    return false;
+    return below(pid) || folders.has(exe(pid).replace(/\/[^/]*$/, ""));
   };
   for (const pid of parents.keys()) {
     try {

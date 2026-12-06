@@ -976,16 +976,34 @@ const done = arguments[arguments.length - 1];
  * @param {number} pgid
  * @returns {{ processes: number, pssMb: number, rssMb: number } | null}
  */
-function treeMemory(pgid) {
+function treeMemory(pgid, descendants = false) {
   if (process.platform !== "linux") return null;
   let processes = 0;
   let pss = 0;
   let rss = 0;
+  // With `descendants`, every process below `pgid` counts too, whatever its
+  // process group (some Chromium builds start their renderers in another).
+  const parents = new Map();
+  const groups = new Map();
   for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
       const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-      if (Number(fields[2]) !== pgid) continue;
+      parents.set(Number(pid), Number(fields[1]));
+      groups.set(Number(pid), Number(fields[2]));
+    } catch {
+      /* the process exited */
+    }
+  }
+  const ours = (pid) => {
+    if (groups.get(pid) === pgid) return true;
+    if (!descendants) return false;
+    for (let at = pid, hops = 0; at > 1 && hops < 64; at = parents.get(at) ?? 0, hops += 1) if (at === pgid) return true;
+    return false;
+  };
+  for (const pid of parents.keys()) {
+    try {
+      if (!ours(pid)) continue;
       const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
       pss += Number(/^Pss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
       rss += Number(/^Rss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
@@ -1056,7 +1074,9 @@ if (compareBinary) {
     for (const url of workload) await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
     await new Promise((r) => setTimeout(r, 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
-    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(treeMemory(other.pid))}`);
+    const usage = treeMemory(other.pid, true);
+    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
     code = 0;
   } else {
     console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);

@@ -2,7 +2,8 @@
   "manifest_version": 2,
   "name": "OxideFox HUD",
   "version": "0.9.0",
-  "description": "The OxideFox browser HUD: 15 AI-native capability slots, a Raycast-style command bar, and a live link to the zero-dependency Rust daemon.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "author": "OxideFox contributors",
   "homepage_url": "https://github.com/Pineapple-Dev-s/oxidefox",
   "browser_specific_settings": {
@@ -20,12 +21,12 @@
   },
   "web_accessible_resources": ["src/*"],
   "browser_action": {
-    "default_title": "OxideFox HUD",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": "icons/icon.svg",
     "default_area": "navbar"
   },
   "sidebar_action": {
-    "default_title": "OxideFox HUD",
+    "default_title": "__MSG_actionTitle__",
     "default_panel": "sidebar/sidebar.html",
     "default_icon": "icons/icon.svg",
     "open_at_install": false
@@ -44,43 +45,43 @@
   "commands": {
     "_execute_sidebar_action": {
       "suggested_key": { "default": "Alt+Shift+H" },
-      "description": "Toggle the OxideFox HUD sidebar"
+      "description": "__MSG_cmdSidebar__"
     },
     "open-command-bar": {
       "suggested_key": { "default": "Alt+K" },
-      "description": "m11 — open the command bar on the page (Ctrl/Cmd+K also works on localhost)"
+      "description": "__MSG_cmdCommandBar__"
     },
     "steal-element": {
       "suggested_key": { "default": "Alt+Shift+C" },
-      "description": "m01 — click an element to steal it (Alt+Click always works)"
+      "description": "__MSG_cmdSteal__"
     },
     "extract-skill": {
       "suggested_key": { "default": "Alt+Shift+S" },
-      "description": "m02 — extract the page's design skill"
+      "description": "__MSG_cmdSkill__"
     },
     "slop-xray": {
       "suggested_key": { "default": "Alt+X" },
-      "description": "m12 — X-Ray the page for accessibility and AI slop"
+      "description": "__MSG_cmdXray__"
     },
     "test-armory": {
       "suggested_key": { "default": "Alt+T" },
-      "description": "m14 — fill the focused form with deterministic test data"
+      "description": "__MSG_cmdFill__"
     },
     "zen-mode": {
       "suggested_key": { "default": "Alt+Shift+Z" },
-      "description": "m15 — toggle borderless Zen mode"
+      "description": "__MSG_cmdZen__"
     },
     "open-settings": {
       "suggested_key": { "default": "Ctrl+Comma", "mac": "Alt+Comma" },
-      "description": "Open the OxideFox settings"
+      "description": "__MSG_cmdSettings__"
     },
     "open-help": {
       "suggested_key": { "default": "F1" },
-      "description": "Open the OxideFox help"
+      "description": "__MSG_cmdHelp__"
     },
     "duplicate-tab": {
       "suggested_key": { "default": "Alt+Shift+D" },
-      "description": "Duplicate the current tab"
+      "description": "__MSG_cmdDuplicate__"
     }
   },
   "permissions": [

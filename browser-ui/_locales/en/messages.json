@@ -1,0 +1,38 @@
+{
+  "extDescription": {
+    "message": "The OxideFox browser HUD: 15 AI-native capability slots, a Raycast-style command bar, and a live link to the zero-dependency Rust daemon."
+  },
+  "actionTitle": {
+    "message": "OxideFox HUD"
+  },
+  "cmdSidebar": {
+    "message": "Toggle the OxideFox HUD sidebar"
+  },
+  "cmdCommandBar": {
+    "message": "m11 — open the command bar on the page (Ctrl/Cmd+K also works on localhost)"
+  },
+  "cmdSteal": {
+    "message": "m01 — click an element to steal it (Alt+Click always works)"
+  },
+  "cmdSkill": {
+    "message": "m02 — extract the page's design skill"
+  },
+  "cmdXray": {
+    "message": "m12 — X-Ray the page for accessibility and AI slop"
+  },
+  "cmdFill": {
+    "message": "m14 — fill the focused form with deterministic test data"
+  },
+  "cmdZen": {
+    "message": "m15 — toggle borderless Zen mode"
+  },
+  "cmdSettings": {
+    "message": "Open the OxideFox settings"
+  },
+  "cmdHelp": {
+    "message": "Open the OxideFox help"
+  },
+  "cmdDuplicate": {
+    "message": "Duplicate the current tab"
+  }
+}

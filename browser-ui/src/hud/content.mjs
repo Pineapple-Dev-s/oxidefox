@@ -33,7 +33,8 @@ import { scanDocument, extract } from "../capabilities/m02-skill-extractor/index
 import { installConsolePipe } from "../capabilities/m03-console-error-pipe/index.mjs";
 import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs";
 import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
-import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
+import { captureAccessibilityTree, buildOptInPrompt, buildConfirmPrompt, fingerprint } from "../capabilities/m10-agent-tab-pilot/index.mjs";
+import { elementsByIndex, targetIndex, pendingConfirmations, applyAction } from "./agent-act.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { pageMarkdown } from "./page-markdown.mjs";
 import { scanPage, audit, watchAudit, reportMarkdown, passwordAdvice, scanPasswordFields } from "../capabilities/m12-anti-slop-xray/index.mjs";
@@ -96,6 +97,8 @@ export function boot(env = {}) {
     }));
   let tweaker = null;
   let watcher = null;
+  /** Agents the user let act on this page (until it reloads). */
+  const agentOptIns = new Set();
 
   doc.addEventListener(
     "focusin",
@@ -449,6 +452,98 @@ export function boot(env = {}) {
           onClose: () => resolve({ ok: true, optIn: false }),
         });
       });
+    },
+
+    // A request from an AI agent (`browser.agent.act`), handed over by the
+    // background: opt-in, m10 supervision, the user's confirmations, then
+    // the allowed actions on the live page.
+    "agent-act": async (params = {}) => {
+      const agent = String(params.agent ?? "agent").slice(0, 40);
+      const actions = Array.isArray(params.actions) ? params.actions : [];
+      const lang = win.navigator?.language ?? "en";
+      const fr = /^fr/i.test(lang);
+      let denied = 0;
+      let allowed = 0;
+      // Show a prompt in the page (the background brings the tab forward
+      // first) and resolve with the chosen action, "deny" when closed.
+      const ask = (title, body, choices) =>
+        send({ type: MSG.SHOW_TAB }).catch(() => null).then(
+          () =>
+            new Promise((resolve) => {
+              let settled = false;
+              const done = (choice) => {
+                if (settled) return;
+                settled = true;
+                handle.close();
+                resolve(choice);
+              };
+              const handle = ui.panel({
+                slot: "m10",
+                title,
+                body,
+                actions: choices.map((c) => ({ label: c.label, primary: c.id === "allow", onClick: () => done(c) })),
+                onClose: () => done({ id: "deny" }),
+              });
+            }),
+        );
+      if (!agentOptIns.has(agent)) {
+        const prompt = buildOptInPrompt({ tabId: 1, origin: win.location.origin, lang, scope: { maxActions: 24, maxDepth: 16, expiresInMs: 300000 } });
+        const who = fr ? `L'agent « ${agent} » demande à lire cette page et à y agir.` : `The agent "${agent}" asks to read this page and act on it.`;
+        const choice = await ask(prompt.title, [h(doc, "p", {}, who), h(doc, "p", {}, prompt.message), h(doc, "ul", {}, prompt.details.map((d) => h(doc, "li", { class: "hint" }, d)))], prompt.actions);
+        if (choice.params?.optIn !== true && choice.id !== "allow") {
+          return { ok: true, optIn: false, url: win.location.href, title: doc.title, denied: 1, allowed: 0 };
+        }
+        agentOptIns.add(agent);
+        allowed += 1;
+      }
+      const tree = captureAccessibilityTree(doc.body, { maxNodes: 4000, keepElements: true });
+      const elements = elementsByIndex(tree);
+      const base = { id: "m10", optIn: true, tree, actions, site: win.location.origin, tabId: 1, scope: { maxActions: 24, maxDepth: 16, expiresInMs: 300000 } };
+      const run = async (extra) => (await rpc("capability.execute", { ...base, ...extra })).result;
+      // Read the tree first: if the page changed since the agent's last
+      // answer, nothing is applied and the fresh tree goes back.
+      const view = await run({ actions: [] });
+      const print = fingerprint(view?.tree ?? []);
+      const answer = (result, extra = {}) => ({
+        ok: true,
+        optIn: true,
+        url: win.location.href,
+        title: doc.title,
+        fingerprint: print,
+        tree: result?.tree ?? [],
+        injection: result?.injection,
+        sitePermission: result?.sitePermission,
+        denied,
+        allowed,
+        ...extra,
+      });
+      if (actions.length === 0) return answer(view, { dispatched: [], reads: [] });
+      if (typeof params.fingerprint === "string" && params.fingerprint !== print) {
+        return answer(view, { dispatched: actions.map((a, index) => ({ index, type: String(a?.type ?? ""), target: String(a?.target ?? ""), status: "rejected", reason: "page_changed" })), reads: [] });
+      }
+      let result = await run({});
+      const waiting = pendingConfirmations(result);
+      if (waiting.length) {
+        const prompt = buildConfirmPrompt(result, lang);
+        const typed = actions
+          .map((a, i) => (waiting.includes(i) && a?.type === "type" ? `#${i} ${fr ? "texte" : "text"}: ${String(a.text ?? "").length} ${fr ? "caractères" : "characters"}` : null))
+          .filter(Boolean);
+        const choice = await ask(prompt.title, [h(doc, "p", {}, fr ? `Demandé par l'agent « ${agent} ».` : `Asked by the agent "${agent}".`), h(doc, "ul", {}, [...prompt.details, ...typed].map((d) => h(doc, "li", { class: "hint" }, d)))], prompt.actions);
+        if (choice.id === "allow") {
+          allowed += 1;
+          result = await run({ confirm: waiting });
+        } else {
+          denied += 1;
+        }
+      }
+      const reads = [];
+      const dispatched = (result?.dispatched ?? []).map((d) => {
+        if (d.status !== "applied") return d;
+        const outcome = applyAction(elements[targetIndex(d.target)], actions[d.index], win);
+        if (typeof outcome.text === "string") reads.push({ index: d.index, text: outcome.text });
+        return outcome.ok ? d : { ...d, status: "failed", reason: outcome.error };
+      });
+      return answer(result, { dispatched, reads });
     },
 
     "slop-xray": async () => {

@@ -721,3 +721,32 @@ test("web pages cannot spend the AI key or read page text through the hub", asyn
   const sidebar = await bg.handleMessage({ type: MSG.RPC, method: "browser.ai.get" }, {});
   assert.doesNotMatch(String(sidebar.error ?? ""), /own pages/);
 });
+
+test("agents: open goes to a new background tab that the agent keeps; prompts bring their tab forward", async () => {
+  const { browser, sentToTabs, created } = fakeBrowser();
+  browser.tabs.get = async (id) => ({ id, url: id === 99 ? "https://developer.mozilla.org/" : "http://localhost:3000/", windowId: 1, status: "complete" });
+  const updated = [];
+  browser.tabs.update = async (id, o) => updated.push([id, o]);
+  const bg = createBackground(browser, offlineDeps());
+  const first = await bg.runAgentJob({ agent: "claude", request: { open: "https://developer.mozilla.org/", actions: [] } });
+  assert.deepEqual(created.at(-1), { url: "https://developer.mozilla.org/", active: false });
+  assert.equal(first.tabId, 99);
+  assert.deepEqual(sentToTabs.at(-1), { tabId: 99, message: { type: MSG.ACTION, action: "agent-act", params: { agent: "claude", actions: [], fingerprint: undefined } } });
+  assert.deepEqual([first.denied, first.allowed], [0, 0]);
+  // The next request acts on the agent's tab, not the active one.
+  await bg.runAgentJob({ agent: "claude", request: { actions: [{ type: "read", target: "n1" }], fingerprint: "ab" } });
+  assert.equal(sentToTabs.at(-1).tabId, 99);
+  // Another agent without a tab uses the active tab.
+  await bg.runAgentJob({ agent: "codex", request: {} });
+  assert.equal(sentToTabs.at(-1).tabId, 7);
+  // javascript: is never opened.
+  await bg.runAgentJob({ agent: "x", request: { open: "javascript:alert(1)" } });
+  assert.equal(created.length, 1);
+  // A content script asks for its tab to come forward before a prompt.
+  const shown = await bg.handleMessage({ type: MSG.SHOW_TAB }, { tab: { id: 99, windowId: 1, url: "https://developer.mozilla.org/" } });
+  assert.equal(shown.ok, true);
+  assert.deepEqual(updated[0], [99, { active: true }]);
+  // Pages cannot manage agents.
+  const refused = await bg.handleMessage({ type: MSG.AGENTS, unblock: "claude" }, { tab: { id: 7 }, url: "http://localhost:3000/" });
+  assert.equal(refused.ok, false);
+});

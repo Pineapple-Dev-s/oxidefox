@@ -894,6 +894,10 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         rdp_port
     };
 
+    // Agents' requests on real tabs go through the HUD, which proves itself
+    // with this secret (delivered by the policies of the bundled engine).
+    let agent_secret =
+        (engine.bundled && options.daemon && !reused).then(crate::agent_bridge::new_secret);
     let host = Arc::new(
         BrowserHost::new(
             config_file.clone(),
@@ -925,7 +929,8 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                 ),
             ]),
         )
-        .with_browser_exe(desktop_exe(&engine)),
+        .with_browser_exe(desktop_exe(&engine))
+        .with_agent_secret(agent_secret.clone()),
     );
 
     // Daemon.
@@ -1009,6 +1014,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             rdp_port,
             rdp && !reused,
             &options.gecko_args,
+            agent_secret.as_deref(),
             log,
         )?;
         let failures = guard.record(code, started.elapsed(), safe_mode);
@@ -1076,6 +1082,7 @@ fn run_engine_once(
     rdp_port: u16,
     install_over_rdp: bool,
     gecko_extra: &[String],
+    agent_secret: Option<&str>,
     log: &mut dyn FnMut(&str),
 ) -> Result<i32, String> {
     let mut profile_options = ProfileOptions::new(profile_dir);
@@ -1109,6 +1116,9 @@ fn run_engine_once(
                     }
                     Err(err) => log(&format!("warning: {err}; admin policies ignored")),
                 }
+            }
+            if let Some(secret) = agent_secret {
+                policies = crate::personalize::with_agent_secret(&policies, secret);
             }
             match crate::autoconfig::sync(&dir, &config.memory) {
                 Ok(true) => log("memory trimmer: on (minimize memory after the start and when idle; no tab unloaded)"),

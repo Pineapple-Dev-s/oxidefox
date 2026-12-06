@@ -75,6 +75,8 @@ method takes none.
 | `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
 | `-32012` | the AI assistant has no provider or model yet, or may not use the stored API key (call `browser.ai.allow` after the user agreed) |
 | `-32013` | the AI provider could not be reached or refused the request (the message gives its reason: key, model, rate limit…) |
+| `-32014` | agent actions refused: the agent is blocked after three denied prompts, too many requests wait, agent actions are unavailable (an installed Firefox), or a HUD-only method was called without the HUD's secret |
+| `-32015` | an agent request got no answer in time: the user did not decide, or OxideFox is closed |
 
 ## Methods
 
@@ -144,6 +146,9 @@ Key-like text in the page and password field values arrive as
 | `browser.dev.docker` | — | `{available, containers: [{id, name, image, status, ports: [{host, container, proto}]}], message}`: running containers through the `docker` command, at most 3 s and 64 containers; Docker missing or stopped gives `available: false` and a `message`, never an error. The HUD adds the published TCP ports to the m13 server radar |
 | `browser.dev.git` | `{path}` (absolute folder) | `{path, repo, branch, upstream, ahead, behind, changed, untracked, conflicts, files: [{state, path}], message}`: read-only `git status` (optional locks off), at most 3 s and 50 files; not a repository gives `repo: false` and a `message` |
 | `browser.agent.log` | `{entry: {action, target?, status?, reason?, origin?, agent?, tab?, text?}}` | records one AI-agent action in `agent-log.jsonl` beside `config.json` (on this PC only); `text` is never stored, only `textLength`; returns the stored entry with its `time` (ms). The file rotates at 512 KiB to `agent-log.1.jsonl` |
+| `browser.agent.act` | `{agent, actions?: [{type: "click" \| "focus" \| "read" \| "scroll" \| "type", target: "n12", text?}], open?: "https://…", fingerprint?, timeoutMs?}` (24 actions at most; `timeoutMs` 1,000–600,000, default 120,000) | acts on a real tab under the user's supervision (see [Agents on real tabs](#agents-on-real-tabs)); waits for the answer: `{url, title, optIn, fingerprint, tree, injection?, dispatched: [{index, type, target, status, reason?}], reads: [{index, text}], allowed, denied, blocked}` |
+| `browser.agent.status` | — | `{available, pending, blocked: [agents], denials: {agent: n}}` |
+| `browser.agent.next` / `browser.agent.done` / `browser.agent.unblock` | `{secret, waitMs?}` / `{secret, id, agent, result, denied, allowed}` / `{secret, agent}` | the HUD's side of `browser.agent.act` (refused with `-32014` without the per-launch secret): the next request or `null` after `waitMs` (25 s at most); the answer (`{accepted, blocked}`); let a blocked agent ask again (`{unblocked}`) |
 | `browser.agent.log.get` / `browser.agent.log.clear` | `{limit?}` (default 100, at most 2000) / — | `{count, entries, file}`, newest first / `{removed}` |
 | `browser.ai.get` | — | `{endpoint, model, host, local, keyStored, protection, allowedSeconds}`: the assistant's provider (config keys `ai_endpoint`, `ai_model`); `protection` is `"dpapi"` on Windows (the key file is encrypted for this Windows account) or `"file-permissions"`; the key itself is never returned by any method |
 | `browser.ai.key.set` / `browser.ai.key.clear` | `{key}` / — | stores the API key in `ai-key.bin` beside `config.json` / deletes it and ends the session (`removed`); both return the `browser.ai.get` state |
@@ -162,3 +167,44 @@ The settings keys, their values and defaults are listed by
 Within `api_version` 1.x, existing methods keep their names, parameters and
 result fields. Deprecations are announced in the
 [CHANGELOG](../CHANGELOG.md) one minor release before removal.
+
+## Agents on real tabs
+
+`browser.agent.act` lets an agent (Claude Code, Codex, a script) read and act
+on a real tab, with the user in control. The launcher queues the request;
+the OxideFox HUD inside Gecko picks it up, and:
+
+1. with `open`, opens that address in a new background tab, which becomes
+   the agent's tab (later requests act on it; without one, on the active
+   tab);
+2. the first time this agent acts on a page, shows the m10 opt-in prompt in
+   the page (the tab comes to the front);
+3. captures the page's accessibility tree and runs m10 with the user's
+   per-site `agent_permissions`, so `deny` and `read` sites refuse actions;
+4. shows the m10 confirmation prompt for a click on a destructive or paying
+   control, typing into a secret field, any click or typing on a page
+   suspected of prompt injection, and everything on `confirm_all` sites;
+   the agent cannot pass `confirm` itself;
+5. applies the allowed actions to the page (click, focus, scroll, type with
+   `input`/`change` events, read the text of a node, secrets masked) and
+   answers with the new compressed tree and its `fingerprint`.
+
+Node ids (`n12`) come from the `tree` of the previous answer: send that
+answer's `fingerprint` with the next actions, and if the page changed in
+between, nothing is applied (`reason: "page_changed"`) and the fresh tree
+comes back. Start with `{agent, actions: []}` to get the tree. Three denied
+prompts in a row block the agent (`-32014`) until the user allows it again
+in the sidebar. Every request is in the agent log (the site, never the
+path, the query or the typed text).
+
+```sh
+curl -s http://127.0.0.1:9477/rpc -d '{"jsonrpc":"2.0","id":1,"method":"browser.agent.act","params":{"agent":"claude","open":"https://developer.mozilla.org/"}}'
+```
+
+Limits, honestly: an agent that also runs shell commands as the same user
+can read the HUD's secret (it is in the engine's `distribution/policies.json`)
+and the configuration file; this supervises what agents do through the
+browser, it is not a sandbox. Pages may change between two requests; the
+fingerprint catches it, but a page can also react to a click in ways the
+tree did not show.
+

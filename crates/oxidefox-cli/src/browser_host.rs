@@ -51,6 +51,12 @@ pub const ERR_TOR_MISSING: i64 = -32011;
 pub const ERR_AI_NOT_ALLOWED: i64 = -32012;
 /// The AI provider could not be reached or refused the request.
 pub const ERR_AI_FAILED: i64 = -32013;
+/// The agent is blocked after three denied prompts, or agent actions are
+/// unavailable (an installed Firefox does not read OxideFox's policies).
+pub const ERR_AGENT_REFUSED: i64 = -32014;
+/// Nobody answered the agent's request in time (the user did not decide,
+/// or the browser is closed).
+pub const ERR_AGENT_TIMEOUT: i64 = -32015;
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -81,6 +87,8 @@ pub struct BrowserHost {
     download: Arc<Mutex<Option<(String, u64)>>>,
     /// How long the AI assistant may still use the API key.
     ai_session: Mutex<crate::ai::Session>,
+    /// Agents' requests on real tabs, handed to the HUD.
+    agents: crate::agent_bridge::Bridge,
 }
 
 impl BrowserHost {
@@ -97,7 +105,156 @@ impl BrowserHost {
             update: Arc::new(Mutex::new(("idle".into(), String::new()))),
             download: Arc::new(Mutex::new(None)),
             ai_session: Mutex::new(crate::ai::Session::default()),
+            agents: crate::agent_bridge::Bridge::new(None),
         }
+    }
+
+    /// Hand agents' requests to the HUD that proves itself with `secret`
+    /// (written to the policies of the bundled engine).
+    pub fn with_agent_secret(mut self, secret: Option<String>) -> Self {
+        self.agents = crate::agent_bridge::Bridge::new(secret);
+        self
+    }
+
+    /// `browser.agent.act`: queue an agent's request for the HUD and wait
+    /// for what the user allowed and the page answered.
+    fn agent_act(&self, params: &Json) -> Result<Json, (i64, String)> {
+        use crate::agent_bridge::{valid_agent, Refusal, DEFAULT_TIMEOUT, MAX_TIMEOUT};
+        let agent = match params.get("agent") {
+            Some(Json::String(a)) if valid_agent(a) => a.clone(),
+            _ => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "`agent` must name the agent: 1 to 40 letters, digits, `.`, `_` or `-`".into(),
+                ))
+            }
+        };
+        let request = crate::agent_bridge::request_from_params(params)
+            .map_err(|e| (ERR_INVALID_PARAMS, e))?;
+        let timeout = match params.get("timeoutMs") {
+            None | Some(Json::Null) => DEFAULT_TIMEOUT,
+            Some(Json::Number(ms)) if *ms >= 1000.0 => {
+                std::time::Duration::from_millis(*ms as u64).min(MAX_TIMEOUT)
+            }
+            Some(_) => {
+                return Err((
+                    ERR_INVALID_PARAMS,
+                    "`timeoutMs` must be at least 1000".into(),
+                ))
+            }
+        };
+        let actions = match request.get("actions") {
+            Some(Json::Array(list)) => list.len(),
+            _ => 0,
+        };
+        let target = match request.get("open") {
+            // Only the site goes to the log, never the path or the query.
+            Some(Json::String(url)) => url
+                .split("://")
+                .nth(1)
+                .and_then(|rest| rest.split(['/', '?', '#']).next())
+                .unwrap_or("")
+                .to_string(),
+            _ => "active tab".to_string(),
+        };
+        let outcome = self.agents.submit(&agent, request, timeout);
+        let status = match &outcome {
+            Ok(_) => "answered",
+            Err(Refusal::Blocked) => "blocked",
+            Err(Refusal::Timeout) => "timeout",
+            Err(_) => "refused",
+        };
+        let entry = Json::obj(vec![
+            ("action", Json::String("agent.act".into())),
+            ("target", Json::String(target)),
+            ("status", Json::String(status.into())),
+            ("reason", Json::String(format!("{actions} actions"))),
+            ("agent", Json::String(agent.clone())),
+        ]);
+        let _ = crate::agent_log::append(&self.data_dir(), &entry, crate::agent_log::now_ms());
+        outcome.map_err(|refusal| match refusal {
+            Refusal::Blocked => (
+                ERR_AGENT_REFUSED,
+                format!("agent `{agent}` is blocked after three denied prompts; the user can allow it again from the OxideFox sidebar"),
+            ),
+            Refusal::Unavailable => (
+                ERR_AGENT_REFUSED,
+                "agent actions need OxideFox's own engine (an installed Firefox does not read OxideFox's policies)".into(),
+            ),
+            Refusal::Busy => (
+                ERR_AGENT_REFUSED,
+                "too many agent requests are already waiting for the user".into(),
+            ),
+            Refusal::Timeout => (
+                ERR_AGENT_TIMEOUT,
+                "no answer in time: the user did not decide, or OxideFox is closed".into(),
+            ),
+        })
+    }
+
+    /// The HUD's own methods (`browser.agent.next`, `.done`, `.unblock`)
+    /// need the per-launch secret.
+    fn hud_only(&self, params: &Json) -> Result<(), (i64, String)> {
+        match params.get("secret") {
+            Some(Json::String(s)) if self.agents.is_hud(s) => Ok(()),
+            _ => Err((
+                ERR_AGENT_REFUSED,
+                "only the OxideFox HUD may call this method".into(),
+            )),
+        }
+    }
+
+    /// `browser.agent.next`: the next agent request, or `null` after
+    /// `waitMs` (at most 25 s).
+    fn agent_next(&self, params: &Json) -> Result<Json, (i64, String)> {
+        self.hud_only(params)?;
+        let wait = match params.get("waitMs") {
+            Some(Json::Number(ms)) if *ms >= 0.0 => std::time::Duration::from_millis(*ms as u64),
+            _ => std::time::Duration::from_secs(0),
+        };
+        Ok(self.agents.next(wait).unwrap_or(Json::Null))
+    }
+
+    /// `browser.agent.done`: the HUD's answer to a request.
+    fn agent_done(&self, params: &Json) -> Result<Json, (i64, String)> {
+        self.hud_only(params)?;
+        let count = |key: &str| match params.get(key) {
+            Some(Json::Number(n)) if *n >= 0.0 => (*n as u32).min(100),
+            _ => 0,
+        };
+        let id = match params.get("id") {
+            Some(Json::Number(n)) if *n >= 1.0 => *n as u64,
+            _ => return Err((ERR_INVALID_PARAMS, "`id` must be a request id".into())),
+        };
+        let agent = match params.get("agent") {
+            Some(Json::String(a)) => a.clone(),
+            _ => return Err((ERR_INVALID_PARAMS, "`agent` is required".into())),
+        };
+        let result = params.get("result").cloned().unwrap_or(Json::Null);
+        let blocked = self
+            .agents
+            .done(id, &agent, result, count("denied"), count("allowed"));
+        Ok(Json::obj(vec![
+            ("accepted", Json::Bool(blocked.is_some())),
+            ("blocked", Json::Bool(blocked == Some(true))),
+        ]))
+    }
+
+    /// `browser.agent.unblock`: let a blocked agent ask again.
+    fn agent_unblock(&self, params: &Json) -> Result<Json, (i64, String)> {
+        self.hud_only(params)?;
+        let agent = match params.get("agent") {
+            Some(Json::String(a)) => a.clone(),
+            _ => return Err((ERR_INVALID_PARAMS, "`agent` is required".into())),
+        };
+        let was = self.agents.unblock(&agent);
+        let entry = Json::obj(vec![
+            ("action", Json::String("agent.unblock".into())),
+            ("status", Json::String("allowed".into())),
+            ("agent", Json::String(agent)),
+        ]);
+        let _ = crate::agent_log::append(&self.data_dir(), &entry, crate::agent_log::now_ms());
+        Ok(Json::obj(vec![("unblocked", Json::Bool(was))]))
     }
 
     /// `browser.ai.get`: the provider, whether a key is stored (never the
@@ -1013,6 +1170,11 @@ impl HostMethods for BrowserHost {
                 Ok(crate::dev::containers_json(&crate::dev::docker_containers()))
             }
             "browser.dev.git" => dev_git(params),
+            "browser.agent.act" => self.agent_act(params),
+            "browser.agent.next" => self.agent_next(params),
+            "browser.agent.done" => self.agent_done(params),
+            "browser.agent.unblock" => self.agent_unblock(params),
+            "browser.agent.status" => Ok(self.agents.status()),
             "browser.ai.get" => Ok(self.ai_get()),
             "browser.ai.key.set" => self.ai_key_set(params),
             "browser.ai.key.clear" => Ok(self.ai_key_clear()),
@@ -1240,9 +1402,91 @@ mod tests {
             ERR_TOR_MISSING,
             ERR_AI_NOT_ALLOWED,
             ERR_AI_FAILED,
+            ERR_AGENT_REFUSED,
+            ERR_AGENT_TIMEOUT,
         ] {
             assert!(api.contains(&format!("| `{code}` |")), "{code}");
         }
+    }
+
+    #[test]
+    fn agents_act_through_the_hud_which_alone_can_answer() {
+        let (plain, _) = host("agent-plain");
+        let act = Json::parse(
+            r#"{"agent":"claude","actions":[{"type":"read","target":"n1"}],"timeoutMs":5000}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            plain
+                .call("browser.agent.act", &act)
+                .unwrap()
+                .unwrap_err()
+                .0,
+            ERR_AGENT_REFUSED,
+            "an installed Firefox has no HUD secret"
+        );
+        let (host, dir) = host("agent");
+        let host = Arc::new(host.with_agent_secret(Some("hud-secret".into())));
+        let agent = {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || host.call("browser.agent.act", &act).unwrap())
+        };
+        let poll = |secret: &str| {
+            host.call(
+                "browser.agent.next",
+                &Json::obj(vec![
+                    ("secret", Json::String(secret.into())),
+                    ("waitMs", Json::Number(5000.0)),
+                ]),
+            )
+            .unwrap()
+        };
+        assert_eq!(poll("guess").unwrap_err().0, ERR_AGENT_REFUSED);
+        let job = poll("hud-secret").unwrap();
+        assert_eq!(job["agent"], Json::String("claude".into()));
+        assert!(job["request"]["actions"]
+            .to_string()
+            .contains("\"target\":\"n1\""));
+        let mut done = Json::obj(vec![
+            ("id", job["id"].clone()),
+            ("agent", Json::String("claude".into())),
+            (
+                "result",
+                Json::obj(vec![("title", Json::String("Docs".into()))]),
+            ),
+            ("denied", Json::Number(0.0)),
+        ]);
+        assert_eq!(
+            host.call("browser.agent.done", &done)
+                .unwrap()
+                .unwrap_err()
+                .0,
+            ERR_AGENT_REFUSED,
+            "an agent cannot answer for the user"
+        );
+        if let Json::Object(map) = &mut done {
+            map.insert("secret".into(), Json::String("hud-secret".into()));
+        }
+        let answered = host.call("browser.agent.done", &done).unwrap().unwrap();
+        assert_eq!(answered["accepted"], Json::Bool(true));
+        let result = agent.join().unwrap().unwrap();
+        assert_eq!(result["title"], Json::String("Docs".into()));
+        let status = host
+            .call("browser.agent.status", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(status["available"], Json::Bool(true));
+        assert_eq!(status["pending"], Json::Number(0.0));
+        // The request is in the agent log, with its site only.
+        let log = crate::agent_log::read(&dir, 10);
+        assert!(log
+            .iter()
+            .any(|e| e["action"] == Json::String("agent.act".into())));
+        let bad = Json::parse(r#"{"agent":"a b"}"#).unwrap();
+        assert_eq!(
+            host.call("browser.agent.act", &bad).unwrap().unwrap_err().0,
+            ERR_INVALID_PARAMS
+        );
     }
 
     #[test]

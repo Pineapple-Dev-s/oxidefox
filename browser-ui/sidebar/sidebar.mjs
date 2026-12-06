@@ -57,11 +57,52 @@ function paintStatus(status) {
   pill.title = status.state === "online" ? `${status.url} · v${status.health?.version ?? "?"} · up ${status.health?.uptime_secs ?? 0}s` : `${status.url} unreachable — slots run in-process (${status.lastError ?? "offline"})`;
   const via = status.state === "online" ? "daemon" : "in-process";
   if (lastVia && via !== lastVia) paintSlots();
-  if (via === "daemon" && lastVia !== "daemon") paintProtection();
+  if (via === "daemon" && lastVia !== "daemon") {
+    paintProtection();
+    paintAgents();
+  }
   lastVia = via;
 }
 
 /** The protection level next to the daemon pill (launcher settings). */
+/**
+ * Agents acting on tabs (`browser.agent.act`): those blocked after three
+ * refused prompts, with a button to let them ask again. Hidden when there
+ * is nothing to say.
+ */
+async function paintAgents() {
+  const reply = await send({ type: MSG.AGENTS }).catch(() => null);
+  const status = reply?.ok ? reply.status : null;
+  const section = $("#panel-agents");
+  const blocked = Array.isArray(status?.blocked) ? status.blocked : [];
+  const fr = /^fr/i.test(navigator.language);
+  if (!status?.available || (!blocked.length && !status.pending)) {
+    section.hidden = true;
+    return;
+  }
+  const rows = blocked.map((agent) =>
+    el(
+      "li",
+      { class: "row" },
+      el("span", {}, fr ? `${agent} : bloqué après trois refus` : `${agent}: blocked after three refusals`),
+      el(
+        "button",
+        {
+          type: "button",
+          onclick: async () => {
+            await send({ type: MSG.AGENTS, unblock: agent }).catch(() => null);
+            paintAgents();
+          },
+        },
+        fr ? "Autoriser à nouveau" : "Allow again",
+      ),
+    ),
+  );
+  if (status.pending) rows.unshift(el("li", { class: "muted" }, fr ? `${status.pending} demande(s) en attente` : `${status.pending} request(s) waiting`));
+  $("#agents").replaceChildren(...rows);
+  section.hidden = false;
+}
+
 async function paintProtection() {
   const pill = $("#protection");
   const reply = await send({ type: MSG.RPC, method: "browser.config.get" }).catch(() => null);

@@ -157,3 +157,101 @@ test("the sidebar assistant asks before using the key and before sending an inje
   assert.equal(all(root).find((n) => n.tagName === "TEXTAREA").value, "Rebuild this <button> in Tailwind");
   assert.deepEqual(calls, []);
 });
+
+// --- Agents on real tabs ----------------------------------------------------------
+
+test("agent actions: node ids map to live elements, and only allowed actions touch the page", async () => {
+  const { elementsByIndex, targetIndex, pendingConfirmations, applyAction } = await import("../src/hud/agent-act.mjs");
+  const { captureAccessibilityTree, flattenTree } = await import("../src/capabilities/m10-agent-tab-pilot/index.mjs");
+  const events = [];
+  const mk = (tag, attrs = {}, kids = []) => ({
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    childNodes: kids,
+    getAttribute: (k) => attrs[k] ?? null,
+    value: "",
+    clicked: 0,
+    click() {
+      this.clicked += 1;
+    },
+    focus() {},
+    scrollIntoView() {},
+    dispatchEvent(e) {
+      events.push(e.type);
+    },
+  });
+  const text = (s) => ({ nodeType: 3, textContent: s });
+  const button = mk("button", { "aria-label": "Save" });
+  const input = mk("input", { placeholder: "Name" });
+  const para = mk("p", {}, [text("Hello token sk_live_0123456789abcdef")]);
+  const body = mk("body", {}, [button, input, para]);
+  const tree = captureAccessibilityTree(body, { keepElements: true });
+  assert.equal(JSON.stringify(tree).includes("element"), false, "live nodes never reach the daemon");
+  const elements = elementsByIndex(tree);
+  assert.equal(elements.length, flattenTree(tree).length, "same walk as m10's ids");
+  const saveId = flattenTree(tree).findIndex((n) => n.name === "Save");
+  assert.equal(elements[targetIndex(`n${saveId}`)], button);
+  assert.equal(targetIndex("12"), -1);
+  assert.equal(targetIndex("n1x"), -1);
+
+  assert.deepEqual(applyAction(button, { type: "click" }, { Event: class { constructor(t) { this.type = t; } } }), { ok: true });
+  assert.equal(button.clicked, 1);
+  const Ev = class { constructor(t) { this.type = t; } };
+  assert.deepEqual(applyAction(input, { type: "type", text: "Ada" }, { Event: Ev }), { ok: true });
+  assert.equal(input.value, "Ada");
+  assert.deepEqual(events, ["input", "change"]);
+  para.innerText = "Hello token sk_live_0123456789abcdef";
+  const read = applyAction(para, { type: "read" }, {});
+  assert.equal(read.ok, true);
+  assert.doesNotMatch(read.text, /sk_live_0123456789abcdef/, "secrets are masked in reads");
+  assert.equal(applyAction(null, { type: "click" }, {}).ok, false);
+
+  assert.deepEqual(
+    pendingConfirmations({ dispatched: [{ index: 0, status: "applied" }, { index: 1, reason: "confirm_important" }, { index: 2, reason: "unknown_target" }, { index: 3, reason: "confirm_site" }] }),
+    [1, 3],
+  );
+});
+
+test("agent loop: polls with the HUD secret, answers, and stops on a foreign launcher", async () => {
+  const { createAgentLoop } = await import("../src/hud/agent-act.mjs");
+  const calls = [];
+  let jobs = [{ id: 7, agent: "claude", request: { actions: [] } }];
+  const notified = [];
+  const loop = createAgentLoop({
+    secret: async () => "f".repeat(32),
+    call: async (method, params) => {
+      calls.push([method, params]);
+      if (method === "browser.agent.next") {
+        if (!jobs.length) {
+          const err = new Error("only the OxideFox HUD may call this method");
+          err.code = -32014;
+          throw err;
+        }
+        return jobs.shift();
+      }
+      return { accepted: true, blocked: true };
+    },
+    run: async (job) => ({ ok: true, title: "Docs", denied: 1, allowed: 0, agent: job.agent }),
+    notify: (agent) => notified.push(agent),
+    sleep: async () => {},
+  });
+  await loop.start();
+  assert.deepEqual(
+    calls.map(([m]) => m),
+    ["browser.agent.next", "browser.agent.done", "browser.agent.next"],
+  );
+  assert.equal(calls[0][1].secret, "f".repeat(32));
+  assert.deepEqual({ ...calls[1][1], result: undefined }, { secret: "f".repeat(32), id: 7, agent: "claude", result: undefined, denied: 1, allowed: 0 });
+  assert.deepEqual(notified, ["claude"], "the user hears about a blocked agent");
+
+  // No secret (an installed Firefox): the loop never polls.
+  const idle = [];
+  await createAgentLoop({ secret: async () => null, call: async (m) => idle.push(m), run: async () => ({}) }).start();
+  assert.deepEqual(idle, []);
+});
+
+test("web pages cannot drive agents' requests through the hub", async () => {
+  const { extensionOnlyMethod } = await import("../src/hud/protocol.mjs");
+  for (const m of ["browser.agent.act", "browser.agent.next", "browser.agent.done", "browser.agent.unblock", "browser.ai.chat"]) assert.equal(extensionOnlyMethod(m), true, m);
+  for (const m of ["browser.agent.log", "browser.agent.status", "capability.execute"]) assert.equal(extensionOnlyMethod(m), false, m);
+});

@@ -713,6 +713,19 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Send one line-protocol request to `127.0.0.1:port`, retrying the connect
 /// until `wait` has elapsed.
+/// How long to wait for `method`'s answer: an agent's request waits for the
+/// user (`timeoutMs`, 120 s by default) plus a margin.
+fn call_timeout(method: &str, params: &Json) -> Duration {
+    if method != "browser.agent.act" {
+        return CALL_TIMEOUT;
+    }
+    let ms = match params.get("timeoutMs") {
+        Some(Json::Number(ms)) if *ms > 0.0 => ms.min(600_000.0) as u64,
+        _ => 120_000,
+    };
+    Duration::from_millis(ms) + Duration::from_secs(10)
+}
+
 fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<Json, String> {
     let start = Instant::now();
     let stream = loop {
@@ -724,7 +737,7 @@ fn call_daemon(port: u16, method: &str, params: Json, wait: Duration) -> Result<
             Err(_) => std::thread::sleep(CONNECT_RETRY),
         }
     };
-    let _ = stream.set_read_timeout(Some(CALL_TIMEOUT));
+    let _ = stream.set_read_timeout(Some(call_timeout(method, &params)));
     let request = Json::obj(vec![
         ("jsonrpc", Json::String("2.0".into())),
         ("id", Json::Number(1.0)),
@@ -838,6 +851,20 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn an_agent_request_waits_for_the_user() {
+        assert_eq!(call_timeout("ping", &Json::Null), CALL_TIMEOUT);
+        assert_eq!(
+            call_timeout("browser.agent.act", &Json::Null),
+            Duration::from_secs(130)
+        );
+        let params = Json::parse(r#"{"timeoutMs": 5000}"#).unwrap();
+        assert_eq!(
+            call_timeout("browser.agent.act", &params),
+            Duration::from_secs(15)
+        );
     }
 
     #[test]

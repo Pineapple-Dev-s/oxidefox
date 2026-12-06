@@ -1392,6 +1392,26 @@ pub fn with_admin_policies(generated: &str, admin_text: &str) -> Result<String, 
     Ok(pretty(&doc))
 }
 
+/// `generated` policies with the per-launch agent secret handed to the HUD
+/// (`browser.storage.managed`, `agentSecret`; see `agent_bridge`).
+pub fn with_agent_secret(generated: &str, secret: &str) -> String {
+    let Ok(mut doc) = Json::parse(generated) else {
+        return generated.to_string();
+    };
+    let extension = Json::obj(vec![("agentSecret", Json::String(secret.into()))]);
+    let mut extensions = std::collections::BTreeMap::new();
+    extensions.insert(crate::profile::EXTENSION_ID.to_string(), extension);
+    let patch = Json::obj(vec![(
+        "policies",
+        Json::obj(vec![(
+            "3rdparty",
+            Json::obj(vec![("Extensions", Json::Object(extensions))]),
+        )]),
+    )]);
+    merge_json(&mut doc, &patch);
+    pretty(&doc)
+}
+
 /// Pretty-print JSON with two-space indentation (stable key order).
 pub fn pretty(value: &Json) -> String {
     fn walk(value: &Json, indent: usize, out: &mut String) {
@@ -1504,6 +1524,16 @@ mod tests {
         assert_eq!(urls[2], "https://crates.io/search?q=rust%20async");
         assert_eq!(urls[3], "https://github.com/search?q=rust%20async");
         assert!(federated_addresses(&words[..1], "https://x/?q={q}", &shortcuts).is_none());
+    }
+
+    #[test]
+    fn the_agent_secret_joins_the_hud_managed_storage() {
+        let base = r#"{"policies":{"3rdparty":{"Extensions":{"oxidefox@oxidefox.dev":{"daemonPort":9477}}}}}"#;
+        let out = Json::parse(&with_agent_secret(base, "abc123")).unwrap();
+        let hud = &out["policies"]["3rdparty"]["Extensions"]["oxidefox@oxidefox.dev"];
+        assert_eq!(hud["agentSecret"], Json::String("abc123".into()));
+        assert_eq!(hud["daemonPort"], Json::Number(9477.0), "the rest is kept");
+        assert_eq!(with_agent_secret("not json", "x"), "not json");
     }
 
     #[test]

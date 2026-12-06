@@ -322,12 +322,14 @@ function statesOf(el, tag) {
  * can be passed to `executeSample({ tree })` or sent to the daemon. Explicit
  * `role` attributes win over implicit HTML roles; text nodes become `text`
  * nodes so compression can fold them into accessible names. The walk is
- * iterative and stops after `maxNodes` nodes.
+ * iterative and stops after `maxNodes` nodes. With `keepElements`, every
+ * entry also gets a non-enumerable `element` (the live node), skipped by
+ * `JSON.stringify`, so the HUD can act on the node an m10 id names.
  * @param {Node} root
- * @param {{ maxNodes?: number }} [options]
+ * @param {{ maxNodes?: number, keepElements?: boolean }} [options]
  * @returns {{ role: string, name: string, states: string[], children: object[] } | null}
  */
-export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {}) {
+export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES, keepElements = false } = {}) {
   if (!root) return null;
   const limit = Math.min(Math.max(1, maxNodes), MAX_TREE_NODES);
   const holder = [];
@@ -338,7 +340,9 @@ export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {
     if (node.nodeType === 3) {
       const text = normalizeName(node.textContent ?? "");
       if (text) {
-        siblings.push({ role: "text", name: text, states: [], children: [] });
+        const entry = { role: "text", name: text, states: [], children: [] };
+        if (keepElements) Object.defineProperty(entry, "element", { value: node.parentNode ?? null, enumerable: false });
+        siblings.push(entry);
         captured += 1;
       }
       continue;
@@ -355,6 +359,7 @@ export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {
       attr(element, "placeholder") ??
       "";
     const entry = { role, name: normalizeName(name), states: statesOf(element, tag), children: [] };
+    if (keepElements) Object.defineProperty(entry, "element", { value: element, enumerable: false });
     siblings.push(entry);
     captured += 1;
     const kids = Array.from(element.childNodes ?? element.children ?? []);

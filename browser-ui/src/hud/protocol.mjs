@@ -60,16 +60,25 @@ export const MSG = Object.freeze({
    * the AI assistant. → `{ ok, markdown, selection, title, url, truncated }`
    */
   PAGE_TEXT: "oxidefox:page-text",
+  /** content script → background: bring this tab forward (an agent prompt). */
+  SHOW_TAB: "oxidefox:show-tab",
+  /**
+   * sidebar → background: agents' state (`browser.agent.status`), or with
+   * `unblock: "name"` let a blocked agent ask again.
+   */
+  AGENTS: "oxidefox:agents",
 });
 
 /**
  * RPC methods only extension pages (sidebar, settings) may call, never a
- * content script running inside a web page: they spend the user's AI key.
+ * content script running inside a web page: they spend the user's AI key or
+ * drive agents' requests.
  * @param {string} method
  * @returns {boolean}
  */
 export function extensionOnlyMethod(method) {
-  return String(method).startsWith("browser.ai.");
+  const m = String(method);
+  return m.startsWith("browser.ai.") || /^browser\.agent\.(act|next|done|unblock)$/.test(m);
 }
 
 /** Where a command runs. */

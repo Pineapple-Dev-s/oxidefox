@@ -234,6 +234,17 @@ réglages vous le demande.
   qui contient des instructions pour une IA est signalée avant l'envoi, et les
   mots qui ressemblent à une clé sont masqués. En terminal :
   `oxidefox-cli ai key` (clé lue au clavier), `oxidefox-cli ai ask …`.
+- **Agents sur de vrais onglets** (Claude Code, Codex…) : un agent peut
+  demander `browser.agent.act` (par exemple
+  `oxidefox-cli call browser.agent.act '{"agent":"claude","open":"https://…"}'`).
+  La page s'ouvre dans un onglet en arrière-plan ; à la première action,
+  OxideFox affiche dans la page la demande d'autorisation, puis une
+  confirmation pour tout clic qui supprime, paie ou publie, toute saisie dans
+  un champ secret et tout ce qui touche une page suspecte d'injection. Seul
+  OxideFox peut répondre à ces questions, jamais l'agent. Après trois refus
+  de suite, l'agent est bloqué : une notification le signale et la section
+  *Agents* du panneau latéral permet de l'autoriser à nouveau. Tout est
+  noté dans le journal des agents (le site seulement).
 - Pour donner une page à une IA vous-même : Alt+K > *Copy Page as
   Markdown* copie le contenu principal (titres, listes, liens, code,
   tableaux) sans le texte masqué, les menus ni les formulaires, et masque

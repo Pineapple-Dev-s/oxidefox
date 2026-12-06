@@ -1,0 +1,207 @@
+/**
+ * agent-act.mjs
+ *
+ * Supervised agent actions on real tabs (`browser.agent.act`, see
+ * docs/API.md "Agents on real tabs"). An agent asks the launcher; the HUD's
+ * background picks the request up with a long poll on the daemon's
+ * `POST /rpc` ({@link createAgentLoop}), the content script of the target
+ * tab asks the user (m10 opt-in and confirmation prompts) and applies what
+ * was allowed ({@link applyAction}); the answer goes back with
+ * `browser.agent.done`.
+ *
+ * Only the HUD knows the per-launch secret (from `storage.managed`), so an
+ * agent can neither pick requests up nor answer for the user.
+ */
+
+import { redactSecrets } from "../capabilities/m10-agent-tab-pilot/index.mjs";
+
+/** How long one `browser.agent.next` poll waits on the launcher. */
+export const AGENT_POLL_MS = 25000;
+/** Pause after a failed poll (launcher closed, network error). */
+export const AGENT_RETRY_MS = 5000;
+/** Longest text returned for one `read` action. */
+export const READ_MAX_CHARS = 4000;
+/** How long a page opened for an agent may take to load. */
+export const OPEN_TIMEOUT_MS = 20000;
+
+/**
+ * The live nodes of a tree captured with `{ keepElements: true }`, indexed
+ * like m10's node ids (`n0`, `n1`…): the same pre-order walk as m10's
+ * `flattenTree`.
+ * @param {object | null} tree
+ * @returns {Array<object | null>}
+ */
+export function elementsByIndex(tree) {
+  const out = [];
+  const stack = tree ? [tree] : [];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object" || Array.isArray(node)) continue;
+    out.push(node.element ?? null);
+    const kids = Array.isArray(node.children) ? node.children : [];
+    for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+  }
+  return out;
+}
+
+/**
+ * The index in {@link elementsByIndex} of an m10 node id (`"n12"` → 12).
+ * @param {unknown} id
+ * @returns {number} -1 when malformed
+ */
+export function targetIndex(id) {
+  const match = /^n(\d{1,6})$/.exec(String(id ?? ""));
+  return match ? Number(match[1]) : -1;
+}
+
+/**
+ * Indices of the actions that wait for the user in an m10 result
+ * (`confirm_secret`, `confirm_important`, `confirm_injection`,
+ * `confirm_site`).
+ * @param {{ dispatched?: Array<{ index: number, reason?: string }> } | null} result
+ * @returns {number[]}
+ */
+export function pendingConfirmations(result) {
+  return (result?.dispatched ?? []).filter((d) => String(d.reason ?? "").startsWith("confirm_")).map((d) => d.index);
+}
+
+/** Text of an element, whitespace collapsed, secrets masked, bounded. */
+function readableText(element) {
+  const raw = String(element?.innerText ?? element?.textContent ?? element?.value ?? "");
+  return redactSecrets(raw.replace(/\s+/g, " ").trim()).slice(0, READ_MAX_CHARS);
+}
+
+/**
+ * Apply one allowed action to a live element.
+ * @param {any} element
+ * @param {{ type: string, text?: string }} action
+ * @param {any} win the page's window (for `Event`)
+ * @returns {{ ok: boolean, text?: string, error?: string }}
+ */
+export function applyAction(element, action, win) {
+  if (!element) return { ok: false, error: "the element is gone (the page changed)" };
+  const fire = (type) => {
+    const EventImpl = win?.Event ?? globalThis.Event;
+    if (typeof EventImpl === "function" && typeof element.dispatchEvent === "function") {
+      element.dispatchEvent(new EventImpl(type, { bubbles: true }));
+    }
+  };
+  try {
+    switch (action?.type) {
+      case "read":
+        return { ok: true, text: readableText(element) };
+      case "focus":
+        element.focus?.();
+        return { ok: true };
+      case "scroll":
+        element.scrollIntoView?.({ block: "center", behavior: "instant" });
+        return { ok: true };
+      case "click":
+        element.scrollIntoView?.({ block: "center", behavior: "instant" });
+        element.click?.();
+        return { ok: true };
+      case "type": {
+        const text = String(action.text ?? "");
+        element.focus?.();
+        if (element.isContentEditable) {
+          element.textContent = text;
+        } else if ("value" in element) {
+          element.value = text;
+        } else {
+          return { ok: false, error: "the element does not take text" };
+        }
+        fire("input");
+        fire("change");
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: `unsupported action ${String(action?.type)}` };
+    }
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+}
+
+/**
+ * Call a launcher method over the daemon's `POST /rpc` (a long poll must not
+ * hold the HUD's WebSocket, which serves everything else).
+ * @param {typeof fetch} fetchImpl
+ * @param {number} port
+ * @param {string} method
+ * @param {object} params
+ * @returns {Promise<any>} the result; throws on a JSON-RPC error
+ */
+export async function httpRpc(fetchImpl, port, method, params) {
+  const response = await fetchImpl(`http://127.0.0.1:${port}/rpc`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const reply = await response.json();
+  if (reply?.error) {
+    const error = new Error(String(reply.error.message ?? "launcher error"));
+    error.code = reply.error.code;
+    throw error;
+  }
+  return reply?.result ?? null;
+}
+
+/**
+ * The background's side: poll the launcher for agent requests, run each in
+ * the right tab, answer.
+ * @param {{
+ *   call: (method: string, params: object) => Promise<any>,
+ *   secret: () => Promise<string | null>,
+ *   run: (job: { id: number, agent: string, request: object }) => Promise<object>,
+ *   notify?: (agent: string) => void,
+ *   sleep?: (ms: number) => Promise<void>,
+ * }} deps
+ * @returns {{ start: () => Promise<void>, stop: () => void, once: () => Promise<boolean> }}
+ */
+export function createAgentLoop(deps) {
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let running = false;
+  let secret = null;
+
+  /** One poll; returns whether the loop should keep going right away. */
+  async function once() {
+    let job;
+    try {
+      job = await deps.call("browser.agent.next", { secret, waitMs: AGENT_POLL_MS });
+    } catch (err) {
+      // A wrong secret means another launcher owns the daemon: stop.
+      if (err?.code === -32014) running = false;
+      return false;
+    }
+    if (!job) return true;
+    let result;
+    try {
+      result = await deps.run(job);
+    } catch (err) {
+      result = { ok: false, error: String(err?.message ?? err), denied: 0, allowed: 0 };
+    }
+    const { denied = 0, allowed = 0 } = result ?? {};
+    const reply = await deps
+      .call("browser.agent.done", { secret, id: job.id, agent: job.agent, result, denied, allowed })
+      .catch(() => null);
+    if (reply?.blocked) deps.notify?.(job.agent);
+    return true;
+  }
+
+  return {
+    once,
+    async start() {
+      if (running) return;
+      secret = await deps.secret().catch(() => null);
+      if (!secret) return;
+      running = true;
+      while (running) {
+        const keepGoing = await once();
+        if (running && !keepGoing) await sleep(AGENT_RETRY_MS);
+      }
+    },
+    stop() {
+      running = false;
+    },
+  };
+}

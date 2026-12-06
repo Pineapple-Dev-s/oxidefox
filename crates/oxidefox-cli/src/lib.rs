@@ -23,6 +23,7 @@
 //! - [`tor`] — hands `.onion` addresses to the official Tor Browser.
 //! - [`agent_log`] — the bounded log of AI-agent actions.
 
+pub mod agent_bridge;
 pub mod agent_log;
 pub mod ai;
 pub mod autoconfig;

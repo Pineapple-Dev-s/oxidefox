@@ -18,6 +18,7 @@ import { fingerprint, group, probePorts, RADAR_PORTS, MAX_PORTS } from "../capab
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
+import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
 export const MAX_CAPTURES = 50;
@@ -294,6 +295,86 @@ export function createBackground(browser, deps = {}) {
     return ok({ result, docker, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
   }
 
+  /** The per-launch secret that lets the HUD answer agents' requests. */
+  async function agentSecret() {
+    try {
+      const { agentSecret: secret } = (await browser.storage.managed?.get("agentSecret")) ?? {};
+      return typeof secret === "string" && /^[0-9a-f]{32}$/.test(secret) ? secret : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Each agent's own tab (the last page it opened). */
+  const agentTabs = new Map();
+
+  /** Wait until a tab has loaded (or {@link OPEN_TIMEOUT_MS} passed). */
+  async function loadedTab(tabId) {
+    const timers = deps.timers ?? globalThis;
+    const deadline = (deps.now ?? Date.now)() + OPEN_TIMEOUT_MS;
+    let tab = await browser.tabs.get(tabId);
+    while (tab?.status !== "complete" && (deps.now ?? Date.now)() < deadline) {
+      await new Promise((r) => timers.setTimeout(r, 250));
+      tab = await browser.tabs.get(tabId).catch(() => null);
+      if (!tab) throw new Error("the agent's tab was closed");
+    }
+    return tab;
+  }
+
+  /**
+   * Run one agent request (`browser.agent.act`) in the agent's tab, a new
+   * tab for `open`, or the active tab.
+   * @param {{ agent: string, request: { actions?: object[], open?: string, fingerprint?: string } }} job
+   */
+  async function runAgentJob(job) {
+    const agent = String(job?.agent ?? "agent");
+    const request = job?.request ?? {};
+    let tab = null;
+    if (typeof request.open === "string" && /^https?:\/\//i.test(request.open)) {
+      const created = await browser.tabs.create({ url: request.open, active: false });
+      agentTabs.set(agent, created.id);
+      tab = await loadedTab(created.id);
+    } else if (agentTabs.has(agent)) {
+      tab = await browser.tabs.get(agentTabs.get(agent)).catch(() => null);
+      if (!tab) agentTabs.delete(agent);
+    }
+    tab ??= await activeTab();
+    const reply = await sendToPage(tab, "agent-act", { agent, actions: request.actions ?? [], fingerprint: request.fingerprint });
+    return { tabId: tab?.id ?? null, ...reply, denied: reply?.denied ?? 0, allowed: reply?.allowed ?? 0 };
+  }
+
+  const agentLoop = createAgentLoop({
+    call: async (method, params) => httpRpc(fetchImpl, (await settings()).daemonPort, method, params),
+    secret: agentSecret,
+    run: runAgentJob,
+    notify: (agent) => {
+      const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+      browser.notifications
+        ?.create?.(`agent:${agent}`, {
+          type: "basic",
+          title: fr ? "OxideFox : agent bloqué" : "OxideFox: agent blocked",
+          message: fr
+            ? `« ${agent} » est bloqué après trois refus. Le panneau latéral (Agents) permet de l'autoriser à nouveau.`
+            : `"${agent}" is blocked after three refusals. The sidebar (Agents) can allow it again.`,
+          iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
+        })
+        ?.catch?.(() => {});
+    },
+    sleep: (ms) => new Promise((r) => (deps.timers ?? globalThis).setTimeout(r, ms)),
+  });
+
+  /** The sidebar's Agents list: state, or let a blocked agent ask again. */
+  async function agents(message) {
+    if (typeof message.unblock === "string") {
+      const secret = await agentSecret();
+      if (!secret) return fail("agent actions need OxideFox's own engine");
+      const { result, via } = await daemon.call("browser.agent.unblock", { secret, agent: message.unblock });
+      if (via !== "daemon") return fail("the OxideFox launcher is not running");
+      return ok({ unblocked: result?.unblocked === true, status: await hostCall("browser.agent.status") });
+    }
+    return ok({ status: await hostCall("browser.agent.status") });
+  }
+
   async function sendToPage(tab, action, params) {
     if (!tab || !isScriptableUrl(tab.url)) {
       return fail("OxideFox can't run on this page (browser pages and the add-on store are off-limits). Open a web page or localhost app.");
@@ -518,6 +599,18 @@ export function createBackground(browser, deps = {}) {
         return activeTab().then((tab) =>
           sendToPage(tab, "page-markdown", { copy: false }).then((reply) => (reply?.ok === false ? reply : { ...reply, title: tab?.title ?? "", url: tab?.url ?? "" })),
         );
+      case MSG.SHOW_TAB:
+        // An agent prompt is about to show in this page: bring it forward.
+        if (!sender.tab) return Promise.resolve(fail("no tab"));
+        return Promise.all([
+          browser.tabs.update(sender.tab.id, { active: true }),
+          sender.tab.windowId !== undefined ? browser.windows?.update?.(sender.tab.windowId, { focused: true }) : null,
+        ])
+          .then(() => ok())
+          .catch((err) => fail(err));
+      case MSG.AGENTS:
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may manage agents"));
+        return agents(message).catch((err) => fail(err));
       case MSG.RUN:
         return runCommand(String(message.command), { tabId: message.tabId ?? sender.tab?.id, params: message.params });
       case MSG.CAPTURE:
@@ -890,6 +983,7 @@ export function createBackground(browser, deps = {}) {
     });
     browser.notifications?.onClicked?.addListener((id) => {
       if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
+      if (String(id).startsWith("agent:")) browser.sidebarAction?.open?.()?.catch?.(() => {});
     });
     // Many open tabs: one notification pointing at tab sleep and the task
     // manager, then silence until the count drops well below.
@@ -918,6 +1012,9 @@ export function createBackground(browser, deps = {}) {
     daemon.url = daemonUrl(s.daemonPort);
     daemon.status = { ...daemon.status, url: daemon.url };
     daemon.start();
+    // Agents' requests (`browser.agent.act`): a long poll on the launcher,
+    // only with OxideFox's own engine (the secret comes from its policies).
+    agentLoop.start().catch(() => {});
     restoreAfterRestart().catch(() => 0);
     const timers = deps.timers ?? globalThis;
     // Health checks only while an OxideFox window has the focus (no wake-ups
@@ -945,7 +1042,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

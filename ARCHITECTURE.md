@@ -327,6 +327,17 @@ token-scoped, opt-in tab automation with a 90%-compressed semantic
 accessibility tree, so agents operate on a bounded, compressed view rather
 than the raw DOM.
 
+**Agents on real tabs** (`browser.agent.act`, `crates/oxidefox-cli/src/agent_bridge.rs`):
+an agent's request waits in the launcher; the HUD's background picks it up
+with a long poll on the daemon's `POST /rpc` (so it never holds the HUD's
+WebSocket), and the content script of the agent's tab (a new background tab
+for `open`, else the active one) shows the m10 opt-in and confirmation
+prompts, runs m10 on the live accessibility tree with the user's
+`agent_permissions`, and applies the allowed actions
+(`browser-ui/src/hud/agent-act.mjs`). Only the HUD can pick requests up and
+answer, with a per-launch secret the launcher writes into the bundled
+engine's policies (`storage.managed`); denials are counted per agent.
+
 The built-in **AI assistant** (sidebar) is the user's own agent. Its pure
 logic lives in `browser-ui/src/hud/ai-model.mjs` (provider presets, the
 messages for each task, secret masking and the prompt-injection check

@@ -71,6 +71,7 @@ test("welcome: the blocker choice puts Maximum first, and a profile tip in both 
   assert.match(blockerChoices(snapshot, "en")[1].label, /less protection/);
   assert.deepEqual(welcomeValues({ blocker: "max" }, { blocker: "max" }), {});
   for (const lang of ["fr", "en"]) assert.match(WELCOME_STRINGS[lang].profilesTip, /Dev/);
+  for (const lang of ["fr", "en"]) assert.match(WELCOME_STRINGS[lang].pinTip, /barre des tâches|taskbar/);
   const html = readFileSync(new URL("../pages/welcome.html", import.meta.url), "utf8");
   for (const id of ["blocker-title", "blocker-levels", "profiles-tip"]) assert.ok(html.includes(`id="${id}"`), id);
 });

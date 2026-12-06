@@ -166,6 +166,12 @@ async function main() {
       $("make-default").disabled = true;
       done(w.isDefault);
     }
+    // Windows: how to pin it (no program may pin itself).
+    const os = (await browser.runtime.getPlatformInfo?.().catch(() => null))?.os;
+    if (os === "win") {
+      $("pin-tip").textContent = w.pinTip;
+      $("pin-tip").hidden = false;
+    }
     $("make-default").addEventListener("click", async () => {
       try {
         const r = await rpc("browser.default.set");

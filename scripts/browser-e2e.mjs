@@ -512,8 +512,16 @@ async function runEngineChecks(port, daemon, pid) {
       if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
       // The first start downloads and compiles about 30 lists: give uBlock
       // up to two minutes before calling a loaded ad script a failure.
+      // A <script> element, like a real page: its request belongs to the
+      // tab, which is what uBlock filters (a fetch from Marionette's
+      // sandbox may count as a behind-the-scene request).
       const adProbe = `const done = arguments[arguments.length - 1];
-        fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors", cache: "no-store" }).then(() => done("loaded"), () => done("blocked"));`;
+        const s = document.createElement("script");
+        s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?oxidefox-e2e=" + Date.now();
+        s.onload = () => done("loaded");
+        s.onerror = () => done("blocked");
+        setTimeout(() => done("timed out"), 15000);
+        document.head.appendChild(s);`;
       let blocked = "loaded";
       const adStart = Date.now();
       while (blocked !== "blocked" && Date.now() - adStart < 120000) {
@@ -570,8 +578,11 @@ async function runEngineChecks(port, daemon, pid) {
         if (crash.crashed) {
           await chrome(`
             const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
-            const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
-            SessionStore.reviveCrashedTab(tab);
+            // The browser window's own SessionStore (what the crashed-tab
+            // page's "Restore" button calls); a plain reload otherwise.
+            const store = typeof SessionStore === "undefined" ? window.SessionStore : SessionStore;
+            if (store?.reviveCrashedTab) store.reviveCrashedTab(tab);
+            else gBrowser.reloadTab(tab);
             return true;`).catch((err) => (crash.reviveError = String(err.message ?? err).split("\n")[0]));
           for (let i = 0; i < 30 && !crash.revived; i += 1) {
             await new Promise((r) => setTimeout(r, 500));

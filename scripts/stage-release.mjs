@@ -9,6 +9,7 @@
  *   oxidefox(.exe)        the CLI + daemon (std-only Rust)
  *   browser-ui/           the HUD extension (runtime files only)
  *   OxideFox.cmd/.ps1     Windows launchers   — or —   oxidefox-launch.sh
+ *   OxideFox.app          macOS: double-click launcher with the OxideFox icon
  *   LISEZ-MOI.txt         quick start (French and English)
  *   LICENSE
  *
@@ -66,10 +67,51 @@ if (windows) {
   chmodSync(join(stage, "oxidefox-launch.sh"), 0o755);
 }
 
+// macOS: a double-clickable OxideFox.app with the OxideFox icon, which
+// starts the launcher next to it (the engine is the installed Firefox).
+if (target.startsWith("macos")) {
+  const app = join(stage, "OxideFox.app", "Contents");
+  mkdirSync(join(app, "MacOS"), { recursive: true });
+  mkdirSync(join(app, "Resources"), { recursive: true });
+  cpSync(join(ROOT, "engine/branding/oxidefox.icns"), join(app, "Resources", "OxideFox.icns"));
+  writeFileSync(join(app, "MacOS", "OxideFox"), '#!/bin/sh\n# Starts the OxideFox launcher that sits next to OxideFox.app.\nhere="$(cd "$(dirname "$0")/../../.." && pwd)"\nexec "$here/oxidefox" launch "$@"\n');
+  chmodSync(join(app, "MacOS", "OxideFox"), 0o755);
+  const short = version.replace(/^v/, "").replace(/-.*$/, "");
+  writeFileSync(
+    join(app, "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>OxideFox</string>
+  <key>CFBundleDisplayName</key><string>OxideFox</string>
+  <key>CFBundleIdentifier</key><string>dev.oxidefox.launcher</string>
+  <key>CFBundleExecutable</key><string>OxideFox</string>
+  <key>CFBundleIconFile</key><string>OxideFox</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${short}</string>
+  <key>CFBundleVersion</key><string>${short}</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+`,
+  );
+}
+
 // Docs.
 cpSync(join(ROOT, "LICENSE"), join(stage, windows ? "LICENSE.txt" : "LICENSE"));
-const start = windows ? "Double-cliquez sur OxideFox.cmd" : "Lancez ./oxidefox-launch.sh";
-const startEn = windows ? "Double-click OxideFox.cmd" : "Run ./oxidefox-launch.sh";
+const macos = target.startsWith("macos");
+const start = windows
+  ? "Double-cliquez sur OxideFox.cmd"
+  : macos
+    ? "Double-cliquez sur OxideFox.app (la première fois : clic droit > Ouvrir, l'application n'est pas encore notarisée) ou lancez ./oxidefox-launch.sh"
+    : "Lancez ./oxidefox-launch.sh";
+const startEn = windows
+  ? "Double-click OxideFox.cmd"
+  : macos
+    ? "Double-click OxideFox.app (the first time: right-click > Open, the app is not notarized yet) or run ./oxidefox-launch.sh"
+    : "Run ./oxidefox-launch.sh";
 const readme = `OxideFox ${version} (${target})
 ${"=".repeat(20 + version.length + target.length)}
 

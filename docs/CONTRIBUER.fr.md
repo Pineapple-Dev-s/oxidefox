@@ -70,7 +70,7 @@ n'exige ni `npm` ni accès à crates.io.
   uBlock (copie figée `UBLOCK_CATALOG` dans les tests).
 - **Un réglage** : le champ dans `Config` avec sa valeur par défaut, une
   `KeyDoc`, les libellés fr/en dans `browser-ui/src/hud/settings-model.mjs` et
-  une ligne dans le tableau des réglages du README. S'il peut abaisser une
+  une ligne dans le tableau des réglages de [USAGE.md](USAGE.md#personalise-it). S'il peut abaisser une
   protection, ajoutez-le à `config::weakened()` (et à `weakenedKeys` côté
   interface) : OxideFox demandera alors confirmation.
 - **Une connexion réseau** : une ligne dans [PRIVACY.md](PRIVACY.md). Aucune

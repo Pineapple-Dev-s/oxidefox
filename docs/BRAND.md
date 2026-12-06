@@ -44,18 +44,33 @@ background colour, never white on a light accent. Contrast is at least
 
 ## Logo
 
-- `assets/brand/wallpaper.svg` is the desktop wallpaper (vector, so it
-  scales to any screen). The site publishes it as PNG for Windows
-  (Settings > Personalisation > Background):
+The logo is a geometric fox head: rust and amber facets, a titanium muzzle
+cut by the dark nose bridge, two green eyes, on an obsidian rounded tile. It
+was chosen in December 2026 from generated concepts, then redrawn as
+vectors so it stays sharp from 16 to 1024 px.
+
+- **One source:** `scripts/brand.py` describes the fox once (the left half of
+  its facets, mirrored) and writes every file that carries it. Change the
+  drawing there, never by hand, then run `python3 scripts/brand.py`;
+  `scripts/verify.sh` fails while a committed SVG differs from it
+  (`--check`).
+- `assets/brand/logo.svg` is the logo on its tile (docs, the site);
+  `assets/brand/logo-mark.svg` the fox alone, for light or busy
+  backgrounds; `browser-ui/icons/icon.svg` the HUD's icon.
+- `engine/branding/` holds the app icon: `oxidefox.svg`, the PNG sizes
+  (16 … 1024 px; 16–32 px draw the fox larger in its tile, where every
+  pixel of the face counts), `oxidefox.ico` (Windows window, taskbar and
+  `OxideFox.exe`) and `oxidefox.icns` (`OxideFox.app`).
+  `scripts/package-browser.py` copies them into the release.
+- `assets/brand/wallpaper.svg` is the 4K desktop wallpaper. The site
+  publishes it as PNG for Windows (Settings > Personalisation > Background):
   `assets/brand/wallpaper-3840x2160.png` and `wallpaper-1920x1080.png`.
-- `assets/brand/logo.svg` is the vector logo, `browser-ui/icons/icon.svg`
-  the square icon the HUD uses; the window and taskbar icons (`oxidefox.ico`
-  and the PNG sizes) live in the engine branding folder that
-  `scripts/package-browser.py` copies into the release. Use the SVG
-  wherever possible.
+- `assets/brand/hero.jpg` (1280 × 640) is the README banner and the
+  repository's social preview (Settings > General > Social preview):
+  `python3 scripts/brand.py --hero` draws the logo and the tagline over
+  `hero-background.jpg`, a generated illustration with no text.
 - Keep clear space of a quarter of the logo's width around it; do not
-  recolour, stretch, outline or add effects.
-- On light backgrounds use the logo as it is; never put it on the accent
+  recolour, stretch, outline or add effects. Never put it on the accent
   colour.
 
 ## Voice
@@ -74,4 +89,7 @@ background colour, never white on a light accent. Contrast is at least
 ## Screenshots
 
 Take them in the dark theme with the default accent, at 100 % scaling, with
-no personal data (use example.org, the sample pages or the workbench).
+no personal data (use example.org, the sample pages or the workbench). The
+README's screenshots are in `assets/screenshots/` (1280 px wide, rounded
+corners, a 1 px hairline border); CI's real-browser jobs upload fresh ones
+of the packaged browser as the `OxideFox-screenshots-*` artifacts.

@@ -54,6 +54,10 @@ if command -v node >/dev/null 2>&1; then
 else
   fail "node not found (required for slot-boundary check)"
 fi
+# The logo SVGs are written by scripts/brand.py: a hand edit drifts.
+if command -v python3 >/dev/null 2>&1; then
+  if python3 scripts/brand.py --check; then pass "logo files match scripts/brand.py"; else fail "logo files stale (python3 scripts/brand.py)"; fi
+fi
 
 # --- 2. JS / UI tests -------------------------------------------------------
 step "2/8  JS / UI unit tests"

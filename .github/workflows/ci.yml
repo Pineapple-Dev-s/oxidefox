@@ -397,7 +397,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Screenshot previews (small JPEGs in neutral check runs, readable through the API)
+      - name: Screenshot previews (JPEGs in neutral check runs, readable through the API)
         # ubuntu-24.04 images ship no ImageMagick: Pillow (CI-only) shrinks the
         # PNGs; each JPEG is published base64-encoded in <= 60 000-char chunks.
         if: always() && matrix.target == 'linux-x64'

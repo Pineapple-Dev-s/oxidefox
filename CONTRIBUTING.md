@@ -84,7 +84,7 @@ which sites you checked.
 
 **A setting.** Add the field to `Config` with its default, a `KeyDoc`, the
 fr/en labels and descriptions in `browser-ui/src/hud/settings-model.mjs`,
-and a row in the README's settings table: tests fail until all exist. If the
+and a row in the settings table of [docs/USAGE.md](docs/USAGE.md#personalise-it): tests fail until all exist. If the
 new value can lower a protection, add it to `config::weakened()`.
 
 **A daemon or launcher method.** Route it (`browser_host.rs` for

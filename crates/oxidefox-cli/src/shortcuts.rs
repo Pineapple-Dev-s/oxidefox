@@ -280,12 +280,12 @@ pub fn lnk_bytes(
     };
     let u32le = |n: usize| (n as u32).to_le_bytes();
 
-    // Flags: HasLinkInfo, HasName, HasWorkingDir, HasArguments (when any),
-    // HasIconLocation (when any), IsUnicode, HasExpString. The shell builds
-    // the target's item list from the EnvironmentVariableDataBlock when it
-    // loads the link (CI showed that LinkInfo alone leaves IShellLink's
-    // target path empty).
-    let mut flags: u32 = 0x02 | 0x04 | 0x10 | 0x80 | 0x200;
+    // Flags: HasLinkTargetIDList, HasLinkInfo, HasName, HasWorkingDir,
+    // HasArguments (when any), HasIconLocation (when any), IsUnicode,
+    // HasExpString. IShellLink reads its target path from the item list
+    // (CI showed that LinkInfo and the environment block alone leave
+    // WScript.Shell's TargetPath empty).
+    let mut flags: u32 = 0x01 | 0x02 | 0x04 | 0x10 | 0x80 | 0x200;
     if !args.is_empty() {
         flags |= 0x20;
     }
@@ -306,6 +306,58 @@ pub fn lnk_bytes(
     out.extend_from_slice(&1u32.to_le_bytes()); // SW_SHOWNORMAL
     out.extend_from_slice(&[0; 2 + 2 + 4 + 4]); // hot key, reserved
     debug_assert_eq!(out.len(), 0x4C);
+
+    // LinkTargetIDList: This PC, the drive, then one simple file-system item
+    // per folder and the file (as SHSimpleIDListFromPath builds them).
+    let mut items: Vec<Vec<u8>> = Vec::new();
+    items.push(
+        [
+            &[0x14, 0x00, 0x1F, 0x50][..],
+            &[
+                0xE0, 0x4F, 0xD0, 0x20, 0xEA, 0x3A, 0x69, 0x10, 0xA2, 0xD8, 0x08, 0x00, 0x2B, 0x30,
+                0x30, 0x9D,
+            ],
+        ]
+        .concat(),
+    );
+    let mut drive = vec![0x19, 0x00, 0x2F];
+    drive.extend_from_slice(&target.as_bytes()[..3]);
+    drive.resize(0x19, 0);
+    items.push(drive);
+    let parts: Vec<&str> = target[3..].split('\\').filter(|p| !p.is_empty()).collect();
+    for (i, part) in parts.iter().enumerate() {
+        let is_file = i + 1 == parts.len();
+        let unicode = !part.is_ascii();
+        let mut item = vec![
+            0,
+            0,
+            if is_file { 0x32 } else { 0x31 } | if unicode { 0x04 } else { 0 },
+            0,
+        ];
+        item.extend_from_slice(&[0; 4]); // size
+        item.extend_from_slice(&[0; 4]); // DOS date and time
+        item.extend_from_slice(&(if is_file { 0x20u16 } else { 0x10u16 }).to_le_bytes());
+        if unicode {
+            item.extend_from_slice(&wide(part));
+            item.extend_from_slice(&[0, 0]);
+        } else {
+            item.extend_from_slice(part.as_bytes());
+            item.push(0);
+            if item.len() % 2 == 1 {
+                item.push(0);
+            }
+        }
+        let len = (item.len() as u16).to_le_bytes();
+        item[0] = len[0];
+        item[1] = len[1];
+        items.push(item);
+    }
+    let list_size: usize = items.iter().map(Vec::len).sum::<usize>() + 2;
+    out.extend_from_slice(&(list_size as u16).to_le_bytes());
+    for item in &items {
+        out.extend_from_slice(item);
+    }
+    out.extend_from_slice(&[0, 0]);
 
     // LinkInfo with a VolumeID (fixed drive, no label) and the path.
     const HEADER: usize = 0x24;
@@ -634,11 +686,32 @@ mod tests {
         assert_eq!(&lnk[4..8], &[0x01, 0x14, 0x02, 0x00], "LinkCLSID");
         assert_eq!(
             u32_at(0x14),
-            0x2F6,
-            "LinkInfo, name, workdir, args, icon, Unicode, ExpString"
+            0x2F7,
+            "IDList, LinkInfo, name, workdir, args, icon, Unicode, ExpString"
         );
+        // The item list: This PC, C:\, then one item per path part.
+        let list = u16::from_le_bytes([lnk[0x4C], lnk[0x4D]]) as usize;
+        let mut at = 0x4E;
+        let mut items = Vec::new();
+        while at < 0x4C + 2 + list {
+            let len = u16::from_le_bytes([lnk[at], lnk[at + 1]]) as usize;
+            if len == 0 {
+                break;
+            }
+            items.push(lnk[at..at + len].to_vec());
+            at += len;
+        }
+        assert_eq!(at + 2, 0x4C + 2 + list, "terminated list");
+        assert_eq!(items.len(), 2 + 7, "This PC, C:\\, Users … OxideFox.exe");
+        assert_eq!(&items[0][2..4], &[0x1F, 0x50]);
+        assert_eq!(&items[1][2..6], b"\x2FC:\\");
+        assert_eq!(items[2][2], 0x31, "folder");
+        assert_eq!(&items[2][14..19], b"Users");
+        assert_eq!(items[3][2], 0x35, "folder with a Unicode name (Élodie)");
+        assert_eq!(items[8][2], 0x32, "file");
+        assert_eq!(&items[8][14..26], b"OxideFox.exe");
         // LinkInfo: sizes and offsets stay inside the block.
-        let info = 0x4C;
+        let info = 0x4C + 2 + list;
         let size = u32_at(info);
         assert_eq!(u32_at(info + 4), 0x24);
         assert_eq!(u32_at(info + 8), 1, "VolumeIDAndLocalBasePath");
@@ -699,7 +772,7 @@ mod tests {
         let plain = lnk_bytes(Path::new(r"D:\OxideFox.exe"), "", "OxideFox", None).unwrap();
         assert_eq!(
             u32::from_le_bytes(plain[0x14..0x18].try_into().unwrap()),
-            0x296
+            0x297
         );
     }
 

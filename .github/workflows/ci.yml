@@ -261,6 +261,10 @@ jobs:
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" engine.log | tail -20 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=engine-checks ${{ matrix.target }}::$summary"
+          # Key results each in their own notice (a long notice is cut at ~4 kB).
+          grep -E "browser-e2e: (clipboard guard|error pages|language packs)" engine.log | cut -c1-3500 | while IFS= read -r line; do
+            echo "::notice title=engine-key ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
+          done
           exit $status
 
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)

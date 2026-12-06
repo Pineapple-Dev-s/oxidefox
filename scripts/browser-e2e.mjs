@@ -552,16 +552,33 @@ async function runEngineChecks(port, daemon, pid) {
           setTimeout(poll, 100);
         };
         poll();`;
+      // uBlock may answer an ad request with a harmless local stand-in
+      // (a redirect, so that pages cannot tell it was blocked): the page then
+      // sees it "load". The chrome side records which hosts really answered
+      // over the network; a "loaded" probe whose host never answered was
+      // neutralized by uBlock.
+      await chrome(`
+        globalThis.__oxfReached = new Set();
+        globalThis.__oxfObserver = { observe(subject) { try { globalThis.__oxfReached.add(subject.QueryInterface(Ci.nsIHttpChannel).URI.host); } catch (_) {} } };
+        Services.obs.addObserver(globalThis.__oxfObserver, "http-on-examine-response");
+        Services.obs.addObserver(globalThis.__oxfObserver, "http-on-examine-cached-response");
+        return true;`).catch(() => false);
+      const reachedHosts = async () => new Set(await chrome(`const out = [...(globalThis.__oxfReached ?? [])]; globalThis.__oxfReached?.clear(); return out;`).catch(() => []));
+      const neutralize = (raw, reached) =>
+        raw.split(",").map((v, i) => (v === "loaded" && AD_PROBES[i] && !reached.has(new URL(AD_PROBES[i]).hostname) ? "neutralized" : v)).join(",");
       let verdicts = "";
       const adStart = Date.now();
-      const blockedCount = () => verdicts.split(",").filter((v) => v === "blocked").length;
+      const blockedCount = () => verdicts.split(",").filter((v) => v === "blocked" || v === "neutralized").length;
       const anyBlocked = () => blockedCount() > 0;
       // Lists compile one after another: wait for most probes to be refused.
       while (blockedCount() < 3 && Date.now() - adStart < 120000) {
         await new Promise((r) => setTimeout(r, 8000));
         await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
+        await reachedHosts();
         verdicts = await m.send("WebDriver:ExecuteAsyncScript", { script: adProbe, args: [] }).then((r) => String(r.value), (e) => `error: ${e.message}`);
+        verdicts = neutralize(verdicts, await reachedHosts());
       }
+      await chrome(`Services.obs.removeObserver(globalThis.__oxfObserver, "http-on-examine-response"); Services.obs.removeObserver(globalThis.__oxfObserver, "http-on-examine-cached-response"); return true;`).catch(() => false);
       const each = verdicts.split(",");
       const report = each.length === AD_PROBES.length ? AD_PROBES.map((u, i) => `${new URL(u).hostname}: ${each[i]}`).join("; ") : verdicts;
       console.log(`browser-e2e: ad requests (after ${Math.round((Date.now() - adStart) / 1000)} s): ${report}`);

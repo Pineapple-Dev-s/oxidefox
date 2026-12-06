@@ -190,6 +190,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `backup_dir` | where backups go, e.g. an external drive (each profile gets its own `OxideFox backups - <name>` folder there; empty: `backups` in the data folder) | `""` |
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
+| `agent_permissions` | what AI agents may do per site, `{"pattern": mode}` with `example.org`, `*.example.org` (the domain and its subdomains) or `*`; modes `deny` (no page, no action), `read` (read only), `confirm_all` (every action waits for you), `ask` (secrets, irreversible commands and suspected injections wait). The most specific pattern wins, then the strictest. The launcher hands these rules to m10 on every call, replacing any an agent sends | `{}` (every site: `ask`) |
 
 ```bash
 oxidefox config show                     # every value; `keys` documents them

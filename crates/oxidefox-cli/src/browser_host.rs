@@ -30,6 +30,7 @@
 //! the browser windows, Gecko exits with the session saved, and the launcher
 //! applies the new settings and starts Gecko again.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -880,6 +881,34 @@ impl HostMethods for BrowserHost {
             _ => return None,
         })
     }
+
+    /// m10 always runs with the user's `agent_permissions`: a caller's own
+    /// `permissions` are replaced, so an agent cannot widen its access.
+    fn prepare_execute(&self, slot: &str, params: &Json) -> Option<Json> {
+        if slot != "m10" {
+            return None;
+        }
+        let rules = config::load(&self.config_file).config.agent_permissions;
+        Some(with_agent_permissions(params, &rules))
+    }
+}
+
+/// `params` with `permissions` set to the user's rules.
+pub fn with_agent_permissions(params: &Json, rules: &BTreeMap<String, String>) -> Json {
+    let mut out = match params {
+        Json::Object(map) => map.clone(),
+        _ => BTreeMap::new(),
+    };
+    out.insert(
+        "permissions".into(),
+        Json::Object(
+            rules
+                .iter()
+                .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+                .collect(),
+        ),
+    );
+    Json::Object(out)
 }
 
 /// `browser.presets.get`: the settings presets (`config::PRESETS`, the one
@@ -1010,6 +1039,24 @@ fn open_with_system(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_permissions_replace_what_the_caller_sends() {
+        let caller = Json::parse(r#"{"site":"bank.example","permissions":{"*":"ask"}}"#).unwrap();
+        let mut rules = BTreeMap::new();
+        rules.insert("*.bank.example".to_string(), "deny".to_string());
+        let out = with_agent_permissions(&caller, &rules);
+        assert_eq!(
+            out.get("permissions"),
+            Some(&Json::obj(vec![(
+                "*.bank.example",
+                Json::String("deny".into())
+            )]))
+        );
+        assert_eq!(out.get("site"), Some(&Json::String("bank.example".into())));
+        let empty = with_agent_permissions(&Json::Null, &BTreeMap::new());
+        assert_eq!(empty.get("permissions"), Some(&Json::obj(vec![])));
+    }
 
     #[test]
     fn bookmarks_are_exported_beside_earlier_exports() {

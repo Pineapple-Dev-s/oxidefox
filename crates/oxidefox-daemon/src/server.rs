@@ -163,6 +163,14 @@ pub trait HostMethods: Send + Sync {
     /// Handle `method`; `None` means "not mine" (method not found).
     /// `Err((code, message))` becomes a JSON-RPC error.
     fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>>;
+
+    /// Adjust the parameters of `capability.execute` for `slot` before the
+    /// slot runs (e.g. the user's m10 agent permissions, which a caller must
+    /// not be able to replace). `None` keeps the caller's parameters.
+    fn prepare_execute(&self, slot: &str, params: &Json) -> Option<Json> {
+        let _ = (slot, params);
+        None
+    }
 }
 
 /// Connection and request counters reported by `health.status`.
@@ -445,9 +453,14 @@ impl Server {
                     .params
                     .get("id")
                     .and_then(|v| v.as_string().cloned());
-                match slot.and_then(|id| self.registry.get(&id)) {
-                    Some(handler) => {
-                        RpcResponse::ok(request.id, handler.execute_sample(&request.params))
+                match slot.and_then(|id| self.registry.get(&id).map(|h| (id, h))) {
+                    Some((slot, handler)) => {
+                        let prepared = self
+                            .host
+                            .as_ref()
+                            .and_then(|host| host.prepare_execute(&slot, &request.params));
+                        let params = prepared.as_ref().unwrap_or(&request.params);
+                        RpcResponse::ok(request.id, handler.execute_sample(params))
                     }
                     None => RpcResponse::err(request.id, ERR_METHOD_NOT_FOUND, "slot not found"),
                 }
@@ -838,6 +851,48 @@ mod tests {
                 _ => None,
             }
         }
+    }
+
+    /// A host that forces a read-only rule on every site for m10.
+    struct Guard;
+
+    impl HostMethods for Guard {
+        fn call(&self, _: &str, _: &Json) -> Option<Result<Json, (i64, String)>> {
+            None
+        }
+        fn prepare_execute(&self, slot: &str, params: &Json) -> Option<Json> {
+            let mut p = params.clone();
+            if slot == "m10" {
+                p["permissions"] = Json::obj(vec![("*", Json::String("read".into()))]);
+                return Some(p);
+            }
+            None
+        }
+    }
+
+    #[test]
+    fn the_host_sets_m10_permissions_whatever_the_caller_sends() {
+        let server = Server::new(Arc::new(CapabilityRegistry::with_builtin_slots()))
+            .with_host_methods(Arc::new(Guard));
+        let params = Json::parse(
+            r#"{"id":"m10","site":"example.org","permissions":{"*":"ask"},"actions":[{"type":"click","target":"n1"}]}"#,
+        )
+        .unwrap();
+        let out = server
+            .dispatch(&RpcRequest::new(1, "capability.execute", params))
+            .to_json();
+        assert_eq!(
+            out["result"]["sitePermission"]["mode"],
+            Json::String("read".into())
+        );
+        let other = server
+            .dispatch(&RpcRequest::new(
+                2,
+                "capability.execute",
+                Json::obj(vec![("id", Json::String("m11".into()))]),
+            ))
+            .to_json();
+        assert!(other.get("result").is_some());
     }
 
     #[test]

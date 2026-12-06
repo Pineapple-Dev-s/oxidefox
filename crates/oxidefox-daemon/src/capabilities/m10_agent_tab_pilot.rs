@@ -461,6 +461,119 @@ fn run(raw: &Json) -> Json {
 }
 
 fn run_checked(params: &Json) -> Result<Json, String> {
+    let mut out = run_supervised(params)?;
+    if let (Some(site), Json::Object(map)) = (read_site(params)?, &mut out) {
+        map.insert("sitePermission".into(), site.json());
+    }
+    Ok(out)
+}
+
+/// Agent permission modes for a site, from the most to the least restrictive:
+/// `deny` (no tree, no action), `read` (the tree and `read` actions only),
+/// `confirm_all` (every other action waits for the user), `ask` (the default:
+/// secrets, irreversible commands and suspected injections wait).
+pub const SITE_MODES: [&str; 4] = ["deny", "read", "confirm_all", "ask"];
+
+/// The permission that applies to the tab's site.
+struct SitePermission {
+    host: String,
+    mode: &'static str,
+    rule: Option<String>,
+}
+
+impl SitePermission {
+    fn json(&self) -> Json {
+        Json::obj(vec![
+            ("site", Json::String(self.host.clone())),
+            ("mode", Json::String(self.mode.into())),
+            ("rule", self.rule.clone().map_or(Json::Null, Json::String)),
+        ])
+    }
+}
+
+/// The host of an origin or address (`https://Mail.Google.com:443/x` →
+/// `mail.google.com`); a bare host is returned lower-cased.
+pub fn site_host(site: &str) -> String {
+    let s = site.trim();
+    let s = s.split_once("://").map_or(s, |(_, rest)| rest);
+    let s = s.split(['/', '?', '#']).next().unwrap_or("");
+    let s = s.rsplit_once('@').map_or(s, |(_, host)| host);
+    let host = if let Some(rest) = s.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        s.split(':').next().unwrap_or("")
+    };
+    host.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// The mode for `host` under `rules` (`pattern → mode`): an exact host beats
+/// `*.domain` (which also covers the domain itself), a longer domain beats a
+/// shorter one, `*` matches everything; on a tie the stricter mode wins.
+/// Without a matching rule the mode is `ask`.
+pub fn site_mode(host: &str, rules: &[(String, String)]) -> (&'static str, Option<String>) {
+    let mut best: Option<(usize, usize, &str)> = None;
+    for (pattern, mode) in rules {
+        let p = pattern.trim().to_ascii_lowercase();
+        let specificity = if p == "*" {
+            Some(0)
+        } else if let Some(domain) = p.strip_prefix("*.") {
+            let inside = host == domain
+                || (host.len() > domain.len()
+                    && host.ends_with(domain)
+                    && host.as_bytes()[host.len() - domain.len() - 1] == b'.');
+            inside.then(|| 2 * domain.len())
+        } else {
+            (host == p).then(|| 2 * p.len() + 1)
+        };
+        let Some(rank) = SITE_MODES.iter().position(|m| m == mode) else {
+            continue;
+        };
+        if let Some(spec) = specificity {
+            let better = match best {
+                None => true,
+                Some((s, r, _)) => spec > s || (spec == s && rank < r),
+            };
+            if better {
+                best = Some((spec, rank, pattern.as_str()));
+            }
+        }
+    }
+    match best {
+        Some((_, rank, pattern)) => (SITE_MODES[rank], Some(pattern.to_string())),
+        None => ("ask", None),
+    }
+}
+
+/// `site` (the tab's origin) and `permissions` (`{pattern: mode}`), when a
+/// site is given.
+fn read_site(params: &Json) -> Result<Option<SitePermission>, String> {
+    let rules = match params.get("permissions") {
+        None | Some(Json::Null) => Vec::new(),
+        Some(Json::Object(map)) => map
+            .iter()
+            .map(|(k, v)| match v {
+                Json::String(mode) if SITE_MODES.contains(&mode.as_str()) => {
+                    Ok((k.clone(), mode.clone()))
+                }
+                _ => Err(
+                    "`permissions` values must be one of deny, read, confirm_all, ask".to_string(),
+                ),
+            })
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err("`permissions` must be an object of site patterns".into()),
+    };
+    match params.get("site") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(site)) => {
+            let host = site_host(site);
+            let (mode, rule) = site_mode(&host, &rules);
+            Ok(Some(SitePermission { host, mode, rule }))
+        }
+        Some(_) => Err("`site` must be a string".into()),
+    }
+}
+
+fn run_supervised(params: &Json) -> Result<Json, String> {
     let tab_id = read_u64(params, "tabId", DEFAULT_TAB_ID)?;
     if tab_id == 0 {
         return Err("`tabId` must be a positive integer".into());
@@ -468,6 +581,24 @@ fn run_checked(params: &Json) -> Result<Json, String> {
     let opt_in = read_bool(params, "optIn", true)?;
     let actions = read_actions(params)?;
     let confirmed = read_confirm(params)?;
+    let site = read_site(params)?;
+    let mode = site.as_ref().map_or("ask", |s| s.mode);
+
+    // Site forbidden to agents: no tree, no actions, whatever the opt-in.
+    if mode == "deny" {
+        let host = site.as_ref().map_or("", |s| s.host.as_str());
+        let message = format!("Agents are not allowed on {host}; all actions refused.");
+        let dispatched = reject_all(&actions, "site_denied");
+        let rejected = dispatched.len();
+        return Ok(Json::obj(vec![
+            ("optIn", Json::Bool(opt_in)),
+            ("tabId", num(tab_id)),
+            ("error", error_json("site_denied", &message)),
+            ("dispatched", Json::Array(dispatched)),
+            ("reoptInRequired", Json::Bool(false)),
+            ("telemetry", telemetry("denied", 0, 0, 0, 0, rejected, 0)),
+        ]));
+    }
 
     // Deny path: no opt-in, no tree, no actions.
     if !opt_in {
@@ -543,6 +674,7 @@ fn run_checked(params: &Json) -> Result<Json, String> {
     let supervision = Supervision {
         confirmed: &confirmed,
         injection: !injection.ids.is_empty(),
+        mode,
     };
     let dispatched = dispatch(&actions, &mut token, &view, &supervision);
     let applied = dispatched
@@ -1028,6 +1160,8 @@ fn compress(tree: &[RawNode], max_depth: u64) -> Compression {
 struct Supervision<'a> {
     confirmed: &'a [u64],
     injection: bool,
+    /// The site's agent permission (see [`SITE_MODES`]).
+    mode: &'a str,
 }
 
 /// Validate every action against the token scope, the compressed view and
@@ -1060,6 +1194,10 @@ fn dispatch(
                 .cloned()
                 .unwrap_or_default();
             let verdict = validate_action(action, &kind, &target, token, &by_id).and_then(|node| {
+                // A read-only site refuses every action but `read`, even confirmed.
+                if supervision.mode == "read" && kind != "read" {
+                    return Err("site_read_only");
+                }
                 if supervision.confirmed.contains(&(index as u64)) {
                     return Ok(());
                 }
@@ -1070,6 +1208,9 @@ fn dispatch(
                     .unwrap_or("");
                 match needs_confirmation(&kind, node, text, supervision.injection) {
                     Some(reason) => Err(reason),
+                    None if supervision.mode == "confirm_all" && kind != "read" => {
+                        Err("confirm_site")
+                    }
                     None => Ok(()),
                 }
             });
@@ -1323,6 +1464,36 @@ mod tests {
             ),
             ("children", Json::Array(children)),
         ])
+    }
+
+    #[test]
+    fn site_rules_pick_the_most_specific_then_the_strictest() {
+        assert_eq!(
+            site_host("https://Mail.Google.com:443/u/0?x#y"),
+            "mail.google.com"
+        );
+        assert_eq!(site_host("http://user@[::1]:8080/"), "::1");
+        assert_eq!(site_host("example.org."), "example.org");
+        let rules: Vec<(String, String)> = [
+            ("*", "ask"),
+            ("*.google.com", "read"),
+            ("accounts.google.com", "deny"),
+            ("*.example.org", "confirm_all"),
+            ("*.EXAMPLE.org ", "deny"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        assert_eq!(site_mode("mail.google.com", &rules).0, "read");
+        assert_eq!(site_mode("google.com", &rules).0, "read");
+        assert_eq!(site_mode("accounts.google.com", &rules).0, "deny");
+        assert_eq!(site_mode("notgoogle.com", &rules).0, "ask");
+        assert_eq!(
+            site_mode("a.example.org", &rules).0,
+            "deny",
+            "tie: stricter wins"
+        );
+        assert_eq!(site_mode("x.org", &[]), ("ask", None));
     }
 
     #[test]

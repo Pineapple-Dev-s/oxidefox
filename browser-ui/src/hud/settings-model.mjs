@@ -108,6 +108,7 @@ export const GROUPS = Object.freeze([
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
   { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "check_updates", "auto_update", "update_channel"] },
   { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
+  { id: "agents", keys: ["agent_permissions"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
@@ -119,7 +120,7 @@ export const LABELS = Object.freeze({
     confirmLower: (lines) =>
       `Ces changements baissent la protection :\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nEnregistrer quand même ?`,
     lowerCancelled: "Rien n'a été enregistré : la protection reste la même.",
-    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", memory: "Mémoire et performances", privacy: "Vie privée et sécurité", backups: "Sauvegardes", advanced: "Avancé" },
+    groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", memory: "Mémoire et performances", privacy: "Vie privée et sécurité", backups: "Sauvegardes", agents: "Agents IA", advanced: "Avancé" },
     keys: {
       theme: "Thème",
       accent: "Couleur d'accent",
@@ -170,6 +171,7 @@ export const LABELS = Object.freeze({
       rdp_port: "Port du débogueur",
       shortcuts: "Raccourci dans le menu Démarrer",
       prefs: "Préférences Gecko supplémentaires (JSON)",
+      agent_permissions: "Permissions des agents par site (JSON)",
     },
     descriptions: {
       site_theme: "Les sites qui le proposent s'affichent en sombre ou en clair.",
@@ -209,6 +211,7 @@ export const LABELS = Object.freeze({
       adblock: "Installe uBlock Origin au démarrage.",
       blocker: "Maximum active aussi les listes anti-gêne, bannières de cookies, réseaux sociaux, pistage par URL, hameçonnage, attaques du réseau local et la liste de votre langue.",
       check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
+      agent_permissions: "Ex. {\"*.banque.fr\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny : aucun accès ; read : lecture seule ; confirm_all : chaque action vous est demandée ; ask (par défaut) : secrets, actions irréversibles et injections suspectes vous sont demandés.",
       auto_update: "Télécharge la nouvelle version en arrière-plan (quelques minutes après le démarrage) ; elle s'installe au prochain lancement, après une sauvegarde.",
     },
     save: "Enregistrer",
@@ -349,7 +352,7 @@ export const LABELS = Object.freeze({
     confirmLower: (lines) =>
       `These changes lower your protection:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nSave anyway?`,
     lowerCancelled: "Nothing was saved: your protection stays the same.",
-    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", memory: "Memory and performance", privacy: "Privacy & security", backups: "Backups", advanced: "Advanced" },
+    groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", memory: "Memory and performance", privacy: "Privacy & security", backups: "Backups", agents: "AI agents", advanced: "Advanced" },
     keys: {
       theme: "Theme",
       accent: "Accent colour",
@@ -400,6 +403,7 @@ export const LABELS = Object.freeze({
       rdp_port: "Debugger port",
       shortcuts: "Start-menu shortcut",
       prefs: "Extra Gecko prefs (JSON)",
+      agent_permissions: "Agent permissions per site (JSON)",
     },
     descriptions: {
       site_theme: "Sites that support it are shown dark or light.",
@@ -439,6 +443,7 @@ export const LABELS = Object.freeze({
       adblock: "Installs uBlock Origin at start.",
       blocker: "Maximum also turns on the annoyance, cookie-notice, social, URL-tracking, phishing, local-network-attack lists and the one for your language.",
       check_updates: "Shows a button on the start page when a release is out.",
+      agent_permissions: "E.g. {\"*.bank.example\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny: no access; read: read only; confirm_all: you approve every action; ask (default): secrets, irreversible actions and suspected injections are asked.",
       auto_update: "Downloads a new release in the background (a few minutes after the start); it installs at the next start, after a backup.",
     },
     save: "Save",

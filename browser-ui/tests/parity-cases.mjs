@@ -571,6 +571,36 @@ export const PARITY_CASES = [
   { slot: "m10", name: "bad confirm list", params: { confirm: [-1] } },
   {
     slot: "m10",
+    name: "site permissions: read-only site",
+    params: {
+      site: "https://Mail.Google.com:443/u/0",
+      permissions: { "*": "ask", "*.google.com": "read", "github.com": "confirm_all" },
+      tree: { role: "document", name: "Mail", children: [{ role: "link", name: "Inbox" }, { role: "button", name: "Archive" }] },
+      actions: [{ type: "read", target: "n1" }, { type: "click", target: "n2" }, { type: "click", target: "n2" }],
+      confirm: [2],
+    },
+  },
+  {
+    slot: "m10",
+    name: "site permissions: confirm every action, exact host beats wildcard",
+    params: {
+      site: "github.com",
+      permissions: { "*.github.com": "deny", "github.com": "confirm_all" },
+      tree: { role: "document", name: "Repo", children: [{ role: "link", name: "Code" }, { role: "button", name: "Star" }] },
+      actions: [{ type: "read", target: "n1" }, { type: "click", target: "n2" }, { type: "click", target: "n1" }],
+      confirm: [2],
+    },
+  },
+  {
+    slot: "m10",
+    name: "site permissions: forbidden site",
+    params: { site: "https://[::1]:8443/bank", permissions: { "::1": "deny" }, actions: [{ type: "click", target: "n1" }] },
+  },
+  { slot: "m10", name: "site permissions: no rule means ask", params: { site: "example.org", treeNodes: 4 } },
+  { slot: "m10", name: "site permissions: bad mode", params: { site: "a.b", permissions: { "a.b": "act" } } },
+  { slot: "m10", name: "site permissions: bad site", params: { site: 4 } },
+  {
+    slot: "m10",
     name: "supervision: invisible characters, keys, protected fields, logout",
     params: {
       tree: {

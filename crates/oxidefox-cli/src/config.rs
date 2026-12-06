@@ -171,6 +171,9 @@ pub struct Config {
     /// Download a new release in the background (a while after the start)
     /// so it installs at the next start; needs `check_updates`.
     pub auto_update: bool,
+    /// AI-agent permission per site (`pattern → deny | read | confirm_all |
+    /// ask`); sites without a rule use `ask`. Enforced by m10.
+    pub agent_permissions: BTreeMap<String, String>,
     /// Extra Gecko prefs written last into `user.js`.
     pub prefs: BTreeMap<String, Json>,
 }
@@ -226,6 +229,7 @@ impl Default for Config {
             shortcuts: true,
             check_updates: true,
             auto_update: false,
+            agent_permissions: BTreeMap::new(),
             prefs: BTreeMap::new(),
         }
     }
@@ -668,6 +672,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "download a new release in the background; it installs at the next start",
     },
     KeyDoc {
+        key: "agent_permissions",
+        values: "{\"site pattern\": \"deny|read|confirm_all|ask\", …}",
+        help: "what AI agents may do per site (`*.bank.example`: deny); others ask",
+    },
+    KeyDoc {
         key: "prefs",
         values: "{\"pref.name\": value, …}",
         help: "extra Gecko prefs (advanced)",
@@ -946,6 +955,31 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "shortcuts" => config.shortcuts = want_bool(value)?,
         "check_updates" => config.check_updates = want_bool(value)?,
         "auto_update" => config.auto_update = want_bool(value)?,
+        "agent_permissions" => match value {
+            Json::Object(map) => {
+                let mut rules = BTreeMap::new();
+                for (pattern, mode) in map {
+                    if !is_site_pattern(pattern) {
+                        return Err(format!(
+                            "'{pattern}' is not a site pattern (example.org, *.example.org or *)"
+                        ));
+                    }
+                    match mode {
+                        Json::String(m) if AGENT_MODES.contains(&m.as_str()) => {
+                            rules.insert(pattern.trim().to_ascii_lowercase(), m.clone());
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{pattern}: the mode is one of {}",
+                                AGENT_MODES.join(", ")
+                            ))
+                        }
+                    }
+                }
+                config.agent_permissions = rules;
+            }
+            _ => return Err("expected an object of site patterns to modes".into()),
+        },
         "prefs" => match value {
             Json::Object(map) => {
                 let mut prefs = BTreeMap::new();
@@ -973,6 +1007,21 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
     Ok(())
 }
 
+/// AI-agent modes for a site, from the strictest (same as m10's `SITE_MODES`).
+pub const AGENT_MODES: [&str; 4] = ["deny", "read", "confirm_all", "ask"];
+
+/// `example.org`, `*.example.org`, `127.0.0.1`, `::1` or `*`.
+fn is_site_pattern(pattern: &str) -> bool {
+    let p = pattern.trim();
+    let host = p.strip_prefix("*.").unwrap_or(p);
+    p == "*"
+        || (!host.is_empty()
+            && host.len() <= 253
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-.:".contains(c)))
+}
+
 fn is_pref_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 200
@@ -991,7 +1040,9 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
             .parse::<f64>()
             .map(Json::Number)
             .unwrap_or_else(|_| Json::String(raw.into())),
-        "prefs" => Json::parse(raw).unwrap_or_else(|_| Json::String(raw.into())),
+        "prefs" | "agent_permissions" => {
+            Json::parse(raw).unwrap_or_else(|_| Json::String(raw.into()))
+        }
         _ => match parse_bool(raw) {
             Ok(b)
                 if !matches!(
@@ -1076,6 +1127,13 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "shortcuts" => Json::Bool(config.shortcuts),
         "check_updates" => Json::Bool(config.check_updates),
         "auto_update" => Json::Bool(config.auto_update),
+        "agent_permissions" => Json::Object(
+            config
+                .agent_permissions
+                .iter()
+                .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+                .collect(),
+        ),
         "prefs" => Json::Object(config.prefs.clone()),
         _ => return None,
     })

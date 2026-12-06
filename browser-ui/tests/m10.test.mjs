@@ -93,3 +93,41 @@ test("keys are redacted and typing one waits, in the HUD as in the daemon", asyn
   assert.equal(buildOptInPrompt({ lang: "fr-FR" }).actions[0].label, "Refuser");
   assert.equal(buildOptInPrompt({}).actions[0].label, "Deny");
 });
+
+test("m10: three denied confirmations in a row block the agent until access is granted again", async () => {
+  const { createDenialGuard } = await import("../src/capabilities/m10-agent-tab-pilot/index.mjs");
+  const guard = createDenialGuard();
+  assert.deepEqual(guard.record("claude", "deny"), { denials: 1, blocked: false });
+  guard.record("claude", "deny");
+  assert.equal(guard.blocked("claude"), false);
+  assert.deepEqual(guard.record("claude", "deny"), { denials: 3, blocked: true });
+  assert.equal(guard.blocked("claude"), true);
+  assert.equal(guard.blocked("other"), false, "per agent");
+  guard.record("claude", "deny");
+  assert.equal(guard.denials("claude"), 3, "the count stays at the limit");
+  guard.reset("claude");
+  assert.equal(guard.blocked("claude"), false);
+  guard.record("claude", "deny");
+  guard.record("claude", "allow");
+  assert.equal(guard.denials("claude"), 0, "an approval clears the streak");
+  assert.throws(() => guard.record("claude", "maybe"), TypeError);
+  assert.equal(createDenialGuard({ limit: 1 }).record("a", "deny").blocked, true);
+});
+
+test("m10: per-site permissions and the confirm prompt for a confirm-everything site", async () => {
+  const m10 = await import("../src/capabilities/m10-agent-tab-pilot/index.mjs");
+  assert.equal(m10.siteHost("HTTPS://Docs.GitHub.com:8443/x"), "docs.github.com");
+  assert.deepEqual(m10.siteMode("docs.github.com", { "*.github.com": "read", "docs.github.com": "confirm_all" }), { mode: "confirm_all", rule: "docs.github.com" });
+  assert.deepEqual(m10.siteMode("github.com", { "*.github.com": "read" }), { mode: "read", rule: "*.github.com" });
+  assert.deepEqual(m10.siteMode("evilgithub.com", { "*.github.com": "deny" }), { mode: "ask", rule: null });
+  const result = m10.default.executeSample({
+    site: "github.com",
+    permissions: { "github.com": "confirm_all" },
+    tree: { role: "document", name: "Repo", children: [{ role: "link", name: "Code" }] },
+    actions: [{ type: "click", target: "n1" }],
+  });
+  assert.equal(result.dispatched[0].reason, "confirm_site");
+  const fr = m10.buildConfirmPrompt(result, "fr");
+  assert.match(fr.details[0], /chaque action d'agent demande votre accord/);
+  assert.deepEqual(fr.actions[1].confirm, [0]);
+});

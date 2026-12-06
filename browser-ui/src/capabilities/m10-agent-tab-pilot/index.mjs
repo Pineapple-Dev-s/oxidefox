@@ -641,15 +641,137 @@ function telemetry(scopeStatus, actionsUsed, actionsRemaining, remaining, applie
   };
 }
 
+// --- Site permissions ---------------------------------------------------------------
+
+/**
+ * Agent permission modes for a site, from the most to the least restrictive:
+ * `deny` (no tree, no action), `read` (the tree and `read` actions only),
+ * `confirm_all` (every other action waits for the user), `ask` (the default:
+ * secrets, irreversible commands and suspected injections wait).
+ */
+export const SITE_MODES = Object.freeze(["deny", "read", "confirm_all", "ask"]);
+
+/**
+ * The host of an origin or address (`https://Mail.Google.com:443/x` →
+ * `mail.google.com`); a bare host is returned lower-cased.
+ * @param {string} site
+ * @returns {string}
+ */
+export function siteHost(site) {
+  let s = String(site).trim();
+  const scheme = s.indexOf("://");
+  if (scheme >= 0) s = s.slice(scheme + 3);
+  s = s.split(/[/?#]/)[0];
+  const at = s.lastIndexOf("@");
+  if (at >= 0) s = s.slice(at + 1);
+  const host = s.startsWith("[") ? s.slice(1).split("]")[0] : s.split(":")[0];
+  return host.replace(/\.+$/, "").toLowerCase();
+}
+
+/**
+ * The mode for `host` under `rules` (`{pattern: mode}`): an exact host beats
+ * `*.domain` (which also covers the domain itself), a longer domain beats a
+ * shorter one, `*` matches everything; on a tie the stricter mode wins.
+ * Without a matching rule the mode is `ask`.
+ * @param {string} host
+ * @param {Record<string, string>} rules
+ * @returns {{ mode: string, rule: string | null }}
+ */
+export function siteMode(host, rules) {
+  let best = null;
+  for (const [pattern, mode] of Object.entries(rules ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const p = pattern.trim().toLowerCase();
+    let spec = null;
+    if (p === "*") spec = 0;
+    else if (p.startsWith("*.")) {
+      const domain = p.slice(2);
+      if (host === domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] === ".")) spec = 2 * domain.length;
+    } else if (host === p) spec = 2 * p.length + 1;
+    const rank = SITE_MODES.indexOf(mode);
+    if (rank < 0 || spec === null) continue;
+    if (!best || spec > best.spec || (spec === best.spec && rank < best.rank)) best = { spec, rank, pattern };
+  }
+  return best ? { mode: SITE_MODES[best.rank], rule: best.pattern } : { mode: "ask", rule: null };
+}
+
+function readSite(params) {
+  const raw = params.permissions;
+  let rules = {};
+  if (raw !== undefined && raw !== null) {
+    if (!isPlainObject(raw)) throw new ParamError("`permissions` must be an object of site patterns");
+    for (const value of Object.values(raw)) {
+      if (typeof value !== "string" || !SITE_MODES.includes(value)) {
+        throw new ParamError("`permissions` values must be one of deny, read, confirm_all, ask");
+      }
+    }
+    rules = raw;
+  }
+  if (params.site === undefined || params.site === null) return null;
+  if (typeof params.site !== "string") throw new ParamError("`site` must be a string");
+  const host = siteHost(params.site);
+  const { mode, rule } = siteMode(host, rules);
+  return { site: host, mode, rule };
+}
+
+/**
+ * Consecutive refusals per agent: after `limit` denied confirmations in a
+ * row (3 by default), the agent is blocked until the user grants access
+ * again ({@link createDenialGuard} `reset`). An allowed confirmation clears
+ * the count. State lives in memory only.
+ * @param {{ limit?: number }} [options]
+ * @returns {{ record: (agent: string, decision: "allow" | "deny") => { denials: number, blocked: boolean },
+ *   blocked: (agent: string) => boolean, denials: (agent: string) => number, reset: (agent: string) => void }}
+ */
+export function createDenialGuard({ limit = 3 } = {}) {
+  const max = Math.max(1, Math.floor(limit));
+  const counts = new Map();
+  const denials = (agent) => counts.get(String(agent)) ?? 0;
+  return {
+    record(agent, decision) {
+      const key = String(agent);
+      if (decision === "allow") counts.delete(key);
+      else if (decision === "deny") counts.set(key, Math.min(max, denials(key) + 1));
+      else throw new TypeError("decision must be \"allow\" or \"deny\"");
+      return { denials: denials(key), blocked: denials(key) >= max };
+    },
+    blocked: (agent) => denials(agent) >= max,
+    denials,
+    reset(agent) {
+      counts.delete(String(agent));
+    },
+  };
+}
+
 // --- Pipeline --------------------------------------------------------------------
 
 function run(params) {
+  const result = runSupervised(params);
+  const site = readSite(params);
+  return site ? { ...result, sitePermission: site } : result;
+}
+
+function runSupervised(params) {
   const tabId = readInt(params, "tabId", DEFAULT_TAB_ID);
   if (tabId === 0) throw new ParamError("`tabId` must be a positive integer");
   const optIn = readBool(params, "optIn", true);
   const actions = params.actions ?? [];
   if (!Array.isArray(actions)) throw new ParamError("`actions` must be an array");
   const confirmed = readConfirm(params);
+  const site = readSite(params);
+  const mode = site?.mode ?? "ask";
+
+  // Site forbidden to agents: no tree, no actions, whatever the opt-in.
+  if (mode === "deny") {
+    const dispatched = actions.map((a, i) => actionResult(i, a, "site_denied"));
+    return {
+      optIn,
+      tabId,
+      error: { code: "site_denied", message: `Agents are not allowed on ${site.site}; all actions refused.` },
+      dispatched,
+      reoptInRequired: false,
+      telemetry: telemetry("denied", 0, 0, 0, 0, dispatched.length, 0),
+    };
+  }
 
   if (!optIn) {
     const dispatched = actions.map((a, i) => actionResult(i, a, "opt_in_required"));
@@ -712,6 +834,8 @@ function run(params) {
   const injection = scanInjection(tree);
   const dispatched = actions.map((action, index) => {
     let reason = validateAction(action, token, nodesById);
+    // A read-only site refuses every action but `read`, even confirmed.
+    if (reason === null && mode === "read" && action.type !== "read") reason = "site_read_only";
     if (reason === null && !confirmed.includes(index)) {
       reason = needsConfirmation(
         action.type,
@@ -719,6 +843,7 @@ function run(params) {
         injection.suspected,
         typeof action.text === "string" ? action.text : "",
       );
+      if (reason === null && mode === "confirm_all" && action.type !== "read") reason = "confirm_site";
     }
     if (reason === null) token.actionsUsed += 1;
     return actionResult(index, action, reason);
@@ -826,11 +951,13 @@ const CONFIRM_WHY = Object.freeze({
     confirm_secret: "types a secret or into a secret field (password, token, API key, card…)",
     confirm_important: "clicks a control that is hard to undo (delete, pay, send, publish, sign out…)",
     confirm_injection: "acts on a page that may contain instructions planted for AI agents",
+    confirm_site: "acts on a site where every agent action needs your approval",
   },
   fr: {
     confirm_secret: "tape un secret ou écrit dans un champ secret (mot de passe, jeton, clé API, carte…)",
     confirm_important: "clique sur une commande difficile à annuler (supprimer, payer, envoyer, publier, se déconnecter…)",
     confirm_injection: "agit sur une page qui contient peut-être des instructions cachées pour les agents IA",
+    confirm_site: "agit sur un site où chaque action d'agent demande votre accord",
   },
 });
 

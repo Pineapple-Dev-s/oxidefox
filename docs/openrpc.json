@@ -930,6 +930,29 @@
       }
     },
     {
+      "name": "events.subscribe",
+      "summary": "{topics} kept",
+      "description": "{topics} kept; the socket then receives notifications (see below)",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{topics: [\"traps\" | \"vault\"…]} (WebSocket only)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
       "name": "health.status",
       "summary": "daemon_up, version, api_version, port, capability_count, memory_mb, uptime_secs, transports, clients",
       "description": "daemon_up, version, api_version, port, capability_count, memory_mb, uptime_secs, transports, clients (connections per framing since start), requests_total, errors_total, open_connections, methods (calls per method; at most 64 names, the rest under other)",

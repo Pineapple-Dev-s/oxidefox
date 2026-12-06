@@ -283,6 +283,32 @@ pub struct Server {
     vault_file: Option<Arc<VaultFile>>,
     traps_file: Option<Arc<TrapsFile>>,
     extension_gate: Option<ExtensionGate>,
+    subscribers: Arc<Mutex<Vec<Subscriber>>>,
+}
+
+/// The write side of a WebSocket, shared by its connection loop and the
+/// notifications pushed to it.
+type Outbox = Arc<Mutex<TcpStream>>;
+
+/// Topics a WebSocket client may subscribe to with `events.subscribe`.
+pub const EVENT_TOPICS: &[&str] = &["traps", "vault"];
+
+/// At most this many WebSocket clients receive notifications.
+const MAX_SUBSCRIBERS: usize = 32;
+
+/// A WebSocket client that asked for server notifications.
+struct Subscriber {
+    outbox: std::sync::Weak<Mutex<TcpStream>>,
+    topics: Vec<String>,
+}
+
+/// Write `bytes` to a shared WebSocket and flush.
+fn send_bytes(outbox: &Outbox, bytes: &[u8]) -> io::Result<()> {
+    let mut stream = outbox
+        .lock()
+        .map_err(|_| io::Error::new(io::ErrorKind::Other, "socket lock poisoned"))?;
+    stream.write_all(bytes)?;
+    stream.flush()
 }
 
 /// Where the error feed (m03 traps) is kept between launches, when the user
@@ -403,6 +429,7 @@ impl Server {
             vault_file: None,
             traps_file: None,
             extension_gate: None,
+            subscribers: Arc::new(Mutex::new(Vec::new())),
             state: DaemonState::default(),
         }
     }
@@ -448,6 +475,16 @@ impl Server {
         if let (Some(file), false) = (&self.traps_file, feed.is_empty()) {
             file.save_soon(&self.state, self.started.elapsed().as_millis() as u64);
         }
+        if !feed.is_empty() {
+            self.notify(
+                "traps",
+                "traps.new",
+                Json::obj(vec![
+                    ("traps", Json::Array(feed.clone())),
+                    ("seq", Json::Number(seq as f64)),
+                ]),
+            );
+        }
         Ok(Json::obj(vec![
             ("stored", Json::Number(feed.len() as f64)),
             (
@@ -489,6 +526,14 @@ impl Server {
             file.upserted(&entry);
         }
         self.state.vault.upsert(entry);
+        self.notify(
+            "vault",
+            "vault.changed",
+            Json::obj(vec![
+                ("name", Json::String(name.clone())),
+                ("removed", Json::Bool(false)),
+            ]),
+        );
         Ok(Json::obj(vec![
             ("name", Json::String(name)),
             ("count", Json::Number(self.state.vault.len() as f64)),
@@ -506,6 +551,14 @@ impl Server {
             if let Some(file) = &self.vault_file {
                 file.removed(name);
             }
+            self.notify(
+                "vault",
+                "vault.changed",
+                Json::obj(vec![
+                    ("name", Json::String(name.into())),
+                    ("removed", Json::Bool(true)),
+                ]),
+            );
         }
         Ok(Json::obj(vec![
             ("removed", Json::Bool(removed)),
@@ -526,6 +579,64 @@ impl Server {
             unpinned: Vec::new(),
             recent: a.strings("recent").unwrap_or_default(),
         })
+    }
+
+    /// Register a WebSocket for the notifications of `topics` (unknown
+    /// topics are ignored); returns the topics kept.
+    fn subscribe(&self, outbox: &Outbox, topics: &[String]) -> Vec<String> {
+        let kept: Vec<String> = topics
+            .iter()
+            .filter(|t| EVENT_TOPICS.contains(&t.as_str()))
+            .cloned()
+            .collect();
+        if let Ok(mut subs) = self.subscribers.lock() {
+            subs.retain(|s| {
+                s.outbox.strong_count() > 0 && !std::ptr::eq(s.outbox.as_ptr(), Arc::as_ptr(outbox))
+            });
+            if !kept.is_empty() && subs.len() < MAX_SUBSCRIBERS {
+                subs.push(Subscriber {
+                    outbox: Arc::downgrade(outbox),
+                    topics: kept.clone(),
+                });
+            }
+        }
+        kept
+    }
+
+    /// Push a JSON-RPC notification (`{"jsonrpc":"2.0","method":…,"params":…}`,
+    /// no `id`) to every WebSocket subscribed to `topic`. A client that
+    /// cannot take it within the write timeout is dropped from the list.
+    fn notify(&self, topic: &str, method: &str, params: Json) {
+        let Ok(mut subs) = self.subscribers.lock() else {
+            return;
+        };
+        if subs.is_empty() {
+            return;
+        }
+        let text = Json::obj(vec![
+            ("jsonrpc", Json::String("2.0".into())),
+            ("method", Json::String(method.into())),
+            ("params", params),
+        ])
+        .to_string();
+        let frame = ws::encode_frame(0x1, text.as_bytes());
+        subs.retain(|s| {
+            let Some(outbox) = s.outbox.upgrade() else {
+                return false;
+            };
+            !s.topics.iter().any(|t| t == topic) || send_bytes(&outbox, &frame).is_ok()
+        });
+    }
+
+    /// How many WebSocket clients receive notifications.
+    pub fn subscriber_count(&self) -> usize {
+        self.subscribers
+            .lock()
+            .map(|mut s| {
+                s.retain(|s| s.outbox.strong_count() > 0);
+                s.len()
+            })
+            .unwrap_or(0)
     }
 
     /// Keep the error feed (`traps.push`) between launches in `path`: the
@@ -725,6 +836,11 @@ impl Server {
                 Err((code, message)) => RpcResponse::err(id, code, message),
             },
             "vault.search" => RpcResponse::ok(id, self.vault_search(&request.params)),
+            "events.subscribe" => RpcResponse::err(
+                id,
+                ERR_INVALID_PARAMS,
+                "events.subscribe needs a WebSocket connection (notifications are pushed on it)",
+            ),
             other => match self
                 .host
                 .as_ref()
@@ -1052,10 +1168,13 @@ fn respond(stream: &mut TcpStream, status: &str, message: &str) -> io::Result<()
 
 fn websocket_loop(
     mut reader: BufReader<TcpStream>,
-    mut stream: TcpStream,
+    stream: TcpStream,
     server: &Server,
     ping_every: std::time::Duration,
 ) -> io::Result<()> {
+    // A stuck subscriber must not stall the requests that notify it.
+    let _ = stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT));
+    let outbox: Outbox = Arc::new(Mutex::new(stream));
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut unanswered = 0u32;
     loop {
@@ -1075,17 +1194,16 @@ fn websocket_loop(
             {
                 if server.is_draining() {
                     // 1001: going away (the daemon is stopping).
-                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1001u16.to_be_bytes()));
                     break;
                 }
                 if unanswered >= MAX_UNANSWERED_PINGS {
                     // 1001: going away (the peer stopped answering).
-                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1001u16.to_be_bytes()));
                     break;
                 }
                 unanswered += 1;
-                stream.write_all(&ws::encode_frame(0x9, b"oxidefox"))?;
-                stream.flush()?;
+                send_bytes(&outbox, &ws::encode_frame(0x9, b"oxidefox"))?;
                 continue;
             }
             Err(_) => break,
@@ -1099,31 +1217,63 @@ fn websocket_loop(
         match message {
             Ok(Message::Text(text)) => {
                 pacer.pace();
-                let out = server.handle_text(&text);
-                ws::write_text(&mut stream, &out)?;
+                let out = match subscribe_request(&text) {
+                    Some((id, topics)) => {
+                        let kept = server.subscribe(&outbox, &topics);
+                        RpcResponse::ok(id, Json::obj(vec![("topics", Json::strings(kept))]))
+                            .to_json()
+                            .to_string()
+                    }
+                    None => server.handle_text(&text),
+                };
+                send_bytes(&outbox, &ws::encode_frame(0x1, out.as_bytes()))?;
                 if server.is_draining() {
-                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1001u16.to_be_bytes()));
                     break;
                 }
             }
             Ok(Message::Ping(payload)) => {
-                stream.write_all(&ws::encode_frame(0xA, &payload))?;
-                stream.flush()?;
+                send_bytes(&outbox, &ws::encode_frame(0xA, &payload))?;
             }
             Ok(Message::Pong(_)) => {}
             Ok(Message::Binary(_)) => {
                 // 1003: unsupported data.
-                let _ = stream.write_all(&ws::encode_frame(0x8, &1003u16.to_be_bytes()));
+                let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1003u16.to_be_bytes()));
                 break;
             }
             Ok(Message::Close) => {
-                let _ = stream.write_all(&ws::encode_frame(0x8, &1000u16.to_be_bytes()));
+                let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1000u16.to_be_bytes()));
                 break;
             }
             Err(_) => break,
         }
     }
     Ok(())
+}
+
+/// `events.subscribe {topics}` (WebSocket only: notifications need an open
+/// socket): the request id and the topics asked for.
+fn subscribe_request(text: &str) -> Option<(u64, Vec<String>)> {
+    let doc = Json::parse(text).ok()?;
+    if doc
+        .get("method")
+        .and_then(Json::as_string)
+        .map(String::as_str)
+        != Some("events.subscribe")
+    {
+        return None;
+    }
+    let id = doc
+        .get("id")
+        .and_then(Json::as_number)
+        .map_or(0, |n| n as u64);
+    let topics = doc
+        .get("params")
+        .and_then(|p| p.get("topics"))
+        .and_then(Json::as_array)
+        .map(|a| a.iter().filter_map(Json::as_string).cloned().collect())
+        .unwrap_or_default();
+    Some((id, topics))
 }
 
 /// Bind a loopback listener (`port` 0 picks a free port).
@@ -1911,6 +2061,85 @@ mod tests {
         let clients = &srv.health()["clients"];
         assert_eq!(clients["websocket"], Json::Number(1.0));
         assert_eq!(clients["extension"], Json::Number(1.0));
+    }
+
+    /// Read one server text frame (unmasked) from a test WebSocket.
+    fn read_server_text(reader: &mut BufReader<TcpStream>) -> Json {
+        let mut head = [0u8; 2];
+        reader.read_exact(&mut head).unwrap();
+        assert_eq!(head[0], 0x81, "a text frame");
+        let len = match head[1] {
+            126 => {
+                let mut b = [0u8; 2];
+                reader.read_exact(&mut b).unwrap();
+                u16::from_be_bytes(b) as usize
+            }
+            127 => {
+                let mut b = [0u8; 8];
+                reader.read_exact(&mut b).unwrap();
+                u64::from_be_bytes(b) as usize
+            }
+            n => n as usize,
+        };
+        let mut body = vec![0u8; len];
+        reader.read_exact(&mut body).unwrap();
+        Json::parse(std::str::from_utf8(&body).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn websocket_clients_receive_pushed_notifications() {
+        let (addr, srv) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let request = format!(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+            addr.port()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+        }
+        let send = |s: &mut TcpStream, text: &str| {
+            s.write_all(&ws::encode_client_frame(
+                0x1,
+                true,
+                text.as_bytes(),
+                [7, 7, 7, 7],
+            ))
+            .unwrap()
+        };
+        send(
+            &mut stream,
+            r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{"topics":["traps","vault","nope"]}}"#,
+        );
+        let reply = read_server_text(&mut reader);
+        assert_eq!(reply["id"], Json::Number(1.0));
+        assert_eq!(
+            reply["result"]["topics"],
+            Json::strings(vec!["traps", "vault"])
+        );
+        assert_eq!(srv.subscriber_count(), 1);
+        // Another client (here: a direct call) pushes an error: it arrives.
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":2,"method":"traps.push","params":{"trap":{"level":"error","message":"boom","source":"http://localhost:3000/a.js"}}}"#);
+        let note = read_server_text(&mut reader);
+        assert_eq!(note["method"], Json::String("traps.new".into()));
+        assert!(note.get("id").is_none(), "a notification has no id");
+        assert!(note["params"]["traps"].to_string().contains("boom"));
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":3,"method":"vault.remove","params":{"name":"does-not-exist"}}"#);
+        srv.handle_text(r#"{"jsonrpc":"2.0","id":4,"method":"vault.upsert","params":{"entry":{"name":"e2e-rule","kind":"rule","body":"Be brief."}}}"#);
+        let changed = read_server_text(&mut reader);
+        assert_eq!(changed["method"], Json::String("vault.changed".into()));
+        assert_eq!(changed["params"]["name"], Json::String("e2e-rule".into()));
+        // Over HTTP or a line connection, subscribing is refused clearly.
+        let plain =
+            srv.handle_text(r#"{"jsonrpc":"2.0","id":5,"method":"events.subscribe","params":{}}"#);
+        assert!(plain.contains("needs a WebSocket"), "{plain}");
+        drop(reader);
+        drop(stream);
     }
 
     #[test]

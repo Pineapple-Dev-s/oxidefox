@@ -99,6 +99,16 @@ fails when it is stale).
 | `capability.describe` | `{id}` | the capability's description and parameters |
 | `capability.ping` | `{id}` | a liveness answer from one capability |
 | `capability.execute` | `{id, ...params}` | the capability's JSON result; deterministic and offline |
+| `events.subscribe` | `{topics: ["traps" \| "vault"…]}` (WebSocket only) | `{topics}` kept; the socket then receives notifications (see below) |
+
+#### Notifications (server → client)
+
+After `events.subscribe` on a WebSocket, the daemon pushes JSON-RPC
+notifications (no `id`) on that socket: `traps.new {traps, seq}` when
+errors reach the feed, `vault.changed {name, removed}` when a vault entry is
+saved or removed. At most 32 sockets subscribe; one that cannot take a
+notification within 10 s is dropped from the list. Over HTTP or a line
+connection `events.subscribe` answers `-32602`.
 
 The 15 capabilities (`m01`–`m15`) are listed by `oxidefox-cli capabilities`
 and specified in [`docs/specs`](specs).

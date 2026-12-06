@@ -288,6 +288,9 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("geo.provider.ms-windows-location", Pref::Bool(true)),
         ("browser.region.update.enabled", Pref::Bool(false)),
         ("browser.region.network.url", Pref::Str(String::new())),
+        // No sounds of its own: find-in-page stays silent when nothing
+        // matches (Firefox beeps by default on Windows).
+        ("accessibility.typeaheadfind.enablesound", Pref::Bool(false)),
         // Telemetry and experiments that `oxidefox-hardened.js` predates.
         ("datareporting.usage.uploadEnabled", Pref::Bool(false)),
         (

@@ -57,3 +57,12 @@ A SOCKS proxy (a VPN client's local proxy, or Tor's) resolves names itself:
 Everything (profile, settings, backups, the agent log) stays on this PC: in
 `%LOCALAPPDATA%\OxideFox`, in the `data` folder of a portable copy, or in
 `$OXIDEFOX_HOME`. Nothing is synchronised.
+
+## No OxideFox server
+
+OxideFox has no server of its own: no account, no sync service, no
+telemetry endpoint, nothing that can be "down". The only OxideFox-related
+addresses it contacts are GitHub's (update check and downloads, above); if
+GitHub is unreachable, the browser works the same and the update check
+simply says it could not check. Crash reports are never uploaded
+automatically; `about:crashes` lists any that Gecko kept on this PC.

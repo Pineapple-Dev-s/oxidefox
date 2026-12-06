@@ -260,9 +260,10 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         // Revocation through CRLite filters, without OCSP requests that tell
         // the certificate authority which sites you visit.
         ("security.pki.crlite_mode", Pref::Int(2)),
-        // Post-quantum key exchange (ML-KEM), TLS and HTTP/3; Encrypted
-        // Client Hello over HTTP/3 too.
+        // HTTP/3 (QUIC) kept on, with post-quantum key exchange (ML-KEM) in
+        // TLS and HTTP/3; Encrypted Client Hello over HTTP/3 too.
         ("security.tls.enable_kyber", Pref::Bool(true)),
+        ("network.http.http3.enable", Pref::Bool(true)),
         ("network.http.http3.enable_kyber", Pref::Bool(true)),
         ("network.dns.http3_echconfig.enabled", Pref::Bool(true)),
         // Bounce trackers, email trackers, partitioned cookies on request

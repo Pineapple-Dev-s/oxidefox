@@ -546,3 +546,36 @@ button.link:focus-visible {
   padding-left: 18px;
   font-family: var(--ox-mono, ui-monospace, monospace);
 }
+
+/* Protection card: the real state above the form. */
+.protection {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.3));
+  border-left: 4px solid #2e9e5b;
+  border-radius: 10px;
+}
+.protection.lowered {
+  border-left-color: #fbbf24;
+}
+.protection h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.protection dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.protection dt {
+  opacity: 0.75;
+}
+.protection dd {
+  margin: 0;
+}
+.protection dd.lowered {
+  color: #fbbf24;
+  cursor: pointer;
+  font-weight: 600;
+}

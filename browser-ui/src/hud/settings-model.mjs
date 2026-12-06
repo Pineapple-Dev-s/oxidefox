@@ -5,6 +5,10 @@
  * change set to send to `browser.config.set`.
  */
 
+import { weakenedKeys } from "./protection-model.mjs";
+
+export { weakenedKeys };
+
 /** Select value that reveals a free-text field (custom search URL). */
 export const CUSTOM = "__custom";
 
@@ -838,26 +842,6 @@ export const WEAKENED_COST = Object.freeze({
     prefs: "custom Gecko prefs can override any protection",
   },
 });
-
-/**
- * The protections `config` lowers below OxideFox's defaults, in the
- * launcher's order (mirrors `config::weakened`). A stronger choice than the
- * default is not listed.
- * @param {Record<string, unknown>} config
- * @returns {string[]}
- */
-export function weakenedKeys(config) {
-  const c = config ?? {};
-  const out = [];
-  if (c.privacy === "balanced") out.push("privacy");
-  if (c.adblock === false) out.push("adblock");
-  else if (c.blocker !== undefined && c.blocker !== "max") out.push("blocker");
-  if (c.https_only === false) out.push("https_only");
-  if (c.safe_browsing === false) out.push("safe_browsing");
-  if (c.doh === "off") out.push("doh");
-  if (c.prefs && typeof c.prefs === "object" && Object.keys(c.prefs).length > 0) out.push("prefs");
-  return out;
-}
 
 /**
  * The protections a change set would newly lower, each with what it costs:

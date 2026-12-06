@@ -367,3 +367,11 @@ button:focus-visible {
 .slot p {
   overflow-wrap: anywhere;
 }
+
+/* Protection level pill (launcher settings). */
+.pill.full {
+  color: #34d399;
+}
+.pill.lowered {
+  color: #fbbf24;
+}

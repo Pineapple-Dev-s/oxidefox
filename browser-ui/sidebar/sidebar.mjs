@@ -10,6 +10,7 @@ import { h } from "../src/hud/overlay.mjs";
 import { MSG, planCommand } from "../src/hud/protocol.mjs";
 import { COMMANDS as M11_COMMANDS, rank } from "../src/capabilities/m11-raycast-command-bar/index.mjs";
 import { HUD_COMMANDS, dockerLines, gitSummary } from "../src/hud/dev-model.mjs";
+import { protectionCard, protectionLine, weakenedKeys } from "../src/hud/protection-model.mjs";
 
 /** The 24 m11 commands, then the HUD's own. */
 const COMMANDS = [...M11_COMMANDS, ...HUD_COMMANDS];
@@ -51,7 +52,25 @@ function paintStatus(status) {
   pill.title = status.state === "online" ? `${status.url} · v${status.health?.version ?? "?"} · up ${status.health?.uptime_secs ?? 0}s` : `${status.url} unreachable — slots run in-process (${status.lastError ?? "offline"})`;
   const via = status.state === "online" ? "daemon" : "in-process";
   if (lastVia && via !== lastVia) paintSlots();
+  if (via === "daemon" && lastVia !== "daemon") paintProtection();
   lastVia = via;
+}
+
+/** The protection level next to the daemon pill (launcher settings). */
+async function paintProtection() {
+  const pill = $("#protection");
+  const reply = await send({ type: MSG.RPC, method: "browser.config.get" }).catch(() => null);
+  if (!reply?.ok || reply.via !== "daemon") {
+    pill.hidden = true;
+    return;
+  }
+  const config = reply.result?.config;
+  const lang = navigator.language;
+  const lowered = weakenedKeys(config);
+  pill.textContent = protectionLine(config, lang);
+  pill.className = `pill ${lowered.length ? "lowered" : "full"}`;
+  pill.title = protectionCard(config, lang).rows.map((r) => `${r.ok ? "✓" : "!"} ${r.label}: ${r.value}`).join("\n");
+  pill.hidden = false;
 }
 
 /**

@@ -8,6 +8,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
+import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
@@ -266,7 +267,33 @@ function applyFilter() {
   $("no-match").hidden = shown > 0 || !query;
 }
 
+/** The Protection card above the form: the real state, lowered rows marked. */
+function paintProtection(lang) {
+  const card = protectionCard(snapshot.config, lang);
+  const box = $("protection");
+  const head = document.createElement("h2");
+  head.textContent = `${card.title} · ${card.headline}`;
+  const list = document.createElement("dl");
+  for (const row of card.rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = row.label;
+    const dd = document.createElement("dd");
+    dd.textContent = row.value;
+    if (!row.ok) {
+      dd.className = "lowered";
+      // Jump to the setting that lowers it.
+      dd.title = row.key;
+      dd.addEventListener("click", () => document.querySelector(`#f-${row.key}`)?.focus());
+    }
+    list.append(dt, dd);
+  }
+  box.className = `protection ${card.state}`;
+  box.replaceChildren(head, list);
+  box.hidden = false;
+}
+
 function render(lang) {
+  paintProtection(lang);
   const form = $("form");
   form.replaceChildren();
   fields = [];

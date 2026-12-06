@@ -347,3 +347,28 @@ test("every settings key has a name in both languages, and the same labels exist
   assert.deepEqual(Object.keys(LABELS.fr.keys).sort(), Object.keys(LABELS.en.keys).sort());
   assert.deepEqual(Object.keys(LABELS.fr.descriptions).sort(), Object.keys(LABELS.en.descriptions).sort());
 });
+
+test("the Protection card, the start-page banner and the sidebar line share one rule", async () => {
+  const { protectionCard, loweredBanner, protectionLine, weakenedKeys } = await import("../src/hud/protection-model.mjs");
+  const settings = await import("../src/hud/settings-model.mjs");
+  assert.equal(settings.weakenedKeys, weakenedKeys, "one implementation");
+  const base = { privacy: "strict", adblock: true, blocker: "max", https_only: true, safe_browsing: true, doh: "quad9", prefs: {}, agent_permissions: {} };
+  const full = protectionCard(base, "fr");
+  assert.equal(full.state, "full");
+  assert.equal(full.headline, "Protection complète");
+  assert.ok(full.rows.every((r) => r.ok));
+  assert.deepEqual(full.rows.map((r) => r.value), ["Strict", "Maximum", "quad9", "HTTPS uniquement", "Activée", "Demande sur chaque site"]);
+  assert.equal(loweredBanner(base, "fr"), null);
+  assert.equal(protectionLine(base, "en"), "Protection: full");
+  const weak = { ...base, privacy: "balanced", doh: "off", prefs: { "a.b": true }, agent_permissions: { "*.bank.example": "deny" } };
+  const card = protectionCard(weak, "en");
+  assert.equal(card.state, "lowered");
+  assert.equal(card.headline, "3 protections lowered");
+  assert.deepEqual(card.rows.filter((r) => !r.ok).map((r) => r.key), ["privacy", "doh", "prefs"]);
+  assert.equal(card.rows.at(-1).value, "1 site rule");
+  assert.match(loweredBanner(weak, "fr"), /^Protection affaiblie \(3\)/);
+  assert.equal(protectionLine({ ...base, adblock: false }, "fr"), "Protection : 1 affaiblie");
+  assert.equal(protectionCard({ ...base, adblock: false }, "en").rows[1].value, "Off");
+  assert.equal(protectionCard({ ...base, blocker: "standard" }, "en").rows[1].value, "Standard lists");
+  assert.equal(loweredBanner(null), null);
+});

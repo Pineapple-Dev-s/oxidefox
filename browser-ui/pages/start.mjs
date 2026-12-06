@@ -8,6 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
+import { loweredBanner } from "../src/hud/protection-model.mjs";
 import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -849,6 +850,11 @@ async function paintNotice(s) {
     const disk = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.disk" }).catch(() => null);
     const full = disk?.ok ? diskNotice(disk.result, s) : "";
     if (full && (disk.result.critical || !text)) text = full;
+    // Protections lowered below OxideFox's level: said on every new tab.
+    if (!text) {
+      const config = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.config.get" }).catch(() => null);
+      text = (config?.ok && loweredBanner(config.result?.config, document.documentElement.lang)) || "";
+    }
     if (text) {
       $("notice").textContent = text;
       $("notice").hidden = false;

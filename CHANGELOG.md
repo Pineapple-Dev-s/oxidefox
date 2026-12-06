@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Protection at a glance: a Protection card heads the settings (level, blocker, encrypted DNS, HTTPS, Safe Browsing, custom prefs, agent rules — lowered rows marked and one click from their setting), the start page says when protections are lowered, and the sidebar shows the level next to the daemon pill. One rule (`protection-model.mjs`) feeds all three and the settings' warnings.
 - Update notices say what changes before anything is downloaded: the start page's update pill shows the release's first bullet points (tooltip) and marks a security fix with 🔒; `oxidefox update --check` prints them and says when a release fixes a security flaw (security fix, MFSA or CVE in the notes).
 - `oxidefox memory` names the number of page processes and the largest one; `--json` and `browser.memory` add `contentProcesses`, `largestContent` and, in the CLI, `details` per process (pid, kind, bytes), so a heavy tab is easy to spot.
 - Agent permissions per site: the `agent_permissions` setting (*Settings > AI agents*) maps `example.org`, `*.example.org` or `*` to `deny`, `read`, `confirm_all` or `ask`; m10 applies the most specific, then strictest, rule (Rust and UI, parity-tested) and the launcher imposes the user's rules on every m10 call, so an agent cannot widen its access. Three denied confirmations in a row block an agent until access is granted again (`createDenialGuard`).

@@ -830,6 +830,9 @@ async function runEngineChecks(port, daemon, pid) {
     const errorPages = await errorPagesCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: error pages ${JSON.stringify(errorPages)}`);
     if (errorPages?.expired?.uri?.startsWith("https://expired.badssl.com")) failures.push("a site with an expired certificate loaded without a warning");
+    for (const [lang, said] of Object.entries(errorPages?.wording ?? {})) {
+      if (typeof said?.expired === "string" && /\bFirefox\b/.test(said.expired)) failures.push(`the ${lang} error pages still name Firefox: ${said.expired.slice(0, 80)}`);
+    }
   } finally {
     m.close();
   }

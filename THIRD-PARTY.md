@@ -9,7 +9,7 @@ below.
 | Component | Where | License | Source |
 |---|---|---|---|
 | Gecko engine (Firefox "unbranded" build) | `gecko/` in the release archives | [MPL-2.0](https://www.mozilla.org/MPL/2.0/) (some parts under compatible licenses, listed in `gecko/` → `about:license`) | [mozilla-firefox/firefox](https://github.com/mozilla-firefox/firefox), downloaded from Mozilla's Taskcluster index by `scripts/package-browser.py` |
-| Firefox language packs (fr, de, es, it, …) | `gecko/distribution/extensions/` | MPL-2.0 | [archive.mozilla.org](https://archive.mozilla.org/pub/firefox/releases/) |
+| Firefox language packs (fr, de, es, it, …), brand strings renamed to OxideFox (so no longer Mozilla-signed) | `gecko/distribution/extensions/` | MPL-2.0 | [archive.mozilla.org](https://archive.mozilla.org/pub/firefox/releases/) (release, or the release candidates when the engine is newer) |
 | uBlock Origin (installed at first start when `adblock` is on, never bundled) | the user's profile | [GPL-3.0](https://github.com/gorhill/uBlock/blob/master/LICENSE.txt) | [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ublock-origin/), by Raymond Hill |
 | Search engine definitions (DuckDuckGo, Qwant, Ecosia, …) | built into Gecko | MPL-2.0 | Gecko |
 

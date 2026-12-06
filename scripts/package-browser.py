@@ -218,14 +218,18 @@ def rebrand_text(name: str, text: str) -> str:
     return text
 
 
-def rebrand_omni(omni: Path) -> int:
-    """Rewrite the brand files inside an omni.ja; returns how many changed."""
+def rebrand_omni(omni: Path, drop_signature: bool = False) -> int:
+    """Rewrite the brand files inside an omni.ja (or a language pack, whose
+    Mozilla signature is then dropped: it would no longer match); returns how
+    many changed."""
     with zipfile.ZipFile(omni) as source:
         entries = [(info, source.read(info.filename)) for info in source.infolist()]
     changed = 0
     rebuilt = io.BytesIO()
     with zipfile.ZipFile(rebuilt, "w", zipfile.ZIP_DEFLATED) as target:
         for info, data in entries:
+            if drop_signature and info.filename.startswith("META-INF/"):
+                continue
             if re.search(r"branding/brand\.(ftl|properties)$", info.filename):
                 new = rebrand_text(info.filename, data.decode("utf-8")).encode("utf-8")
                 if new != data:
@@ -272,6 +276,8 @@ def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | 
                 shutil.copy(source, dest / name)
             else:
                 (dest / name).write_bytes(fetch_langpack(version, target, locale))
+            renamed = rebrand_omni(dest / name, drop_signature=True)
+            log(f"language pack {locale}: {renamed} brand file(s) renamed to {BRAND}")
             installed.append(locale)
         except OSError as err:
             log(f"warning: language pack {locale} unavailable ({err})")

@@ -216,3 +216,7 @@ user_pref("extensions.enabledScopes", 5);
 // Honoured by Firefox ESR, Developer Edition, Nightly and unbranded builds
 // only; release Firefox gets the HUD as a temporary add-on via the launcher.
 user_pref("xpinstall.signatures.required", false);
+// The bundled language packs carry OxideFox's name instead of Firefox's
+// (package-browser.py rewrites their brand strings), which removes Mozilla's
+// signature from them; unbranded builds accept them with this pref.
+user_pref("extensions.langpacks.signatures.required", false);

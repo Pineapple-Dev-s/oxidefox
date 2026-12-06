@@ -169,6 +169,7 @@ Inside the launcher, saved and removed entries are kept between launches in
 | `browser.ai.chat` | `{messages: [{role: "system" \| "user" \| "assistant", content}]}` (200,000 characters at most) | `{reply, model, promptTokens?, completionTokens?}`: an OpenAI-compatible `/chat/completions` request sent by the launcher through the system `curl` (the key goes to curl on its standard input); a local endpoint (`http://localhost…`) needs no key. Each request is written to the agent log (provider, size, model; never the content) |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
 | `browser.users.open` with `{name: "guest", guest: true}` | — | starts a guest session: a temporary profile deleted when its window closes |
+| `browser.users.open` with `{name, url}` | — | opens that profile on `url` (an http(s) address): the tab's *Move to profile* menu; anything else is refused |
 | `browser.users.remove` | `{name}` | removes another profile (never the main or current one): shortcuts deleted, data moved to `removed-profiles/`; returns the profiles and `keptIn` |
 | `browser.users.duplicate` | `{from, name}` | copies a closed profile (`"default"`: the main one) into a new one with its own ports; returns the profiles and `created` |
 

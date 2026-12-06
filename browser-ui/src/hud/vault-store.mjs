@@ -132,3 +132,28 @@ export function entriesToImport(text) {
   if (doc && typeof doc === "object" && typeof doc.name === "string") return [doc];
   throw new Error("not a vault file");
 }
+
+/**
+ * Validate the vault editor's form (sidebar) into an entry, the same rules
+ * as the vault itself: a name, a kind (skill, rule or snippet), a body;
+ * tags are comma-separated, lower-cased and deduplicated.
+ * @param {{ name?: string, kind?: string, tags?: string, body?: string }} form
+ * @returns {{ ok: true, entry: { name: string, kind: string, tags: string[], body: string } } | { ok: false, error: string }}
+ */
+export function vaultDraft(form = {}) {
+  const name = String(form.name ?? "").replace(/\s+/g, " ").trim();
+  if (!name) return { ok: false, error: "Give the entry a name." };
+  if ([...name].length > 200) return { ok: false, error: "The name is longer than 200 characters." };
+  const kind = String(form.kind ?? "").trim().toLowerCase();
+  if (!["skill", "rule", "snippet"].includes(kind)) return { ok: false, error: "Pick a kind: skill, rule or snippet." };
+  const body = String(form.body ?? "");
+  if (!body.trim()) return { ok: false, error: "Write the text of the entry." };
+  if ([...body].length > 65536) return { ok: false, error: "The text is longer than 65,536 characters." };
+  const tags = [];
+  for (const raw of String(form.tags ?? "").split(",")) {
+    const tag = raw.trim().toLowerCase().replace(/\s+/g, "-");
+    if (tag && !tags.includes(tag)) tags.push(tag);
+  }
+  if (tags.length > 16) return { ok: false, error: "Keep at most 16 tags." };
+  return { ok: true, entry: { name, kind, tags, body } };
+}

@@ -19,6 +19,7 @@ import { analyzeImageData, renderOverlay } from "../src/capabilities/m04-onion-s
 import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
 import { mountAssistant } from "./assistant.mjs";
 import { mountLibrary } from "./library.mjs";
+import { mountVault } from "./vault.mjs";
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -30,6 +31,7 @@ let lastOutput = null;
 // --- AI assistant -------------------------------------------------------------
 const assistant = mountAssistant($("#panel-ai"), { send, lang: navigator.language });
 mountLibrary($("#panel-library"), { send, browser });
+mountVault($("#panel-vault"), { send, browser }).refresh();
 assistant.refresh();
 
 /**

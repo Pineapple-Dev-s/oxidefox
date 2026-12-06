@@ -135,3 +135,20 @@ test("m09 inserts snippets as text and installs the shortcut", () => {
   uninstall();
   assert.equal(listeners.keydown, undefined);
 });
+
+test("vault editor: the form becomes a valid entry or a clear error", async () => {
+  const { vaultDraft } = await import("../src/hud/vault-store.mjs");
+  const ok = vaultDraft({ name: "  Team   rule ", kind: "Rule", tags: "Team, review , team, code style", body: "Always add tests." });
+  assert.deepEqual(ok, { ok: true, entry: { name: "Team rule", kind: "rule", tags: ["team", "review", "code-style"], body: "Always add tests." } });
+  assert.equal(vaultDraft({ kind: "rule", body: "x" }).ok, false);
+  assert.match(vaultDraft({ name: "a", kind: "macro", body: "x" }).error, /skill, rule or snippet/);
+  assert.match(vaultDraft({ name: "a", kind: "skill", body: "  " }).error, /text/);
+  assert.match(vaultDraft({ name: "a", kind: "skill", body: "x", tags: Array.from({ length: 17 }, (_, i) => `t${i}`).join(",") }).error, /16 tags/);
+  // What the editor saves is accepted by the vault itself.
+  const { createVault } = await import("../src/capabilities/m09-skills-prompt-vault/index.mjs");
+  const vault = createVault({});
+  assert.equal(vault.add(ok.entry).ok, true);
+  assert.equal(vault.get("team rule").body, "Always add tests.");
+  const sidebar = await import("node:fs").then((fs) => fs.readFileSync(new URL("../sidebar/sidebar.mjs", import.meta.url), "utf8"));
+  assert.match(sidebar, /mountVault\(/);
+});

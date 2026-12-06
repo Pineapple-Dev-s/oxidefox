@@ -353,15 +353,53 @@ pub fn remove(
 /// Start `exe` (the desktop launcher) on the profile `name` (`None`: the
 /// main profile) as an independent process.
 pub fn open(exe: &Path, name: Option<&str>) -> std::io::Result<Child> {
-    Command::new(exe)
-        .args(["--user", name.unwrap_or("default")])
-        .env_remove(launch::USER_ENV)
-        .spawn()
+    open_url(exe, name, None)
+}
+
+/// Open the profile `name` (the default one with `None`) on `url` (a tab
+/// moved from another profile); `url` must be a web address.
+pub fn open_url(exe: &Path, name: Option<&str>, url: Option<&str>) -> std::io::Result<Child> {
+    let mut command = Command::new(exe);
+    command.args(["--user", name.unwrap_or("default")]);
+    if let Some(url) = url {
+        if !movable_url(url) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "only web addresses move to another profile",
+            ));
+        }
+        command.arg(url);
+    }
+    command.env_remove(launch::USER_ENV).spawn()
+}
+
+/// Whether `url` may be handed to another profile: an http(s) address of
+/// reasonable length, never an option (`-…`) or a local file.
+pub fn movable_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() <= 8192
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_addresses_move_to_another_profile() {
+        assert!(movable_url("https://mail.google.com/mail/u/0/#inbox"));
+        assert!(movable_url("http://localhost:3000/"));
+        for bad in [
+            "file:///C:/Windows/win.ini",
+            "-safe-mode",
+            "about:config",
+            "javascript:alert(1)",
+            "https://a.b/ --remote-debugging-port=1",
+        ] {
+            assert!(!movable_url(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn guest_folders_left_by_a_crash_are_cleaned() {

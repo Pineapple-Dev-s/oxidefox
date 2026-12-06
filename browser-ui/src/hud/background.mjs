@@ -49,6 +49,10 @@ export const TOR_DOWNLOAD = "https://www.torproject.org/download/";
 /** Context-menu entry that hides (or shows again) the HUD everywhere. */
 export const PRESENT_MENU = "hud-present-toggle";
 
+/** Tab context-menu entry: move the tab to another OxideFox profile. */
+export const PROFILE_MENU = "move-to-profile";
+const PROFILE_MENU_PREFIX = `${PROFILE_MENU}:`;
+
 /**
  * Turn the HUD off for `host` or, if already off, back on.
  * @param {unknown} list Stored host names.
@@ -743,7 +747,64 @@ export function createBackground(browser, deps = {}) {
     if (info.menuItemId === HUD_SITE_MENU) return toggleHudOn(tab);
     if (info.menuItemId === TOR_MENU) return openInTor(info.linkUrl);
     if (info.menuItemId === PRESENT_MENU) return togglePresenting();
+    if (String(info.menuItemId).startsWith(PROFILE_MENU_PREFIX)) return moveToProfile(String(info.menuItemId).slice(PROFILE_MENU_PREFIX.length), tab);
     return runCommand(String(info.menuItemId), { tabId: tab?.id, params: { targetElementId: info.targetElementId ?? null } });
+  }
+
+  /**
+   * Move a tab to another OxideFox profile: that profile opens the page
+   * (through the launcher), then the tab closes here. Only web pages move;
+   * cookies and sign-ins stay with each profile, as profiles are separate.
+   * @param {string} name the profile ("default" for the main one)
+   * @param {{ id?: number, url?: string }} [tab]
+   */
+  async function moveToProfile(name, tab) {
+    const url = String(tab?.url ?? "");
+    if (!/^https?:\/\//i.test(url)) return fail("only web pages move to another profile");
+    try {
+      const { result, via } = await daemon.call("browser.users.open", { name, url });
+      if (via !== "daemon" || !result?.opened) return fail("the OxideFox launcher could not open that profile");
+    } catch (err) {
+      return fail(err);
+    }
+    if (tab?.id !== undefined) await browser.tabs.remove(tab.id).catch(() => {});
+    return ok({ moved: name, url });
+  }
+
+  /** The profile entries currently under the tab menu. */
+  let profileItems = [];
+
+  /**
+   * Fill the tab menu's *Move to profile* submenu with the other profiles,
+   * just before it shows (`menus.onShown`).
+   * @param {{ contexts?: string[] }} info
+   * @returns {Promise<string[]>} the profiles offered
+   */
+  async function refreshProfileMenu(info = {}) {
+    if (!(info.contexts ?? []).includes("tab")) return [];
+    let users = [];
+    let current = null;
+    try {
+      const { result, via } = await daemon.call("browser.users.get", null);
+      if (via === "daemon") {
+        users = Array.isArray(result?.users) ? result.users.map(String) : [];
+        current = typeof result?.current === "string" ? result.current : null;
+      }
+    } catch {
+      // No launcher: nothing to offer.
+    }
+    for (const id of profileItems) await Promise.resolve(browser.menus.remove?.(id)).catch(() => {});
+    profileItems = [];
+    const here = String(current ?? "default").toLowerCase();
+    const names = ["default", ...users].filter((n, i, all) => n.toLowerCase() !== here && all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i);
+    for (const name of names) {
+      const id = `${PROFILE_MENU_PREFIX}${name}`;
+      browser.menus.create({ id, parentId: PROFILE_MENU, title: name === "default" ? "Default profile" : name, contexts: ["tab"] });
+      profileItems.push(id);
+    }
+    await Promise.resolve(browser.menus.update?.(PROFILE_MENU, { enabled: names.length > 0 })).catch(() => {});
+    await Promise.resolve(browser.menus.refresh?.()).catch(() => {});
+    return names;
   }
 
   /**
@@ -1057,6 +1118,10 @@ export function createBackground(browser, deps = {}) {
       browser.menus.create({ id: HUD_SITE_MENU, title: "OxideFox: turn the HUD off or on for this site", contexts: ["page"] });
       browser.menus.create({ id: TOR_MENU, title: "Open link in Tor Browser", contexts: ["link"] });
       browser.menus.create({ id: PRESENT_MENU, title: "OxideFox: presentation mode (hide or show the HUD everywhere)", contexts: ["page"] });
+      browser.menus.create({ id: PROFILE_MENU, title: "Move tab to profile", contexts: ["tab"] });
+      browser.menus.onShown?.addListener((info) => {
+        refreshProfileMenu(info).catch(() => []);
+      });
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
@@ -1160,7 +1225,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, openStartupSession, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

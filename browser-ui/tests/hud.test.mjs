@@ -780,3 +780,33 @@ test("agents: a new tab is used only once it has left about:blank (Firefox repor
   assert.equal(reply.tabId, 99);
   assert.equal(sentToTabs.at(-1).tabId, 99, "the page got the request instead of a 'cannot run here' refusal");
 });
+
+test("a tab moves to another profile through the launcher, then closes here", async () => {
+  const { browser } = fakeBrowser();
+  const removed = [];
+  const made = [];
+  browser.tabs.remove = async (id) => removed.push(id);
+  browser.menus.create = (item) => made.push(item);
+  browser.menus.remove = async () => {};
+  const bg = createBackground(browser, offlineDeps());
+  const calls = [];
+  bg.daemon.call = async (method, params) => {
+    calls.push({ method, params });
+    if (method === "browser.users.get") return { via: "daemon", result: { current: "Travail", users: ["Travail", "Perso"], canOpen: true } };
+    return { via: "daemon", result: { opened: true } };
+  };
+  // The submenu lists the other profiles only.
+  assert.deepEqual(await bg.refreshProfileMenu({ contexts: ["tab"] }), ["default", "Perso"]);
+  assert.deepEqual(made.map((m) => [m.id, m.parentId]), [["move-to-profile:default", "move-to-profile"], ["move-to-profile:Perso", "move-to-profile"]]);
+  assert.deepEqual(await bg.refreshProfileMenu({ contexts: ["page"] }), [], "only the tab menu");
+  const moved = await bg.handleMenu({ menuItemId: "move-to-profile:Perso" }, { id: 12, url: "https://mail.example/inbox" });
+  assert.deepEqual([moved.ok, moved.moved], [true, "Perso"]);
+  assert.deepEqual(calls.at(-1), { method: "browser.users.open", params: { name: "Perso", url: "https://mail.example/inbox" } });
+  assert.deepEqual(removed, [12]);
+  // Local and privileged pages stay put.
+  assert.equal((await bg.handleMenu({ menuItemId: "move-to-profile:Perso" }, { id: 13, url: "about:config" })).ok, false);
+  // The launcher could not open it: the tab is kept.
+  bg.daemon.call = async () => ({ via: "daemon", result: { opened: false } });
+  assert.equal((await bg.moveToProfile("Perso", { id: 14, url: "https://a.test/" })).ok, false);
+  assert.deepEqual(removed, [12]);
+});

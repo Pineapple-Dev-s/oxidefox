@@ -555,7 +555,14 @@ impl BrowserHost {
                 "only the OxideFox release can open another profile".into(),
             ));
         };
-        let opened = crate::users::open(exe, target.as_deref()).is_ok();
+        let url = match params.get("url") {
+            Some(Json::String(url)) if crate::users::movable_url(url) => Some(url.as_str()),
+            Some(Json::String(_)) => {
+                return Err((ERR_INVALID_PARAMS, "url must be an http(s) address".into()))
+            }
+            _ => None,
+        };
+        let opened = crate::users::open_url(exe, target.as_deref(), url).is_ok();
         Ok(Json::obj(vec![("opened", Json::Bool(opened))]))
     }
 

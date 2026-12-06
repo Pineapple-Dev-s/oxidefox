@@ -371,7 +371,7 @@ const USAGE: &[&str] = &[
     "  oxidefox open <url>...               open pages (in the running window if any)",
     "  oxidefox tor [<url>] [--status [--json]] [--install]  open the official Tor Browser (installed separately), e.g. for .onion sites; --install uses winget",
     "  oxidefox agent-log [--limit N] [--json] [--clear]  what AI agents did through OxideFox (local log), newest first",
-    "  oxidefox search <words…> [@alias] [--print]  search in OxideFox from a terminal (@gh, @mdn, @crates…)",
+    "  oxidefox search <words…> [@alias | !all] [--print]  search in OxideFox from a terminal (@gh, @mdn, @crates…; !all: several engines)",
     "  oxidefox dev [<folder>] [--json]  local dev servers, Docker containers and their ports, Git state of a folder",
     "  oxidefox logs [--lines <n>] [--path] show the end of the launch log",
     "  oxidefox shortcuts [--desktop] [--remove]",

@@ -186,6 +186,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `auto_update` | download a new release in the background (3 minutes after the start, Windows and Linux releases); it installs at the next start | `false` |
 | `download_dir` · `dblclick_close` · `search_bar` | downloads folder (empty: system Downloads) · close a tab by double-click · separate search box | `""` · `false` · `false` |
 | `ui_text_scale` · `sleep_exceptions` | interface text size 100–200 % · hosts whose tabs never sleep (`mail.example.org, music.example`) | `100` · `""` |
+| `federated_search` | the search shortcuts `!all <words>` opens in background tabs besides your engine (start page and `oxidefox search … !all`), at most 5 | `"w, gh, so, mdn, yt"` |
 | `backup_every` · `backup_keep` · `update_channel` | days between automatic backups (1–90) · backups kept (1–30) · `preview` or `stable` (no pre-releases) | `7` · `5` · `preview` |
 | `backup_dir` | where backups go, e.g. an external drive (each profile gets its own `OxideFox backups - <name>` folder there; empty: `backups` in the data folder) | `""` |
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |
@@ -225,7 +226,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox memory [--json] [--watch]` | memory used by the running browser (all its processes), also shown in Settings > System; `--watch` measures every 2 seconds until Ctrl+C; `--json` adds `mb` for status bars (yasb) and `details` (every process: `pid`, `kind` — `main`, `tab`, `gpu`, `rdd`… on Linux — and `bytes`, largest first); the text line also gives the number of page processes and the largest |
 | `oxidefox cache [size \| clear]` | how much the rebuildable caches weigh, or delete them (bookmarks and logins untouched) |
 | `oxidefox agent-log [--limit N] [--json] [--clear]` | what AI agents did through OxideFox (opt-ins, page reads, refusals), newest first, from the local `agent-log.jsonl`; typed text is never stored |
-| `oxidefox search <words…> [@alias] [--print]` | opens a search in OxideFox from a terminal, with your engine or an `@` keyword engine anywhere in the words (`oxidefox search tokio spawn @gh`); `--print` only prints the address |
+| `oxidefox search <words…> [@alias \| !all] [--print]` | opens a search in OxideFox from a terminal, with your engine or an `@` keyword engine anywhere in the words (`oxidefox search tokio spawn @gh`); `--print` only prints the address |
 | `oxidefox dev [<folder>] [--json]` | the developer context in one look: local servers answering on the usual dev ports (3000, 5173, 8080…), running Docker containers with their published ports, and the Git state of a folder (branch, ahead/behind, changed files). Read-only; Docker and Git each get at most 3 seconds, and a missing or stopped tool is a message, not an error |
 | `oxidefox version` · `oxidefox status` | launcher, engine and HUD versions and folders · the wired capability slots (`--json`) |
 | `oxidefox capabilities` · `oxidefox call <method> [json]` · `oxidefox exec <id> [json]` · `oxidefox serve` | for developers and agents: list the 15 HUD capabilities, call a daemon method, run a capability offline, or start a standalone daemon |

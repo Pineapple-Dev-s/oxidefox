@@ -631,6 +631,82 @@ pub fn search_address(words: &[String], default_template: &str) -> String {
         .replace("{q}", &encoded)
 }
 
+/// The start page's bangs (`BANGS` in `start-model.mjs`, compared by a
+/// test), for `!all` from the CLI: a bang wins over an `@` engine of the
+/// same name, as on the start page.
+const BANG_URLS: &[(&str, &str)] = &[
+    ("w", "https://fr.wikipedia.org/w/index.php?search={q}"),
+    ("we", "https://en.wikipedia.org/w/index.php?search={q}"),
+    ("yt", "https://www.youtube.com/results?search_query={q}"),
+    ("gh", "https://github.com/search?q={q}"),
+    ("m", "https://www.openstreetmap.org/search?query={q}"),
+    ("mdn", "https://developer.mozilla.org/search?q={q}"),
+    ("rs", "https://docs.rs/releases/search?query={q}"),
+    ("g", "https://www.google.com/search?q={q}"),
+    ("ddg", "https://duckduckgo.com/?q={q}"),
+    ("so", "https://stackoverflow.com/search?q={q}"),
+    ("code", "https://grep.app/search?q={q}"),
+    ("crates", "https://crates.io/search?q={q}"),
+    ("npm", "https://www.npmjs.com/search?q={q}"),
+    ("pypi", "https://pypi.org/search/?q={q}"),
+    ("hn", "https://hn.algolia.com/?q={q}"),
+    ("wb", "https://web.archive.org/web/*/{q}"),
+    ("ia", "https://archive.org/search?query={q}"),
+    ("marg", "https://marginalia-search.com/search?query={q}"),
+    ("onion", "https://ahmia.fi/search/?q={q}"),
+    ("caniuse", "https://caniuse.com/?search={q}"),
+    ("osv", "https://osv.dev/list?q={q}"),
+    ("learn", "https://learn.microsoft.com/search/?terms={q}"),
+    ("winget", "https://winstall.app/search?q={q}"),
+];
+
+/// At most this many addresses for one `!all` search.
+pub const FEDERATED_TABS: usize = 6;
+
+/// `!all` among `words`: the default engine's address, then one per
+/// `shortcuts` entry (a start-page bang, else an `@` engine name), without
+/// duplicates, at most [`FEDERATED_TABS`]. `None` without `!all`.
+pub fn federated_addresses(
+    words: &[String],
+    default_template: &str,
+    shortcuts: &[String],
+) -> Option<Vec<String>> {
+    if !words.iter().any(|w| w.eq_ignore_ascii_case("!all")) {
+        return None;
+    }
+    let query: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !w.eq_ignore_ascii_case("!all"))
+        .collect();
+    let encoded = encode_query(&query.join(" "));
+    let fill = |t: &str| {
+        t.replace("{searchTerms}", &encoded)
+            .replace("{q}", &encoded)
+    };
+    let mut out = vec![fill(default_template)];
+    for key in shortcuts {
+        let key = key.trim_start_matches(['@', '!']).to_ascii_lowercase();
+        let template = BANG_URLS
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, u)| *u)
+            .or_else(|| {
+                SEARCH_SHORTCUTS
+                    .iter()
+                    .find(|(_, alias, _)| alias.trim_start_matches('@') == key)
+                    .map(|(_, _, url)| *url)
+            });
+        if let Some(t) = template {
+            let url = fill(t);
+            if !out.contains(&url) && out.len() < FEDERATED_TABS {
+                out.push(url);
+            }
+        }
+    }
+    Some(out)
+}
+
 fn search_engine_entry(name: &str, url: &str, alias: Option<&str>) -> Json {
     let origin: String = url.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
     let mut pairs = vec![
@@ -1138,6 +1214,15 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
     );
     map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
     map.insert(
+        "federatedEngines".into(),
+        Json::Array(
+            config::federated_shortcuts(config)
+                .into_iter()
+                .map(Json::String)
+                .collect(),
+        ),
+    );
+    map.insert(
         "sleepExceptions".into(),
         Json::Array(
             config::sleep_exception_hosts(config)
@@ -1294,6 +1379,38 @@ pub fn pretty(value: &Json) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn federated_search_from_the_cli_matches_the_start_page() {
+        let js = include_str!("../../../browser-ui/src/hud/start-model.mjs");
+        let block = &js[js.find("export const BANGS").unwrap()..];
+        let block = &block[..block.find("});").unwrap()];
+        let count = block.matches(", url: \"").count();
+        assert_eq!(count, BANG_URLS.len(), "every start-page bang is mirrored");
+        for (key, url) in BANG_URLS {
+            assert!(block.contains(&format!("  {key}: {{")), "{key}");
+            assert!(block.contains(&format!("url: \"{url}\"")), "{key}");
+        }
+        let words: Vec<String> = ["rust", "!all", "async"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let shortcuts: Vec<String> = ["w", "@crates", "w", "nope", "gh", "so", "mdn", "yt"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let urls =
+            federated_addresses(&words, "https://duckduckgo.com/?q={q}", &shortcuts).unwrap();
+        assert_eq!(urls.len(), FEDERATED_TABS);
+        assert_eq!(urls[0], "https://duckduckgo.com/?q=rust%20async");
+        assert_eq!(
+            urls[1],
+            "https://fr.wikipedia.org/w/index.php?search=rust%20async"
+        );
+        assert_eq!(urls[2], "https://crates.io/search?q=rust%20async");
+        assert_eq!(urls[3], "https://github.com/search?q=rust%20async");
+        assert!(federated_addresses(&words[..1], "https://x/?q={q}", &shortcuts).is_none());
+    }
 
     #[test]
     fn admin_policies_merge_over_the_generated_ones() {

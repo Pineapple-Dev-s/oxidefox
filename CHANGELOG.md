@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Federated search: `!all <words>` on the start page (or `oxidefox search … !all`) opens your engine plus the shortcuts of the new `federated_search` setting (default `w, gh, so, mdn, yt`) in background tabs, six at most; the CLI uses the same bang addresses as the start page (a test compares them).
 - Protection at a glance: a Protection card heads the settings (level, blocker, encrypted DNS, HTTPS, Safe Browsing, custom prefs, agent rules — lowered rows marked and one click from their setting), the start page says when protections are lowered, and the sidebar shows the level next to the daemon pill. One rule (`protection-model.mjs`) feeds all three and the settings' warnings.
 - Update notices say what changes before anything is downloaded: the start page's update pill shows the release's first bullet points (tooltip) and marks a security fix with 🔒; `oxidefox update --check` prints them and says when a release fixes a security flaw (security fix, MFSA or CVE in the notes).
 - `oxidefox memory` names the number of page processes and the largest one; `--json` and `browser.memory` add `contentProcesses`, `largestContent` and, in the CLI, `details` per process (pid, kind, bytes), so a heavy tab is easy to spot.

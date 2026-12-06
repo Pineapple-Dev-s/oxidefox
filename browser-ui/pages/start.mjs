@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -351,8 +351,12 @@ async function main() {
   $("search-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const query = $("search").value;
-    const target = resolveInput(query, settings.searchUrl);
+    // `!all <words>`: the default engine here, the chosen shortcuts in
+    // background tabs (at most six in all).
+    const many = federatedTargets(query, settings.searchUrl, settings.federated);
+    const target = many?.[0] ?? resolveInput(query, settings.searchUrl);
     if (!target) return;
+    for (const url of many?.slice(1) ?? []) await api.tabs?.create({ url, active: false }).catch(() => {});
     if (rememberSearches) {
       const list = rememberSearch(await readStore(START_KEYS.searches, []), query);
       await api.storage.local.set({ [START_KEYS.searches]: list }).catch(() => {});
@@ -360,9 +364,11 @@ async function main() {
     location.href = target;
   });
   $("search").addEventListener("input", () => {
-    const site = bangTarget($("search").value);
-    $("bang-hint").hidden = !site;
-    $("bang-hint").textContent = site ? s.bangOn(site) : "";
+    const value = $("search").value;
+    const many = federatedTargets(value, settings.searchUrl, settings.federated);
+    const site = bangTarget(value);
+    $("bang-hint").hidden = !site && !many;
+    $("bang-hint").textContent = many ? s.federatedOn(many.length) : site ? s.bangOn(site) : "";
   });
   $("sites-title").textContent = s.shortcuts;
   $("tools-title").textContent = s.tools;

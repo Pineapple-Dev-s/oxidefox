@@ -1899,16 +1899,21 @@ pub fn cmd_search(rest: &[String]) -> ExitCode {
         Err(err) => return usage_error(&err),
     };
     if words.is_empty() {
-        return usage_error("usage: oxidefox search <words…> [@alias] [--print]");
+        return usage_error("usage: oxidefox search <words…> [@alias | !all] [--print]");
     }
     let loaded = config::load(&config_file(&flags));
     let engine = config::search_engine(&loaded.config);
-    let address = personalize::search_address(&words, &engine.url);
+    // `!all`: the engine and the `federated_search` shortcuts at once.
+    let shortcuts = config::federated_shortcuts(&loaded.config);
+    let addresses = personalize::federated_addresses(&words, &engine.url, &shortcuts)
+        .unwrap_or_else(|| vec![personalize::search_address(&words, &engine.url)]);
     if flag(&flags, "--print").is_some() {
-        println!("{address}");
+        for address in &addresses {
+            println!("{address}");
+        }
         return ExitCode::SUCCESS;
     }
-    cmd_open(&[address])
+    cmd_open(&addresses)
 }
 
 /// Where the Docker engine listens, when it does: `DOCKER_HOST`, or the

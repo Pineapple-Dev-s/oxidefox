@@ -17,6 +17,7 @@ export const START_DEFAULTS = Object.freeze({
   language: "auto",
   checkUpdates: true,
   updateChannel: "preview",
+  federated: Object.freeze(["w", "gh", "so", "mdn", "yt"]),
   releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5",
   version: "0.0.0",
 });
@@ -77,6 +78,9 @@ export function normalizeSettings(managed, manifestVersion) {
     checkUpdates: typeof m.checkUpdates === "boolean" ? m.checkUpdates : START_DEFAULTS.checkUpdates,
     releasesApi: web(m.releasesApi) ?? START_DEFAULTS.releasesApi,
     updateChannel: m.updateChannel === "stable" ? "stable" : "preview",
+    federated: Array.isArray(m.federatedEngines)
+      ? m.federatedEngines.filter((k) => typeof k === "string" && /^\w{1,16}$/.test(k)).slice(0, FEDERATED_MAX - 1)
+      : START_DEFAULTS.federated,
     version: str(m.version) ?? str(manifestVersion) ?? START_DEFAULTS.version,
   };
 }
@@ -197,6 +201,42 @@ export function searchWithUrl(menuItemId, selection) {
   return bang.url.replace("{q}", encodeURIComponent(text));
 }
 
+/** `!all` opens at most this many tabs (the default engine included). */
+export const FEDERATED_MAX = 6;
+/** The shortcuts `!all` adds to the default engine without a setting. */
+export const FEDERATED_DEFAULT = START_DEFAULTS.federated;
+
+/**
+ * Federated search: `!all rust async` (or `rust async !all`) → the search
+ * addresses of the default engine and each shortcut in `engines` (a
+ * {@link BANGS} or `@` keyword name), without duplicates, at most
+ * {@link FEDERATED_MAX}. `null` when the input is not an `!all` search.
+ * @param {string} input
+ * @param {string} searchUrl the default engine's template with `{q}`
+ * @param {readonly string[]} [engines]
+ * @returns {string[] | null}
+ */
+export function federatedTargets(input, searchUrl, engines = FEDERATED_DEFAULT) {
+  const text = String(input ?? "").trim();
+  const match = /^!all\s+(.+)$/i.exec(text) ?? /^(.+?)\s+!all$/i.exec(text);
+  if (!match) return null;
+  const query = match[1].trim();
+  if (!query) return null;
+  const q = encodeURIComponent(query);
+  const urls = [];
+  const add = (template) => {
+    if (typeof template !== "string" || !template.includes("{q}")) return;
+    const url = template.replace("{q}", q);
+    if (!urls.includes(url) && urls.length < FEDERATED_MAX) urls.push(url);
+  };
+  add(searchUrl);
+  for (const key of engines ?? []) {
+    const k = String(key).toLowerCase();
+    add((BANGS[k] ?? KEYWORDS[k])?.url);
+  }
+  return urls;
+}
+
 /**
  * The site a bang in the input points to, as soon as it is typed (no
  * query needed yet): `"!yt"` → YouTube.
@@ -281,6 +321,7 @@ export const STRINGS = Object.freeze({
     manageProfiles: "Gérer les profils…",
     guestSession: "Session invité (rien n'est gardé)",
     bangOn: (site) => `Recherche sur ${site}`,
+    federatedOn: (n) => `Recherche sur ${n} moteurs à la fois (!all)`,
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
@@ -364,6 +405,7 @@ export const STRINGS = Object.freeze({
     manageProfiles: "Manage profiles…",
     guestSession: "Guest session (nothing is kept)",
     bangOn: (site) => `Searching ${site}`,
+    federatedOn: (n) => `Searching ${n} engines at once (!all)`,
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",

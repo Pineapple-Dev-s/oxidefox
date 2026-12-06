@@ -119,6 +119,21 @@ test("update notice: highlights and security fixes come from the release notes",
   assert.deepEqual(newerRelease(feed, "0.9.0"), { tag: "v1.0.0", url: "https://g/1", security: true, highlights: ["Security fix: engine 140.0.2", "New look"] });
 });
 
+test("federated search: !all opens the engine and the chosen shortcuts, six at most", async () => {
+  const { federatedTargets, FEDERATED_MAX, normalizeSettings } = await import("../src/hud/start-model.mjs");
+  const engine = "https://duckduckgo.com/?q={q}";
+  const urls = federatedTargets("!all rust async", engine, ["w", "gh", "w", "nope", "crates"]);
+  assert.equal(urls[0], "https://duckduckgo.com/?q=rust%20async");
+  assert.equal(urls.length, 4, "duplicates and unknown shortcuts are skipped");
+  assert.ok(urls[3].startsWith("https://crates.io/"), "keyword engines work too");
+  assert.equal(federatedTargets("rust async !ALL", engine, [])[0], "https://duckduckgo.com/?q=rust%20async");
+  assert.equal(federatedTargets("rust async", engine), null);
+  assert.equal(federatedTargets("!all", engine), null);
+  assert.equal(federatedTargets("!all x", engine, ["w", "we", "yt", "gh", "m", "mdn", "so"]).length, FEDERATED_MAX);
+  assert.deepEqual(normalizeSettings({ federatedEngines: ["gh", "bad key", 3, "so"] }).federated, ["gh", "so"]);
+  assert.deepEqual(normalizeSettings({}).federated, ["w", "gh", "so", "mdn", "yt"]);
+});
+
 test("update size and download progress", () => {
   const feed = [{ tag_name: "v0.7.0", assets: [{ name: "OxideFox-v0.7.0-windows-x64.zip", size: 90 << 20 }, { name: "OxideFox-v0.7.0-linux-x64.tar.gz", size: 80 << 20 }] }];
   assert.equal(updateSize(feed, "v0.7.0", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), 90 << 20);

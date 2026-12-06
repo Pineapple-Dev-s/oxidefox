@@ -141,6 +141,9 @@ pub struct Config {
     /// Sites whose tabs never go to sleep, comma-separated host names
     /// (`mail.example.org, music.example`).
     pub sleep_exceptions: String,
+    /// Search shortcuts (`w`, `gh`, `so`…) that `!all` opens next to the
+    /// default engine, comma-separated (at most [`FEDERATED_MAX`]).
+    pub federated_search: String,
     /// How many profile backups are kept (1–30).
     pub backup_keep: u16,
     /// Days between automatic profile backups (1–90).
@@ -217,6 +220,7 @@ impl Default for Config {
             search_bar: false,
             ui_text_scale: 100,
             sleep_exceptions: String::new(),
+            federated_search: FEDERATED_DEFAULT.into(),
             backup_keep: 5,
             backup_every: 7,
             backup_dir: String::new(),
@@ -360,6 +364,50 @@ fn want_folder(value: &Json) -> Result<String, String> {
 }
 
 /// Comma-separated host names, normalised to lower case, `", "`-joined.
+/// The shortcuts `!all` opens besides the default engine, by default.
+pub const FEDERATED_DEFAULT: &str = "w, gh, so, mdn, yt";
+/// At most this many shortcuts in `federated_search` (6 tabs with the engine).
+pub const FEDERATED_MAX: usize = 5;
+
+/// `federated_search`: shortcut words (letters and digits), normalised to
+/// `a, b, c`, without duplicates, at most [`FEDERATED_MAX`].
+fn want_shortcuts(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected search shortcuts separated by commas".into());
+    };
+    let mut words: Vec<String> = Vec::new();
+    for raw in s.split(|c: char| c == ',' || c.is_whitespace()) {
+        let word = raw
+            .trim()
+            .trim_start_matches(['!', '@'])
+            .to_ascii_lowercase();
+        if word.is_empty() || words.contains(&word) {
+            continue;
+        }
+        if word.len() > 16 || !word.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(format!("'{raw}' is not a search shortcut"));
+        }
+        words.push(word);
+    }
+    if words.len() > FEDERATED_MAX {
+        return Err(format!(
+            "at most {FEDERATED_MAX} shortcuts (with your engine, {} tabs)",
+            FEDERATED_MAX + 1
+        ));
+    }
+    Ok(words.join(", "))
+}
+
+/// The `federated_search` shortcuts as a list.
+pub fn federated_shortcuts(config: &Config) -> Vec<String> {
+    config
+        .federated_search
+        .split(',')
+        .map(|w| w.trim().to_string())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
 fn want_hosts(value: &Json) -> Result<String, String> {
     let Json::String(s) = value else {
         return Err("expected host names separated by commas".into());
@@ -605,6 +653,11 @@ pub const KEYS: &[KeyDoc] = &[
         key: "ui_text_scale",
         values: "100–200",
         help: "text size of the browser interface, in percent",
+    },
+    KeyDoc {
+        key: "federated_search",
+        values: "search shortcuts, comma-separated (w, gh, so…)",
+        help: "what `!all <words>` opens besides your engine (at most 5)",
     },
     KeyDoc {
         key: "sleep_exceptions",
@@ -854,6 +907,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "search_bar" => config.search_bar = want_bool(value)?,
         "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
         "sleep_exceptions" => config.sleep_exceptions = want_hosts(value)?,
+        "federated_search" => config.federated_search = want_shortcuts(value)?,
         "backup_keep" => config.backup_keep = want_int(value, 1, 30)?,
         "backup_every" => config.backup_every = want_int(value, 1, 90)?,
         "update_channel" => config.update_channel = want_choice(value, UPDATE_CHANNELS)?,
@@ -1065,6 +1119,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "download_dir"
                         | "backup_dir"
                         | "sleep_exceptions"
+                        | "federated_search"
                         | "update_channel"
                         | "blocker"
                 ) =>
@@ -1102,6 +1157,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "search_bar" => Json::Bool(config.search_bar),
         "ui_text_scale" => Json::Number(f64::from(config.ui_text_scale)),
         "sleep_exceptions" => Json::String(config.sleep_exceptions.clone()),
+        "federated_search" => Json::String(config.federated_search.clone()),
         "backup_keep" => Json::Number(f64::from(config.backup_keep)),
         "backup_every" => Json::Number(f64::from(config.backup_every)),
         "update_channel" => Json::String(config.update_channel.clone()),
@@ -1546,6 +1602,28 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn federated_search_takes_shortcut_words_only() {
+        let mut c = Config::default();
+        assert_eq!(federated_shortcuts(&c), vec!["w", "gh", "so", "mdn", "yt"]);
+        apply(
+            &mut c,
+            "federated_search",
+            &Json::String("!W @gh,  gh so".into()),
+        )
+        .unwrap();
+        assert_eq!(c.federated_search, "w, gh, so");
+        assert!(apply(
+            &mut c,
+            "federated_search",
+            &Json::String("a b c d e f".into())
+        )
+        .is_err());
+        assert!(apply(&mut c, "federated_search", &Json::String("x/y".into())).is_err());
+        apply(&mut c, "federated_search", &Json::String(String::new())).unwrap();
+        assert!(federated_shortcuts(&c).is_empty());
+    }
 
     #[test]
     fn the_defaults_protect_and_never_install_anything_unasked() {

@@ -157,8 +157,8 @@ supprimiez ce dossier.
    gardez la protection *Stricte* (`oxidefox-cli config preset daily`).
 2. Créez le profil dev : `oxidefox-cli users new Dev --preset dev` (ou
    *Réglages > Système > Profils*). Il a son raccourci « OxideFox (Dev) ».
-3. Donnez-lui une autre couleur d'accent pour ne jamais les confondre
-   (*Réglages > Apparence*).
+3. Le préréglage *dev* lui donne un accent turquoise, pour ne jamais les
+   confondre (à changer dans *Réglages > Apparence*).
 4. Les cookies, connexions, extensions et l'historique de l'un ne sont
    jamais vus par l'autre ; vos comptes de test et serveurs locaux vivent
    dans *Dev*.

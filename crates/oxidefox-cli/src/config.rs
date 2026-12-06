@@ -1525,7 +1525,8 @@ pub const PRESETS: &[(&str, &str, &[(&str, &str)])] = &[
     (
         "dev",
         "web development: the same protection, full addresses, compact toolbars, \
-         no search suggestions, recent-order Ctrl+Tab",
+         no search suggestions, recent-order Ctrl+Tab, a teal accent so it is never \
+         mistaken for the everyday profile",
         &[
             ("privacy", "strict"),
             ("adblock", "true"),
@@ -1540,6 +1541,7 @@ pub const PRESETS: &[(&str, &str, &[(&str, &str)])] = &[
             ("density", "compact"),
             ("search_suggestions", "false"),
             ("ctrl_tab_recent", "true"),
+            ("accent", "#0d9488"),
         ],
     ),
     (

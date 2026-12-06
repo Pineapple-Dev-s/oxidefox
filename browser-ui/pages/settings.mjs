@@ -893,7 +893,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -996,6 +996,27 @@ async function agentLogRow() {
     small.textContent = agentLogLine(null, lang());
   });
   row.querySelector("label").append(list, clear);
+  return row;
+}
+
+/** Keyboard shortcuts: the current ones, and Firefox's page to change them. */
+async function shortcutsRow() {
+  const all = await api?.commands?.getAll?.().catch(() => []) ?? [];
+  const list = all
+    .filter((c) => c.shortcut)
+    .map((c) => `${c.shortcut} · ${c.description || c.name}`)
+    .slice(0, 12);
+  const { row, small, button } = actionRow(L.keyShortcuts, list.length ? list.join(" — ") : L.keyShortcutsHint, L.keyShortcutsEdit, "shortcuts-edit");
+  row.dataset.key = "raccourcis clavier keyboard shortcuts touches keys";
+  button.title = L.keyShortcutsHint;
+  button.addEventListener("click", async () => {
+    const open = api?.commands?.openShortcutSettings;
+    const opened = open ? await open.call(api.commands).then(() => true, () => false) : false;
+    if (!opened) {
+      small.textContent = L.keyShortcutsManual;
+      banner(L.keyShortcutsManual, "info");
+    }
+  });
   return row;
 }
 

@@ -510,47 +510,85 @@ async function runEngineChecks(port, daemon, pid) {
     console.log(`browser-e2e: uBlock Origin ${ublock ? "active" : "not installed (offline?)"}; ${lists.length} lists handed over by policy (${lists.slice(0, 6).join(", ")}…)`);
     if (ublock) {
       if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
-      await new Promise((r) => setTimeout(r, 8000));
-      await m.send("WebDriver:Navigate", { url: "https://example.com/" });
-      const blocked = await m.send("WebDriver:ExecuteAsyncScript", {
-        script: `const done = arguments[arguments.length - 1];
-          fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => done("loaded"), () => done("blocked"));`,
-        args: [],
-      }).then((r) => r.value, (e) => `error: ${e.message}`);
-      console.log(`browser-e2e: an ad script request is ${blocked}`);
+      // The first start downloads and compiles about 30 lists: give uBlock
+      // up to two minutes before calling a loaded ad script a failure.
+      const adProbe = `const done = arguments[arguments.length - 1];
+        fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors", cache: "no-store" }).then(() => done("loaded"), () => done("blocked"));`;
+      let blocked = "loaded";
+      const adStart = Date.now();
+      while (blocked !== "blocked" && Date.now() - adStart < 120000) {
+        await new Promise((r) => setTimeout(r, 8000));
+        await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
+        blocked = await m.send("WebDriver:ExecuteAsyncScript", { script: adProbe, args: [] }).then((r) => r.value, (e) => `error: ${e.message}`);
+      }
+      console.log(`browser-e2e: an ad script request is ${blocked} (after ${Math.round((Date.now() - adStart) / 1000)} s)`);
       if (blocked === "loaded") failures.push("uBlock Origin let an ad script load");
     }
 
-    // HTTP/3: the second load of a QUIC site should use h3 (alt-svc).
+    // HTTP/3: the first load learns the QUIC endpoint (Alt-Svc or the DNS
+    // HTTPS record); after closing the pooled connections the next load
+    // can use h3. Informational: CI networks may drop UDP.
     const protocols = [];
     for (let i = 0; i < 3; i += 1) {
       await m.send("WebDriver:Navigate", { url: "https://cloudflare-quic.com/" }).catch(() => {});
       const proto = await m.send("WebDriver:ExecuteScript", { script: `return performance.getEntriesByType("navigation")[0]?.nextHopProtocol ?? null;`, args: [] }).then((r) => r.value, () => null);
       protocols.push(proto);
+      await chrome(`Services.obs.notifyObservers(null, "net:prune-all-connections"); return true;`).catch(() => false);
+      await new Promise((r) => setTimeout(r, 1500));
     }
-    console.log(`browser-e2e: HTTP/3 measured: navigation protocols ${JSON.stringify(protocols)}`);
+    console.log(`browser-e2e: HTTP/3 measured: navigation protocols ${JSON.stringify(protocols)}${protocols.includes("h3") ? " (QUIC works)" : " (no h3: UDP blocked or no QUIC endpoint learnt)"}`);
 
-    // A crashed tab: the browser, the daemon and the HUD survive, and the tab comes back.
-    const crash = await chrome(`
-      const done = arguments[arguments.length - 1];
-      const tab = gBrowser.addTrustedTab("about:blank");
-      gBrowser.selectedTab = tab;
-      const browser = tab.linkedBrowser;
-      let crashed = false;
-      browser.addEventListener("oop-browser-crashed", () => { crashed = true; }, { once: true });
-      browser.loadURI(Services.io.newURI("about:crashcontent"), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-      const start = Date.now();
-      const wait = () => {
-        if (crashed || Date.now() - start > 15000) {
-          const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
-          try { SessionStore.reviveCrashedTab(tab); } catch (e) {}
-          setTimeout(() => { const alive = !tab.hasAttribute("crashed"); gBrowser.removeTab(tab); done({ crashed, revived: alive }); }, 3000);
-        } else setTimeout(wait, 200);
-      };
-      wait();`, true).catch((err) => ({ error: String(err.message ?? err).split("\n")[0] }));
+    // A crashed tab: its content process is killed; the browser, the daemon
+    // and the HUD survive, and the tab comes back.
+    const crash = { crashed: false, revived: false };
+    try {
+      await chrome(`
+        const tab = gBrowser.addTrustedTab("https://example.org/");
+        gBrowser.selectedTab = tab;
+        tab.setAttribute("oxidefox-e2e-crash", "1");
+        return true;`);
+      let osPid = null;
+      for (let i = 0; i < 40 && !osPid; i += 1) {
+        await new Promise((r) => setTimeout(r, 500));
+        osPid = await chrome(`
+          const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
+          const b = tab?.linkedBrowser;
+          if (!b || b.webProgress?.isLoadingDocument || !b.currentURI?.spec.startsWith("https://example.org")) return null;
+          return b.browsingContext?.currentWindowGlobal?.osPid ?? b.frameLoader?.remoteTab?.osPid ?? null;`).catch(() => null);
+      }
+      crash.pid = osPid;
+      if (osPid && osPid > 0) {
+        try {
+          process.kill(osPid, "SIGKILL");
+        } catch (err) {
+          crash.killError = String(err.message ?? err);
+        }
+        for (let i = 0; i < 30 && !crash.crashed; i += 1) {
+          await new Promise((r) => setTimeout(r, 500));
+          crash.crashed = await chrome(`return Boolean(gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1")?.hasAttribute("crashed"));`).catch(() => false);
+        }
+        if (crash.crashed) {
+          await chrome(`
+            const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
+            const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
+            SessionStore.reviveCrashedTab(tab);
+            return true;`).catch((err) => (crash.reviveError = String(err.message ?? err).split("\n")[0]));
+          for (let i = 0; i < 30 && !crash.revived; i += 1) {
+            await new Promise((r) => setTimeout(r, 500));
+            crash.revived = await chrome(`
+              const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
+              return Boolean(tab && !tab.hasAttribute("crashed") && tab.linkedBrowser.currentURI.spec.startsWith("https://example.org") && !tab.linkedBrowser.webProgress.isLoadingDocument);`).catch(() => false);
+          }
+        }
+      }
+      await chrome(`const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1"); if (tab) gBrowser.removeTab(tab); return true;`).catch(() => false);
+    } catch (err) {
+      crash.error = String(err.message ?? err).split("\n")[0];
+    }
     const healthAfter = await health(daemon);
     console.log(`browser-e2e: crashed tab ${JSON.stringify(crash)}; daemon after it ${healthAfter ? "answers" : "silent"}, HUD clients ${healthAfter?.clients?.extension ?? 0}`);
-    if (crash?.crashed && !healthAfter) failures.push("the daemon stopped answering after a tab crash");
+    if (!healthAfter) failures.push("the daemon stopped answering after a tab crash");
+    if (crash.crashed && !crash.revived) failures.push("a crashed tab did not come back");
     console.log(`browser-e2e: memory after the engine checks ${JSON.stringify(treeMemory(pid))}`);
   } finally {
     m.close();

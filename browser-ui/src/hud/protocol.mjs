@@ -55,7 +55,22 @@ export const MSG = Object.freeze({
   CAPTURE_URL: "oxidefox:capture-url",
   /** settings page → background: restart the browser through the launcher. */
   RESTART_BROWSER: "oxidefox:restart-browser",
+  /**
+   * sidebar → background: the active tab's main content as Markdown, for
+   * the AI assistant. → `{ ok, markdown, selection, title, url, truncated }`
+   */
+  PAGE_TEXT: "oxidefox:page-text",
 });
+
+/**
+ * RPC methods only extension pages (sidebar, settings) may call, never a
+ * content script running inside a web page: they spend the user's AI key.
+ * @param {string} method
+ * @returns {boolean}
+ */
+export function extensionOnlyMethod(method) {
+  return String(method).startsWith("browser.ai.");
+}
 
 /** Where a command runs. */
 export const WHERE = Object.freeze({

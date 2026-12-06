@@ -177,6 +177,12 @@ pub struct Config {
     /// AI-agent permission per site (`pattern → deny | read | confirm_all |
     /// ask`); sites without a rule use `ask`. Enforced by m10.
     pub agent_permissions: BTreeMap<String, String>,
+    /// The AI assistant's provider: an OpenAI-compatible API base address
+    /// (`https://…/v1`, or `http://localhost:…` for a local model); empty
+    /// until the user picks one.
+    pub ai_endpoint: String,
+    /// The model name sent to `ai_endpoint` (`gpt-4o-mini`, `llama3.2`…).
+    pub ai_model: String,
     /// Extra Gecko prefs written last into `user.js`.
     pub prefs: BTreeMap<String, Json>,
 }
@@ -234,6 +240,8 @@ impl Default for Config {
             check_updates: true,
             auto_update: false,
             agent_permissions: BTreeMap::new(),
+            ai_endpoint: String::new(),
+            ai_model: String::new(),
             prefs: BTreeMap::new(),
         }
     }
@@ -396,6 +404,56 @@ fn want_shortcuts(value: &Json) -> Result<String, String> {
         ));
     }
     Ok(words.join(", "))
+}
+
+/// `ai_endpoint`: empty, an `https://` address, or plain `http://` on this
+/// computer only (a local model); no spaces, no credentials in the address.
+fn want_endpoint(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected an address (text)".into());
+    };
+    let s = s.trim().trim_end_matches('/');
+    if s.is_empty() {
+        return Ok(String::new());
+    }
+    let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+        .iter()
+        .any(|p| {
+            s.strip_prefix(p).map_or(false, |rest| {
+                rest.is_empty() || rest.starts_with(':') || rest.starts_with('/')
+            })
+        });
+    let rest = s.strip_prefix("https://").unwrap_or("");
+    let host = rest.split('/').next().unwrap_or("");
+    if !(local || !host.is_empty()) {
+        return Err("use an https:// address (or http://localhost for a local model)".into());
+    }
+    if s.len() > 300 || s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("the address has spaces or is too long".into());
+    }
+    if s.split('/')
+        .nth(2)
+        .map_or(false, |authority| authority.contains('@'))
+    {
+        return Err("put the API key in the key store, not in the address".into());
+    }
+    Ok(s.into())
+}
+
+/// `ai_model`: empty or a model name (letters, digits, `.` `_` `-` `:` `/` `@`).
+fn want_model(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected a model name (text)".into());
+    };
+    let s = s.trim();
+    if s.len() > 120
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-:/@".contains(c))
+    {
+        return Err("a model name uses letters, digits and . _ - : / @ (120 at most)".into());
+    }
+    Ok(s.into())
 }
 
 /// The `federated_search` shortcuts as a list.
@@ -730,6 +788,16 @@ pub const KEYS: &[KeyDoc] = &[
         help: "what AI agents may do per site (`*.bank.example`: deny); others ask",
     },
     KeyDoc {
+        key: "ai_endpoint",
+        values: "https://…/v1 | http://localhost:…/v1 | empty",
+        help: "the AI assistant's OpenAI-compatible provider (the key is stored apart, encrypted)",
+    },
+    KeyDoc {
+        key: "ai_model",
+        values: "a model name",
+        help: "the model the AI assistant asks",
+    },
+    KeyDoc {
         key: "prefs",
         values: "{\"pref.name\": value, …}",
         help: "extra Gecko prefs (advanced)",
@@ -908,6 +976,8 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "ui_text_scale" => config.ui_text_scale = want_int(value, 100, 200)?,
         "sleep_exceptions" => config.sleep_exceptions = want_hosts(value)?,
         "federated_search" => config.federated_search = want_shortcuts(value)?,
+        "ai_endpoint" => config.ai_endpoint = want_endpoint(value)?,
+        "ai_model" => config.ai_model = want_model(value)?,
         "backup_keep" => config.backup_keep = want_int(value, 1, 30)?,
         "backup_every" => config.backup_every = want_int(value, 1, 90)?,
         "update_channel" => config.update_channel = want_choice(value, UPDATE_CHANNELS)?,
@@ -1120,6 +1190,8 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "backup_dir"
                         | "sleep_exceptions"
                         | "federated_search"
+                        | "ai_endpoint"
+                        | "ai_model"
                         | "update_channel"
                         | "blocker"
                 ) =>
@@ -1158,6 +1230,8 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "ui_text_scale" => Json::Number(f64::from(config.ui_text_scale)),
         "sleep_exceptions" => Json::String(config.sleep_exceptions.clone()),
         "federated_search" => Json::String(config.federated_search.clone()),
+        "ai_endpoint" => Json::String(config.ai_endpoint.clone()),
+        "ai_model" => Json::String(config.ai_model.clone()),
         "backup_keep" => Json::Number(f64::from(config.backup_keep)),
         "backup_every" => Json::Number(f64::from(config.backup_every)),
         "update_channel" => Json::String(config.update_channel.clone()),
@@ -1622,6 +1696,36 @@ mod tests {
         let lines = fs::read_to_string(history_path(&file)).unwrap();
         assert_eq!(lines.lines().count(), changed.len());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_endpoint_and_model_are_checked() {
+        let mut c = Config::default();
+        let s = |v: &str| Json::String(v.into());
+        apply(&mut c, "ai_endpoint", &s(" https://api.openai.com/v1/ ")).unwrap();
+        assert_eq!(c.ai_endpoint, "https://api.openai.com/v1");
+        apply(&mut c, "ai_endpoint", &s("http://localhost:11434/v1")).unwrap();
+        apply(&mut c, "ai_endpoint", &s("http://127.0.0.1:1234/v1")).unwrap();
+        for bad in [
+            "http://api.openai.com/v1",
+            "http://localhost.evil.example/v1",
+            "ftp://x",
+            "https://",
+            "https://user:sk-123@api.example/v1",
+            "https://a b",
+        ] {
+            assert!(apply(&mut c, "ai_endpoint", &s(bad)).is_err(), "{bad}");
+        }
+        apply(&mut c, "ai_endpoint", &s("")).unwrap();
+        assert_eq!(c.ai_endpoint, "");
+        apply(
+            &mut c,
+            "ai_model",
+            &s("meta-llama/llama-3.3-70b-instruct:free"),
+        )
+        .unwrap();
+        assert!(apply(&mut c, "ai_model", &s("rm -rf")).is_err());
+        assert_eq!(value_from_cli("ai_model", "true"), s("true"));
     }
 
     #[test]

@@ -73,6 +73,8 @@ method takes none.
 | `-32602` | invalid parameters (the message says which) |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
 | `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
+| `-32012` | the AI assistant has no provider or model yet, or may not use the stored API key (call `browser.ai.allow` after the user agreed) |
+| `-32013` | the AI provider could not be reached or refused the request (the message gives its reason: key, model, rate limit…) |
 
 ## Methods
 
@@ -126,7 +128,7 @@ Key-like text in the page and password field values arrive as
 |---|---|---|
 | `browser.info` | — | versions, engine (`engineAgeDays`: days since its build), folders, `safeMode`, `restartNeeded` |
 | `browser.config.get` | — | `{config, keys, warnings, weakened, restartNeeded, history, …}`: every setting with its documentation, default and options; `weakened` lists the protections lowered below the defaults as `{key, cost}`; `history` lists the 15 latest saved changes (`"<UTC time> key: old -> new"`, newest first, from `config-history.txt` beside `config.json`) |
-| `browser.config.set` | `{key: value, …}` | the new snapshot; invalid values are refused with `-32602` |
+| `browser.config.set` | `{values: {key: value, …}}` | the new snapshot; invalid values are refused with `-32602` |
 | `browser.config.reset` | — | the default snapshot |
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
 | `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
@@ -143,6 +145,10 @@ Key-like text in the page and password field values arrive as
 | `browser.dev.git` | `{path}` (absolute folder) | `{path, repo, branch, upstream, ahead, behind, changed, untracked, conflicts, files: [{state, path}], message}`: read-only `git status` (optional locks off), at most 3 s and 50 files; not a repository gives `repo: false` and a `message` |
 | `browser.agent.log` | `{entry: {action, target?, status?, reason?, origin?, agent?, tab?, text?}}` | records one AI-agent action in `agent-log.jsonl` beside `config.json` (on this PC only); `text` is never stored, only `textLength`; returns the stored entry with its `time` (ms). The file rotates at 512 KiB to `agent-log.1.jsonl` |
 | `browser.agent.log.get` / `browser.agent.log.clear` | `{limit?}` (default 100, at most 2000) / — | `{count, entries, file}`, newest first / `{removed}` |
+| `browser.ai.get` | — | `{endpoint, model, host, local, keyStored, protection, allowedSeconds}`: the assistant's provider (config keys `ai_endpoint`, `ai_model`); `protection` is `"dpapi"` on Windows (the key file is encrypted for this Windows account) or `"file-permissions"`; the key itself is never returned by any method |
+| `browser.ai.key.set` / `browser.ai.key.clear` | `{key}` / — | stores the API key in `ai-key.bin` beside `config.json` / deletes it and ends the session (`removed`); both return the `browser.ai.get` state |
+| `browser.ai.allow` | `{minutes}` (1–480, `0` withdraws) | lets `browser.ai.chat` use the stored key for that long; the browser calls it only after the user agreed |
+| `browser.ai.chat` | `{messages: [{role: "system" \| "user" \| "assistant", content}]}` (200,000 characters at most) | `{reply, model, promptTokens?, completionTokens?}`: an OpenAI-compatible `/chat/completions` request sent by the launcher through the system `curl` (the key goes to curl on its standard input); a local endpoint (`http://localhost…`) needs no key. Each request is written to the agent log (provider, size, model; never the content) |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
 | `browser.users.open` with `{name: "guest", guest: true}` | — | starts a guest session: a temporary profile deleted when its window closes |
 | `browser.users.remove` | `{name}` | removes another profile (never the main or current one): shortcuts deleted, data moved to `removed-profiles/`; returns the profiles and `keptIn` |

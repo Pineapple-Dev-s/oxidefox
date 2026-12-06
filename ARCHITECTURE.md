@@ -316,6 +316,16 @@ token-scoped, opt-in tab automation with a 90%-compressed semantic
 accessibility tree, so agents operate on a bounded, compressed view rather
 than the raw DOM.
 
+The built-in **AI assistant** (sidebar) is the user's own agent. Its pure
+logic lives in `browser-ui/src/hud/ai-model.mjs` (provider presets, the
+messages for each task, secret masking and the prompt-injection check
+reused from m10); the panel is `browser-ui/sidebar/assistant.mjs`. The
+request is sent by the launcher (`crates/oxidefox-cli/src/ai.rs`,
+`browser.ai.chat`) with the system `curl`, so there is no TLS code in
+OxideFox and the API key, encrypted with DPAPI on Windows, never reaches
+the extension. `browser.ai.allow` opens a time-limited session after the
+user agrees; the HUD hub refuses `browser.ai.*` to content scripts.
+
 ## The Zero-Dependency Contract
 
 - **Rust**: every `Cargo.toml` has an empty `[dependencies]` (except the

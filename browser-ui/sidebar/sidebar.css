@@ -375,3 +375,47 @@ button:focus-visible {
 .pill.lowered {
   color: #fbbf24;
 }
+
+/* AI assistant */
+#panel-ai details summary {
+  cursor: pointer;
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+#panel-ai textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+
+#panel-ai select,
+#panel-ai input[type="text"],
+#panel-ai input[type="url"],
+#panel-ai input[type="password"] {
+  min-width: 0;
+  flex: 1;
+}
+
+#panel-ai .consent {
+  border: 1px solid var(--ox-accent, #ff4f00);
+  border-radius: 6px;
+  padding: 8px;
+  margin: 6px 0;
+}
+
+.ai-log li {
+  display: grid;
+  gap: 4px;
+}
+
+.ai-log .ai-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-log .ai-user .ai-text {
+  color: var(--ox-muted);
+}

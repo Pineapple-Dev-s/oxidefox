@@ -25,6 +25,7 @@ shows them).
 | OxideFox update check | `api.github.com` (releases of Pineapple-Dev-s/oxidefox) | on the start page, at most once a day | tells you a release is out; nothing downloads unless you ask (`auto_update` is off) | `config set check_updates false` |
 | Update download | `github.com` / `objects.githubusercontent.com` | only when you click Update, or with `auto_update` on | the new release | do not click it; keep `auto_update` off |
 | Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
+| AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage

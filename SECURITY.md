@@ -44,6 +44,7 @@ What OxideFox defends against, and what it does not:
 | Silent loss of protection | every weakening is reported and confirmed | a user who confirms gets the weaker setting |
 | Network observers | HTTPS-First, encrypted DNS (Quad9), ECH where offered | the IP address and the site's address are still visible; use a VPN or Tor Browser |
 | Tracking by IP | not handled by OxideFox | Tor Browser (a separate program) through the hand-off |
+| The AI provider key stolen | stored in `ai-key.bin` encrypted with DPAPI (Windows; the user's own file elsewhere), never returned by any RPC method, passed to `curl` on its standard input, used only after the user allows it for a session (60 minutes), `browser.ai.*` refused to content scripts by the HUD hub | a program running as the same user can ask DPAPI too; a page sent to the provider is read by that provider |
 | Malware downloads | Safe Browsing lists, a warning before opening programs | no antivirus inside the browser |
 
 ## Hardening posture
@@ -117,6 +118,8 @@ its features use, and nothing else:
 
 The extension talks only to `https://api.github.com` (update check, once a
 day at most) and to the local daemon on `127.0.0.1` (its CSP enforces both).
+The AI assistant does not widen this: requests to the provider are sent by
+the launcher with the system `curl`, so the extension never holds the key.
 
 ## Credentials
 

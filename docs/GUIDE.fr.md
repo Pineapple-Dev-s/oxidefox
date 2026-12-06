@@ -224,6 +224,16 @@ réglages vous le demande.
   déconnecter, ou agir sur une page qui contient peut-être des instructions
   cachées pour les IA (« injection de prompt ») : l'agent attend toujours
   votre confirmation.
+- **Assistant IA** (barre latérale, Alt+Maj+H) : choisissez un fournisseur
+  compatible OpenAI (OpenRouter, OpenAI, Mistral, Groq, Gemini, DeepSeek, ou
+  Ollama sur ce PC), un modèle, puis collez votre clé API : elle est chiffrée
+  sur ce PC (DPAPI de Windows) et n'est jamais rendue à une page ni à une
+  extension. Avant le premier envoi, OxideFox demande l'autorisation
+  d'utiliser la clé pour 60 minutes (*Révoquer l'autorisation* l'arrête).
+  *Résumer la page*, *Expliquer la sélection* ou une question libre ; une page
+  qui contient des instructions pour une IA est signalée avant l'envoi, et les
+  mots qui ressemblent à une clé sont masqués. En terminal :
+  `oxidefox-cli ai key` (clé lue au clavier), `oxidefox-cli ai ask …`.
 - Pour donner une page à une IA vous-même : Alt+K > *Copy Page as
   Markdown* copie le contenu principal (titres, listes, liens, code,
   tableaux) sans le texte masqué, les menus ni les formulaires, et masque

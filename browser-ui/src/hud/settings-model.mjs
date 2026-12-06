@@ -112,7 +112,7 @@ export const GROUPS = Object.freeze([
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions"] },
   { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "check_updates", "auto_update", "update_channel"] },
   { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
-  { id: "agents", keys: ["agent_permissions"] },
+  { id: "agents", keys: ["agent_permissions", "ai_endpoint", "ai_model"] },
   { id: "advanced", keys: ["daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
 
@@ -178,6 +178,8 @@ export const LABELS = Object.freeze({
       shortcuts: "Raccourci dans le menu Démarrer",
       prefs: "Préférences Gecko supplémentaires (JSON)",
       agent_permissions: "Permissions des agents par site (JSON)",
+      ai_endpoint: "Fournisseur de l'assistant IA (adresse de l'API)",
+      ai_model: "Modèle de l'assistant IA",
     },
     descriptions: {
       site_theme: "Les sites qui le proposent s'affichent en sombre ou en clair.",
@@ -219,6 +221,8 @@ export const LABELS = Object.freeze({
       blocker: "Maximum active aussi les listes anti-gêne, bannières de cookies, réseaux sociaux, pistage par URL, hameçonnage, attaques du réseau local et la liste de votre langue.",
       check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
       agent_permissions: "Ex. {\"*.banque.fr\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny : aucun accès ; read : lecture seule ; confirm_all : chaque action vous est demandée ; ask (par défaut) : secrets, actions irréversibles et injections suspectes vous sont demandés.",
+      ai_endpoint: "Une API compatible OpenAI : https://openrouter.ai/api/v1, https://api.openai.com/v1, https://api.groq.com/openai/v1, https://api.mistral.ai/v1… ou http://localhost:11434/v1 pour un modèle local (Ollama). La clé se règle dans la barre latérale (Assistant) ; elle est chiffrée sur ce PC.",
+      ai_model: "Le nom du modèle chez ce fournisseur (ex. gpt-4o-mini, mistral-small-latest, llama3.2).",
       auto_update: "Télécharge la nouvelle version en arrière-plan (quelques minutes après le démarrage) ; elle s'installe au prochain lancement, après une sauvegarde.",
     },
     save: "Enregistrer",
@@ -413,6 +417,8 @@ export const LABELS = Object.freeze({
       shortcuts: "Start-menu shortcut",
       prefs: "Extra Gecko prefs (JSON)",
       agent_permissions: "Agent permissions per site (JSON)",
+      ai_endpoint: "AI assistant provider (API address)",
+      ai_model: "AI assistant model",
     },
     descriptions: {
       site_theme: "Sites that support it are shown dark or light.",
@@ -454,6 +460,8 @@ export const LABELS = Object.freeze({
       blocker: "Maximum also turns on the annoyance, cookie-notice, social, URL-tracking, phishing, local-network-attack lists and the one for your language.",
       check_updates: "Shows a button on the start page when a release is out.",
       agent_permissions: "E.g. {\"*.bank.example\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny: no access; read: read only; confirm_all: you approve every action; ask (default): secrets, irreversible actions and suspected injections are asked.",
+      ai_endpoint: "An OpenAI-compatible API: https://openrouter.ai/api/v1, https://api.openai.com/v1, https://api.groq.com/openai/v1, https://api.mistral.ai/v1… or http://localhost:11434/v1 for a local model (Ollama). Set the key in the sidebar (Assistant); it is encrypted on this PC.",
+      ai_model: "The model's name at that provider (e.g. gpt-4o-mini, mistral-small-latest, llama3.2).",
       auto_update: "Downloads a new release in the background (a few minutes after the start); it installs at the next start, after a backup.",
     },
     save: "Save",
@@ -822,6 +830,8 @@ export const SEARCH_ALIASES = Object.freeze({
   safe_browsing: "sites dangereux malware hameçonnage phishing virus",
   tab_sleep: "veille sleep décharger unload onglets tabs mémoire ram",
   memory: "ram mémoire économe saver extrême extreme performance",
+  ai_endpoint: "ia ai assistant chatgpt openai openrouter mistral groq ollama clé api key llm",
+  ai_model: "ia ai assistant modèle model gpt llama mistral llm",
   clear_on_exit: "effacer fermeture cookies historique",
   search: "moteur recherche engine google duckduckgo",
   search_suggestions: "suggestions recherche",

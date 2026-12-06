@@ -391,9 +391,14 @@ export function boot(env = {}) {
       return { ok: true, entries: vault.size };
     },
 
-    "page-markdown": async () => {
+    "page-markdown": async (params) => {
       const root = doc.querySelector("main, article, [role=main]") ?? doc.body;
       const { markdown, truncated, links } = pageMarkdown(root, { base: doc.baseURI, title: doc.title, url: win.location.href });
+      if (params?.copy === false) {
+        // For the AI assistant: the text and the selection, nothing copied.
+        const selection = String(win.getSelection?.() ?? "").slice(0, 20000);
+        return { ok: true, markdown, selection, characters: markdown.length, links, truncated };
+      }
       const copied = await copyText(markdown);
       ui.toast(copied ? `Page copied as Markdown (${markdown.length} characters, ${links} links${truncated ? ", cut" : ""})` : "Could not copy to the clipboard", copied ? "ok" : "warn", 4000);
       return { ok: copied, characters: markdown.length, links, truncated };

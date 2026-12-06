@@ -12,7 +12,7 @@
 
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
-import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
+import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { fingerprint, group, probePorts, RADAR_PORTS, MAX_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
@@ -489,17 +489,35 @@ export function createBackground(browser, deps = {}) {
    * @param {any} message
    * @param {{ tab?: { id: number, url?: string, title?: string } }} [sender]
    */
+  /**
+   * Whether a message comes from one of the HUD's own pages (sidebar,
+   * settings, start page) rather than a content script in a web page.
+   * @param {{ tab?: unknown, url?: string }} sender
+   */
+  function fromExtensionPage(sender) {
+    if (!sender?.tab) return true;
+    return String(sender.url ?? "").startsWith(browser.runtime.getURL(""));
+  }
+
   function handleMessage(message, sender = {}) {
     if (!isHudMessage(message)) return undefined;
     switch (message.type) {
       case MSG.RPC:
         if (typeof message.method !== "string") return Promise.resolve(fail("method must be a string"));
+        if (extensionOnlyMethod(message.method) && !fromExtensionPage(sender)) {
+          return Promise.resolve(fail(`${message.method} is only available to OxideFox's own pages`));
+        }
         return daemon
           .call(message.method, message.params ?? null)
           .then(({ result, via }) => ok({ result, via }))
           .catch((err) => fail(err, { code: err?.code ?? null }));
       case MSG.STATUS:
         return Promise.resolve(daemon.status);
+      case MSG.PAGE_TEXT:
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may read the page text"));
+        return activeTab().then((tab) =>
+          sendToPage(tab, "page-markdown", { copy: false }).then((reply) => (reply?.ok === false ? reply : { ...reply, title: tab?.title ?? "", url: tab?.url ?? "" })),
+        );
       case MSG.RUN:
         return runCommand(String(message.command), { tabId: message.tabId ?? sender.tab?.id, params: message.params });
       case MSG.CAPTURE:

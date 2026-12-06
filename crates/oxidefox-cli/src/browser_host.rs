@@ -46,6 +46,11 @@ use crate::default_browser::{self, Registered};
 pub const ERR_SAVE_FAILED: i64 = -32010;
 /// Tor Browser is not installed or did not start (`browser.tor.open`).
 pub const ERR_TOR_MISSING: i64 = -32011;
+/// The AI assistant may not use the API key yet (`browser.ai.allow` first),
+/// or no provider is set.
+pub const ERR_AI_NOT_ALLOWED: i64 = -32012;
+/// The AI provider could not be reached or refused the request.
+pub const ERR_AI_FAILED: i64 = -32013;
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -74,6 +79,8 @@ pub struct BrowserHost {
     update: Arc<Mutex<(String, String)>>,
     /// The archive being downloaded and its full size, for the progress.
     download: Arc<Mutex<Option<(String, u64)>>>,
+    /// How long the AI assistant may still use the API key.
+    ai_session: Mutex<crate::ai::Session>,
 }
 
 impl BrowserHost {
@@ -89,7 +96,131 @@ impl BrowserHost {
             browser_exe: None,
             update: Arc::new(Mutex::new(("idle".into(), String::new()))),
             download: Arc::new(Mutex::new(None)),
+            ai_session: Mutex::new(crate::ai::Session::default()),
         }
+    }
+
+    /// `browser.ai.get`: the provider, whether a key is stored (never the
+    /// key), how it is protected, and the seconds left in the session.
+    fn ai_get(&self) -> Json {
+        let c = config::load(&self.config_file).config;
+        let left = self
+            .ai_session
+            .lock()
+            .map_or(0, |s| s.remaining(std::time::Instant::now()));
+        Json::obj(vec![
+            ("endpoint", Json::String(c.ai_endpoint.clone())),
+            ("model", Json::String(c.ai_model.clone())),
+            ("host", Json::String(crate::ai::host(&c.ai_endpoint))),
+            ("local", Json::Bool(crate::ai::is_local(&c.ai_endpoint))),
+            (
+                "keyStored",
+                Json::Bool(crate::ai::has_key(&self.data_dir())),
+            ),
+            ("protection", Json::String(crate::ai::protection().into())),
+            ("allowedSeconds", Json::Number(left as f64)),
+        ])
+    }
+
+    /// `browser.ai.key.set`: store the key (encrypted); it is never returned.
+    fn ai_key_set(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let Some(Json::String(key)) = params.get("key") else {
+            return Err((ERR_INVALID_PARAMS, "key must be a string".into()));
+        };
+        if !crate::ai::valid_key(key.trim()) {
+            return Err((
+                ERR_INVALID_PARAMS,
+                "that does not look like an API key (8–512 visible characters, no spaces or quotes)"
+                    .into(),
+            ));
+        }
+        crate::ai::save_key(&self.data_dir(), key).map_err(|e| (ERR_SAVE_FAILED, e))?;
+        Ok(self.ai_get())
+    }
+
+    /// `browser.ai.key.clear`: delete the key and end the session.
+    fn ai_key_clear(&self) -> Json {
+        if let Ok(mut s) = self.ai_session.lock() {
+            s.revoke();
+        }
+        let removed = crate::ai::forget_key(&self.data_dir());
+        let mut out = self.ai_get();
+        out["removed"] = Json::Bool(removed);
+        out
+    }
+
+    /// `browser.ai.allow`: let the assistant use the key for `minutes`
+    /// (`0` withdraws it). The browser calls it after the user agreed.
+    fn ai_allow(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let minutes = match params.get("minutes") {
+            Some(Json::Number(n)) if n.is_finite() && *n >= 0.0 && n.fract() == 0.0 => *n as u64,
+            _ => return Err((ERR_INVALID_PARAMS, "minutes must be a whole number".into())),
+        };
+        {
+            let mut s = self
+                .ai_session
+                .lock()
+                .map_err(|_| (ERR_AI_FAILED, "session lock poisoned".to_string()))?;
+            if minutes == 0 {
+                s.revoke();
+            } else {
+                s.allow(minutes, std::time::Instant::now())
+                    .map_err(|e| (ERR_INVALID_PARAMS, e))?;
+            }
+        }
+        Ok(self.ai_get())
+    }
+
+    /// `browser.ai.chat`: send `messages` to the provider and return its
+    /// reply. The key is used only during an allowed session; every request
+    /// is written to the agent log (provider and size, never the content).
+    fn ai_chat(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let c = config::load(&self.config_file).config;
+        if c.ai_endpoint.is_empty() || c.ai_model.is_empty() {
+            return Err((
+                ERR_AI_NOT_ALLOWED,
+                "choose an AI provider and a model in the assistant first".into(),
+            ));
+        }
+        let messages = crate::ai::messages(params.get("messages").unwrap_or(&Json::Null))
+            .map_err(|e| (ERR_INVALID_PARAMS, e))?;
+        let dir = self.data_dir();
+        let key = crate::ai::load_key(&dir);
+        if crate::ai::has_key(&dir) && key.is_none() {
+            return Err((
+                ERR_AI_FAILED,
+                "the stored API key cannot be read on this PC or account; save it again".into(),
+            ));
+        }
+        if key.is_some() {
+            let allowed = self
+                .ai_session
+                .lock()
+                .map_or(false, |s| s.allowed(std::time::Instant::now()));
+            if !allowed {
+                return Err((
+                    ERR_AI_NOT_ALLOWED,
+                    "allow the assistant to use your API key first".into(),
+                ));
+            }
+        }
+        let chars: usize = messages.iter().map(|(_, m)| m.chars().count()).sum();
+        let result = crate::ai::chat(&c.ai_endpoint, &c.ai_model, key.as_deref(), &messages);
+        let entry = Json::obj(vec![
+            ("action", Json::String("ai.chat".into())),
+            ("target", Json::String(crate::ai::host(&c.ai_endpoint))),
+            (
+                "status",
+                Json::String(if result.is_ok() { "sent" } else { "failed" }.into()),
+            ),
+            (
+                "reason",
+                Json::String(format!("{chars} characters, model {}", c.ai_model)),
+            ),
+            ("agent", Json::String("assistant".into())),
+        ]);
+        let _ = crate::agent_log::append(&dir, &entry, crate::agent_log::now_ms());
+        result.map(|r| r.to_json()).map_err(|e| (ERR_AI_FAILED, e))
     }
 
     fn data_dir(&self) -> PathBuf {
@@ -680,7 +811,13 @@ impl BrowserHost {
         let restart_needed = self
             .applied
             .lock()
-            .map(|applied| *applied != loaded.config)
+            .map(|applied| {
+                // The assistant reads its provider live: no restart for it.
+                let mut saved = loaded.config.clone();
+                saved.ai_endpoint = applied.ai_endpoint.clone();
+                saved.ai_model = applied.ai_model.clone();
+                *applied != saved
+            })
             .unwrap_or(false);
         Json::obj(vec![
             ("path", Json::String(self.config_file.display().to_string())),
@@ -876,6 +1013,11 @@ impl HostMethods for BrowserHost {
                 Ok(crate::dev::containers_json(&crate::dev::docker_containers()))
             }
             "browser.dev.git" => dev_git(params),
+            "browser.ai.get" => Ok(self.ai_get()),
+            "browser.ai.key.set" => self.ai_key_set(params),
+            "browser.ai.key.clear" => Ok(self.ai_key_clear()),
+            "browser.ai.allow" => self.ai_allow(params),
+            "browser.ai.chat" => self.ai_chat(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             "browser.update.cancel" => Ok(self.update_cancel()),
@@ -1093,7 +1235,102 @@ mod tests {
     #[test]
     fn the_save_error_code_is_documented() {
         let api = include_str!("../../../docs/API.md");
-        assert!(api.contains(&format!("| `{ERR_SAVE_FAILED}` |")));
+        for code in [
+            ERR_SAVE_FAILED,
+            ERR_TOR_MISSING,
+            ERR_AI_NOT_ALLOWED,
+            ERR_AI_FAILED,
+        ] {
+            assert!(api.contains(&format!("| `{code}` |")), "{code}");
+        }
+    }
+
+    #[test]
+    fn the_ai_key_is_stored_never_returned_and_gated_by_a_session() {
+        let (host, dir) = host("ai");
+        let get = host.call("browser.ai.get", &Json::Null).unwrap().unwrap();
+        assert_eq!(get["keyStored"], Json::Bool(false));
+        let chat = Json::obj(vec![(
+            "messages",
+            Json::Array(vec![Json::obj(vec![
+                ("role", Json::String("user".into())),
+                ("content", Json::String("hi".into())),
+            ])]),
+        )]);
+        assert_eq!(
+            host.call("browser.ai.chat", &chat).unwrap().unwrap_err().0,
+            ERR_AI_NOT_ALLOWED,
+            "no provider yet"
+        );
+        let set = |k: &str, v: &str| {
+            host.call(
+                "browser.config.set",
+                &Json::obj(vec![(
+                    "values",
+                    Json::obj(vec![(k, Json::String(v.into()))]),
+                )]),
+            )
+            .unwrap()
+            .unwrap();
+        };
+        set("ai_endpoint", "https://api.example/v1");
+        set("ai_model", "m-1");
+        assert_eq!(
+            host.call("browser.config.get", &Json::Null)
+                .unwrap()
+                .unwrap()["restartNeeded"],
+            Json::Bool(false),
+            "the assistant's provider applies without a restart"
+        );
+        let key = Json::obj(vec![("key", Json::String("sk-test-0123456789".into()))]);
+        let stored = host.call("browser.ai.key.set", &key).unwrap().unwrap();
+        assert_eq!(stored["keyStored"], Json::Bool(true));
+        assert_eq!(stored["host"], Json::String("api.example".into()));
+        assert!(
+            !stored.to_string().contains("sk-test"),
+            "the key is never returned"
+        );
+        assert!(!host
+            .call("browser.ai.get", &Json::Null)
+            .unwrap()
+            .unwrap()
+            .to_string()
+            .contains("sk-test"));
+        assert_eq!(
+            host.call("browser.ai.chat", &chat).unwrap().unwrap_err().0,
+            ERR_AI_NOT_ALLOWED,
+            "a stored key needs the user's go-ahead"
+        );
+        let minutes = |n: f64| Json::obj(vec![("minutes", Json::Number(n))]);
+        assert!(host
+            .call("browser.ai.allow", &minutes(1.5))
+            .unwrap()
+            .is_err());
+        let allowed = host
+            .call("browser.ai.allow", &minutes(30.0))
+            .unwrap()
+            .unwrap();
+        assert!(allowed["allowedSeconds"].as_number().unwrap() > 1700.0);
+        let revoked = host
+            .call("browser.ai.allow", &minutes(0.0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(revoked["allowedSeconds"], Json::Number(0.0));
+        let bad = Json::obj(vec![("key", Json::String("has space 123".into()))]);
+        assert_eq!(
+            host.call("browser.ai.key.set", &bad)
+                .unwrap()
+                .unwrap_err()
+                .0,
+            ERR_INVALID_PARAMS
+        );
+        let cleared = host
+            .call("browser.ai.key.clear", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cleared["removed"], Json::Bool(true));
+        assert_eq!(cleared["keyStored"], Json::Bool(false));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn host(tag: &str) -> (BrowserHost, PathBuf) {

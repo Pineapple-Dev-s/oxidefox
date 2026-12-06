@@ -2391,3 +2391,158 @@ pub fn cmd_dev(rest: &[String]) -> ExitCode {
     }
     ExitCode::SUCCESS
 }
+
+/// `oxidefox ai [status | key | forget | ask <words…>] [--json]` — the AI
+/// assistant from a terminal: show the provider, store the API key (read
+/// from standard input, encrypted), delete it, or ask a question. Typing
+/// `ai ask` is the user's go-ahead to use the key for that one request.
+pub fn cmd_ai(rest: &[String]) -> ExitCode {
+    use oxidefox_cli::{agent_log, ai};
+    use std::io::{BufRead, IsTerminal};
+    let (flags, positional) = match parse_flags(rest, &["--json"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    let file = config_file(&flags);
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let c = config::load(&file).config;
+    let sub = positional.first().map(String::as_str).unwrap_or("status");
+    match sub {
+        "status" if positional.len() <= 1 => {
+            let stored = ai::has_key(&dir);
+            if flag(&flags, "--json").is_some() {
+                println!(
+                    "{}",
+                    Json::obj(vec![
+                        ("endpoint", Json::String(c.ai_endpoint.clone())),
+                        ("model", Json::String(c.ai_model.clone())),
+                        ("local", Json::Bool(ai::is_local(&c.ai_endpoint))),
+                        ("keyStored", Json::Bool(stored)),
+                        ("protection", Json::String(ai::protection().into())),
+                    ])
+                );
+                return ExitCode::SUCCESS;
+            }
+            if c.ai_endpoint.is_empty() {
+                println!(
+                    "AI assistant: no provider yet. Pick one in the HUD sidebar (Assistant), or:"
+                );
+                println!("  oxidefox config set ai_endpoint https://openrouter.ai/api/v1");
+                println!("  oxidefox config set ai_model <model name>");
+            } else {
+                println!(
+                    "AI assistant: {} · model {}",
+                    c.ai_endpoint,
+                    if c.ai_model.is_empty() {
+                        "(not set)"
+                    } else {
+                        &c.ai_model
+                    }
+                );
+            }
+            let how = if cfg!(windows) {
+                "encrypted for this Windows account (DPAPI)"
+            } else {
+                "readable by your user only"
+            };
+            if stored {
+                println!(
+                    "API key: stored, {how} ({}).",
+                    dir.join(ai::KEY_FILE).display()
+                );
+            } else if ai::is_local(&c.ai_endpoint) {
+                println!("API key: none (a local model needs none).");
+            } else {
+                println!("API key: none. Save one with: oxidefox ai key   (it is read from standard input)");
+            }
+            ExitCode::SUCCESS
+        }
+        "key" if positional.len() == 1 => {
+            let stdin = std::io::stdin();
+            if stdin.is_terminal() {
+                eprintln!(
+                    "Paste the API key, then press Enter (it is not shown in any command line):"
+                );
+            }
+            let mut line = String::new();
+            if stdin.lock().read_line(&mut line).is_err() {
+                eprintln!("error: could not read the key");
+                return ExitCode::FAILURE;
+            }
+            match ai::save_key(&dir, &line) {
+                Ok(()) => {
+                    println!(
+                        "API key saved ({}). OxideFox asks before it is used in a browser session.",
+                        if cfg!(windows) {
+                            "encrypted with DPAPI"
+                        } else {
+                            "readable by your user only"
+                        }
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "forget" if positional.len() == 1 => {
+            if ai::forget_key(&dir) {
+                println!("API key deleted.");
+            } else {
+                println!("No API key was stored.");
+            }
+            ExitCode::SUCCESS
+        }
+        "ask" if positional.len() > 1 => {
+            let question = positional[1..].join(" ");
+            let key = ai::load_key(&dir);
+            if ai::has_key(&dir) && key.is_none() {
+                eprintln!("error: the stored API key cannot be read on this PC or account; run `oxidefox ai key` again");
+                return ExitCode::FAILURE;
+            }
+            let messages = vec![
+                (
+                    "system".to_string(),
+                    "You are the OxideFox assistant in a terminal. Answer briefly, in the user's language.".to_string(),
+                ),
+                ("user".to_string(), question.clone()),
+            ];
+            let result = ai::chat(&c.ai_endpoint, &c.ai_model, key.as_deref(), &messages);
+            let entry = Json::obj(vec![
+                ("action", Json::String("ai.chat".into())),
+                ("target", Json::String(ai::host(&c.ai_endpoint))),
+                (
+                    "status",
+                    Json::String(if result.is_ok() { "sent" } else { "failed" }.into()),
+                ),
+                (
+                    "reason",
+                    Json::String(format!(
+                        "{} characters, model {} (CLI)",
+                        question.chars().count(),
+                        c.ai_model
+                    )),
+                ),
+                ("agent", Json::String("assistant".into())),
+            ]);
+            let _ = agent_log::append(&dir, &entry, agent_log::now_ms());
+            match result {
+                Ok(reply) if flag(&flags, "--json").is_some() => {
+                    println!("{}", reply.to_json());
+                    ExitCode::SUCCESS
+                }
+                Ok(reply) => {
+                    println!("{}", reply.text.trim());
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        _ => usage_error("usage: oxidefox ai [status | key | forget | ask <words…>] [--json]"),
+    }
+}

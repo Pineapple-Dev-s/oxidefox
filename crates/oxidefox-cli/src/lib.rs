@@ -24,6 +24,7 @@
 //! - [`agent_log`] — the bounded log of AI-agent actions.
 
 pub mod agent_log;
+pub mod ai;
 pub mod backup;
 pub mod browser_host;
 pub mod config;

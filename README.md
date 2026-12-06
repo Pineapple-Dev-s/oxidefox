@@ -192,6 +192,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
 | `agent_permissions` | what AI agents may do per site, `{"pattern": mode}` with `example.org`, `*.example.org` (the domain and its subdomains) or `*`; modes `deny` (no page, no action), `read` (read only), `confirm_all` (every action waits for you), `ask` (secrets, irreversible commands and suspected injections wait). The most specific pattern wins, then the strictest. The launcher hands these rules to m10 on every call, replacing any an agent sends | `{}` (every site: `ask`) |
+| `ai_endpoint` · `ai_model` | the AI assistant's OpenAI-compatible provider (`https://…/v1`, or `http://localhost:…/v1` for a local model such as Ollama) and the model it asks; the API key is stored apart (`oxidefox ai key` or the sidebar), encrypted with DPAPI on Windows, and used only after you allow it for the session | `""` · `""` |
 
 ```bash
 oxidefox config show                     # every value; `keys` documents them
@@ -226,6 +227,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox memory [--json] [--watch]` | memory used by the running browser (all its processes), also shown in Settings > System; `--watch` measures every 2 seconds until Ctrl+C; `--json` adds `mb` for status bars (yasb) and `details` (every process: `pid`, `kind` — `main`, `tab`, `gpu`, `rdd`… on Linux — and `bytes`, largest first); the text line also gives the number of page processes and the largest |
 | `oxidefox cache [size \| clear]` | how much the rebuildable caches weigh, or delete them (bookmarks and logins untouched) |
 | `oxidefox agent-log [--limit N] [--json] [--clear]` | what AI agents did through OxideFox (opt-ins, page reads, refusals), newest first, from the local `agent-log.jsonl`; typed text is never stored |
+| `oxidefox ai [status \| key \| forget \| ask <words…>] [--json]` | the AI assistant from a terminal: its provider (`ai_endpoint`, `ai_model`), `key` stores the API key read from standard input (encrypted with DPAPI on Windows, never on a command line), `forget` deletes it, `ask` sends one question (written to the agent log: provider and size, never the text) |
 | `oxidefox search <words…> [@alias \| !all] [--print]` | opens a search in OxideFox from a terminal, with your engine or an `@` keyword engine anywhere in the words (`oxidefox search tokio spawn @gh`); `--print` only prints the address |
 | `oxidefox dev [<folder>] [--json]` | the developer context in one look: local servers answering on the usual dev ports (3000, 5173, 8080…), running Docker containers with their published ports, and the Git state of a folder (branch, ahead/behind, changed files). Read-only; Docker and Git each get at most 3 seconds, and a missing or stopped tool is a message, not an error |
 | `oxidefox version` · `oxidefox status` | launcher, engine and HUD versions and folders · the wired capability slots (`--json`) |

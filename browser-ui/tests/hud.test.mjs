@@ -686,3 +686,20 @@ test("the command bar lists the @ engines and bangs on ?, and searches one with 
   // Commands and unknown engines fall through to the normal list.
   for (const q of ["", "hard reload", "@nope words", "!zz words", "a ? b"]) assert.equal(keywordQuery(q), null, q);
 });
+
+test("web pages cannot spend the AI key or read page text through the hub", async () => {
+  const { browser } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const fromPage = { tab: { id: 3, url: "https://evil.example/" }, url: "https://evil.example/" };
+  const refused = await bg.handleMessage({ type: MSG.RPC, method: "browser.ai.chat", params: { messages: [] } }, fromPage);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /only available to OxideFox's own pages/);
+  const text = await bg.handleMessage({ type: MSG.PAGE_TEXT }, fromPage);
+  assert.equal(text.ok, false);
+  // The settings page in a tab is an extension page: not refused by the guard.
+  const fromSettings = { tab: { id: 4, url: "moz-extension://uuid/pages/settings.html" }, url: "moz-extension://uuid/pages/settings.html" };
+  const passed = await bg.handleMessage({ type: MSG.RPC, method: "browser.ai.get" }, fromSettings);
+  assert.doesNotMatch(String(passed.error ?? ""), /own pages/);
+  const sidebar = await bg.handleMessage({ type: MSG.RPC, method: "browser.ai.get" }, {});
+  assert.doesNotMatch(String(sidebar.error ?? ""), /own pages/);
+});

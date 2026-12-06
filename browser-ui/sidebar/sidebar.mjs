@@ -17,6 +17,7 @@ const COMMANDS = [...M11_COMMANDS, ...HUD_COMMANDS];
 import { createZenChrome } from "../src/capabilities/m15-vertical-zen-chrome/index.mjs";
 import { analyzeImageData, renderOverlay } from "../src/capabilities/m04-onion-skin-split/index.mjs";
 import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
+import { mountAssistant } from "./assistant.mjs";
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -24,6 +25,10 @@ const send = (message) => browser.runtime.sendMessage(message);
 const el = (tag, attrs, ...children) => h(document, tag, attrs, ...children);
 
 let lastOutput = null;
+
+// --- AI assistant -------------------------------------------------------------
+const assistant = mountAssistant($("#panel-ai"), { send, lang: navigator.language });
+assistant.refresh();
 
 /**
  * Show a result in the output pane.

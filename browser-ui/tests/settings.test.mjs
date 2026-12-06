@@ -335,3 +335,15 @@ test("every value of a choice setting has a label in both languages", () => {
     }
   }
 });
+
+test("every settings key has a name in both languages, and the same labels exist in both", () => {
+  const rust = readFileSync(new URL("../../crates/oxidefox-cli/src/config.rs", import.meta.url), "utf8");
+  const keys = [...rust.matchAll(/KeyDoc \{\s*key: "([a-z_]+)"/g)].map((m) => m[1]).filter((k) => !["prefs", "daemon_port", "rdp_port"].includes(k));
+  for (const lang of ["fr", "en"]) {
+    const missing = keys.filter((k) => typeof LABELS[lang].keys[k] !== "string");
+    assert.deepEqual(missing, [], `${lang}: settings without a name`);
+  }
+  assert.deepEqual(Object.keys(LABELS.fr).sort(), Object.keys(LABELS.en).sort());
+  assert.deepEqual(Object.keys(LABELS.fr.keys).sort(), Object.keys(LABELS.en.keys).sort());
+  assert.deepEqual(Object.keys(LABELS.fr.descriptions).sort(), Object.keys(LABELS.en.descriptions).sort());
+});

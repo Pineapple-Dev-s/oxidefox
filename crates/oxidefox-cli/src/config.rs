@@ -1490,6 +1490,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_defaults_protect_and_never_install_anything_unasked() {
+        let c = Config::default();
+        assert!(
+            !c.auto_update,
+            "updates are announced, never installed unasked"
+        );
+        assert!(c.check_updates);
+        assert_eq!(c.privacy, Privacy::Strict);
+        assert_eq!(c.blocker, "max");
+        assert_eq!(c.doh, "quad9");
+        assert_eq!(c.tab_sleep, "off", "no tab is unloaded by default");
+        assert!(c.adblock && c.https_only && c.safe_browsing);
+        assert!(weakened(&c).is_empty());
+    }
+
+    #[test]
     fn presets_hold_only_valid_keys_and_never_weaken_the_defaults() {
         for (name, about, values) in PRESETS {
             assert!(!about.is_empty());

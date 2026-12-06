@@ -65,3 +65,17 @@ test("the CHANGELOG has a section for the current version", async () => {
   assert.match(changelog, /^## Unreleased$/m, "an Unreleased section collects the next changes");
   assert.ok(changelog.includes(`\n## ${version}`), `a "## ${version}" section`);
 });
+
+test("the README documents every settings key and every CLI command", async () => {
+  const readme = await readFile(join(ROOT, "README.md"), "utf8");
+  const config = await readFile(join(ROOT, "crates/oxidefox-cli/src/config.rs"), "utf8");
+  const keys = [...config.matchAll(/KeyDoc \{\s*key: "([a-z_]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 40, `${keys.length} keys found`);
+  const missingKeys = keys.filter((k) => !readme.includes(`\`${k}\``));
+  assert.deepEqual(missingKeys, [], "keys missing from the README");
+  const main = await readFile(join(ROOT, "crates/oxidefox-cli/src/main.rs"), "utf8");
+  const commands = [...main.matchAll(/^ {8}"([a-z-]+)" => (?:commands::)?cmd_/gm)].map((m) => m[1]);
+  assert.ok(commands.length >= 25, `${commands.length} commands found`);
+  const missing = commands.filter((c) => !new RegExp(`oxidefox(?:-cli)? ${c}\\b`).test(readme));
+  assert.deepEqual(missing, [], "commands missing from the README");
+});

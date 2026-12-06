@@ -24,6 +24,12 @@ export const WELCOME_STRINGS = Object.freeze({
       strict: "Stricte (recommandée) — anti-pistage renforcé, connexion Google possible",
       paranoid: "Paranoïaque — anti-empreinte total, certains sites cassent",
     },
+    blocker: "Bloqueur (uBlock Origin)",
+    blockerLevels: {
+      max: "Maximum (recommandé) — pubs, pisteurs, bannières de cookies, widgets sociaux, gênes",
+      standard: "Listes d'uBlock Origin — moins de filtres, moins de protection",
+    },
+    profilesTip: "Conseil : gardez ce profil pour votre compte Google au quotidien et créez un profil « Dev » séparé (Réglages > Système > Profils) : cookies et connexions ne se mélangent jamais.",
     start: "Fond de la page de démarrage",
     defaultBrowser: "Navigateur par défaut",
     makeDefault: "Faire d'OxideFox mon navigateur par défaut",
@@ -50,6 +56,12 @@ export const WELCOME_STRINGS = Object.freeze({
       strict: "Strict (recommended) — stronger anti-tracking, Google sign-in works",
       paranoid: "Paranoid — full anti-fingerprinting, some sites break",
     },
+    blocker: "Blocker (uBlock Origin)",
+    blockerLevels: {
+      max: "Maximum (recommended) — ads, trackers, cookie banners, social widgets, annoyances",
+      standard: "uBlock Origin's lists — fewer filters, less protection",
+    },
+    profilesTip: "Tip: keep this profile for your everyday Google account and create a separate \"Dev\" profile (Settings > System > Profiles): cookies and sign-ins never mix.",
     start: "Start page background",
     defaultBrowser: "Default browser",
     makeDefault: "Make OxideFox my default browser",
@@ -97,6 +109,19 @@ export function privacyChoices(snapshot, lang) {
 }
 
 /**
+ * Blocker levels to offer, Maximum first, explained in the page's language.
+ * @param {unknown} snapshot
+ * @param {"fr" | "en"} lang
+ * @returns {{ value: string, label: string }[]}
+ */
+export function blockerChoices(snapshot, lang) {
+  const w = WELCOME_STRINGS[lang] ?? WELCOME_STRINGS.en;
+  return optionChoices(snapshot, "blocker")
+    .map((o) => ({ ...o, label: w.blockerLevels[o.value] ?? o.label }))
+    .sort((a, b) => (a.value === "max" ? -1 : b.value === "max" ? 1 : 0));
+}
+
+/**
  * The selectable options of one config key in a snapshot.
  * @param {unknown} snapshot
  * @param {string} key
@@ -114,12 +139,12 @@ function optionChoices(snapshot, key) {
 /**
  * The settings to save: only what differs from the current config.
  * @param {Record<string, unknown>} current  `config` of the snapshot
- * @param {{ theme?: string, accent?: string, search?: string, language?: string, privacy?: string }} choice
+ * @param {{ theme?: string, accent?: string, search?: string, language?: string, privacy?: string, blocker?: string }} choice
  * @returns {Record<string, string>}
  */
 export function welcomeValues(current, choice) {
   const out = {};
-  for (const key of ["theme", "accent", "search", "language", "privacy"]) {
+  for (const key of ["theme", "accent", "search", "language", "privacy", "blocker"]) {
     const value = choice?.[key];
     if (typeof value === "string" && value !== "" && value !== current?.[key]) out[key] = value;
   }

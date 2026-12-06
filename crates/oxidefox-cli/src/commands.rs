@@ -466,6 +466,21 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             ),
         );
     }
+    if loaded.config.adblock && loaded.config.blocker == "max" {
+        doc.report(
+            true,
+            "blocker",
+            "uBlock Origin with the Maximum lists (re-applied at every start)".into(),
+        );
+    }
+    doc.report(
+        true,
+        "docker",
+        match docker_endpoint(&env_var) {
+            Some(endpoint) => format!("Docker engine endpoint found: {endpoint}"),
+            None => "no Docker engine found (optional; start Docker Desktop for containers)".into(),
+        },
+    );
     match oxidefox_cli::tor::find() {
         Some(path) => doc.report(true, "tor", format!("Tor Browser: {}", path.display())),
         None => doc.report(
@@ -1804,8 +1819,52 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
     cmd_launch(&args)
 }
 
-/// `oxidefox tor [<url>] [--status]`: hand a page (a `.onion` site, or any
-/// page to visit anonymously) to the official Tor Browser.
+/// `oxidefox search <words…> [@alias]`: open a search in OxideFox from a
+/// terminal, with the configured engine or an `@` keyword engine.
+pub fn cmd_search(rest: &[String]) -> ExitCode {
+    let (flags, words) = match parse_flags(rest, &["--print"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if words.is_empty() {
+        return usage_error("usage: oxidefox search <words…> [@alias] [--print]");
+    }
+    let loaded = config::load(&config_file(&flags));
+    let engine = config::search_engine(&loaded.config);
+    let address = personalize::search_address(&words, &engine.url);
+    if flag(&flags, "--print").is_some() {
+        println!("{address}");
+        return ExitCode::SUCCESS;
+    }
+    cmd_open(&[address])
+}
+
+/// Where the Docker engine listens, when it does: `DOCKER_HOST`, or the
+/// default named pipe (Windows) or socket (elsewhere). Only checks that the
+/// endpoint exists; nothing is sent to it.
+fn docker_endpoint(env_var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(host) = env_var("DOCKER_HOST").filter(|h| !h.trim().is_empty()) {
+        return Some(host);
+    }
+    let candidates: &[&str] = if cfg!(windows) {
+        &[
+            r"\\.\pipe\docker_engine",
+            r"\\.\pipe\dockerDesktopLinuxEngine",
+        ]
+    } else {
+        &["/var/run/docker.sock", "/run/docker.sock"]
+    };
+    candidates
+        .iter()
+        .find(|p| Path::new(p).exists())
+        .map(|p| (*p).to_string())
+        .or_else(|| {
+            let home = env_var("HOME")?;
+            let user = Path::new(&home).join(".docker/run/docker.sock");
+            user.exists().then(|| user.display().to_string())
+        })
+}
+
 /// `oxidefox agent-log [--limit N] [--json] [--clear]` — what AI agents did
 /// through OxideFox (the local `agent-log.jsonl`), newest first.
 pub fn cmd_agent_log(rest: &[String]) -> ExitCode {
@@ -1847,12 +1906,108 @@ pub fn cmd_agent_log(rest: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `oxidefox tor --install`: the official Tor Browser through winget on
+/// Windows (the user sees winget's own output and prompts); elsewhere, the
+/// usual ways to install it.
+fn tor_install() -> ExitCode {
+    use oxidefox_cli::tor;
+    if let Some(path) = tor::find() {
+        println!("Tor Browser is already installed: {}", path.display());
+        return ExitCode::SUCCESS;
+    }
+    if !cfg!(windows) {
+        println!("Install the official Tor Browser with one of:");
+        for hint in tor::INSTALL_HINTS {
+            println!("  {hint}");
+        }
+        println!("  or download it from {}", tor::TOR_DOWNLOAD);
+        return ExitCode::from(1);
+    }
+    println!("Installing the official Tor Browser with winget (TorProject.TorBrowser)…");
+    let status = std::process::Command::new("winget")
+        .args([
+            "install",
+            "--id",
+            "TorProject.TorBrowser",
+            "--exact",
+            "--source",
+            "winget",
+        ])
+        .status();
+    match status {
+        Ok(s) if s.success() => {
+            match tor::find() {
+                Some(path) => println!("Tor Browser installed: {}", path.display()),
+                None => println!(
+                    "winget finished, but Tor Browser was not found in the usual places; set {} to its executable",
+                    tor::TOR_ENV
+                ),
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(s) => {
+            eprintln!(
+                "winget failed ({s}); download it from {}",
+                tor::TOR_DOWNLOAD
+            );
+            ExitCode::from(1)
+        }
+        Err(err) => {
+            eprintln!(
+                "winget is not available ({err}); download Tor Browser from {}",
+                tor::TOR_DOWNLOAD
+            );
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// `oxidefox tor [<url>] [--status [--json]] [--install]`: hand a page (a
+/// `.onion` site, or any page to visit anonymously) to the official Tor
+/// Browser, say where it is, or install it.
 pub fn cmd_tor(rest: &[String]) -> ExitCode {
     use oxidefox_cli::tor;
-    let status = rest.iter().any(|a| a == "--status");
+    const USAGE: &str = "usage: oxidefox tor [<url>] [--status [--json]] [--install]";
+    let has = |name: &str| rest.iter().any(|a| a == name);
+    let status = has("--status");
     let urls: Vec<&String> = rest.iter().filter(|a| !a.starts_with("--")).collect();
-    if urls.len() > 1 || rest.iter().any(|a| a.starts_with("--") && a != "--status") {
-        return usage_error("usage: oxidefox tor [<url>] [--status]");
+    let known = ["--status", "--json", "--install"];
+    if urls.len() > 1
+        || rest
+            .iter()
+            .any(|a| a.starts_with("--") && !known.contains(&a.as_str()))
+    {
+        return usage_error(USAGE);
+    }
+    if has("--json") && !status {
+        return usage_error(USAGE);
+    }
+    if has("--install") {
+        return tor_install();
+    }
+    if status && has("--json") {
+        let found = tor::find();
+        println!(
+            "{}",
+            Json::obj(vec![
+                ("found", Json::Bool(found.is_some())),
+                (
+                    "path",
+                    found.map_or(Json::Null, |p| Json::String(p.display().to_string())),
+                ),
+                ("download", Json::String(tor::TOR_DOWNLOAD.into())),
+                (
+                    "install",
+                    Json::Array(
+                        tor::INSTALL_HINTS
+                            .iter()
+                            .map(|h| Json::String((*h).into()))
+                            .collect()
+                    ),
+                ),
+            ])
+        );
+        return ExitCode::SUCCESS;
     }
     if status {
         return match tor::find() {

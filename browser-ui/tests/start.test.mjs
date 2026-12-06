@@ -415,3 +415,9 @@ test("help: up to date with what 0.9 does, in both languages", async () => {
     assert.match(text("agents"), /Ctrl\+(Maj|Shift)\+K/);
   }
 });
+
+test("no @ keyword hides one of Firefox's own (@google, @bing, @tabs…)", () => {
+  const firefox = ["google", "bing", "duckduckgo", "wikipedia", "amazon", "ebay", "ecosia", "qwant", "perplexity", "history", "bookmarks", "tabs", "actions"];
+  for (const key of Object.keys(KEYWORDS)) assert.ok(!firefox.includes(key), `@${key}`);
+  for (const key of Object.keys(KEYWORDS)) assert.match(key, /^[a-z][a-z0-9]*$/, `@${key} is one plain word`);
+});

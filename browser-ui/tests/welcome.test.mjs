@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, blockerChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 
 test("welcome: strings in both languages, valid palette", () => {
   assert.deepEqual(Object.keys(WELCOME_STRINGS.fr).sort(), Object.keys(WELCOME_STRINGS.en).sort());
@@ -61,4 +61,16 @@ test("welcome: protection levels relabelled, saved only when changed", () => {
   assert.match(fr[1].label, /^Stricte/);
   assert.deepEqual(welcomeValues({ privacy: "balanced" }, { privacy: "strict" }), { privacy: "strict" });
   assert.deepEqual(welcomeValues({ privacy: "strict" }, { privacy: "strict" }), {});
+});
+
+test("welcome: the blocker choice puts Maximum first, and a profile tip in both languages", () => {
+  const snapshot = { keys: [{ key: "blocker", options: [{ value: "standard", label: "standard" }, { value: "max", label: "max" }] }] };
+  const fr = blockerChoices(snapshot, "fr");
+  assert.deepEqual(fr.map((o) => o.value), ["max", "standard"]);
+  assert.match(fr[0].label, /recommandé/);
+  assert.match(blockerChoices(snapshot, "en")[1].label, /less protection/);
+  assert.deepEqual(welcomeValues({ blocker: "max" }, { blocker: "max" }), {});
+  for (const lang of ["fr", "en"]) assert.match(WELCOME_STRINGS[lang].profilesTip, /Dev/);
+  const html = readFileSync(new URL("../pages/welcome.html", import.meta.url), "utf8");
+  for (const id of ["blocker-title", "blocker-levels", "profiles-tip"]) assert.ok(html.includes(`id="${id}"`), id);
 });

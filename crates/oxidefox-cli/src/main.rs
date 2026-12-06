@@ -103,6 +103,7 @@ fn main() -> ExitCode {
         "open" => commands::cmd_open(&args[2..]),
         "tor" => commands::cmd_tor(&args[2..]),
         "agent-log" => commands::cmd_agent_log(&args[2..]),
+        "search" => commands::cmd_search(&args[2..]),
         "cache" => commands::cmd_cache(&args[2..]),
         "memory" => commands::cmd_memory(&args[2..]),
         "install" => commands::cmd_install(&args[2..]),
@@ -149,6 +150,8 @@ const COMMANDS: &[&str] = &[
     "doctor",
     "open",
     "tor",
+    "agent-log",
+    "search",
     "logs",
     "cache",
     "memory",
@@ -364,8 +367,9 @@ const USAGE: &[&str] = &[
     "                  | export [file] | import <file> | reset]   diff: what differs from the defaults",
     "  oxidefox doctor [--fix] [--json]     check the engine, HUD, config, ports (--fix repairs what it can)",
     "  oxidefox open <url>...               open pages (in the running window if any)",
-    "  oxidefox tor [<url>] [--status]      open the official Tor Browser (installed separately), e.g. for .onion sites",
+    "  oxidefox tor [<url>] [--status [--json]] [--install]  open the official Tor Browser (installed separately), e.g. for .onion sites; --install uses winget",
     "  oxidefox agent-log [--limit N] [--json] [--clear]  what AI agents did through OxideFox (local log), newest first",
+    "  oxidefox search <words…> [@alias] [--print]  search in OxideFox from a terminal (@gh, @mdn, @crates…)",
     "  oxidefox logs [--lines <n>] [--path] show the end of the launch log",
     "  oxidefox shortcuts [--desktop] [--remove]",
     "  oxidefox default-browser [--status] [--remove]",
@@ -849,6 +853,27 @@ mod tests {
         assert_eq!(closest_command("back"), Some("backup"));
         assert_eq!(closest_command("xyzzy"), None);
         assert_eq!(edit_distance("kitten", "sitting"), 3);
+    }
+
+    #[test]
+    fn every_dispatched_command_is_listed_for_help_and_completion() {
+        let source = include_str!("main.rs");
+        let mut count = 0;
+        for line in source.lines() {
+            let line = line.trim_start();
+            let Some(rest) = line.strip_prefix('"') else {
+                continue;
+            };
+            let Some((name, tail)) = rest.split_once('"') else {
+                continue;
+            };
+            let tail = tail.trim_start();
+            if tail.starts_with("=> commands::cmd_") || tail.starts_with("=> cmd_") {
+                count += 1;
+                assert!(COMMANDS.contains(&name), "{name} is not in COMMANDS");
+            }
+        }
+        assert!(count >= 25, "{count}");
     }
 
     #[test]

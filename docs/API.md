@@ -137,6 +137,7 @@ Key-like text in the page and password field values arrive as
 | `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| "bookmarks"}` | `{opened, path}`; `"bookmarks"` copies the profile's `bookmarks.html` (written at every exit) to the Downloads folder as `OxideFox-bookmarks-<date>.html` and opens that folder; `path` is the copy |
+| `browser.presets.get` | — | `{ presets: [{ name, about, values }] }` — the settings presets (`daily`, `dev`, `paranoid`) with typed values, ready for `browser.config.set` |
 | `browser.tor.get` / `browser.tor.open` | — / `{url?}` (`http://` or `https://` only) | `{found, path, download}` / `{opened, path}`: hands the page to the official Tor Browser, installed separately (`.onion` sites, anonymous visits); OxideFox never routes traffic through Tor itself |
 | `browser.agent.log` | `{entry: {action, target?, status?, reason?, origin?, agent?, tab?, text?}}` | records one AI-agent action in `agent-log.jsonl` beside `config.json` (on this PC only); `text` is never stored, only `textLength`; returns the stored entry with its `time` (ms). The file rotates at 512 KiB to `agent-log.1.jsonl` |
 | `browser.agent.log.get` / `browser.agent.log.clear` | `{limit?}` (default 100, at most 2000) / — | `{count, entries, file}`, newest first / `{removed}` |

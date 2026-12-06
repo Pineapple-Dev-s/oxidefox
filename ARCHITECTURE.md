@@ -195,6 +195,7 @@ they extend the wire contract but never change it. The OxideFox launcher
 | `browser.update.get` | — | `{ state, message, pending, current, supported }`; `state` is `idle`, `checking`, `downloading`, `ready`, `uptodate` or `error` |
 | `browser.update.start` | — | starts check → download → SHA-256 check → staging in the background; poll `browser.update.get` |
 | `browser.folder.open` | `{ which: "data" \| "log" }` | `{ opened, path }` — shows the data folder or the launch log in the system file manager |
+| `browser.presets.get` | — | `{ presets: [{ name, about, values }] }` — the presets of `config::PRESETS`, typed for `browser.config.set` |
 | `browser.agent.log` · `.get` · `.clear` | `{ entry }` · `{ limit? }` · — | the entry with its `time` · `{ count, entries }` (newest first) · `{ removed }` — the local agent action log, `agent-log.jsonl` in the data folder (typed text is never stored, only its length) |
 | `browser.tor.get` · `browser.tor.open` | — · `{ url? }` | `{ found, path, download }` · `{ opened, path }` — hands an `http(s)` page to the separately installed, official Tor Browser |
 | `browser.users.get` | — | `{ current, users, canOpen }` — the OxideFox profiles (`current: null` is the main one) |

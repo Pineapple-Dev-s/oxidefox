@@ -595,6 +595,42 @@ pub const SEARCH_SHORTCUTS: &[(&str, &str, &str)] = &[
 ];
 
 /// A `SearchEngines.Add` policy entry.
+/// Percent-encode a search query for a URL (UTF-8; letters, digits and
+/// `-._~` kept as they are, a space as `%20`).
+pub fn encode_query(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    for byte in query.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// The address to open for `words` typed after `oxidefox search`: an
+/// `@alias` among them ([`SEARCH_SHORTCUTS`]) picks that engine, otherwise
+/// `default_template` (a URL with `{q}` or `{searchTerms}`) is used.
+pub fn search_address(words: &[String], default_template: &str) -> String {
+    let alias = words.iter().find_map(|w| {
+        SEARCH_SHORTCUTS
+            .iter()
+            .find(|(_, a, _)| a.eq_ignore_ascii_case(w))
+    });
+    let query: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|w| alias.map_or(true, |(_, a, _)| !a.eq_ignore_ascii_case(w)))
+        .collect();
+    let encoded = encode_query(&query.join(" "));
+    let template = alias.map_or(default_template, |(_, _, url)| url);
+    template
+        .replace("{searchTerms}", &encoded)
+        .replace("{q}", &encoded)
+}
+
 fn search_engine_entry(name: &str, url: &str, alias: Option<&str>) -> Json {
     let origin: String = url.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
     let mut pairs = vec![
@@ -1666,6 +1702,21 @@ mod tests {
         ] {
             assert!(text.contains(name), "{name}");
         }
+    }
+
+    #[test]
+    fn terminal_searches_pick_an_alias_anywhere_and_encode_the_query() {
+        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        let ddg = "https://duckduckgo.com/?q={q}";
+        assert_eq!(
+            search_address(&words(&["café", "&", "crème"]), ddg),
+            "https://duckduckgo.com/?q=caf%C3%A9%20%26%20cr%C3%A8me"
+        );
+        assert_eq!(
+            search_address(&words(&["tokio", "spawn", "@GH"]), ddg),
+            "https://github.com/search?type=code&q=tokio%20spawn"
+        );
+        assert_eq!(encode_query("a-b_c.d~e/f"), "a-b_c.d~e%2Ff");
     }
 
     #[test]

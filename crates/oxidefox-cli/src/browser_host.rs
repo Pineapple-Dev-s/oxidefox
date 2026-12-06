@@ -855,6 +855,7 @@ impl HostMethods for BrowserHost {
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
             "browser.tor.get" => Ok(tor_state()),
+            "browser.presets.get" => Ok(presets_json()),
             "browser.agent.log" => self.agent_log(params),
             "browser.agent.log.get" => self.agent_log_get(params),
             "browser.agent.log.clear" => Ok(Json::obj(vec![(
@@ -875,6 +876,27 @@ impl HostMethods for BrowserHost {
             _ => return None,
         })
     }
+}
+
+/// `browser.presets.get`: the settings presets (`config::PRESETS`, the one
+/// source), each `{ name, about, values }` with typed values, so the
+/// settings page fills its form and saves through `browser.config.set`.
+fn presets_json() -> Json {
+    let presets = config::PRESETS
+        .iter()
+        .map(|(name, about, values)| {
+            let values = values
+                .iter()
+                .map(|(key, raw)| (*key, config::value_from_cli(key, raw)))
+                .collect();
+            Json::obj(vec![
+                ("name", Json::String((*name).into())),
+                ("about", Json::String((*about).into())),
+                ("values", Json::obj(values)),
+            ])
+        })
+        .collect();
+    Json::obj(vec![("presets", Json::Array(presets))])
 }
 
 /// `browser.tor.get`: whether the official Tor Browser is installed.
@@ -1084,6 +1106,33 @@ mod tests {
             }
         }
         assert!(count >= 25, "{count}");
+    }
+
+    #[test]
+    fn presets_are_served_typed_and_accepted_by_config_set() {
+        let (host, dir) = host("presets");
+        let got = host
+            .call("browser.presets.get", &Json::Null)
+            .unwrap()
+            .unwrap();
+        let Some(Json::Array(presets)) = got.get("presets") else {
+            panic!("presets: {got}");
+        };
+        assert_eq!(presets.len(), config::PRESETS.len());
+        let dev = presets
+            .iter()
+            .find(|p| p["name"] == Json::String("dev".into()))
+            .unwrap();
+        assert_eq!(dev["values"]["full_urls"], Json::Bool(true));
+        assert_eq!(dev["values"]["privacy"], Json::String("strict".into()));
+        for preset in presets {
+            let values = preset["values"].clone();
+            let set = host
+                .call("browser.config.set", &Json::obj(vec![("values", values)]))
+                .unwrap();
+            assert!(set.is_ok(), "{}", preset["name"]);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

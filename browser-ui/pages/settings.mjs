@@ -351,7 +351,7 @@ function render(lang) {
       label.append(problem);
       row.append(label, c.el);
       into.append(row);
-      fields.push({ ...field, row, read: c.read, problem });
+      fields.push({ ...field, row, read: c.read, write: c.write, problem });
     }
     form.append(set);
   }
@@ -845,6 +845,8 @@ async function systemSection() {
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
+  const presets = await presetsRow();
+  if (presets) rows.unshift(presets);
   rows.push(await memoryRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
@@ -866,6 +868,49 @@ async function memoryRow() {
     small.textContent = memoryLine(u, h, document.documentElement.lang === "fr" ? "fr" : "en");
     button.disabled = false;
   });
+  return row;
+}
+
+/**
+ * Presets served by the launcher (`browser.presets.get`): one button each
+ * fills the form; saving goes through the usual checks (a weaker value is
+ * confirmed), so a preset never writes anything by itself.
+ */
+async function presetsRow() {
+  const got = await rpc("browser.presets.get").catch(() => null);
+  const presets = Array.isArray(got?.presets) ? got.presets : [];
+  if (presets.length === 0) return null;
+  const row = document.createElement("div");
+  row.className = "row";
+  row.dataset.key = "presets préréglages profil dev quotidien daily paranoid";
+  const label = document.createElement("label");
+  label.textContent = L.presets;
+  const small = document.createElement("small");
+  small.textContent = L.presetsHint;
+  label.append(small);
+  const buttons = document.createElement("span");
+  buttons.className = "buttons";
+  for (const preset of presets) {
+    const name = L.presetNames?.[preset.name] ?? preset.name;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "inline";
+    button.id = `preset-${preset.name}`;
+    button.textContent = name;
+    button.title = L.presetAbout?.[preset.name] ?? preset.about ?? "";
+    button.addEventListener("click", () => {
+      for (const [key, value] of Object.entries(preset.values ?? {})) {
+        const field = fields.find((f) => f.key === key);
+        if (!field?.write) continue;
+        field.write(value);
+        field.row.querySelector("input, select, textarea")?.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      refreshState();
+      banner(L.presetLoaded(name), "ok");
+    });
+    buttons.append(button);
+  }
+  row.append(label, buttons);
   return row;
 }
 

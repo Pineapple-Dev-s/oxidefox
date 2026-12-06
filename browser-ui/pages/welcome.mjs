@@ -4,7 +4,7 @@
 // is stored locally and applies at once.
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
+import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, blockerChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -64,6 +64,8 @@ async function main() {
     ["search-title", "search"],
     ["language-title", "language"],
     ["privacy-title", "privacy"],
+    ["blocker-title", "blocker"],
+    ["profiles-tip", "profilesTip"],
     ["start-title", "start"],
     ["default-title", "defaultBrowser"],
     ["make-default", "makeDefault"],
@@ -86,6 +88,7 @@ async function main() {
     search: typeof current.search === "string" ? current.search : "",
     language: typeof current.language === "string" ? current.language : "",
     privacy: typeof current.privacy === "string" ? current.privacy : "",
+    blocker: typeof current.blocker === "string" ? current.blocker : "",
   };
   preview(choice.theme, choice.accent);
 
@@ -120,6 +123,12 @@ async function main() {
     if (levels.length > 0) {
       $("privacy-card").hidden = false;
       radioGroup($("privacy-levels"), levels, choice.privacy, (p) => (choice.privacy = p));
+      const blockers = blockerChoices(snapshot, lang);
+      if (blockers.length > 0) {
+        $("blocker-title").hidden = false;
+        $("blocker-levels").hidden = false;
+        radioGroup($("blocker-levels"), blockers, choice.blocker, (b) => (choice.blocker = b));
+      }
     }
     const engines = searchChoices(snapshot);
     if (engines.length > 0) {

@@ -41,10 +41,19 @@ jobs:
 
       - name: Clippy (every warning is an error)
         run: |
-          if ! cargo clippy --workspace --all-targets --offline -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; then
+          if ! cargo clippy --workspace --all-targets --offline --message-format=short -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; then
             cat "$RUNNER_TEMP/clippy.log"
-            summary=$(grep -E -A4 "^(error|warning)" "$RUNNER_TEMP/clippy.log" | head -150 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Clippy::${summary}"
+            # One annotation per finding (the first 9), then one counting
+            # each kind of finding, so the result reads without the job log.
+            grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: (warning|error)' "$RUNNER_TEMP/clippy.log" | sort -u > "$RUNNER_TEMP/clippy.short" || true
+            head -9 "$RUNNER_TEMP/clippy.short" | while IFS= read -r line; do
+              file=${line%%:*}; rest=${line#*:}; lineno=${rest%%:*}
+              echo "::error file=${file},line=${lineno},title=Clippy::${line#*: }"
+            done
+            counts=$(sed -E 's/^[^ ]+ (warning|error): //; s/`[^`]*`/_/g' "$RUNNER_TEMP/clippy.short" | sort | uniq -c | sort -rn | head -40 | tr '\n' ';')
+            total=$(wc -l < "$RUNNER_TEMP/clippy.short")
+            echo "::error title=Clippy summary::${total} findings. Per lint: ${counts}"
+            if [ "$total" = "0" ]; then echo "::error title=Clippy output::$(head -c 3000 "$RUNNER_TEMP/clippy.log" | tr '\n' ' ')"; fi
             exit 1
           fi
 

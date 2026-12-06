@@ -254,6 +254,14 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   off even when a Windows tool asks for it (screen-reader users should pick
   `saver`) and no interface animations.
 
+With `saver` and `extreme`, a bundled engine also gets the **memory
+trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig
+script the launcher writes next to the engine, which runs Gecko's *Minimize
+memory usage* 120 s after the start (uBlock Origin's lists are compiled by
+then) and after 5 minutes of inactivity, at most every 10 minutes. CI
+measured what such a pass gives back with every tab loaded: 20 mixed tabs
+from 2,439 MB to 1,964 MB (Linux PSS). No tab is unloaded.
+
 `tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the
 pinned ones, those playing sound or those sharing the camera, microphone or

@@ -1110,6 +1110,11 @@ fn run_engine_once(
                     Err(err) => log(&format!("warning: {err}; admin policies ignored")),
                 }
             }
+            match crate::autoconfig::sync(&dir, &config.memory) {
+                Ok(true) => log("memory trimmer: on (minimize memory after the start and when idle; no tab unloaded)"),
+                Ok(false) => {}
+                Err(err) => log(&format!("warning: memory trimmer not written ({err})")),
+            }
             let written = fs::create_dir_all(dir.join("distribution"))
                 .and_then(|_| fs::write(&target, policies));
             match written {

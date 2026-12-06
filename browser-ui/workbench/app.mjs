@@ -50,17 +50,18 @@ const NEWS = [
 ];
 /**
  * Memory measured by CI (Linux x64, real OxideFox build, proportional set
- * size of the whole process tree, every tab awake), commit 6abdd3b.
+ * size of the whole process tree, every tab awake), commits 6abdd3b and 77b5a43.
  */
 const MEMORY = {
-  source: "CI · Linux x64 · commit 6abdd3b · PSS of all processes",
+  source: "CI · Linux x64 · commits 6abdd3b and 77b5a43 · PSS of all processes",
   rows: [
     ["6 everyday sites, standard", "968 MB"],
     ["6 sites, memory saver", "926 MB"],
     ["6 sites, saver + uBlock Origin (Maximum lists)", "1,358 MB"],
     ["20 mixed tabs (the reference), saver + uBlock Origin", "2,305 MB"],
+    ["the same 20 tabs after one Minimize memory pass, all still loaded", "1,964 MB"],
   ],
-  note: "Above the 1 GB target: most of it is the sites themselves (video, web apps). Tabs are never unloaded, so the figure grows with what the pages do.",
+  note: "Above the 1 GB target: most of it is the sites themselves (video, web apps). Tabs are never unloaded, so the figure grows with what the pages do; since 0.9 the launcher runs that Minimize pass by itself after the start and when you are idle.",
 };
 /** Where OxideFox stands next to other browsers, without marketing. */
 const COMPARE = [

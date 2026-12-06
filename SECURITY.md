@@ -50,6 +50,12 @@ What OxideFox defends against, and what it does not:
 ## Hardening posture
 
 - **Zero telemetry, zero studies, zero Pocket, zero ads** by policy.
+- With `memory: saver` (the default) or `extreme`, the launcher of a bundled
+  engine writes a Gecko AutoConfig script (`gecko/oxidefox.cfg`, enabled from
+  `gecko/defaults/pref/oxidefox-autoconfig.js`) at every start. It runs with
+  chrome privileges and only calls *Minimize memory usage* (after the start
+  and when you are idle); `memory: standard` removes both files. Anyone who
+  can write the engine folder could already replace the engine itself.
 - The daemon binds to the loopback interface only (`--bind` rejects any
   non-loopback address) and trusts no caller identity.
 - Its WebSocket and HTTP endpoints refuse a non-loopback `Host` with `421`

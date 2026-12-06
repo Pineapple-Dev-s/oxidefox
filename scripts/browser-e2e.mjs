@@ -383,6 +383,9 @@ return {
   cookies: read("network.cookie.cookieBehavior"),
   fingerprinting: read("privacy.fingerprintingProtection"),
   memoryCache: read("browser.cache.memory.capacity"),
+  // The launcher's memory trimmer (AutoConfig, memory saver/extreme).
+  autoconfig: read("oxidefox.autoconfig"),
+  trims: read("oxidefox.memory.trims"),
 };
 `;
 
@@ -533,6 +536,7 @@ if (marionettePort) launchArgs.push("--marionette", "--remote-allow-system-acces
 launchArgs.push("about:blank");
 
 console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);
+const launchedAt = Date.now();
 const child = spawn(launcher, launchArgs, {
   stdio: ["ignore", "inherit", "inherit"],
   detached: process.platform !== "win32",
@@ -624,6 +628,14 @@ try {
         const usage = treeMemory(child.pid);
         const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}`;
         console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
+        // The reference workload also waits for the launcher's automatic
+        // trim (AutoConfig, 120 s after the start), every tab still loaded.
+        if (workload === MIXED_20) {
+          const due = launchedAt + 140000 - Date.now();
+          if (due > 0) await new Promise((r) => setTimeout(r, due));
+          const trims = await chromeScript('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.memory.trims", -1);').catch(() => -1);
+          console.log(`browser-e2e: memory-bench ${label} after the automatic trim (${trims} passes), all awake ${JSON.stringify(treeMemory(child.pid))}`);
+        }
         // Every tab still awake, after Gecko's "Minimize memory usage"
         // (about:memory): what a heap-minimize pass could give back.
         const minimized = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);

@@ -25,6 +25,7 @@
 
 pub mod agent_log;
 pub mod ai;
+pub mod autoconfig;
 pub mod backup;
 pub mod browser_host;
 pub mod config;

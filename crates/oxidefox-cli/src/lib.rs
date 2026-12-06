@@ -22,6 +22,7 @@
 //! - [`term`] — terminal colours (`NO_COLOR` turns them off).
 //! - [`tor`] — hands `.onion` addresses to the official Tor Browser.
 //! - [`agent_log`] — the bounded log of AI-agent actions.
+//! - [`links`] — on-demand dead-bookmark and extension-update checks.
 
 pub mod agent_bridge;
 pub mod agent_log;
@@ -37,6 +38,7 @@ pub mod engine_check;
 pub mod firefox_import;
 pub mod install;
 pub mod launch;
+pub mod links;
 pub mod memory;
 pub mod netcheck;
 pub mod personalize;

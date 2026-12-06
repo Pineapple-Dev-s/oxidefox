@@ -29,6 +29,8 @@ shows them).
 | Network check | `dns.quad9.net`, `addons.mozilla.org`, `api.github.com` | only when you run `oxidefox doctor` or press *Check* in Settings > System | a TCP connection to port 443 of each, closed at once (nothing is sent), to tell offline from a blocked server | do not run it |
 | Firefox Sync | `accounts.firefox.com` and `sync.services.mozilla.com`, or your own token server | only with `sync` set to `mozilla` or a URL (off by default) | bookmarks, history, passwords and open tabs, end-to-end encrypted with a key only your devices know | `config set sync off` (the default) |
 | Breach alerts | `firefox.settings.services.mozilla.com` (with the other remote settings) | with remote settings | the list of known website breaches; about:logins compares it with your saved logins on the computer | — (nothing about your logins is sent) |
+| Dead-bookmark check | the bookmarked sites (one-byte requests) | only when you press *Check links* in the Library panel | find bookmarks that no longer answer | do not press it |
+| Extension check | `addons.mozilla.org` (the ids of your extensions) | only when you press *Check extensions* in the Library panel | when each extension was last updated | do not press it |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage

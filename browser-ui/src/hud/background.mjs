@@ -20,6 +20,7 @@ import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, i
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
+import { LIBRARY_KEYS, addToReadingList, savableUrl } from "./library-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -498,6 +499,25 @@ export function createBackground(browser, deps = {}) {
         if (found?.kind !== "search") return fail("Type @keyword or !bang followed by your search (? lists the engines).");
         const created = await browser.tabs.create({ url: found.url, ...(tab?.index != null ? { index: tab.index + 1 } : {}) });
         return ok({ command: id, engine: found.name, openedTab: created?.id ?? null });
+      }
+      case "open-library": {
+        // The sidebar scrolls to the Library when it opens.
+        await browser.storage.local.set({ [KEYS.panel]: "library" });
+        let opened = false;
+        try {
+          await browser.sidebarAction.open();
+          opened = true;
+        } catch {
+          // Only allowed from a user gesture; the sidebar shows it next time.
+        }
+        return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+      }
+      case "read-later": {
+        if (!savableUrl(tab?.url)) return fail("only web pages and files go to the reading list");
+        const key = LIBRARY_KEYS.reading;
+        const saved = (await browser.storage.local.get(key))?.[key] ?? [];
+        await browser.storage.local.set({ [key]: addToReadingList(saved, tab, (deps.now ?? Date.now)()) });
+        return ok({ command: id, hint: `Added to the reading list: ${tab.title || tab.url}` });
       }
       case "open-local": {
         // A local search result: switch to the open tab, or open the

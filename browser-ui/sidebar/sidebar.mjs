@@ -18,6 +18,7 @@ import { createZenChrome } from "../src/capabilities/m15-vertical-zen-chrome/ind
 import { analyzeImageData, renderOverlay } from "../src/capabilities/m04-onion-skin-split/index.mjs";
 import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
 import { mountAssistant } from "./assistant.mjs";
+import { mountLibrary } from "./library.mjs";
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -28,6 +29,7 @@ let lastOutput = null;
 
 // --- AI assistant -------------------------------------------------------------
 const assistant = mountAssistant($("#panel-ai"), { send, lang: navigator.language });
+mountLibrary($("#panel-library"), { send, browser });
 assistant.refresh();
 
 /**

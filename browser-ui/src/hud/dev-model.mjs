@@ -29,6 +29,8 @@ export const HUD_COMMANDS = Object.freeze(
     ["open-help", "Open Help", "browser"],
     ["search-with", "Search With… (@keyword or !bang)", "browser"],
     ["copy-page-markdown", "Copy Page as Markdown", "browser"],
+    ["read-later", "Read Later (add this tab to the reading list)", "browser"],
+    ["open-library", "Open Library (reading list, sessions, bookmarks, extensions)", "browser"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 

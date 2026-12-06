@@ -1285,6 +1285,8 @@ impl BrowserHost {
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
             "browser.page.open" => self.open_page(params),
+            "browser.links.check" => crate::links::check(params),
+            "browser.extensions.info" => crate::links::extensions_info(params),
             "browser.tor.get" => Ok(tor_state()),
             "browser.network.check" => Ok(crate::netcheck::to_json(&crate::netcheck::run())),
             "browser.presets.get" => Ok(presets_json()),

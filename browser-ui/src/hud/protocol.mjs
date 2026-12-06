@@ -138,6 +138,8 @@ export const PLAN = Object.freeze({
   "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
   "search-with": { where: WHERE.BACKGROUND, slot: "m11" },
   "copy-page-markdown": { where: WHERE.BACKGROUND, slot: "m10" },
+  "read-later": { where: WHERE.BACKGROUND, slot: "m11" },
+  "open-library": { where: WHERE.BACKGROUND, slot: "m15" },
   // A local search result picked in the command bar (not listed itself).
   "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },

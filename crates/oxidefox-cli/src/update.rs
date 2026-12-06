@@ -458,7 +458,7 @@ pub fn update_dir(data_dir: &Path) -> PathBuf {
 /// A system tool: on Windows the copy in `%SystemRoot%\System32` (Git for
 /// Windows ships a GNU `tar` that cannot read `.zip`), started without a
 /// console window since the launcher is a GUI program.
-fn system_tool(name: &str) -> Command {
+pub(crate) fn system_tool(name: &str) -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

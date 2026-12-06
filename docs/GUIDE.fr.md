@@ -234,6 +234,12 @@ réglages vous le demande.
   les ports publiés par Docker rejoignent le radar des serveurs. Alt+K →
   *Docker Containers* donne le résumé. Tout est en lecture seule, et Docker
   ou Git absent donne un message, jamais un blocage (3 secondes au plus).
+- **Bibliothèque** (barre latérale, ou Alt+K → *Open Library*) : liste
+  « à lire plus tard » (Alt+K → *Read Later* ajoute l'onglet), sessions
+  nommées (enregistrer la fenêtre, la rouvrir plus tard), favoris en double
+  et favoris morts (*Check links*, seulement quand vous appuyez), et
+  extensions sans mise à jour depuis plus d'un an ou installées hors
+  addons.mozilla.org, avec un bouton pour les couper dans ce profil.
 - **Retrouver un onglet ou une page** : Alt+K puis `#` suivi de quelques
   mots (`#facture edf`) cherche dans les onglets ouverts, les marque-pages
   et l'historique, sans rien envoyer en ligne ; Entrée bascule sur l'onglet

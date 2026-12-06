@@ -147,7 +147,7 @@ pub fn parse_px(value: &str) -> Option<f64> {
 /// The primary family of a `font-family` list, unquoted.
 pub fn primary_family(value: &str) -> Option<String> {
     let first = value.split(',').next()?.trim();
-    let unquoted = first.trim_matches(|c| c == '"' || c == '\'').trim();
+    let unquoted = first.trim_matches(['"', '\'']).trim();
     (!unquoted.is_empty()).then(|| unquoted.to_string())
 }
 
@@ -286,7 +286,7 @@ fn pick_max<F: Fn(&Cluster) -> f64>(clusters: &[Cluster], key: F) -> Option<usiz
     best
 }
 
-fn assign_roles(clusters: &mut Vec<Cluster>) {
+fn assign_roles(clusters: &mut [Cluster]) {
     if let Some(i) = pick_max(clusters, |c| c.bg_weight) {
         clusters[i].role = "background".into();
     }

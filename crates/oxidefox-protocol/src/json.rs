@@ -378,7 +378,7 @@ impl std::ops::Index<&str> for Json {
         match self {
             Json::Object(map) => map
                 .get(key)
-                .expect(format!("json object missing key '{}'", key).as_str()),
+                .unwrap_or_else(|| panic!("json object missing key '{}'", key)),
             _ => panic!("cannot index non-object json value with '{}'", key),
         }
     }

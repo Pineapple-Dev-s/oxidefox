@@ -227,8 +227,7 @@ pub fn parse_df_free(text: &str) -> Option<u64> {
 pub fn parse_dir_free(text: &str) -> Option<u64> {
     let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
     line.split(|c: char| !c.is_ascii_digit())
-        .filter(|t| !t.is_empty())
-        .next_back()?
+        .rfind(|t| !t.is_empty())?
         .parse()
         .ok()
 }

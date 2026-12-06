@@ -12,8 +12,8 @@
 //! 2. **Loops.** Callbacks are deduplicated by identity per frame; a callback
 //!    that runs in at least two frames is a loop, and more than one loop
 //!    means competing RAF loops (`multiRaf`).
-//! 3. **GPU.** Contexts report their backend (`WebGPU` > `WebGL2` > `WebGL`
-//!    > `none`) and programs. Every shader is summarized (language, lines,
+//! 3. **GPU.** Contexts report their backend (in order of preference:
+//!    `WebGPU`, `WebGL2`, `WebGL`, `none`) and programs. Every shader is summarized (language, lines,
 //!    FNV-1a hash, uniforms, WGSL entry points) and the dump is capped.
 
 use std::collections::HashMap;
@@ -193,8 +193,11 @@ fn wgsl_words(source: &str) -> Vec<(String, bool)> {
     words
 }
 
+/// `(kind, name)` pairs, as listed by [`wgsl_summary`].
+pub type NamePairs = Vec<(String, String)>;
+
 /// WGSL entry points as `(stage, name)` and `var<uniform>` bindings.
-pub fn wgsl_summary(source: &str) -> (Vec<(String, String)>, Vec<(String, String)>) {
+pub fn wgsl_summary(source: &str) -> (NamePairs, NamePairs) {
     let words = wgsl_words(source);
     let mut entries = Vec::new();
     let mut uniforms = Vec::new();

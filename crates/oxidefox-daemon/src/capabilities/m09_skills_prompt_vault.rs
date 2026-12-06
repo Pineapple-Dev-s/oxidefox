@@ -1192,13 +1192,10 @@ mod tests {
         ]);
         let out = lookup(&params);
         assert_eq!(out["entries"], Json::Number(16.0));
-        assert_eq!(
-            out["entry"]["body"]
-                .as_string()
-                .unwrap()
-                .starts_with("---\nname: oxidefox-design-system"),
-            true
-        );
+        assert!(out["entry"]["body"]
+            .as_string()
+            .unwrap()
+            .starts_with("---\nname: oxidefox-design-system"));
         let warnings = out["warnings"].as_array().unwrap();
         assert_eq!(warnings.len(), 2);
         let mine = run(

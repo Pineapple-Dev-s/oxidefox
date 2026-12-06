@@ -399,8 +399,7 @@ pub fn plan(params: &Json) -> Json {
     let gutters = GUTTER * (viewports.len() as f64 - 1.0);
     let scale = (((canvas_w - gutters) / sum_w)
         .min(canvas_h / f64::from(max_h))
-        .min(1.0)
-        .max(0.0001)
+        .clamp(0.0001, 1.0)
         * 10_000.0)
         .floor()
         / 10_000.0;

@@ -268,11 +268,9 @@ pub fn resample(img: &Image, tw: usize, th: usize) -> Image {
                 }
             }
             let count = ((y1 - y0) * (x1 - x0)) as u64;
-            let mut out = [0u8; 4];
-            for c in 0..4 {
-                out[c] = ((sum[c] + count / 2) / count) as u8;
-            }
-            px.push(out);
+            px.push(std::array::from_fn(|c| {
+                ((sum[c] + count / 2) / count) as u8
+            }));
         }
     }
     Image {
@@ -330,11 +328,7 @@ fn shrink(img: &Image, k: usize) -> Image {
 /// Composite over white.
 fn over_white(p: [u8; 4]) -> [u32; 3] {
     let a = u32::from(p[3]);
-    let mut out = [0u32; 3];
-    for c in 0..3 {
-        out[c] = (u32::from(p[c]) * a + 255 * (255 - a) + 127) / 255;
-    }
-    out
+    std::array::from_fn(|c| (u32::from(p[c]) * a + 255 * (255 - a) + 127) / 255)
 }
 
 /// Per-pixel state: `None` ignored (transparent), `Some(changed)` otherwise.
@@ -435,11 +429,11 @@ fn grid(mask: &[Option<bool>], w: usize, h: usize) -> Json {
                     }
                 }
             }
-            line.push(if compared == 0 {
-                Json::Null
-            } else {
-                Json::Number(((changed * 100 + compared / 2) / compared) as f64)
-            });
+            line.push(
+                (changed * 100 + compared / 2)
+                    .checked_div(compared)
+                    .map_or(Json::Null, |percent| Json::Number(percent as f64)),
+            );
         }
         out.push(Json::Array(line));
     }

@@ -1069,7 +1069,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                     "engineAgeDays",
                     engine
                         .dir()
-                        .and_then(|dir| crate::backup::engine_age(dir))
+                        .and_then(crate::backup::engine_age)
                         .map_or(Json::Null, |days| Json::Number(days as f64)),
                 ),
                 ("bundled", Json::Bool(engine.bundled)),

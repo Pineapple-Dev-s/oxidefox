@@ -338,10 +338,13 @@ pub fn redact_url(url: &str) -> String {
     format!("{}{query}{}", &url[..=q], &url[end..])
 }
 
+/// `(name, value)` pairs: attributes or computed styles.
+pub type Attributes = Vec<(String, String)>;
+
 /// Redact sensitive attribute values, and credentials in the query of
 /// address attributes (`href`, `src`…). Returns the redacted list and the
 /// names.
-pub fn redact_attributes(attrs: &[(String, String)]) -> (Vec<(String, String)>, Vec<String>) {
+pub fn redact_attributes(attrs: &[(String, String)]) -> (Attributes, Vec<String>) {
     let mut redacted = Vec::new();
     let out = attrs
         .iter()
@@ -366,7 +369,7 @@ pub fn redact_attributes(attrs: &[(String, String)]) -> (Vec<(String, String)>, 
 /// Order computed styles by priority, drop neutral non-priority values, and
 /// cap the result. Returns the kept list and the number of meaningful entries
 /// before capping.
-pub fn cap_computed(computed: &[(String, String)]) -> (Vec<(String, String)>, usize) {
+pub fn cap_computed(computed: &[(String, String)]) -> (Attributes, usize) {
     let mut kept: Vec<(String, String)> = Vec::new();
     for prop in PRIORITY_PROPS {
         if let Some((k, v)) = computed.iter().find(|(k, _)| k == prop) {

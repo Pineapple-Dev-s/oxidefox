@@ -22,6 +22,23 @@ import { h, append, esc, card, tiles, jsonHtml, copyButton } from "./ui.mjs";
 import { demos } from "./demos.mjs";
 
 const REPO = "https://github.com/Pineapple-Dev-s/oxidefox";
+/** Always the newest release's page (GitHub redirects to it). */
+const LATEST = `${REPO}/releases/latest`;
+/** `PARITY_CASES.length` in `browser-ui/tests/parity-cases.mjs` (a test keeps it in step). */
+const PARITY_CASE_COUNT = 80;
+/** The newest release's highlights, shown on the overview. */
+const NEWS = [
+  ["0.9", "Command bar searches (? lists the 36 @ engines and the bangs), !all federated search, a Protection card and a lowered-protection banner, per-site agent permissions, page-as-Markdown for agents, per-process memory, update notices that flag security fixes."],
+  ["0.8", "Strict protection by default (built to keep Google and GitHub signed in), the Maximum uBlock Origin lists, DNS over HTTPS with Quad9, tabs never unloaded, supervised AI agents with prompt-injection checks, Tor Browser hand-off."],
+];
+/** What OxideFox does not claim, said plainly. */
+const NOT_PROMISED = [
+  "Zero viruses or zero tracking: it blocks a lot (uBlock Origin, strict tracking protection, Quad9), not everything.",
+  "Anonymity: Tor hand-off opens pages in the official Tor Browser, a separate program; OxideFox itself is not Tor.",
+  "A memory figure: the goal is under 1 GB for 20 mixed tabs, but the result depends on the sites, so it is a target, not a promise.",
+  "Signed executables yet: preview builds are unsigned, so Windows SmartScreen may warn the first time.",
+  "Its own Gecko build: the engine is Mozilla's unbranded build, hardened by prefs and policies.",
+];
 const ids = [...slotIds];
 const $ = (sel) => document.querySelector(sel);
 
@@ -389,10 +406,23 @@ function renderOverview() {
     ),
     tiles([
       { label: "capability slots", value: `${ids.length}`, tone: "ok" },
-      { label: "Rust ↔ JS parity cases", value: "69", tone: "ok" },
+      { label: "Rust ↔ JS parity cases", value: `${PARITY_CASE_COUNT}`, tone: "ok" },
       { label: "external dependencies", value: "0", tone: "ok" },
       { label: "network calls", value: "0", tone: "ok" },
     ]),
+    card(
+      "Download OxideFox",
+      h("p", { class: "hint" }, "The standalone browser for Windows (and Linux): unzip, double-click OxideFox. The engine, the HUD and the daemon are included; your data stay on your PC."),
+      h(
+        "div",
+        { class: "row" },
+        h("a", { class: "btn", href: LATEST, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Latest release →"),
+        h("a", { class: "btn ghost", href: `${REPO}/blob/main/docs/GUIDE.fr.md`, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Guide (français)"),
+      ),
+      h("pre", { class: "code" }, ["scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/packaging/scoop/oxidefox.json", "winget install --manifest packaging\\winget"].join("\n")),
+    ),
+    card("What's new", h("table", { class: "t" }, NEWS.map(([v, text]) => h("tr", {}, h("td", {}, h("b", {}, v)), h("td", {}, text))))),
+    card("What OxideFox does not promise", h("ul", {}, NOT_PROMISED.map((line) => h("li", { class: "hint" }, line)))),
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => go("m01") }, "Start with m01 →"), h("button", { class: "btn ghost", type: "button", onclick: openBar }, "Open the command bar ⌘K"), h("a", { class: "btn ghost", href: REPO, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Source on GitHub")),
     h("h3", { class: "pix-label", style: { margin: "24px 0 10px" } }, "THE 15 SLOTS — headline numbers from each executeSample, computed live"),
     grid,

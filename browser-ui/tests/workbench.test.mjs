@@ -88,3 +88,13 @@ test("the demo fixture is valid JSON with a secret to redact", () => {
   assert.ok(Array.isArray(users.data) && users.data.length > 0);
   assert.equal(typeof users.token, "string");
 });
+
+test("the overview's parity count and keyword count follow the real lists", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { PARITY_CASES } = await import("./parity-cases.mjs");
+  const { KEYWORDS } = await import("../src/hud/start-model.mjs");
+  const app = readFileSync(new URL("../workbench/app.mjs", import.meta.url), "utf8");
+  assert.match(app, new RegExp(`const PARITY_CASE_COUNT = ${PARITY_CASES.length};`));
+  assert.match(app, new RegExp(`the ${Object.keys(KEYWORDS).length} @ engines`));
+  assert.match(app, /releases\/latest/);
+});

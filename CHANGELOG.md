@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Site:** the workbench overview has a download card (latest release, scoop and winget lines, the French guide), the newest release highlights, an honest *What OxideFox does not promise* list, and a parity count kept in step with the tests.
 - **Page as Markdown:** Alt+K > *Copy Page as Markdown* copies the main content (headings, lists, links, code, quotes, tables) for an AI agent or a note; hidden text, scripts, forms, menus and footers are left out and tokens in links are masked; capped at 60,000 characters.
 - **JS lint:** `scripts/lint-js.mjs` (no dependency, part of `verify.sh`) requires JSDoc on every export and forbids `eval`, HTML injection (`innerHTML =`) and `console.log` in the browser UI; the 17 exports that lacked documentation now have it.
 - **Downloads ask first:** a file type seen for the first time (a program, a script) asks whether to open or save it (`browser.download.always_ask_before_handling_new_types`). Tests cover a `.onion` tab without history (it closes) and the French and English Tor Browser notice.

@@ -344,6 +344,26 @@ jobs:
           run --memory saver --adblock on --blocker standard
           run --memory extreme --adblock on
           run --memory saver --adblock on --workload mixed20
+          # Cold then warm start on the same profile: the second launch finds
+          # uBlock's lists compiled and the caches filled.
+          prof=$(mktemp -d)
+          run --memory saver --adblock on --profile-dir "$prof/p" --run-label "1st launch"
+          run --memory saver --adblock on --profile-dir "$prof/p" --run-label "2nd launch"
+          # Other browsers on the same sites, measured the same way.
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
+          if [ -n "$chrome" ]; then
+            node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome 2>&1 | tee -a bench.log || true
+            node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome --workload mixed20 2>&1 | tee -a bench.log || true
+          fi
+          if curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg; then
+            sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+            echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 && sudo apt-get install -y -qq brave-browser > /dev/null 2>&1 || true
+          fi
+          if command -v brave-browser > /dev/null; then
+            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave 2>&1 | tee -a bench.log || true
+            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --workload mixed20 2>&1 | tee -a bench.log || true
+          fi
           summary=$(grep -E "memory-bench|failed" bench.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=memory-bench ${{ matrix.target }}::$summary"
           grep -E "memory-bench" bench.log > memory-bench.txt || true

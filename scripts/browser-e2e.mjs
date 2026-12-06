@@ -37,6 +37,12 @@
  * `--workload mixed20` opens the reference scenario instead: twenty tabs
  * mixing development (docs, repositories, registries) and everyday sites
  * (news, video, maps, a sign-in page), all kept loaded.
+ * `--profile-dir <dir>` keeps the profile in `<dir>` and leaves it there,
+ * so a second run measures a warm start (uBlock's lists already compiled,
+ * caches filled); `--run-label <text>` tags its lines ("2nd launch").
+ * `--compare <chromium binary> [--compare-name Chrome]` measures another
+ * Chromium-based browser (Chrome, Brave) on the same workload, headless,
+ * the same way, for a like-for-like comparison (Linux).
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -104,7 +110,34 @@ const MIXED_20 = [
   "https://hub.docker.com/_/postgres",
 ];
 const workload = opt("workload", "six") === "mixed20" ? MIXED_20 : BENCH_SITES;
-if (!launcher) {
+
+/**
+ * An HTTP request to a local DevTools endpoint; resolves to the parsed JSON
+ * answer, or null.
+ * @param {number} port
+ * @param {string} path
+ * @param {string} [method]
+ */
+const devtoolsRequest = (port, path, method = "GET") =>
+  new Promise((resolve) => {
+    const req = request({ host: "127.0.0.1", port, path, method, timeout: 5000 }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => req.destroy());
+    req.end();
+  });
+
+const compareBinary = opt("compare", null);
+if (!launcher && !compareBinary) {
   console.error("usage: browser-e2e.mjs --launcher <oxidefox> [--gecko <firefox>] [--addon auto|rdp|profile]");
   process.exit(2);
 }
@@ -888,6 +921,39 @@ const health = (port) =>
     req.end();
   });
 
+if (compareBinary) {
+  // Another browser on the same sites: one tab each, 15 s to settle, then
+  // the proportional memory of its process tree.
+  const name = opt("compare-name", "chromium");
+  const port = await freePort();
+  const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  const other = spawn(compareBinary, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-sync", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: "ignore", detached: true });
+  let ready = null;
+  for (let i = 0; i < 60 && !ready; i += 1) {
+    await new Promise((r) => setTimeout(r, 500));
+    ready = await devtoolsRequest(port, "/json/version");
+  }
+  let code = 1;
+  if (ready) {
+    console.log(`browser-e2e: memory-bench ${name} is ${ready.Browser}`);
+    for (const url of workload) await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
+    await new Promise((r) => setTimeout(r, 15000));
+    const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
+    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(treeMemory(other.pid))}`);
+    code = 0;
+  } else {
+    console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
+  }
+  try {
+    process.kill(-other.pid, "SIGTERM");
+  } catch {
+    /* already gone */
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  rmSync(dir, { recursive: true, force: true });
+  process.exit(code);
+}
+
 // The HUD learns a non-default daemon port only from enterprise policies,
 // which a system Firefox does not read from the profile: default to 9477.
 const daemonPort = Number(opt("daemon-port", "9477"));
@@ -903,7 +969,10 @@ const gui = args.includes("--gui");
 const dataHome = gui ? mkdtempSync(join(tmpdir(), "oxidefox-home-")) : null;
 const dataRoot = gui ? join(dataHome, process.platform === "win32" ? "OxideFox" : "oxidefox") : null;
 if (gui) mkdirSync(dataRoot, { recursive: true });
-const profile = gui ? join(dataRoot, "profile") : mkdtempSync(join(tmpdir(), "oxidefox-e2e-"));
+const fixedProfile = gui ? null : opt("profile-dir", null);
+const runLabel = opt("run-label", "");
+if (fixedProfile) mkdirSync(fixedProfile, { recursive: true });
+const profile = gui ? join(dataRoot, "profile") : (fixedProfile ?? mkdtempSync(join(tmpdir(), "oxidefox-e2e-")));
 const configFile = gui ? join(dataRoot, "config.json") : join(profile + "-config.json");
 // A config exercising the personalisation path; Marionette's "recommended
 // prefs" are turned off so the test sees the profile exactly as users do.
@@ -963,6 +1032,8 @@ const stop = () => {
 
 let ok = false;
 let last = null;
+let startupSeconds = null;
+let idleMemory = null;
 const started = Date.now();
 try {
   while (Date.now() - started < timeoutMs) {
@@ -978,6 +1049,7 @@ try {
     }
   }
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  startupSeconds = seconds;
   if (ok) {
     console.log(`browser-e2e: the HUD connected to the daemon from inside Gecko after ${seconds}s`);
     console.log(`browser-e2e: health ${JSON.stringify(last)}`);
@@ -987,6 +1059,7 @@ try {
     // Idle memory once the start-up work has settled (memory: saver).
     await new Promise((r) => setTimeout(r, 3000));
     const memory = treeMemory(child.pid);
+    idleMemory = memory;
     if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
     // Idle CPU: the share of one core the whole tree uses over 10 s with
     // only the start page open (timers, the HUD, the daemon).
@@ -1056,7 +1129,8 @@ try {
         }
         await new Promise((r) => setTimeout(r, 15000));
         const usage = treeMemory(child.pid);
-        const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}`;
+        const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
+        console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
         console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
         // The reference workload also waits for the launcher's automatic
         // trim (AutoConfig, 120 s after the start), every tab still loaded.
@@ -1136,7 +1210,7 @@ try {
         console.error("browser-e2e: no launch.log was written");
       }
     }
-    rmSync(gui ? dataHome : profile, { recursive: true, force: true });
+    if (!fixedProfile) rmSync(gui ? dataHome : profile, { recursive: true, force: true });
     rmSync(configFile, { force: true });
   } catch {
     /* Windows may keep files locked briefly */

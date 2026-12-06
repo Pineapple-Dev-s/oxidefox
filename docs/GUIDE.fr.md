@@ -236,7 +236,8 @@ réglages vous le demande.
   ou Git absent donne un message, jamais un blocage (3 secondes au plus).
 - **Bibliothèque** (barre latérale, ou Alt+K → *Open Library*) : liste
   « à lire plus tard » (Alt+K → *Read Later* ajoute l'onglet), sessions
-  nommées (enregistrer la fenêtre, la rouvrir plus tard), favoris en double
+  nommées (enregistrer la fenêtre, la rouvrir plus tard, ou *Open at
+  start* pour la rouvrir à chaque démarrage avec ses onglets épinglés), favoris en double
   et favoris morts (*Check links*, seulement quand vous appuyez), et
   extensions sans mise à jour depuis plus d'un an ou installées hors
   addons.mozilla.org, avec un bouton pour les couper dans ce profil.

@@ -148,6 +148,31 @@ export function sessionTabs(session) {
 }
 
 /**
+ * The sessions with `name` opened at every browser start (only one at a
+ * time; `null` turns it off).
+ * @param {object[]} sessions
+ * @param {string | null} name
+ * @returns {object[]}
+ */
+export function setStartupSession(sessions, name) {
+  return (sessions ?? []).map((s) => ({ ...s, startup: s.name === name }));
+}
+
+/**
+ * The tabs to open at start: the startup session's tabs that are not open
+ * already (a restored session may have brought them back).
+ * @param {object[]} sessions
+ * @param {{ url?: string }[]} openTabs
+ * @returns {{ url: string, pinned: boolean }[]}
+ */
+export function startupTabs(sessions, openTabs) {
+  const session = (sessions ?? []).find((s) => s.startup);
+  if (!session) return [];
+  const open = new Set((openTabs ?? []).map((t) => bookmarkKey(String(t?.url ?? ""))));
+  return sessionTabs(session).filter((t) => !open.has(bookmarkKey(t.url)));
+}
+
+/**
  * Each extension with what to tell the user: `stale` (no update on AMO for
  * `days`), `unlisted` (not on addons.mozilla.org: installed by hand or by
  * a program) or `ok`. Themes and OxideFox's own extension are left out.

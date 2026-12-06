@@ -20,7 +20,7 @@ import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, i
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
-import { LIBRARY_KEYS, addToReadingList, savableUrl } from "./library-model.mjs";
+import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -1023,8 +1023,24 @@ export function createBackground(browser, deps = {}) {
     return urls;
   }
 
+  /**
+   * Open the session marked "Open at start" (pinned tabs stay pinned),
+   * skipping the tabs a restored session already brought back.
+   * @returns {Promise<number>} tabs opened
+   */
+  async function openStartupSession() {
+    const key = LIBRARY_KEYS.sessions;
+    const sessions = (await browser.storage.local.get(key))?.[key] ?? [];
+    const tabs = startupTabs(sessions, await browser.tabs.query({}));
+    for (const [i, t] of tabs.entries()) await browser.tabs.create({ url: t.url, pinned: t.pinned, active: i === 0 && !t.pinned });
+    return tabs.length;
+  }
+
   /** Wire every listener and start the daemon connection. */
   async function install() {
+    browser.runtime.onStartup?.addListener(() => {
+      openStartupSession().catch(() => 0);
+    });
     browser.runtime.onInstalled?.addListener((details) => {
       maybeWelcome(details).catch(() => false);
       maybeWhatsNew(details).catch(() => false);
@@ -1144,7 +1160,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, localSearch, openStartupSession, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

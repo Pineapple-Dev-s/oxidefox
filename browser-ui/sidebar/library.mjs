@@ -20,6 +20,7 @@ import {
   removeFromReadingList,
   saveSession,
   sessionTabs,
+  setStartupSession,
 } from "../src/hud/library-model.mjs";
 
 /**
@@ -86,11 +87,12 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
               "li",
               {},
               el("b", {}, s.name),
-              el("div", { class: "muted" }, `${s.tabs.length} tabs · ${new Date(s.saved).toLocaleString()}`),
+              el("div", { class: "muted" }, `${s.tabs.length} tabs · ${new Date(s.saved).toLocaleString()}${s.startup ? " · opens at every start" : ""}`),
               el(
                 "div",
                 { class: "row" },
                 el("button", { type: "button", onclick: () => openSession(s) }, "Open in a new window"),
+                el("button", { type: "button", title: "Open these tabs (pinned ones pinned) every time OxideFox starts", onclick: async () => (await store.set({ [LIBRARY_KEYS.sessions]: setStartupSession(await read(LIBRARY_KEYS.sessions), s.startup ? null : s.name) }), paintSessions()) }, s.startup ? "Stop opening at start" : "Open at start"),
                 el("button", { type: "button", onclick: async () => (await store.set({ [LIBRARY_KEYS.sessions]: (await read(LIBRARY_KEYS.sessions)).filter((x) => x.name !== s.name) }), paintSessions()) }, "Delete"),
               ),
             ),

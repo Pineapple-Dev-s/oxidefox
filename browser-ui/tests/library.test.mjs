@@ -12,6 +12,8 @@ import {
   removeFromReadingList,
   saveSession,
   sessionTabs,
+  setStartupSession,
+  startupTabs,
 } from "../src/hud/library-model.mjs";
 import { createBackground } from "../src/hud/background.mjs";
 import { planCommand } from "../src/hud/protocol.mjs";
@@ -105,4 +107,25 @@ test("Read Later adds the current tab from the command bar", async () => {
   const library = await bg.runCommand("open-library", { tabId: 3 });
   assert.equal(library.panel, "library");
   assert.equal(stored["oxidefox:panel"], "library");
+});
+
+test("a session can open at every start, without doubling restored tabs", async () => {
+  let sessions = saveSession([], "Daily", [{ url: "https://mail.example/", pinned: true }, { url: "https://agenda.example/" }], 1);
+  sessions = saveSession(sessions, "Other", [{ url: "https://other.example/" }], 2);
+  assert.deepEqual(startupTabs(sessions, []), [], "none until one is chosen");
+  sessions = setStartupSession(sessions, "Daily");
+  assert.deepEqual(sessions.filter((s) => s.startup).map((s) => s.name), ["Daily"]);
+  assert.deepEqual(startupTabs(sessions, [{ url: "https://www.mail.example" }]), [{ url: "https://agenda.example/", pinned: false }]);
+  assert.equal(setStartupSession(sessions, null).some((s) => s.startup), false);
+
+  const created = [];
+  const stored = { [LIBRARY_KEYS.sessions]: sessions };
+  const browser = {
+    runtime: { onMessage: { addListener() {} } },
+    tabs: { query: async () => [], create: async (opts) => (created.push(opts), { id: created.length }) },
+    storage: { local: { get: async (key) => ({ [key]: stored[key] }), set: async (obj) => Object.assign(stored, obj) } },
+  };
+  const bg = createBackground(browser, {});
+  assert.equal(await bg.openStartupSession(), 2);
+  assert.deepEqual(created.map((c) => [c.url, c.pinned]), [["https://mail.example/", true], ["https://agenda.example/", false]]);
 });

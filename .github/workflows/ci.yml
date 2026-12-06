@@ -58,9 +58,12 @@ jobs:
             done
             counts=$(sed -E 's/^[^ ]+ (warning|error): //; s/`[^`]*`/_/g' "$RUNNER_TEMP/clippy.short" | sort | uniq -c | sort -rn | head -40 | tr '\n' ';')
             echo "::$1 title=Clippy $2::$(wc -l < "$RUNNER_TEMP/clippy.short") findings. ${counts}"
-            # Every finding in one notice (file:line: message), up to 60 kB; a
-            # notice, as a step shows only its first ten warnings.
-            echo "::notice title=Clippy $2 list::$(sed -e 's/%/%25/g' "$RUNNER_TEMP/clippy.short" | tr '\n' '|' | head -c 60000)"
+            # Every finding (file:line: message) in notices of 3,500
+            # characters (GitHub cuts longer ones), as a step shows only its
+            # first ten warnings.
+            sed -e 's/%/%25/g' "$RUNNER_TEMP/clippy.short" | tr '\n' '|' | fold -w 3500 | head -20 | while IFS= read -r chunk; do
+              echo "::notice title=Clippy $2 list::$chunk"
+            done
           }
           if ! lint -- -D warnings -A clippy::style -A clippy::complexity -A clippy::perf; then
             cat "$RUNNER_TEMP/clippy.log"

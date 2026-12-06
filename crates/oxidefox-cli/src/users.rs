@@ -100,7 +100,7 @@ pub fn fresh_config(existing: &[Config]) -> Config {
     };
     if let Some(main) = existing.first() {
         fresh.language = main.language.clone();
-        fresh.theme = main.theme.clone();
+        fresh.theme = main.theme;
         fresh.site_theme = main.site_theme.clone();
         fresh.density = main.density.clone();
         fresh.font_size = main.font_size;
@@ -383,6 +383,8 @@ pub fn movable_url(url: &str) -> bool {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

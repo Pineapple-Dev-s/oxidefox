@@ -44,7 +44,7 @@ pub fn parse(text: &str) -> Vec<Entry> {
                 && !path.contains(':')
                 && path.split('/').all(|p| p != ".." && !p.is_empty());
             (sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()) && safe)
-                .then(|| Entry { sha256, size, path })
+                .then_some(Entry { sha256, size, path })
         })
         .collect()
 }

@@ -2217,49 +2217,6 @@ pub fn cmd_tor(rest: &[String]) -> ExitCode {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{data_folder_problem, install_path_warnings, tail_lines};
-
-    #[test]
-    fn free_space_is_read_from_df_and_dir_in_any_language() {
-        use oxidefox_cli::resilience::{parse_df_free, parse_dir_free};
-        let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 400 600 40% /\n";
-        assert_eq!(parse_df_free(df), Some(600 * 1024));
-        let en = " Volume in drive C has no label.\r\n               3 File(s)          1234 bytes\r\n               2 Dir(s)  52428800000 bytes free\r\n";
-        assert_eq!(parse_dir_free(en), Some(52_428_800_000));
-        let fr = "               2 Rép(s)  1073741824 octets libres\r\n\r\n";
-        assert_eq!(parse_dir_free(fr), Some(1_073_741_824));
-        assert_eq!(parse_df_free("garbage"), None);
-    }
-
-    #[test]
-    fn install_path_pitfalls_are_named() {
-        assert!(install_path_warnings("C:\\OxideFox").is_empty());
-        let onedrive = install_path_warnings("C:\\Users\\Zoé\\OneDrive\\Bureau\\OxideFox");
-        assert_eq!(onedrive.len(), 1);
-        let zip = install_path_warnings(
-            "C:\\Users\\a\\AppData\\Local\\Temp\\Temp1_OxideFox.zip\\OxideFox",
-        );
-        assert!(zip.iter().any(|w| w.contains(".zip")));
-        assert!(install_path_warnings(&"x".repeat(200))[0].contains("200 characters"));
-    }
-
-    #[test]
-    fn data_folder_must_be_writable() {
-        let dir = std::env::temp_dir().join(format!("ox-data-{}", std::process::id()));
-        assert_eq!(data_folder_problem(&dir), None);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn tail_keeps_the_last_lines() {
-        assert_eq!(tail_lines("a\nb\nc\n", 2), vec!["b", "c"]);
-        assert_eq!(tail_lines("a", 10), vec!["a"]);
-        assert!(tail_lines("", 3).is_empty());
-    }
-}
-
 /// Why the data folder cannot hold OxideFox's profile, if it cannot: it
 /// must exist (or be creatable) and accept a new file.
 pub fn data_folder_problem(dir: &Path) -> Option<String> {
@@ -2641,5 +2598,48 @@ pub fn cmd_ai(rest: &[String]) -> ExitCode {
             }
         }
         _ => usage_error("usage: oxidefox ai [status | key | forget | ask <words…>] [--json]"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{data_folder_problem, install_path_warnings, tail_lines};
+
+    #[test]
+    fn free_space_is_read_from_df_and_dir_in_any_language() {
+        use oxidefox_cli::resilience::{parse_df_free, parse_dir_free};
+        let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 400 600 40% /\n";
+        assert_eq!(parse_df_free(df), Some(600 * 1024));
+        let en = " Volume in drive C has no label.\r\n               3 File(s)          1234 bytes\r\n               2 Dir(s)  52428800000 bytes free\r\n";
+        assert_eq!(parse_dir_free(en), Some(52_428_800_000));
+        let fr = "               2 Rép(s)  1073741824 octets libres\r\n\r\n";
+        assert_eq!(parse_dir_free(fr), Some(1_073_741_824));
+        assert_eq!(parse_df_free("garbage"), None);
+    }
+
+    #[test]
+    fn install_path_pitfalls_are_named() {
+        assert!(install_path_warnings("C:\\OxideFox").is_empty());
+        let onedrive = install_path_warnings("C:\\Users\\Zoé\\OneDrive\\Bureau\\OxideFox");
+        assert_eq!(onedrive.len(), 1);
+        let zip = install_path_warnings(
+            "C:\\Users\\a\\AppData\\Local\\Temp\\Temp1_OxideFox.zip\\OxideFox",
+        );
+        assert!(zip.iter().any(|w| w.contains(".zip")));
+        assert!(install_path_warnings(&"x".repeat(200))[0].contains("200 characters"));
+    }
+
+    #[test]
+    fn data_folder_must_be_writable() {
+        let dir = std::env::temp_dir().join(format!("ox-data-{}", std::process::id()));
+        assert_eq!(data_folder_problem(&dir), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tail_keeps_the_last_lines() {
+        assert_eq!(tail_lines("a\nb\nc\n", 2), vec!["b", "c"]);
+        assert_eq!(tail_lines("a", 10), vec!["a"]);
+        assert!(tail_lines("", 3).is_empty());
     }
 }

@@ -738,11 +738,9 @@ impl BrowserHost {
         let progress = match self.download.lock().ok().and_then(|g| g.clone()) {
             Some((asset, total)) if state == "downloading" => {
                 let (_, received) = crate::update::downloaded(&asset, &self.update_home());
-                let percent = if total > 0 {
-                    (received.min(total) * 100 / total) as f64
-                } else {
-                    0.0
-                };
+                let percent = (received.min(total) * 100)
+                    .checked_div(total)
+                    .map_or(0.0, |p| p as f64);
                 Json::obj(vec![
                     ("received", Json::Number(received as f64)),
                     ("total", Json::Number(total as f64)),
@@ -1500,6 +1498,8 @@ fn open_with_system(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

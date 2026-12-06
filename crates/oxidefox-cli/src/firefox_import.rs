@@ -187,6 +187,8 @@ pub fn import(from: &Path, to: &Path) -> io::Result<Imported> {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

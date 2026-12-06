@@ -1718,7 +1718,7 @@ fn pretty(value: &Json, indent: usize) -> String {
                 .map(|(k, v)| {
                     format!(
                         "{pad}{}: {}",
-                        Json::String(k.clone()).to_string(),
+                        Json::String(k.clone()),
                         pretty(v, indent + 2)
                     )
                 })
@@ -1776,10 +1776,17 @@ pub fn history_path(path: &Path) -> PathBuf {
     path.with_file_name("config-history.txt")
 }
 
+/// A preset: its name, what it is for, and its `(key, value)` settings.
+pub type Preset = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
 /// Ready-made sets of settings: `(name, what it is for, [(key, value)])`,
 /// applied by `oxidefox config preset <name>`. Values use the command-line
 /// syntax of `oxidefox config set`.
-pub const PRESETS: &[(&str, &str, &[(&str, &str)])] = &[
+pub const PRESETS: &[Preset] = &[
     (
         "daily",
         "everyday browsing signed in to Google: strict protection, maximum blocker, \
@@ -1986,6 +1993,8 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

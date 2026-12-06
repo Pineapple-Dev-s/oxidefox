@@ -1605,6 +1605,8 @@ pub fn pretty(value: &Json) -> String {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

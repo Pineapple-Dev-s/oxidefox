@@ -149,7 +149,7 @@ fn node(key: &str, value: &[u8], value_len: u16, text: bool, children: &[Vec<u8>
 
 fn version_info(version: &str) -> Vec<u8> {
     let numbers: Vec<u16> = version
-        .split(|c: char| c == '.' || c == '-')
+        .split(['.', '-'])
         .filter_map(|p| p.parse().ok())
         .chain(std::iter::repeat(0))
         .take(4)

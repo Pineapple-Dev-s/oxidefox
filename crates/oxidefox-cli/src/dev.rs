@@ -427,6 +427,8 @@ pub fn local_servers(extra: &[u16], per_port: Duration) -> Vec<u16> {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

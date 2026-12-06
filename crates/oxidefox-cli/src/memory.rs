@@ -50,7 +50,7 @@ impl Usage {
 /// with their type; the first process has neither.
 pub fn kind_from_cmdline(cmdline: &str) -> String {
     let args: Vec<&str> = cmdline.split('\0').filter(|a| !a.is_empty()).collect();
-    if !args.iter().any(|a| *a == "-contentproc") {
+    if !args.contains(&"-contentproc") {
         return "main".into();
     }
     match args.last().copied() {

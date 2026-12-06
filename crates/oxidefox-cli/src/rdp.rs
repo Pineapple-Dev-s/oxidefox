@@ -208,10 +208,7 @@ mod tests {
                 &mut writer,
                 Json::parse(r#"{"from":"root","applicationType":"browser","traits":{}}"#).unwrap(),
             );
-            loop {
-                let Ok(packet) = read_packet(&mut reader) else {
-                    break;
-                };
+            while let Ok(packet) = read_packet(&mut reader) {
                 seen.push(packet.clone());
                 match string_field(&packet, "type") {
                     Some("getRoot") if addons_on_get_root => send(

@@ -448,12 +448,12 @@ const USAGE: &[&str] = &[
     "Exit codes: 0 success, 1 failure, 2 wrong usage (launch returns the engine's code).",
 ];
 
+/// Parsed command-line arguments: `(--flag value pairs, positionals)`.
+pub(crate) type ParsedArgs = (Vec<(String, String)>, Vec<String>);
+
 /// Pull `--flag value` pairs out of `rest`; returns `(flags, positionals)`.
 /// Flags listed in `switches` take no value.
-pub(crate) fn parse_flags(
-    rest: &[String],
-    switches: &[&str],
-) -> Result<(Vec<(String, String)>, Vec<String>), String> {
+pub(crate) fn parse_flags(rest: &[String], switches: &[&str]) -> Result<ParsedArgs, String> {
     let mut flags = Vec::new();
     let mut positional = Vec::new();
     let mut i = 0;
@@ -595,10 +595,7 @@ fn cmd_status(rest: &[String]) -> ExitCode {
     println!("  capabilities   : {} slots", registry.len());
     println!();
     println!("Capability table (m01–m15):");
-    println!(
-        "  {:<5} {:<26} {:<16} {}",
-        "ID", "NAME", "SHORTCUT", "SUMMARY"
-    );
+    println!("  {:<5} {:<26} {:<16} SUMMARY", "ID", "NAME", "SHORTCUT");
     println!("  {}", "-".repeat(96));
     for handler in registry
         .slot_ids()
@@ -939,6 +936,8 @@ fn cmd_install_addon(rest: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
 

@@ -1063,7 +1063,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
                     "engineAgeDays",
                     engine
                         .dir()
-                        .and_then(|dir| crate::backup::engine_age(&dir))
+                        .and_then(|dir| crate::backup::engine_age(dir))
                         .map_or(Json::Null, |days| Json::Number(days as f64)),
                 ),
                 ("bundled", Json::Bool(engine.bundled)),
@@ -1315,7 +1315,7 @@ fn run_engine_once(
             if let Some(secret) = agent_secret {
                 policies = crate::personalize::with_agent_secret(&policies, secret);
             }
-            match crate::autoconfig::sync(&dir)
+            match crate::autoconfig::sync(dir)
                 .and_then(|_| crate::autoconfig::write_settings(profile_dir, config))
             {
                 Ok(()) => {

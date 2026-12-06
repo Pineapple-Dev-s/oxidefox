@@ -529,6 +529,8 @@ impl Session {
 }
 
 #[cfg(test)]
+// Tests change one setting at a time on top of the defaults, for readability.
+#[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Read};

@@ -350,6 +350,38 @@ fn open_file(path: &std::path::Path) -> std::io::Result<std::process::Child> {
     std::process::Command::new(viewer).arg(path).spawn()
 }
 
+/// Show `text` with Yes / No buttons; true when the user picks Yes.
+#[cfg(windows)]
+fn error_box(title: &str, text: &str) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (text, title) = (wide(text), wide(title));
+    // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call;
+    // a null owner window is allowed. 0x10 = MB_ICONERROR, 0x4 = MB_YESNO;
+    // 6 = IDYES.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            0x10 | 0x4,
+        ) == 6
+    }
+}
+
+/// No dialog outside Windows: the message goes to the terminal.
+#[cfg(not(windows))]
+fn error_box(_title: &str, text: &str) -> bool {
+    // Drop the closing "open the log?" question: there is no button here.
+    let shown = text.rsplit_once("\n\n").map_or(text, |(body, _)| body);
+    eprintln!("{shown}");
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,36 +413,4 @@ mod tests {
         let en = failure_text(false, "no engine", "/tmp/launch.log");
         assert!(en.contains("no engine") && en.ends_with("Open the log?"));
     }
-}
-
-/// Show `text` with Yes / No buttons; true when the user picks Yes.
-#[cfg(windows)]
-fn error_box(title: &str, text: &str) -> bool {
-    use std::ffi::c_void;
-    #[link(name = "user32")]
-    extern "system" {
-        fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
-    }
-    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let (text, title) = (wide(text), wide(title));
-    // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call;
-    // a null owner window is allowed. 0x10 = MB_ICONERROR, 0x4 = MB_YESNO;
-    // 6 = IDYES.
-    unsafe {
-        MessageBoxW(
-            std::ptr::null_mut(),
-            text.as_ptr(),
-            title.as_ptr(),
-            0x10 | 0x4,
-        ) == 6
-    }
-}
-
-/// No dialog outside Windows: the message goes to the terminal.
-#[cfg(not(windows))]
-fn error_box(_title: &str, text: &str) -> bool {
-    // Drop the closing "open the log?" question: there is no button here.
-    let shown = text.rsplit_once("\n\n").map_or(text, |(body, _)| body);
-    eprintln!("{shown}");
-    false
 }

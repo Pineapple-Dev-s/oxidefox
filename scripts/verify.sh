@@ -47,6 +47,10 @@ step "1/8  Slot-boundary integrity"
 if command -v node >/dev/null 2>&1; then
   if node scripts/check-slot-boundaries.mjs; then pass "slot boundaries intact"; else fail "slot-boundary check failed"; fi
   if node scripts/lint-js.mjs; then pass "JS lint clean (JSDoc on exports, no eval, no HTML injection)"; else fail "JS lint failed (node scripts/lint-js.mjs)"; fi
+  # The real-browser script runs only in CI: at least make sure it loads
+  # (a module-level error would otherwise surface there first).
+  e2e_status=0; e2e_usage=$(node scripts/browser-e2e.mjs 2>&1) || e2e_status=$?
+  if [ "$e2e_status" = 2 ] && printf '%s' "$e2e_usage" | grep -q "^usage: browser-e2e.mjs"; then pass "browser-e2e.mjs loads (usage on no arguments)"; else fail "browser-e2e.mjs does not load: $e2e_usage"; fi
 else
   fail "node not found (required for slot-boundary check)"
 fi

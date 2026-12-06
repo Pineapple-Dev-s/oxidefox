@@ -64,6 +64,8 @@ const memoryBench = args.includes("--memory-bench");
 // content sandbox, software rendering, uBlock's lists, HTTP/3, a crashed
 // tab and a crashed engine coming back).
 const engineChecks = args.includes("--engine-checks");
+// The one site listed in https_exceptions during --engine-checks.
+const E2E_HTTP_HOST = "oxidefox-e2e.test";
 const memoryLevel = opt("memory", null);
 const benchAdblock = opt("adblock", "off") === "on";
 const benchBlocker = opt("blocker", null);
@@ -705,8 +707,6 @@ let rdpPort = await freePort();
 while (rdpPort === daemonPort) rdpPort = await freePort();
 const marionettePort = shotsDir || memoryBench || engineChecks ? await freePort() : null;
 const HUD_ID = "oxidefox@oxidefox.dev";
-// The one site listed in https_exceptions during --engine-checks.
-const E2E_HTTP_HOST = "oxidefox-e2e.test";
 const HUD_UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 // --gui: start the double-click entry point (OxideFox.exe) exactly as a
 // user does — no subcommand, no flags but the engine's — on a throwaway

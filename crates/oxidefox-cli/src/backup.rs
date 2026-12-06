@@ -263,6 +263,177 @@ pub fn verify(backup: &Path) -> Result<usize, Vec<String>> {
     }
 }
 
+/// Name of the settings file an export carries next to the backup.
+pub const EXPORT_SETTINGS: &str = "oxidefox-settings.json";
+
+/// A member name of an exported archive that may be extracted: relative,
+/// without `..`, drive letters or backslashes.
+pub fn safe_member(name: &str) -> bool {
+    let name = name.trim_end_matches('/');
+    !name.is_empty()
+        && !name.starts_with('/')
+        && !name.contains('\\')
+        && !name.contains(':')
+        && name.split('/').all(|part| part != "..")
+}
+
+/// True when `dir` holds a symbolic link anywhere below it.
+fn has_symlink(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| match e.file_type() {
+            Ok(kind) if kind.is_symlink() => true,
+            Ok(kind) if kind.is_dir() => has_symlink(&e.path()),
+            _ => false,
+        })
+    })
+}
+
+/// Pack `backup` (and, if given, the exported settings) into one gzip-
+/// compressed tar file to carry to another PC; returns its size. A damaged
+/// backup, or one without checksums, is refused. Uses the system `tar`
+/// (built into Windows 10 and later, macOS and Linux).
+pub fn export(backup: &Path, file: &Path, settings: Option<&str>) -> Result<u64, String> {
+    match verify(backup) {
+        Ok(0) => return Err("this backup has no checksums (made before 0.7); take a new one with `oxidefox backup now`".into()),
+        Ok(_) => {}
+        Err(bad) => return Err(format!("the backup is damaged ({})", bad.join(", "))),
+    }
+    let (Some(parent), Some(name)) = (backup.parent(), backup.file_name()) else {
+        return Err(format!("{} is not a backup folder", backup.display()));
+    };
+    let partial = file.with_extension("partial");
+    let side = std::env::temp_dir().join(format!(
+        "oxidefox-export-{}-{}",
+        std::process::id(),
+        now().as_nanos()
+    ));
+    let mut command = crate::update::system_tool("tar");
+    command
+        .arg("-czf")
+        .arg(&partial)
+        .arg("-C")
+        .arg(parent)
+        .arg(name);
+    if let Some(text) = settings {
+        fs::create_dir_all(&side).map_err(|e| e.to_string())?;
+        fs::write(side.join(EXPORT_SETTINGS), text).map_err(|e| e.to_string())?;
+        command.arg("-C").arg(&side).arg(EXPORT_SETTINGS);
+    }
+    let status = command.stdin(std::process::Stdio::null()).status();
+    let _ = fs::remove_dir_all(&side);
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(_) => {
+            let _ = fs::remove_file(&partial);
+            return Err(format!("tar could not write {}", file.display()));
+        }
+        Err(err) => return Err(format!("tar is needed to export a backup ({err})")),
+    }
+    fs::rename(&partial, file).map_err(|e| e.to_string())?;
+    fs::metadata(file)
+        .map(|m| m.len())
+        .map_err(|e| e.to_string())
+}
+
+/// Unpack a file made by [`export`] into `dir` as a new backup (named as on
+/// the other PC, `-imported` added on a clash). Every member name is checked
+/// before extraction, links are refused, and the backup must match its
+/// checksums. Settings that came along are kept inside the backup as
+/// [`EXPORT_SETTINGS`]; nothing is applied to the current profile.
+pub fn import(file: &Path, dir: &Path) -> Result<Backup, String> {
+    let listing = crate::update::system_tool("tar")
+        .arg("-tf")
+        .arg(file)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("tar is needed to import a backup ({e})"))?;
+    if !listing.status.success() {
+        return Err(format!(
+            "{} is not an OxideFox backup export",
+            file.display()
+        ));
+    }
+    let names = String::from_utf8_lossy(&listing.stdout).into_owned();
+    if let Some(bad) = names.lines().find(|n| !safe_member(n)) {
+        return Err(format!(
+            "refused: the archive contains an unsafe path ({bad})"
+        ));
+    }
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let partial = dir.join(format!(".import-{}.partial", std::process::id()));
+    let _ = fs::remove_dir_all(&partial);
+    fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    let fail = |message: String| {
+        let _ = fs::remove_dir_all(&partial);
+        Err(message)
+    };
+    let status = crate::update::system_tool("tar")
+        .arg("-xf")
+        .arg(file)
+        .arg("-C")
+        .arg(&partial)
+        .stdin(std::process::Stdio::null())
+        .status();
+    if !matches!(status, Ok(s) if s.success()) {
+        return fail(format!("could not extract {}", file.display()));
+    }
+    if has_symlink(&partial) {
+        return fail("refused: the archive contains links".into());
+    }
+    let folders: Vec<PathBuf> = fs::read_dir(&partial)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.join(MANIFEST).is_file())
+                .collect()
+        })
+        .unwrap_or_default();
+    let [source] = folders.as_slice() else {
+        return fail(format!(
+            "{} does not hold exactly one OxideFox backup",
+            file.display()
+        ));
+    };
+    match verify(source) {
+        Ok(0) => return fail("the backup in the archive has no checksums".into()),
+        Ok(_) => {}
+        Err(bad) => {
+            return fail(format!(
+                "the backup in the archive is damaged ({})",
+                bad.join(", ")
+            ))
+        }
+    }
+    let settings = partial.join(EXPORT_SETTINGS);
+    if settings.is_file() {
+        if let Err(err) = fs::rename(&settings, source.join(EXPORT_SETTINGS)) {
+            return fail(err.to_string());
+        }
+    }
+    let base = source
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut name = base.clone();
+    let mut n = 1;
+    while dir.join(&name).exists() {
+        name = if n == 1 {
+            format!("{base}-imported")
+        } else {
+            format!("{base}-imported-{n}")
+        };
+        n += 1;
+    }
+    let path = dir.join(&name);
+    if let Err(err) = fs::rename(source, &path) {
+        return fail(err.to_string());
+    }
+    let _ = fs::remove_dir_all(&partial);
+    let found = list(dir).into_iter().find(|b| b.name == name);
+    found.ok_or_else(|| format!("{} was imported but is not listed", path.display()))
+}
+
 /// Total size of the backups in `dir`, in bytes.
 pub fn total_size(dir: &Path) -> u64 {
     list(dir).iter().map(|b| b.bytes).sum()
@@ -904,6 +1075,78 @@ mod tests {
         record_outcome(&dir, None);
         assert_eq!(last_error(&dir), None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_backup_travels_as_one_compressed_file_with_its_settings() {
+        let root = temp_dir("export");
+        let profile = root.join("profile");
+        let dir = root.join("backups");
+        let other = root.join("other-pc");
+        fs::create_dir_all(profile.join("bookmarkbackups")).unwrap();
+        let places = "bookmarks ".repeat(5000);
+        fs::write(profile.join("places.sqlite"), &places).unwrap();
+        fs::write(profile.join("bookmarkbackups/b.jsonlz4"), "bk").unwrap();
+        let taken = create_keeping(&profile, &dir, "carry", 3).unwrap();
+        let file = root.join("carry.oxidefox-backup.tar.gz");
+        let size = export(&taken.path, &file, Some("{\"theme\":\"dark\"}")).unwrap();
+        assert!(
+            size > 0 && size < places.len() as u64 / 4,
+            "compressed: {size} bytes"
+        );
+        assert!(!file.with_extension("partial").exists());
+
+        let imported = import(&file, &other).unwrap();
+        assert_eq!(imported.name, taken.name);
+        assert!(verify(&imported.path).unwrap() >= 3);
+        assert_eq!(
+            fs::read_to_string(imported.path.join("places.sqlite")).unwrap(),
+            places
+        );
+        assert_eq!(
+            fs::read_to_string(imported.path.join(EXPORT_SETTINGS)).unwrap(),
+            "{\"theme\":\"dark\"}"
+        );
+        let again = import(&file, &other).unwrap();
+        assert_eq!(again.name, format!("{}-imported", taken.name));
+        assert_eq!(list(&other).len(), 2);
+        assert!(fs::read_dir(&other)
+            .unwrap()
+            .flatten()
+            .all(|e| !e.file_name().to_string_lossy().ends_with(".partial")));
+
+        // A damaged backup is never exported; garbage is never imported.
+        fs::write(taken.path.join("places.sqlite"), "tampered").unwrap();
+        assert!(export(&taken.path, &root.join("bad.tar.gz"), None)
+            .unwrap_err()
+            .contains("damaged"));
+        fs::write(root.join("garbage.tar.gz"), "not an archive").unwrap();
+        assert!(import(&root.join("garbage.tar.gz"), &other).is_err());
+        assert_eq!(list(&other).len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unsafe_archive_members_are_refused() {
+        for good in [
+            "2026-12-02_1200-manual/",
+            "2026-12-02_1200-manual/places.sqlite",
+            "oxidefox-settings.json",
+            "a/b..c",
+        ] {
+            assert!(safe_member(good), "{good}");
+        }
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../../x",
+            "C:/Windows/x",
+            "a\\..\\x",
+            "a/..",
+        ] {
+            assert!(!safe_member(bad), "{bad}");
+        }
     }
 
     #[test]

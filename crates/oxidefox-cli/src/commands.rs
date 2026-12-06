@@ -1594,8 +1594,79 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
                 }
             }
         }
+        "export" => {
+            let Some(name) = positional.get(1) else {
+                return usage_error("oxidefox backup export <name|latest> [file] (see oxidefox backup list)");
+            };
+            let source = if name == "latest" {
+                match backup::list(&dir).into_iter().next() {
+                    Some(b) => b.path,
+                    None => {
+                        eprintln!("oxidefox backup: no backup yet; take one with `oxidefox backup now`");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            } else if Path::new(name).is_absolute() {
+                PathBuf::from(name)
+            } else {
+                dir.join(name)
+            };
+            let label = source
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let file = positional
+                .get(2)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(format!("{label}.oxidefox-backup.tar.gz")));
+            // The settings travel too (without ports and shortcuts, which
+            // belong to this PC); `config import` applies them on the other.
+            let settings = config::export_document(&config::load(&config_file(&flags)).config);
+            match backup::export(&source, &file, Some(&settings)) {
+                Ok(bytes) => {
+                    println!(
+                        "exported {label} to {} ({}, compressed, with the settings)",
+                        file.display(),
+                        backup::human_size(bytes)
+                    );
+                    println!("On the other PC: oxidefox backup import {}", file.display());
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "import" => {
+            let Some(file) = positional.get(1) else {
+                return usage_error("oxidefox backup import <file>");
+            };
+            match backup::import(Path::new(file), &dir) {
+                Ok(b) => {
+                    println!(
+                        "imported {} ({}), checksums verified",
+                        b.name,
+                        backup::human_size(b.bytes)
+                    );
+                    println!("Nothing was changed yet. Close OxideFox, then: oxidefox backup restore {}", b.name);
+                    let settings = b.path.join(backup::EXPORT_SETTINGS);
+                    if settings.is_file() {
+                        println!(
+                            "Settings of the other PC, to apply if you want them: oxidefox config import {}",
+                            settings.display()
+                        );
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         other => usage_error(&format!(
-            "unknown backup action '{other}' (list, now, verify, restore <name>, bookmarks <name>)"
+            "unknown backup action '{other}' (list, now, verify, restore <name>, bookmarks <name>, export <name> [file], import <file>)"
         )),
     }
 }

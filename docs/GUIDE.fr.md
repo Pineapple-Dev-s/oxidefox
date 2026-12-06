@@ -140,7 +140,10 @@ et un bouton « Rétablir ».
   écran 4K ou pour mieux lire), onglets verticaux, barre de favoris.
 - **Sauvegardes :** fréquence (tous les 7 jours par défaut) et nombre de
   copies gardées. Chaque sauvegarde porte une empreinte SHA-256 vérifiée
-  avant toute restauration.
+  avant toute restauration. Pour changer de PC : `oxidefox-cli backup export
+  latest` crée un seul fichier compressé (`.tar.gz`, réglages compris) ; sur
+  l'autre PC, `oxidefox-cli backup import <fichier>` le vérifie et l'ajoute
+  aux sauvegardes, puis `oxidefox-cli backup restore <nom>` (OxideFox fermé).
 
 Les réglages s'exportent et s'importent (boutons en bas de la page) pour
 les reporter sur un autre PC.

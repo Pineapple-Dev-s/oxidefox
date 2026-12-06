@@ -1054,6 +1054,18 @@ pub fn load(path: &Path) -> Loaded {
     }
 }
 
+/// [`load`], then the administrator's policies on top (locked; see
+/// [`crate::policies`]). What the browser runs with; save with [`load`].
+pub fn load_effective(path: &Path) -> Loaded {
+    let mut loaded = load(path);
+    let policies = crate::policies::read();
+    if !policies.is_empty() {
+        let warnings = crate::policies::impose(&mut loaded.config, &policies);
+        loaded.warnings.extend(warnings);
+    }
+    loaded
+}
+
 /// Parse a config document. Never fails: problems become warnings.
 pub fn parse(text: &str) -> Loaded {
     let mut config = Config::default();
@@ -1423,7 +1435,7 @@ fn is_pref_name(name: &str) -> bool {
 pub fn value_from_cli(key: &str, raw: &str) -> Json {
     match key {
         "daemon_port" | "rdp_port" | "font_size" | "ui_text_scale" | "backup_keep"
-        | "backup_every" | "history_days" | "update_speed_limit" => raw
+        | "backup_every" | "history_days" | "update_speed_limit" | "max_downloads" => raw
             .trim()
             .parse::<f64>()
             .map(Json::Number)

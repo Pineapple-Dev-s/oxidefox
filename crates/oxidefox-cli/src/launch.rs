@@ -866,7 +866,7 @@ pub fn load_settings(
             )),
         }
     }
-    let loaded = crate::config::load(config_file);
+    let loaded = crate::config::load_effective(config_file);
     log(&format!("config: {}", config_file.display()));
     for warning in &loaded.warnings {
         log(&format!("warning: config.json: {warning}"));
@@ -950,7 +950,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
     }
 
     let (config, overrides) = if options.dry_run {
-        let loaded = crate::config::load(&config_file);
+        let loaded = crate::config::load_effective(&config_file);
         for warning in &loaded.warnings {
             log(&format!("warning: config.json: {warning}"));
         }

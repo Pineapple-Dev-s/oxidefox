@@ -1013,7 +1013,7 @@ impl BrowserHost {
     /// Everything the settings page needs: path, values, warnings, the key
     /// reference with selectable options, and whether a restart is pending.
     pub fn snapshot(&self) -> Json {
-        let loaded = config::load(&self.config_file);
+        let loaded = config::load_effective(&self.config_file);
         let values: Vec<(&str, Json)> = KEYS
             .iter()
             .filter_map(|doc| config::get(&loaded.config, doc.key).map(|v| (doc.key, v)))
@@ -1114,7 +1114,8 @@ impl BrowserHost {
         };
         let mut next = config::load(&self.config_file).config;
         let mut errors = Vec::new();
-        let locked = config::locked_keys(&next);
+        // Locked in config.json or by an administrator's policy.
+        let locked = config::locked_keys(&config::load_effective(&self.config_file).config);
         for (key, value) in values {
             // A family profile's locked settings (and the lock list itself)
             // change only in config.json, never from the HUD or an agent.

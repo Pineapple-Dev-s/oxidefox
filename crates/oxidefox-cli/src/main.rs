@@ -112,6 +112,7 @@ fn main() -> ExitCode {
         "uninstall" => commands::cmd_uninstall(&args[2..]),
         "import-firefox" => commands::cmd_import_firefox(&args[2..]),
         "completions" => cmd_completions(&args[2..]),
+        "policies" => cmd_policies(&args[2..]),
         "help" => match args.get(2) {
             Some(command) => print_command_help(command),
             None => {
@@ -172,6 +173,7 @@ const COMMANDS: &[&str] = &[
     "version",
     "help",
     "completions",
+    "policies",
 ];
 
 /// Levenshtein distance between two short ASCII-ish strings.
@@ -291,6 +293,50 @@ fn cmd_completions(rest: &[String]) -> ExitCode {
     }
 }
 
+/// `oxidefox policies [admx <folder>]` — list the imposed settings, or
+/// write the Group Policy template.
+fn cmd_policies(rest: &[String]) -> ExitCode {
+    match rest.first().map(String::as_str) {
+        None | Some("list") => {
+            let policies = oxidefox_cli::policies::read();
+            if policies.is_empty() {
+                println!("no policy: every setting is the user's");
+            }
+            for (key, value) in &policies {
+                println!("{key} = {value} (locked)");
+            }
+            let mut config = config::Config::default();
+            for warning in oxidefox_cli::policies::impose(&mut config, &policies) {
+                eprintln!("warning: {warning}");
+            }
+            ExitCode::SUCCESS
+        }
+        Some("admx") => {
+            let Some(dir) = rest.get(1).map(PathBuf::from) else {
+                return usage_error("usage: oxidefox policies admx <folder>");
+            };
+            let (admx, adml) = oxidefox_cli::policies::admx();
+            let written = std::fs::create_dir_all(dir.join("en-US"))
+                .and_then(|_| std::fs::write(dir.join("OxideFox.admx"), admx))
+                .and_then(|_| std::fs::write(dir.join("en-US").join("OxideFox.adml"), adml));
+            match written {
+                Ok(()) => {
+                    println!(
+                        "wrote {} and en-US\\OxideFox.adml: copy them to C:\\Windows\\PolicyDefinitions (or the central store)",
+                        dir.join("OxideFox.admx").display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("could not write the template: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Some(other) => usage_error(&format!("unknown policies command '{other}' (list, admx)")),
+    }
+}
+
 /// Start the browser for a double-click on the CLI. On failure the window
 /// stays open until Enter, so the error can be read.
 fn double_click_launch() -> ExitCode {
@@ -396,6 +442,8 @@ const USAGE: &[&str] = &[
     "  oxidefox version                     launcher, engine and HUD versions, folders",
     "  oxidefox help [command]              this text, or the usage of one command",
     "  oxidefox completions <bash | powershell>   tab completion for your shell",
+    "  oxidefox policies [admx <folder>]    settings an administrator imposes (Group Policy, /etc/oxidefox/policies.json),",
+    "                                       or write the OxideFox.admx / .adml Group Policy template",
     "",
     "Exit codes: 0 success, 1 failure, 2 wrong usage (launch returns the engine's code).",
 ];

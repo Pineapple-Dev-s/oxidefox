@@ -127,7 +127,8 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
             let Some(key) = positional.get(1) else {
                 return usage_error("usage: oxidefox config get <key>");
             };
-            match config::get(&config::load(&file).config, key) {
+            // The value the browser runs with: an administrator's policy wins.
+            match config::get(&config::load_effective(&file).config, key) {
                 Some(value) => {
                     println!("{value}");
                     ExitCode::SUCCESS

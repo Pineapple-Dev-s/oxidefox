@@ -304,6 +304,15 @@ jobs:
           Check ($null -ne $reg) 'default-browser lists OxideFox in RegisteredApplications'
           & $cli default-browser --remove | Out-Host
           Check (-not (Test-Path 'HKCU:\Software\Clients\StartMenuInternet\OxideFox')) 'default-browser --remove cleans HKCU'
+          # Group Policy: a value under HKCU\Software\Policies\OxideFox wins and is locked.
+          New-Item -Path 'HKCU:\Software\Policies\OxideFox' -Force | Out-Null
+          Set-ItemProperty -Path 'HKCU:\Software\Policies\OxideFox' -Name privacy -Value paranoid
+          New-ItemProperty -Path 'HKCU:\Software\Policies\OxideFox' -Name check_updates -Value 0 -PropertyType DWord -Force | Out-Null
+          $policies = (& $cli policies) -join ' '
+          Check ($policies -match 'privacy = paranoid' -and $policies -match 'check_updates = 0') "policies read from the registry: $policies"
+          Check ((& $cli config get privacy) -match 'paranoid') 'config get shows the imposed value'
+          Remove-Item -Path 'HKCU:\Software\Policies\OxideFox' -Recurse -Force
+          Check (Test-Path (Join-Path $stage 'policies\OxideFox.admx')) 'the archive carries the Group Policy template'
           # Per-user install (no admin rights) and its uninstaller entry.
           & $cli install | Out-Host
           $installed = Join-Path $env:LOCALAPPDATA 'Programs\OxideFox'

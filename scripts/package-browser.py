@@ -391,6 +391,9 @@ def main() -> int:
         subprocess.run([str(args.cli), "profile-build", tmp, "--no-extension"], check=True, stdout=subprocess.DEVNULL)
         (gecko / "distribution").mkdir(exist_ok=True)
         shutil.copy(Path(tmp) / "distribution" / "policies.json", gecko / "distribution" / "policies.json")
+    # The Group Policy template, for administrators (copied to PolicyDefinitions).
+    if windows:
+        subprocess.run([str(args.cli), "policies", "admx", str(stage / "policies")], check=True, stdout=subprocess.DEVNULL)
     (gecko / "distribution" / "distribution.ini").write_text(
         "[Global]\nid=oxidefox\nversion={}\nabout=OxideFox {} — Gecko {} by Mozilla\n".format(
             args.version.lstrip("v"), args.version, version

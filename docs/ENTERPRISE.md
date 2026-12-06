@@ -53,15 +53,27 @@ reports `admin policies: …` or the reason the file was ignored.
   win over the user's OxideFox settings.
 - **Windows certificate store:** `Certificates.ImportEnterpriseRoots`
   makes the engine trust the roots installed in Windows.
-- **Group Policy / registry:** Mozilla's ADMX templates target the
+- **Group Policy / registry (OxideFox settings):** the Windows archive
+  carries `policies\OxideFox.admx` and `policies\en-US\OxideFox.adml`
+  (or write them with `oxidefox-cli policies admx <folder>`). Copy them to
+  `C:\Windows\PolicyDefinitions` (or the domain's central store): every
+  OxideFox setting of `config.json` then appears under *Administrative
+  Templates > OxideFox*, for the computer or the user. A set policy is
+  written under `Software\Policies\OxideFox` (HKLM wins over HKCU); the
+  launcher applies it over the user's `config.json` and locks it, so the
+  settings page and agents cannot change it. On/off settings are
+  `REG_DWORD` 1/0, the others `REG_SZ`. `oxidefox-cli policies` lists what
+  is imposed on a machine. On Linux and macOS the same settings go in
+  `/etc/oxidefox/policies.json` (an object, as in `config.json`).
+- **Group Policy (Gecko):** Mozilla's own ADMX templates target the
   Firefox registry keys; whether the unbranded engine reads them has not
-  been verified for OxideFox, so prefer `admin-policies.json`.
+  been verified for OxideFox, so for Gecko policies prefer
+  `admin-policies.json`.
 - **Updates:** the start page checks GitHub releases at most every 12
   hours; a release is downloaded only when the user clicks it, verified
   (SHA-256) and installed at the next start. To manage versions yourself,
-  set `"check_updates": false` in each user's `config.json` (for example
-  from a logon script: `oxidefox-cli config set check_updates false`) and
-  deploy new folders. `update_channel: "stable"` skips pre-releases.
+  set the `check_updates` policy to disabled (or `"check_updates": false`
+  in each user's `config.json`) and deploy new folders. `update_channel: "stable"` skips pre-releases.
 
 ## Network
 

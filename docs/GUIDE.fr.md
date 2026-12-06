@@ -204,6 +204,15 @@ réglages vous le demande.
   `https://monapp.localhost` est accepté sans réglage. Si ce n'est pas le
   cas : `oxidefox-cli config set prefs '{"security.enterprise_roots.enabled": true}'`. `oxidefox-cli doctor` signale aussi si Docker
   est joignable.
+- **Docker et Git d'un coup d'œil** : `oxidefox-cli dev` (ou
+  `oxidefox-cli dev C:\Projets\app`) liste les serveurs locaux qui
+  répondent (3000, 5173, 8080…), les conteneurs Docker en cours avec leurs
+  ports publiés et l'état Git du dossier (branche, commits en avance ou en
+  retard, fichiers modifiés). Dans le navigateur, le panneau *Workspaces* de
+  la barre latérale montre les conteneurs et lit l'état Git d'un dossier ;
+  les ports publiés par Docker rejoignent le radar des serveurs. Alt+K →
+  *Docker Containers* donne le résumé. Tout est en lecture seule, et Docker
+  ou Git absent donne un message, jamais un blocage (3 secondes au plus).
 
 ## 6. Agents IA
 

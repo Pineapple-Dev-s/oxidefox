@@ -28,6 +28,7 @@ pub mod backup;
 pub mod browser_host;
 pub mod config;
 pub mod default_browser;
+pub mod dev;
 pub mod firefox_import;
 pub mod install;
 pub mod launch;

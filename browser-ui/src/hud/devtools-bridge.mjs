@@ -8,6 +8,7 @@
  */
 
 import { REDACTED, redactHeaders } from "../capabilities/m08-network-to-code/index.mjs";
+import { redactUrl } from "../core/dom-distiller.mjs";
 
 /** Largest response body kept per request, in characters. */
 export const MAX_BODY_CHARS = 262144;
@@ -99,17 +100,22 @@ const BROWSER_HEADERS = /^(host|connection|content-length|accept-encoding|user-a
 /**
  * Commands that replay a captured request: a `curl` line (POSIX shell
  * quoting) and a `fetch` call. Headers the browser sets itself are left
- * out, and redacted ones (tokens, cookies) are listed in a comment so the
- * user adds them by hand.
+ * out, and redacted ones (tokens, cookies, credential query parameters such
+ * as `?api_key=`) are listed in a comment so the user adds them by hand.
+ * DevTools records arrive unredacted, so the address is redacted here too.
  * @param {{ method: string, url: string, request_body?: string, request_headers?: Record<string, string> }} record
  * @returns {{ curl: string, fetch: string, redacted: string[] }}
  */
 export function replayCommands(record) {
   const method = String(record?.method ?? "GET").toUpperCase();
-  const url = String(record?.url ?? "");
+  const url = redactUrl(String(record?.url ?? ""));
   const body = String(record?.request_body ?? "");
   const headers = Object.entries(record?.request_headers ?? {}).filter(([name]) => !BROWSER_HEADERS.test(name));
   const redacted = headers.filter(([, value]) => value === REDACTED).map(([name]) => name);
+  const query = url.includes("?") ? url.slice(url.indexOf("?") + 1).split("#")[0] : "";
+  for (const pair of query.split("&")) {
+    if (pair.endsWith(`=${REDACTED}`)) redacted.push(`?${pair.slice(0, pair.indexOf("="))}`);
+  }
   const kept = headers.filter(([, value]) => value !== REDACTED);
   const sh = (text) => `'${String(text).replace(/'/g, "'\\''")}'`;
   const curl = [`curl ${method === "GET" ? "" : `-X ${method} `}${sh(url)}`]

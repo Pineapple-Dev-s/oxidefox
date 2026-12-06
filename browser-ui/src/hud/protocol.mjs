@@ -10,6 +10,7 @@
  */
 
 import { COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { HUD_COMMANDS } from "./dev-model.mjs";
 
 /** Default daemon endpoint (see `crates/oxidefox-daemon/src/server.rs`). */
 export const DEFAULT_DAEMON_PORT = 9477;
@@ -102,6 +103,8 @@ export const PLAN = Object.freeze({
   "open-settings": { where: WHERE.BACKGROUND, slot: "m11" },
   // HUD-only actions (not in the m11 registry).
   "close-duplicate-tabs": { where: WHERE.BACKGROUND, slot: "m11" },
+  "docker-containers": { where: WHERE.BACKGROUND, slot: "m13" },
+  "open-in-tor": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-help": { where: WHERE.BACKGROUND, slot: "m11" },
   "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
@@ -143,7 +146,7 @@ export const MENUS = Object.freeze([
 export function planCommand(commandId) {
   const plan = PLAN[commandId];
   if (!plan) return null;
-  const command = COMMANDS.find((c) => c.id === commandId);
+  const command = COMMANDS.find((c) => c.id === commandId) ?? HUD_COMMANDS.find((c) => c.id === commandId);
   const title = command?.title ?? (commandId === "command-bar" ? "Open Command Bar" : commandId);
   return { id: commandId, title, ...plan };
 }

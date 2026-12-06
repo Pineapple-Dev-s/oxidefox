@@ -9,7 +9,11 @@
  * untrusted page text can never become markup.
  */
 
-import { CommandBar, renderModel, COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { CommandBar, renderModel, COMMANDS as M11_COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { HUD_COMMANDS } from "./dev-model.mjs";
+
+/** The command bar's list: the 24 m11 commands, then the HUD's own. */
+const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
 
 /** The HUD stylesheet (scoped to the shadow root). */
 export const OVERLAY_CSS = `

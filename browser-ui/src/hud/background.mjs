@@ -11,9 +11,10 @@
  */
 
 import { HudDaemon } from "./daemon-client.mjs";
+import { radarPorts, dockerSummary } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { fingerprint, group, probePorts, RADAR_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
+import { fingerprint, group, probePorts, RADAR_PORTS, MAX_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
@@ -263,11 +264,27 @@ export function createBackground(browser, deps = {}) {
     return ok({ count: list.length });
   }
 
+  /**
+   * A launcher host method (`browser.*`), or `null` when the launcher is not
+   * reachable: these never fall back in-process.
+   */
+  async function hostCall(method, params = null) {
+    try {
+      const { result, via } = await daemon.call(method, params);
+      return via === "daemon" ? result : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function workspaces() {
     const tabs = (await browser.tabs.query({})).filter((t) => typeof t.url === "string");
-    const probes = await probePorts({ fetch: fetchImpl, ports: [...RADAR_PORTS], timeoutMs: 400 });
-    const result = group({ tabs: tabs.map((t) => ({ url: t.url })), probes });
-    return ok({ result, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
+    // Ports published by Docker containers join the radar.
+    const docker = await hostCall("browser.dev.docker");
+    const ports = radarPorts(RADAR_PORTS, docker, MAX_PORTS);
+    const probes = await probePorts({ fetch: fetchImpl, ports, timeoutMs: 400 });
+    const result = group({ tabs: tabs.map((t) => ({ url: t.url })), probes, ports });
+    return ok({ result, docker, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
   }
 
   async function sendToPage(tab, action, params) {
@@ -382,6 +399,18 @@ export function createBackground(browser, deps = {}) {
         if (tab?.id == null) return fail("no tab to duplicate");
         const copy = await browser.tabs.duplicate(tab.id);
         return ok({ command: id, openedTab: copy?.id ?? null });
+      }
+      case "docker-containers": {
+        const docker = await hostCall("browser.dev.docker");
+        return ok({ command: id, docker, hint: dockerSummary(docker) });
+      }
+      case "open-in-tor": {
+        const url = tab?.url ?? "";
+        if (!/^https?:/i.test(url)) return fail("Tor Browser opens web pages only (http or https).");
+        const opened = await daemon.call("browser.tor.open", { url }).catch((err) => ({ error: err }));
+        if (opened?.error) return fail(String(opened.error?.message ?? opened.error));
+        if (opened?.via !== "daemon") return fail("Start OxideFox with its launcher to hand pages to Tor Browser.");
+        return ok({ command: id, hint: "Opened in Tor Browser — this page now loads over Tor, separately from OxideFox." });
       }
       case "close-duplicate-tabs": {
         const all = await browser.tabs.query(tab?.windowId != null ? { windowId: tab.windowId } : {});

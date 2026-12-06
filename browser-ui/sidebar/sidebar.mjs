@@ -8,7 +8,11 @@
 
 import { h } from "../src/hud/overlay.mjs";
 import { MSG, planCommand } from "../src/hud/protocol.mjs";
-import { COMMANDS, rank } from "../src/capabilities/m11-raycast-command-bar/index.mjs";
+import { COMMANDS as M11_COMMANDS, rank } from "../src/capabilities/m11-raycast-command-bar/index.mjs";
+import { HUD_COMMANDS, dockerLines, gitSummary } from "../src/hud/dev-model.mjs";
+
+/** The 24 m11 commands, then the HUD's own. */
+const COMMANDS = [...M11_COMMANDS, ...HUD_COMMANDS];
 import { createZenChrome } from "../src/capabilities/m15-vertical-zen-chrome/index.mjs";
 import { analyzeImageData, renderOverlay } from "../src/capabilities/m04-onion-skin-split/index.mjs";
 import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
@@ -277,7 +281,42 @@ $("#m13-refresh").addEventListener("click", async () => {
   };
   switcher = createWorkspaceSwitcher(box, result, { onSwitch: showWorkspace });
   showWorkspace(result.active);
+  paintDocker(reply.docker);
   show(result, "m13 workspaces");
+});
+
+/** Running containers and their published ports (they join the radar). */
+function paintDocker(docker) {
+  const list = $("#m13-docker");
+  if (!docker) {
+    list.replaceChildren(el("li", { class: "muted" }, "Docker: start OxideFox with its launcher to see containers."));
+    return;
+  }
+  if (docker.available === false) {
+    list.replaceChildren(el("li", { class: "muted" }, docker.message || "Docker is not running."));
+    return;
+  }
+  const lines = dockerLines(docker);
+  list.replaceChildren(...(lines.length ? lines.map((line) => el("li", {}, `🐳 ${line}`)) : [el("li", { class: "muted" }, "Docker: no running container.")]));
+}
+
+$("#m13-git").addEventListener("click", async () => {
+  const path = $("#m13-git-path").value.trim();
+  const out = $("#m13-git-out");
+  if (!path) {
+    out.textContent = "Type the full path of a project folder.";
+    return;
+  }
+  const reply = await send({ type: MSG.RPC, method: "browser.dev.git", params: { path } });
+  if (!reply?.ok) {
+    out.textContent = reply?.error ?? "Git state unavailable (start OxideFox with its launcher).";
+    return;
+  }
+  const git = reply.result;
+  out.replaceChildren(
+    el("strong", {}, gitSummary(git)),
+    ...(git.files ?? []).slice(0, 12).map((f) => el("div", { class: "muted" }, `${f.state} ${f.path}`)),
+  );
 });
 
 // --- m01 captures ---------------------------------------------------------------------

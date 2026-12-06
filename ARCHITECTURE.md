@@ -198,6 +198,7 @@ they extend the wire contract but never change it. The OxideFox launcher
 | `browser.presets.get` | — | `{ presets: [{ name, about, values }] }` — the presets of `config::PRESETS`, typed for `browser.config.set` |
 | `browser.agent.log` · `.get` · `.clear` | `{ entry }` · `{ limit? }` · — | the entry with its `time` · `{ count, entries }` (newest first) · `{ removed }` — the local agent action log, `agent-log.jsonl` in the data folder (typed text is never stored, only its length) |
 | `browser.tor.get` · `browser.tor.open` | — · `{ url? }` | `{ found, path, download }` · `{ opened, path }` — hands an `http(s)` page to the separately installed, official Tor Browser |
+| `browser.dev.docker` · `browser.dev.git` | — · `{ path }` | `{ available, containers, message }` · `{ repo, branch, ahead, behind, changed, untracked, conflicts, files, message }` — read-only developer context (`dev.rs`): the `docker` and `git` commands run without a console window and are stopped after 3 s |
 | `browser.users.get` | — | `{ current, users, canOpen }` — the OxideFox profiles (`current: null` is the main one) |
 | `browser.users.create` | `{ name }` | like `browser.users.get` plus `created` — a new profile with free ports and Start-menu / desktop shortcuts |
 | `browser.users.open` | `{ name }` (`"default"`: the main profile) | `{ opened }` — starts OxideFox on that profile |

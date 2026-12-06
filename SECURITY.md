@@ -39,7 +39,8 @@ What OxideFox defends against, and what it does not:
 | Trackers and ads | strict tracking protection, uBlock Origin at Maximum, GPC, partitioned storage | a site can still refuse to work without them; no blocker is undetectable |
 | A website driving the local daemon | loopback-only bind, `Host` and `Origin` checks | another local program can reach loopback ports |
 | Prompt injection against agents | m10 phrase scan, hidden-text count, mandatory confirmation | phrasing it does not know gets through; when in doubt, the user decides |
-| Secrets leaking to an agent | redaction of key-like text and password / `protected` fields | a secret in an unusual format can be missed |
+| Secrets leaking to an agent | redaction of key-like text and password / `protected` fields; credential query parameters (`?token=`, `?api_key=`, `X-Amz-Signature`) masked in m01 captures, m08 records and replayed requests | a secret in an unusual format can be missed |
+| Local project details exposed | `browser.dev.docker` / `browser.dev.git` are launcher host methods (same `Host`/`Origin` checks), read-only, bounded to 3 s, and `dev.git` needs an absolute folder the user typed | the extension can read the branch and changed file names of any folder it is given |
 | Silent loss of protection | every weakening is reported and confirmed | a user who confirms gets the weaker setting |
 | Network observers | HTTPS-First, encrypted DNS (Quad9), ECH where offered | the IP address and the site's address are still visible; use a VPN or Tor Browser |
 | Tracking by IP | not handled by OxideFox | Tor Browser (a separate program) through the hand-off |

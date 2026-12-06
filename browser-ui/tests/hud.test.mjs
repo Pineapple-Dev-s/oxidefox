@@ -609,3 +609,47 @@ test("vault entries export as one SKILL.md per folder", async () => {
   assert.ok(files[2].text.includes('description: "snippet"'), files[2].text);
   assert.deepEqual(skillFiles("not json"), []);
 });
+
+test("a replayed request never carries a credential from its address", async () => {
+  const { replayCommands } = await import("../src/hud/devtools-bridge.mjs");
+  const r = replayCommands({ method: "GET", url: "https://api.example/x?access_token=abc&limit=5", request_headers: {} });
+  assert.ok(!r.curl.includes("abc") && !r.fetch.includes("abc"));
+  assert.match(r.curl, /access_token=\[REDACTED\]&limit=5/);
+  assert.deepEqual(r.redacted, ["?access_token"]);
+  assert.match(r.curl, /^# Redacted, add by hand: \?access_token/);
+});
+
+test("HUD commands extend the command bar without touching the m11 registry", async () => {
+  const { HUD_COMMANDS } = await import("../src/hud/dev-model.mjs");
+  assert.equal(COMMANDS.length, 24, "m11 keeps its 24 commands");
+  for (const c of HUD_COMMANDS) {
+    assert.ok(!COMMANDS.some((m) => m.id === c.id), `${c.id} collides with m11`);
+    const plan = planCommand(c.id);
+    assert.ok(plan, `no plan for ${c.id}`);
+    assert.equal(plan.title, c.title);
+    assert.equal(plan.where, WHERE.BACKGROUND);
+  }
+});
+
+test("Docker's published ports join the radar, and the dev context reads in one line", async () => {
+  const { dockerPorts, radarPorts, dockerLines, dockerSummary, gitSummary } = await import("../src/hud/dev-model.mjs");
+  const docker = {
+    available: true,
+    containers: [
+      { id: "a1", name: "db", image: "postgres:16", status: "Up 2 minutes", ports: [{ host: 5432, container: 5432, proto: "tcp" }, { host: 5353, container: 53, proto: "udp" }] },
+      { id: "b2", name: "web", image: "nginx", status: "Up 1 second", ports: [{ host: 8080, container: 80, proto: "tcp" }, { host: 99999, proto: "tcp" }] },
+    ],
+  };
+  assert.deepEqual(dockerPorts(docker), [5432, 8080]);
+  assert.deepEqual(radarPorts([3000, 5173, 8080], docker, 32), [3000, 5173, 8080, 5432]);
+  assert.deepEqual(radarPorts([3000, 5173, 8080], docker, 3), [3000, 5173, 8080]);
+  assert.deepEqual(radarPorts([3000], null, 32), [3000]);
+  assert.equal(dockerLines(docker)[0], "db · postgres:16 · Up 2 minutes · :5432 :5353/udp");
+  assert.match(dockerSummary(docker), /^Docker: 2 running — db/);
+  assert.equal(dockerSummary({ available: false, containers: [], message: "Docker is not running: x" }), "Docker is not running: x");
+  assert.equal(dockerSummary({ available: true, containers: [] }), "Docker: no running container.");
+  assert.match(dockerSummary(null), /unavailable/);
+  assert.equal(gitSummary({ repo: true, branch: "main", upstream: "origin/main", ahead: 2, behind: 0, changed: 3, untracked: 1, conflicts: 0 }), "main · 2 ahead · 3 changed · 1 untracked");
+  assert.equal(gitSummary({ repo: true, branch: "dev", upstream: null, ahead: 0, behind: 0, changed: 0, untracked: 0, conflicts: 0 }), "dev · no upstream · clean");
+  assert.equal(gitSummary({ repo: false, message: "Not a Git repository." }), "Not a Git repository.");
+});

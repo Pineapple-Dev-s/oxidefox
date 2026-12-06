@@ -863,6 +863,10 @@ impl HostMethods for BrowserHost {
                 Json::Number(crate::agent_log::clear(&self.data_dir()) as f64),
             )])),
             "browser.tor.open" => tor_open(params),
+            "browser.dev.docker" => {
+                Ok(crate::dev::containers_json(&crate::dev::docker_containers()))
+            }
+            "browser.dev.git" => dev_git(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
             "browser.update.cancel" => Ok(self.update_cancel()),
@@ -897,6 +901,20 @@ fn presets_json() -> Json {
         })
         .collect();
     Json::obj(vec![("presets", Json::Array(presets))])
+}
+
+/// `browser.dev.git {path}`: the read-only Git state of an absolute folder
+/// (branch, ahead/behind, changed files). Not a repository, or Git missing,
+/// is `{repo: false, message}`, not an error.
+fn dev_git(params: &Json) -> Result<Json, (i64, String)> {
+    let Some(Json::String(raw)) = params.get("path") else {
+        return Err((ERR_INVALID_PARAMS, "path must be a string".into()));
+    };
+    let path = Path::new(raw.trim());
+    if !path.is_absolute() {
+        return Err((ERR_INVALID_PARAMS, "path must be absolute".into()));
+    }
+    Ok(crate::dev::git_json(path, &crate::dev::git_status(path)))
 }
 
 /// `browser.tor.get`: whether the official Tor Browser is installed.

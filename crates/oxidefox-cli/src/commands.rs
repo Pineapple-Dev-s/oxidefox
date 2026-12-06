@@ -2221,3 +2221,125 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
     println!("data      {}", data.display());
     ExitCode::SUCCESS
 }
+
+/// `oxidefox dev [<folder>] [--json]`: the developer context in one look —
+/// local development servers answering on the usual ports, running Docker
+/// containers with their published ports, and the Git state of `<folder>`
+/// (the current folder by default). Read-only; each tool is bounded to 3 s.
+pub fn cmd_dev(rest: &[String]) -> ExitCode {
+    use oxidefox_cli::dev;
+    const USAGE: &str = "usage: oxidefox dev [<folder>] [--json]";
+    let json = rest.iter().any(|a| a == "--json");
+    let folders: Vec<&String> = rest.iter().filter(|a| !a.starts_with("--")).collect();
+    if folders.len() > 1 || rest.iter().any(|a| a.starts_with("--") && a != "--json") {
+        return usage_error(USAGE);
+    }
+    let folder = match folders.first() {
+        Some(f) => PathBuf::from(f.as_str()),
+        None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    };
+    let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+    let folder = PathBuf::from(
+        folder
+            .display()
+            .to_string()
+            .trim_start_matches(r"\\?\")
+            .to_string(),
+    );
+    let docker = dev::docker_containers();
+    let published: Vec<u16> = docker
+        .as_ref()
+        .map(|list| {
+            list.iter()
+                .flat_map(|c| c.ports.iter().map(|p| p.host))
+                .collect()
+        })
+        .unwrap_or_default();
+    let servers = dev::local_servers(&published, std::time::Duration::from_millis(300));
+    let git = dev::git_status(&folder);
+    if json {
+        println!(
+            "{}",
+            Json::obj(vec![
+                (
+                    "servers",
+                    Json::Array(
+                        servers
+                            .iter()
+                            .map(|p| Json::Number(f64::from(*p)))
+                            .collect()
+                    ),
+                ),
+                ("docker", dev::containers_json(&docker)),
+                ("git", dev::git_json(&folder, &git)),
+            ])
+        );
+        return ExitCode::SUCCESS;
+    }
+    println!("Local servers (127.0.0.1)");
+    if servers.is_empty() {
+        println!("  none on the usual ports");
+    }
+    for port in &servers {
+        let owner = docker.as_ref().ok().and_then(|list| {
+            list.iter()
+                .find(|c| c.ports.iter().any(|p| p.host == *port))
+                .map(|c| c.name.clone())
+        });
+        match owner {
+            Some(name) => println!("  http://localhost:{port}  (Docker: {name})"),
+            None => println!("  http://localhost:{port}"),
+        }
+    }
+    println!("Docker");
+    match &docker {
+        Err(message) => println!("  {message}"),
+        Ok(list) if list.is_empty() => println!("  no running container"),
+        Ok(list) => {
+            for c in list {
+                let ports: Vec<String> = c
+                    .ports
+                    .iter()
+                    .map(|p| format!("{}→{}/{}", p.host, p.container, p.proto))
+                    .collect();
+                println!(
+                    "  {}  {}  {}{}",
+                    c.name,
+                    c.image,
+                    c.status,
+                    if ports.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  [{}]", ports.join(", "))
+                    }
+                );
+            }
+        }
+    }
+    println!("Git ({})", folder.display());
+    match &git {
+        Err(message) => println!("  {message}"),
+        Ok(s) => {
+            let sync = match (&s.upstream, s.ahead, s.behind) {
+                (None, _, _) => "no upstream".to_string(),
+                (Some(up), 0, 0) => format!("up to date with {up}"),
+                (Some(up), a, b) => format!("{a} ahead, {b} behind {up}"),
+            };
+            println!("  branch {} ({sync})", s.branch);
+            println!(
+                "  {} changed, {} untracked, {} in conflict",
+                s.changed, s.untracked, s.conflicts
+            );
+            for (xy, path) in s.files.iter().take(10) {
+                println!("    {xy} {path}");
+            }
+            if s.files.len() > 10 {
+                println!(
+                    "    … and more (oxidefox dev --json lists {} files)",
+                    s.files.len()
+                );
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}

@@ -90,6 +90,12 @@ new value can lower a protection, add it to `config::weakened()`.
 - Link the issue you are closing.
 - Never merge a PR whose `scripts/verify.sh` is not green.
 
+**Release notes.** The update notice (start page and `oxidefox update
+--check`) shows the first bullet points of the GitHub release body, so put
+the most useful ones first. When a release fixes a security flaw, say so in
+words the notice recognises: "Security fix:" / "Correctif de sécurité :", a
+Mozilla advisory id (`MFSA 2026-41`) or a CVE id; the notice then marks it 🔒.
+
 ## Code of Conduct
 
 By participating you agree to uphold the [Code of Conduct](CODE_OF_CONDUCT.md).

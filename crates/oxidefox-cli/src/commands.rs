@@ -1146,20 +1146,52 @@ pub fn cmd_memory(rest: &[String]) -> ExitCode {
 /// (`mb` rounded, for status bars such as yasb).
 fn memory_json(usage: Option<&oxidefox_cli::memory::Usage>) -> Json {
     match usage {
-        Some(u) => Json::obj(vec![
-            ("running", Json::Bool(true)),
-            ("processes", Json::Number(u.processes as f64)),
-            ("bytes", Json::Number(u.bytes as f64)),
-            ("mb", Json::Number((u.bytes as f64 / 1_048_576.0).round())),
-            ("measure", Json::String(u.measure.into())),
-        ]),
+        Some(u) => {
+            let (tabs, largest) = u.content();
+            Json::obj(vec![
+                ("running", Json::Bool(true)),
+                ("processes", Json::Number(u.processes as f64)),
+                ("bytes", Json::Number(u.bytes as f64)),
+                ("mb", Json::Number((u.bytes as f64 / 1_048_576.0).round())),
+                ("measure", Json::String(u.measure.into())),
+                ("contentProcesses", Json::Number(tabs as f64)),
+                (
+                    "largestContent",
+                    largest.map_or(Json::Null, |p| Json::Number(p.bytes as f64)),
+                ),
+                (
+                    "details",
+                    Json::Array(
+                        u.details
+                            .iter()
+                            .map(|p| {
+                                Json::obj(vec![
+                                    ("pid", Json::Number(f64::from(p.pid))),
+                                    ("kind", Json::String(p.kind.clone())),
+                                    ("bytes", Json::Number(p.bytes as f64)),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
+            ])
+        }
         None => Json::obj(vec![("running", Json::Bool(false))]),
     }
 }
 
 fn memory_text(u: &oxidefox_cli::memory::Usage) -> String {
+    let (tabs, largest) = u.content();
+    let content = match largest {
+        Some(p) if tabs > 0 => format!(
+            "; {tabs} page process{}, the largest {}",
+            if tabs == 1 { "" } else { "es" },
+            backup::human_size(p.bytes)
+        ),
+        _ => String::new(),
+    };
     format!(
-        "{} in {} process{} ({})",
+        "{} in {} process{} ({}){content}",
         backup::human_size(u.bytes),
         u.processes,
         if u.processes == 1 { "" } else { "es" },
@@ -1520,6 +1552,17 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
         "OxideFox {} is available (you have {current}): {}",
         release.tag, release.page
     );
+    if update::fixes_security(&release.notes) {
+        println!("  This release fixes a security flaw: install it soon.");
+    }
+    let highlights = update::highlights(&release.notes, 6);
+    if !highlights.is_empty() {
+        println!("What's new:");
+        for line in &highlights {
+            println!("  • {line}");
+        }
+        println!("Release notes: {}", release.page);
+    }
     if flag(&flags, "--check").is_some() {
         return ExitCode::SUCCESS;
     }

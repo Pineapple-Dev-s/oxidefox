@@ -237,6 +237,8 @@ async function checkUpdate(settings, s) {
           html_url: r.html_url,
           draft: r.draft,
           prerelease: r.prerelease,
+          // Only what the notice shows: the first bullets and the security mark.
+          body: typeof r.body === "string" ? r.body.slice(0, 4000) : "",
           assets: (Array.isArray(r.assets) ? r.assets : []).map((a) => ({ name: a?.name, size: a?.size })),
         }));
         await api.storage.local.set({ [UPDATE_KEY]: { at: Date.now(), releases } });
@@ -255,13 +257,16 @@ async function checkUpdate(settings, s) {
   if (!newer) return;
   link.href = page;
   link.hidden = false;
+  // What changes, before anything is downloaded; a security fix says so.
+  const security = newer.security ? ` · 🔒 ${s.securityFix}` : "";
+  if (newer.highlights?.length) link.title = newer.highlights.map((h) => `• ${h}`).join("\n");
   if (!status?.supported) {
-    link.textContent = `${s.update(newer.tag)} · ${s.download}`;
+    link.textContent = `${s.update(newer.tag)}${security} · ${s.download}`;
     return;
   }
   const bytes = updateSize(releases, newer.tag, navigator.userAgent);
   const size = bytes > 0 ? ` (${s.updateSize(Math.max(1, Math.round(bytes / 1048576)))})` : "";
-  link.textContent = `${s.update(newer.tag)} · ${s.install}${size}`;
+  link.textContent = `${s.update(newer.tag)}${security} · ${s.install}${size}`;
   link.addEventListener("click", async (event) => {
     event.preventDefault();
     if (link.dataset.busy) return;

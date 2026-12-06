@@ -19,6 +19,45 @@ pub struct Usage {
     pub bytes: u64,
     /// What was measured: `"PSS"`, `"RSS"` or `"working set"`.
     pub measure: &'static str,
+    /// Every process counted, largest first.
+    pub details: Vec<ProcessUsage>,
+}
+
+/// One engine process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessUsage {
+    /// Process id.
+    pub pid: u32,
+    /// Bytes, measured like [`Usage::measure`].
+    pub bytes: u64,
+    /// `main`, `tab` (web content), `gpu`, `rdd` (media decoding),
+    /// `socket`, `utility`, `forkserver`…, or `process` when the kind is
+    /// unknown (Windows `tasklist` does not say).
+    pub kind: String,
+}
+
+impl Usage {
+    /// How many processes render web pages (`tab`), and the largest one.
+    pub fn content(&self) -> (usize, Option<&ProcessUsage>) {
+        let tabs: Vec<&ProcessUsage> = self.details.iter().filter(|p| p.kind == "tab").collect();
+        let largest = tabs.iter().copied().max_by_key(|p| p.bytes);
+        (tabs.len(), largest)
+    }
+}
+
+/// The process kind from a Gecko command line (NUL-separated, as in
+/// `/proc/<pid>/cmdline`): child processes carry `-contentproc` and end
+/// with their type; the first process has neither.
+pub fn kind_from_cmdline(cmdline: &str) -> String {
+    let args: Vec<&str> = cmdline.split('\0').filter(|a| !a.is_empty()).collect();
+    if !args.iter().any(|a| *a == "-contentproc") {
+        return "main".into();
+    }
+    match args.last().copied() {
+        Some("tab") | Some("web") => "tab".into(),
+        Some(kind) if kind.chars().all(|c| c.is_ascii_lowercase()) => kind.into(),
+        _ => "process".into(),
+    }
 }
 
 /// The memory of the browser running on `profile_dir`, whose engine binary
@@ -64,10 +103,10 @@ pub fn browser_usage(profile_dir: &Path, engine_exe: Option<&Path>) -> Option<Us
         }
     }
     let mut measure = "PSS";
-    let bytes = family
+    let mut details: Vec<ProcessUsage> = family
         .iter()
-        .map(
-            |p| match fs::read_to_string(format!("/proc/{p}/smaps_rollup")) {
+        .map(|p| {
+            let bytes = match fs::read_to_string(format!("/proc/{p}/smaps_rollup")) {
                 Ok(text) => kib_field(&text, "Pss:") * 1024,
                 Err(_) => {
                     measure = "RSS";
@@ -77,13 +116,23 @@ pub fn browser_usage(profile_dir: &Path, engine_exe: Option<&Path>) -> Option<Us
                         .unwrap_or(0)
                         * 4096
                 }
-            },
-        )
-        .sum();
+            };
+            let kind = fs::read(format!("/proc/{p}/cmdline"))
+                .map(|raw| kind_from_cmdline(&String::from_utf8_lossy(&raw)))
+                .unwrap_or_else(|_| "process".into());
+            ProcessUsage {
+                pid: *p,
+                bytes,
+                kind,
+            }
+        })
+        .collect();
+    details.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
     Some(Usage {
         processes: family.len(),
-        bytes,
+        bytes: details.iter().map(|d| d.bytes).sum(),
         measure,
+        details,
     })
 }
 
@@ -117,17 +166,32 @@ pub fn parse_tasklist(csv: &str) -> Usage {
         processes: 0,
         bytes: 0,
         measure: "working set",
+        details: Vec::new(),
     };
     for line in csv.lines().filter(|l| l.starts_with('"')) {
-        let Some(last) = line.trim_end().rsplit("\",\"").next() else {
+        let line = line.trim_end();
+        let Some(last) = line.rsplit("\",\"").next() else {
             continue;
         };
         let digits: String = last.chars().filter(char::is_ascii_digit).collect();
         if let Ok(kib) = digits.parse::<u64>() {
+            let pid = line
+                .split("\",\"")
+                .nth(1)
+                .and_then(|p| p.trim_matches('"').parse().ok())
+                .unwrap_or(0);
             usage.processes += 1;
             usage.bytes += kib * 1024;
+            usage.details.push(ProcessUsage {
+                pid,
+                bytes: kib * 1024,
+                kind: "process".into(),
+            });
         }
     }
+    usage
+        .details
+        .sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
     usage
 }
 
@@ -143,6 +207,50 @@ mod tests {
         let usage = parse_tasklist(csv);
         assert_eq!(usage.processes, 2);
         assert_eq!(usage.bytes, (312_480 + 98_304) * 1024);
+        assert_eq!(usage.details[0].pid, 4120);
+        assert_eq!(usage.details[1].bytes, 98_304 * 1024);
+    }
+
+    #[test]
+    fn gecko_process_kinds_come_from_the_command_line() {
+        assert_eq!(
+            kind_from_cmdline("/opt/gecko/firefox\0-profile\0/p\0"),
+            "main"
+        );
+        assert_eq!(
+            kind_from_cmdline("/opt/gecko/firefox\0-contentproc\0-isForBrowser\0{x}\0 7\0tab\0"),
+            "tab"
+        );
+        assert_eq!(kind_from_cmdline("firefox\0-contentproc\0{x}\0rdd"), "rdd");
+        assert_eq!(
+            kind_from_cmdline("firefox\0-contentproc\0{x}\0{y}"),
+            "process"
+        );
+        let u = Usage {
+            processes: 3,
+            bytes: 60,
+            measure: "PSS",
+            details: vec![
+                ProcessUsage {
+                    pid: 1,
+                    bytes: 30,
+                    kind: "main".into(),
+                },
+                ProcessUsage {
+                    pid: 2,
+                    bytes: 20,
+                    kind: "tab".into(),
+                },
+                ProcessUsage {
+                    pid: 3,
+                    bytes: 10,
+                    kind: "tab".into(),
+                },
+            ],
+        };
+        let (tabs, largest) = u.content();
+        assert_eq!(tabs, 2);
+        assert_eq!(largest.map(|p| p.pid), Some(2));
     }
 
     #[test]

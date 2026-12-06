@@ -534,12 +534,20 @@ impl BrowserHost {
         let profile = text("profile").unwrap_or_else(|| self.data_dir().join("profile"));
         let engine = text("engine");
         match crate::memory::browser_usage(&profile, engine.as_deref()) {
-            Some(u) => Json::obj(vec![
-                ("running", Json::Bool(true)),
-                ("processes", Json::Number(u.processes as f64)),
-                ("bytes", Json::Number(u.bytes as f64)),
-                ("measure", Json::String(u.measure.into())),
-            ]),
+            Some(u) => {
+                let (tabs, largest) = u.content();
+                Json::obj(vec![
+                    ("running", Json::Bool(true)),
+                    ("processes", Json::Number(u.processes as f64)),
+                    ("bytes", Json::Number(u.bytes as f64)),
+                    ("measure", Json::String(u.measure.into())),
+                    ("contentProcesses", Json::Number(tabs as f64)),
+                    (
+                        "largestContent",
+                        largest.map_or(Json::Null, |p| Json::Number(p.bytes as f64)),
+                    ),
+                ])
+            }
             None => Json::obj(vec![("running", Json::Bool(false))]),
         }
     }

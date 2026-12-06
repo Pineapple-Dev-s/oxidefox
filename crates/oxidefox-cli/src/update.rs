@@ -136,6 +136,88 @@ pub struct Release {
     pub size: u64,
     /// `SHA256SUMS.txt` download URL, when published.
     pub sums_url: Option<String>,
+    /// Release notes (Markdown), possibly empty.
+    pub notes: String,
+}
+
+/// Whether release notes say the release fixes a security flaw (English or
+/// French): "security fix/update/advisory", "correctif / mise à jour de
+/// sécurité", "vulnerability", "faille", a Mozilla advisory (`MFSA`) or a CVE
+/// id. A passing mention of "security" does not count.
+pub fn fixes_security(notes: &str) -> bool {
+    let lower = notes.to_lowercase();
+    [
+        "security fix",
+        "security update",
+        "security advisory",
+        "correctif de sécurité",
+        "mise à jour de sécurité",
+        "vulnerab",
+        "vulnérab",
+        "faille",
+        "mfsa",
+    ]
+    .iter()
+    .any(|w| lower.contains(w))
+        || lower.match_indices("cve-").any(|(i, _)| {
+            let rest = &lower[i + 4..];
+            rest.len() >= 9
+                && rest.as_bytes()[..4].iter().all(u8::is_ascii_digit)
+                && rest.as_bytes()[4] == b'-'
+        })
+}
+
+/// The first `max` bullet points of release notes as plain text (emphasis,
+/// code ticks and link targets removed, at most 140 characters each).
+pub fn highlights(notes: &str, max: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in notes.lines() {
+        let trimmed = line.trim_start();
+        if line.len() - trimmed.len() > 3 {
+            continue;
+        }
+        let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        else {
+            continue;
+        };
+        let text = strip_markdown(item);
+        if text.is_empty() {
+            continue;
+        }
+        let short = if text.chars().count() > 140 {
+            format!("{}…", text.chars().take(139).collect::<String>())
+        } else {
+            text
+        };
+        out.push(short);
+        if out.len() >= max {
+            break;
+        }
+    }
+    out
+}
+
+/// `[label](url)` → `label`; `*`, `_` and backticks dropped; spaces folded.
+fn strip_markdown(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '*' | '_' | '`' => {}
+            ']' if chars.peek() == Some(&'(') => {
+                for c in chars.by_ref() {
+                    if c == ')' {
+                        break;
+                    }
+                }
+            }
+            '[' => {}
+            c => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The newest release strictly newer than `current` that ships an archive
@@ -228,6 +310,7 @@ fn pick(
                 _ => 0,
             },
             sums_url,
+            notes: text("body").unwrap_or_default(),
         });
     }
     best.filter(|r| r.url.starts_with("https://"))
@@ -834,6 +917,29 @@ mod tests {
     use std::cmp::Ordering;
 
     #[test]
+    fn release_notes_give_highlights_and_the_security_mark() {
+        let notes = "## New\n\n- **Engine**: Firefox 140.0.2 ([MFSA](https://m/x))\n* `oxidefox dev`\n        - too deep\ntext\n- \n- third";
+        assert_eq!(
+            highlights(notes, 5),
+            vec!["Engine: Firefox 140.0.2 (MFSA)", "oxidefox dev", "third"]
+        );
+        assert_eq!(
+            highlights(&format!("- {}", "x".repeat(200)), 1)[0]
+                .chars()
+                .count(),
+            140
+        );
+        assert!(fixes_security("Fixes CVE-2026-1234 in the engine"));
+        assert!(fixes_security("Correctif de sécurité du moteur"));
+        assert!(fixes_security("Engine 140.0.2 (MFSA 2026-41)"));
+        assert!(!fixes_security(
+            "See SECURITY.md; security levels are faster"
+        ));
+        assert!(!fixes_security("cve-12 and a faster start page"));
+        assert!(!fixes_security(""));
+    }
+
+    #[test]
     fn sha256_matches_the_standard_vectors() {
         assert_eq!(
             sha256(b""),
@@ -1071,6 +1177,7 @@ mod live_tests {
             url: format!("{base}/OxideFox-v9.9.9-linux-x64.tar.gz"),
             size: 0,
             sums_url: Some(format!("{base}/SHA256SUMS.txt")),
+            notes: String::new(),
         };
         let mut log = |line: &str| eprintln!("{line}");
         stage(&release, &data, &mut log).unwrap();

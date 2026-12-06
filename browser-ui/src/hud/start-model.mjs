@@ -268,6 +268,7 @@ export const STRINGS = Object.freeze({
     daemonHelp: "Que faire ?",
     daemonDownHint: "Le HUD ne joint pas le démon d'OxideFox. Fermez et rouvrez OxideFox ; si cela dure, « oxidefox-cli doctor » vérifie le port et « oxidefox-cli logs » affiche le journal (launch.log).",
     update: (v) => `OxideFox ${v} est disponible`,
+    securityFix: "correctif de sécurité",
     download: "Télécharger",
     settingsHelp: "Modifiez config.json (oxidefox config) puis relancez OxideFox.",
     noSites: "Vos sites les plus visités apparaîtront ici.",
@@ -350,6 +351,7 @@ export const STRINGS = Object.freeze({
     daemonHelp: "What to do?",
     daemonDownHint: "The HUD cannot reach the OxideFox daemon. Close and reopen OxideFox; if it persists, \"oxidefox-cli doctor\" checks the port and \"oxidefox-cli logs\" shows the log (launch.log).",
     update: (v) => `OxideFox ${v} is available`,
+    securityFix: "security fix",
     download: "Download",
     settingsHelp: "Edit config.json (oxidefox config) and restart OxideFox.",
     noSites: "Your most visited sites will show up here.",
@@ -515,13 +517,55 @@ export function compareVersions(a, b) {
 }
 
 /**
+ * Phrases that mark a release as fixing a security flaw (English and
+ * French); a passing mention of "security" does not count.
+ */
+const SECURITY_RE = /(security (fix|update|advisory)|correctif de s[ée]curit[ée]|mise [àa] jour de s[ée]curit[ée]|vuln[ée]rab|faille|mfsa|cve-\d{4}-\d{3,})/i;
+
+/**
+ * Whether release notes say the release fixes a security flaw (an engine
+ * update for a Firefox security advisory, a CVE…).
+ * @param {unknown} body the release notes (Markdown)
+ * @returns {boolean}
+ */
+export function fixesSecurity(body) {
+  return typeof body === "string" && SECURITY_RE.test(body);
+}
+
+/**
+ * The first `max` bullet points of release notes, as plain text (Markdown
+ * emphasis, code ticks and links removed, each at most 140 characters), so
+ * the update notice can say what changes before anything is downloaded.
+ * @param {unknown} body
+ * @param {number} [max]
+ * @returns {string[]}
+ */
+export function releaseHighlights(body, max = 5) {
+  if (typeof body !== "string") return [];
+  const out = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const m = /^\s{0,3}[-*]\s+(.+)$/.exec(raw);
+    if (!m) continue;
+    const text = m[1]
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) continue;
+    out.push(text.length > 140 ? `${text.slice(0, 139)}…` : text);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
  * The newest published release strictly newer than `current`, from a GitHub
  * `/releases` response. Drafts are ignored; pre-releases count only when the
  * running build is itself a pre-release and the channel is not `"stable"`.
  * @param {unknown} releases
  * @param {string} current
  * @param {"preview" | "stable"} [channel] the `update_channel` setting
- * @returns {{ tag: string, url: string } | null}
+ * @returns {{ tag: string, url: string, security: boolean, highlights: string[] } | null}
  */
 export function newerRelease(releases, current, channel = "preview") {
   if (!Array.isArray(releases)) return null;
@@ -533,7 +577,7 @@ export function newerRelease(releases, current, channel = "preview") {
     if (!parseVersion(r.tag_name)) continue;
     if (compareVersions(r.tag_name, current) <= 0) continue;
     if (!best || compareVersions(r.tag_name, best.tag) > 0) {
-      best = { tag: r.tag_name, url: typeof r.html_url === "string" ? r.html_url : "" };
+      best = { tag: r.tag_name, url: typeof r.html_url === "string" ? r.html_url : "", security: fixesSecurity(r.body), highlights: releaseHighlights(r.body) };
     }
   }
   return best;

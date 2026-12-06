@@ -131,7 +131,7 @@ Key-like text in the page and password field values arrive as
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
 | `browser.default.get` / `browser.default.set` | — | default-browser state / opens the system dialog |
 | `browser.update.get` / `browser.update.start` | — | update state (`idle`, `checking`, `downloading` with `progress {received, total, percent}`, `ready` (with `waitingFor`: another open OxideFox profile that must close first, or `null`), `uptodate`, `cancelled`, `error`) and `history` (the last 10 events, newest first: checks, downloads, installs, failures) / start a check and download (resumes a partial one) |
-| `browser.memory` | — | memory of the running browser: `{running, processes, bytes, measure}` (`"PSS"` on Linux, `"working set"` on Windows) |
+| `browser.memory` | — | memory of the running browser: `{running, processes, bytes, measure, contentProcesses, largestContent}` (`"PSS"` on Linux, `"working set"` on Windows; `contentProcesses` counts the processes rendering pages, known on Linux, `largestContent` is the biggest one's bytes or `null`) |
 | `browser.disk` | — | free space on the profile's disk: `{freeBytes, low, critical}` (under 1 GiB / 200 MiB; `freeBytes` is `null` when unknown) |
 | `browser.update.cancel` | — | stops the download in progress, keeping the partial file for a later resume; `{cancelled}` |
 | `browser.backup.list` | — | `{backups: [{name, label, taken, bytes}], pending, lastError}` (`lastError`: the last failed backup, until one succeeds) |

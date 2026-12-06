@@ -97,11 +97,26 @@ test("update notice: newer releases only, pre-releases for preview builds", () =
     { tag_name: "v0.9.0", draft: true },
     { tag_name: "nightly" },
   ];
-  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1"), { tag: "v0.5.0-preview.1", url: "https://g/5p1" });
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1"), { tag: "v0.5.0-preview.1", url: "https://g/5p1", security: false, highlights: [] });
   assert.equal(newerRelease(feed, "0.4.0"), null, "stable builds ignore pre-releases");
-  assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4" });
+  assert.deepEqual(newerRelease(feed, "0.3.0"), { tag: "v0.4.0", url: "https://g/4", security: false, highlights: [] });
   assert.equal(newerRelease({ message: "rate limited" }, "0.1.0"), null);
-  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1", "stable"), { tag: "v0.4.0", url: "https://g/4" }, "the stable channel skips previews");
+  assert.deepEqual(newerRelease(feed, "v0.4.0-preview.1", "stable"), { tag: "v0.4.0", url: "https://g/4", security: false, highlights: [] }, "the stable channel skips previews");
+});
+
+test("update notice: highlights and security fixes come from the release notes", async () => {
+  const { releaseHighlights, fixesSecurity } = await import("../src/hud/start-model.mjs");
+  const body = "## Nouveautés\n\n- **Moteur** : Firefox 140.0.2 ([MFSA 2026-41](https://mozilla.org/x))\n* `oxidefox dev` lists containers\n  - nested item\ntext\n-\n- third\n";
+  assert.deepEqual(releaseHighlights(body, 3), ["Moteur : Firefox 140.0.2 (MFSA 2026-41)", "oxidefox dev lists containers", "nested item"]);
+  assert.equal(releaseHighlights(`- ${"x".repeat(200)}`)[0].length, 140);
+  assert.deepEqual(releaseHighlights(null), []);
+  assert.equal(fixesSecurity("Engine update: fixes CVE-2026-1234"), true);
+  assert.equal(fixesSecurity("Correctif de sécurité du moteur"), true);
+  assert.equal(fixesSecurity("See SECURITY.md; security levels are faster"), false);
+  assert.equal(fixesSecurity("Faster start page"), false);
+  assert.equal(fixesSecurity(undefined), false);
+  const feed = [{ tag_name: "v1.0.0", html_url: "https://g/1", body: "- Security fix: engine 140.0.2\n- New look" }];
+  assert.deepEqual(newerRelease(feed, "0.9.0"), { tag: "v1.0.0", url: "https://g/1", security: true, highlights: ["Security fix: engine 140.0.2", "New look"] });
 });
 
 test("update size and download progress", () => {

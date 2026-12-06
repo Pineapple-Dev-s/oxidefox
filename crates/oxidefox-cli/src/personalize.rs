@@ -1009,6 +1009,12 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
     // Sites are told not to sell or share data (Global Privacy Control).
     out.push(("privacy.globalprivacycontrol.enabled", Pref::Bool(true)));
+    // Exposes `navigator.globalPrivacyControl` to pages (the header alone
+    // depends on the pref above).
+    out.push((
+        "privacy.globalprivacycontrol.functionality.enabled",
+        Pref::Bool(true),
+    ));
     out.extend(base_prefs());
     if strict {
         out.extend(strict_prefs());
@@ -1385,6 +1391,18 @@ pub fn pretty(value: &Json) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_reports_its_language_through_the_api() {
+        // GetUserDefaultLocaleName on the CI runner: a tag such as en-US.
+        let language = system_language().expect("the Windows API answers");
+        let primary = language.split(['-', '_']).next().unwrap_or("");
+        assert!(
+            (2..=3).contains(&primary.len()) && primary.chars().all(|c| c.is_ascii_alphabetic()),
+            "{language}"
+        );
+    }
 
     #[test]
     fn the_settings_page_lists_the_same_blocker_lists() {

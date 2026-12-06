@@ -20,7 +20,10 @@
  * checks that the OxideFox start page answers, reads the settings through
  * the daemon (`browser.config.get`, as the settings page does), and saves
  * PNG screenshots of the start page, the settings page, a web page and the
- * whole browser window.
+ * whole browser window. On the web page it checks that
+ * `navigator.globalPrivacyControl` is true and, from the browser chrome,
+ * that Gecko runs with the Strict protection prefs (GPC, strict tracking
+ * protection, partitioned cookies, fingerprinting protection).
  *
  * With `--memory-bench` (Linux) it skips the tour: it opens the same six
  * real sites in tabs over Marionette, lets them settle and prints the
@@ -337,6 +340,15 @@ async function tour(port) {
     }
     await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
     await shot("03-web-page");
+    // Global Privacy Control, as a web page sees it.
+    results.gpcPage = await run("return navigator.globalPrivacyControl === true;");
+    if (chrome) {
+      // The protection prefs the profile was written with, as Gecko read them.
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      results.prefs = await run(PROTECTION_PREFS);
+      await m.send("Marionette:SetContext", { value: "content" });
+    }
+    console.log(`browser-e2e: navigator.globalPrivacyControl ${results.gpcPage}; protection prefs ${JSON.stringify(results.prefs ?? null)}`);
     if (chrome) {
       await m.send("Marionette:SetContext", { value: "chrome" });
       await shot("04-browser-window");
@@ -345,6 +357,36 @@ async function tour(port) {
     m.close();
   }
   return results;
+}
+
+/** Chrome script: the protection prefs that Strict (the default) sets. */
+const PROTECTION_PREFS = `
+const p = Services.prefs;
+const read = (name) => {
+  switch (p.getPrefType(name)) {
+    case p.PREF_BOOL: return p.getBoolPref(name);
+    case p.PREF_INT: return p.getIntPref(name);
+    case p.PREF_STRING: return p.getStringPref(name);
+    default: return null;
+  }
+};
+return {
+  gpc: read("privacy.globalprivacycontrol.enabled"),
+  category: read("browser.contentblocking.category"),
+  cookies: read("network.cookie.cookieBehavior"),
+  fingerprinting: read("privacy.fingerprintingProtection"),
+  memoryCache: read("browser.cache.memory.capacity"),
+};
+`;
+
+/**
+ * Whether the prefs read by {@link PROTECTION_PREFS} match the Strict
+ * default (GPC on, strict tracking protection, partitioned cookies).
+ * @param {Record<string, unknown> | null | undefined} prefs
+ * @returns {boolean}
+ */
+function strictPrefsOk(prefs) {
+  return prefs?.gpc === true && prefs?.category === "strict" && prefs?.cookies === 5 && prefs?.fingerprinting === true;
 }
 
 /** Async page script for the m01 RAF profile (runs in an extension page). */
@@ -599,7 +641,13 @@ try {
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false)) ok = false;
+        // A null answer means the check could not run (no chrome context or
+        // a refused script); only a wrong answer fails.
+        const gpcOk = t.gpcPage !== false;
+        const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
+        if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
+        if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

@@ -11,6 +11,7 @@
 
 import { CommandBar, renderModel, COMMANDS as M11_COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { HUD_COMMANDS, keywordQuery } from "./dev-model.mjs";
+import { translate as tr } from "./hud-i18n.mjs";
 
 /** The command bar's list: the 24 m11 commands, then the HUD's own. */
 const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
@@ -228,7 +229,7 @@ export function createOverlay(doc) {
    */
   function toast(text, level = "info", ms = 2800) {
     ensure();
-    const el = h(doc, "div", { class: `toast ${level}` }, text);
+    const el = h(doc, "div", { class: `toast ${level}` }, tr(text));
     toasts.append(el);
     setTimeout(() => el.remove(), ms);
     return el;
@@ -251,13 +252,13 @@ export function createOverlay(doc) {
     closePanel();
     const body = h(doc, "div", { class: "body" }, spec.body ?? []);
     const footer = spec.actions?.length
-      ? h(doc, "footer", {}, spec.actions.map((a) => h(doc, "button", { class: a.primary ? "primary" : "", type: "button", onclick: a.onClick }, a.label)))
+      ? h(doc, "footer", {}, spec.actions.map((a) => h(doc, "button", { class: a.primary ? "primary" : "", type: "button", onclick: a.onClick }, tr(a.label))))
       : null;
     panelEl = h(
       doc,
       "section",
-      { class: "panel", role: "dialog", "aria-label": spec.title },
-      h(doc, "header", {}, h(doc, "span", { class: "slot" }, spec.slot), h(doc, "h2", {}, spec.title), h(doc, "button", { class: "icon", type: "button", title: "Close (Esc)", onclick: closePanel }, "✕")),
+      { class: "panel", role: "dialog", "aria-label": tr(spec.title) },
+      h(doc, "header", {}, h(doc, "span", { class: "slot" }, spec.slot), h(doc, "h2", {}, tr(spec.title)), h(doc, "button", { class: "icon", type: "button", title: tr("Close (Esc)"), onclick: closePanel }, "✕")),
       body,
       footer,
     );
@@ -296,7 +297,7 @@ export function createOverlay(doc) {
     }
     const bar = new CommandBar(orderByRecent(COMMANDS, recent));
     bar.open();
-    const input = h(doc, "input", { type: "text", placeholder: "Type a command, # to search tabs, bookmarks and history, ? for search engines…", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
+    const input = h(doc, "input", { type: "text", placeholder: tr("Type a command, # to search tabs, bookmarks and history, ? for search engines…"), "aria-label": tr("OxideFox command"), spellcheck: "false", autocomplete: "off" });
     const list = h(doc, "ul", { role: "listbox" });
     const foot = h(doc, "div", { class: "foot" });
     // Search mode: what keywordQuery() made of the input, and its active row.
@@ -347,7 +348,7 @@ export function createOverlay(doc) {
       localActive = Math.min(Math.max(0, localActive), Math.max(0, rows.length - 1));
       list.replaceChildren(
         ...(rows.length === 0
-          ? [h(doc, "li", { class: "empty" }, local === null ? "Searching tabs, bookmarks and history…" : "Nothing in your tabs, bookmarks or history. Try @keyword words to search the web.")]
+          ? [h(doc, "li", { class: "empty" }, tr(local === null ? "Searching tabs, bookmarks and history…" : "Nothing in your tabs, bookmarks or history. Try @keyword words to search the web."))]
           : rows.map((row, i) =>
               h(
                 doc,
@@ -397,7 +398,7 @@ export function createOverlay(doc) {
                 doc,
                 "li",
                 { class: item.active ? "active" : "", role: "option", "aria-selected": item.active ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => run(i) },
-                h(doc, "span", {}, item.title),
+                h(doc, "span", {}, tr(item.title)),
                 h(doc, "span", { class: "muted" }, item.segments.map((s) => (s.match ? h(doc, "mark", {}, s.text) : s.text))),
                 h(doc, "span", { class: "cat" }, item.category),
               ),

@@ -23,6 +23,7 @@
 
 import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
 import { MSG } from "./protocol.mjs";
+import { setHudLanguage } from "./hud-i18n.mjs";
 
 /** `storage.local` key of the command bar's recently run commands. */
 const RECENT_KEY = "oxidefox.recentCommands";
@@ -58,6 +59,8 @@ export function boot(env = {}) {
   const doc = win.document;
   if (win.__oxidefoxHudBooted) return win.__oxidefoxHudBooted;
 
+  // Toasts, panels and the command bar follow the browser's language.
+  setHudLanguage(browser?.i18n?.getUILanguage?.() ?? "");
   const ui = createOverlay(doc);
   const send = (message) => browser.runtime.sendMessage(message);
   const rpc = async (method, params) => {

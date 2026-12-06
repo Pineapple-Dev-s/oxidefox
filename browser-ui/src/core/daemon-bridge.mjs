@@ -3,10 +3,10 @@
  *
  * Thin transport between the browser HUD and the OxideFox Rust daemon.
  *
- * The daemon speaks a line-oriented JSON-RPC protocol over TCP. In a Gecko
- * content/background context we bridge that to a WebSocket; in the standalone
- * workbench (and in tests) we use an in-process transport. The bridge is
- * transport-agnostic: anything implementing {@link DaemonTransport} works.
+ * The workbench (and the tests) use the in-process transport; the HUD inside
+ * the browser talks to the daemon through `src/hud/daemon-client.mjs`
+ * instead. The bridge is transport-agnostic: anything implementing
+ * {@link DaemonTransport} works.
  */
 
 /**
@@ -46,54 +46,6 @@ export class InProcessTransport {
   }
 
   close() {}
-}
-
-/**
- * WebSocket transport for a real daemon at `ws://127.0.0.1:<port>`.
- */
-export class WebSocketTransport {
-  /**
-   * @param {string} url
-   */
-  constructor(url) {
-    this._url = url;
-    this._ws = null;
-    this._pending = new Map();
-    this._seq = 0;
-  }
-
-  /** @returns {Promise<void>} */
-  async connect() {
-    this._ws = new WebSocket(this._url);
-    this._ws.addEventListener("message", (event) => {
-      const msg = JSON.parse(event.data);
-      const pending = this._pending.get(msg.id);
-      if (pending) {
-        this._pending.delete(msg.id);
-        pending.resolve(msg);
-      }
-    });
-    await new Promise((resolve, reject) => {
-      this._ws.addEventListener("open", resolve, { once: true });
-      this._ws.addEventListener("error", reject, { once: true });
-    });
-  }
-
-  /** @param {string} frame */
-  async send(frame) {
-    if (!this._ws || this._ws.readyState !== WebSocket.OPEN) {
-      throw new Error("daemon socket is not open");
-    }
-    const req = JSON.parse(frame);
-    return new Promise((resolve, reject) => {
-      this._pending.set(req.id, { resolve, reject });
-      this._ws.send(frame);
-    });
-  }
-
-  close() {
-    this._ws?.close();
-  }
 }
 
 /**

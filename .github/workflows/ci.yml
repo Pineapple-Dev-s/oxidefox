@@ -39,6 +39,9 @@ jobs:
         env:
           OXIDEFOX_REQUIRE_FMT: "1"
 
+      - name: Spelling of the English documentation (codespell, see .codespellrc)
+        run: pipx run codespell README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine
+
       - name: Clippy (bugs and suspicious code are errors)
         env:
           CARGO_TERM_COLOR: never

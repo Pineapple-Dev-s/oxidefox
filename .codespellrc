@@ -1,0 +1,7 @@
+[codespell]
+# English documentation only: the French pages and strings are proofread by hand.
+skip = target,_site,.git,.arena,*.json,*.svg,*.lock,*.fr.md,AUTOCRITIQUE.md,MIGRATION.md,release-notes.md
+# Intentional misspellings in examples and tests ("lauch" for typo suggestions,
+# "widht" for property suggestions, "buton" for fuzzy search), and accepted
+# spellings.
+ignore-words-list = uptodate,crate,referer,optin,lauch,widht,buton,unparseable

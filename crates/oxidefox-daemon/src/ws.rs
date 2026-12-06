@@ -14,7 +14,7 @@
 //! origins (`moz-extension://`, `chrome-extension://`) and clients that send
 //! no `Origin` (CLI tools, agents) are allowed.
 
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 
 /// The GUID appended to `Sec-WebSocket-Key` (RFC 6455 §1.3).
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -364,12 +364,6 @@ pub fn encode_frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
     }
     out.extend_from_slice(payload);
     out
-}
-
-/// Send one text message.
-pub fn write_text<W: Write>(w: &mut W, text: &str) -> io::Result<()> {
-    w.write_all(&encode_frame(0x1, text.as_bytes()))?;
-    w.flush()
 }
 
 /// Encode a masked client frame (used by tests and by Rust clients).

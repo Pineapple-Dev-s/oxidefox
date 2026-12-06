@@ -102,8 +102,8 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
 - `browser-ui/pages/sync-wall.html` — the m06 responsive wall for the active
   tab.
 - `browser-ui/src/core/` holds the shared engine:
-  - `daemon-bridge.mjs` — transport-agnostic JSON-RPC client (WebSocket or
-    in-process).
+  - `daemon-bridge.mjs` — transport-agnostic JSON-RPC client (in-process
+    for the workbench; the HUD uses `src/hud/daemon-client.mjs`).
   - `event-bus.mjs` — dependency-free pub/sub fan-out.
   - `dom-distiller.mjs` — turns a live DOM node into a framework-agnostic
     capture + AI prompt.

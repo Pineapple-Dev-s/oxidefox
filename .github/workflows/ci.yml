@@ -228,6 +228,7 @@ jobs:
             --cli target/release/oxidefox${{ matrix.exe }} \
             --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
           cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
+          echo "::notice title=engine ${{ matrix.target }}::$(tr -d '\n' < dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json)"
 
       - name: HUD inside the bundled engine (no system Firefox involved)
         shell: bash

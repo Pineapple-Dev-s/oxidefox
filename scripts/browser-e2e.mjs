@@ -554,8 +554,10 @@ async function runEngineChecks(port, daemon, pid) {
         poll();`;
       let verdicts = "";
       const adStart = Date.now();
-      const anyBlocked = () => verdicts.split(",").includes("blocked");
-      while (!anyBlocked() && Date.now() - adStart < 120000) {
+      const blockedCount = () => verdicts.split(",").filter((v) => v === "blocked").length;
+      const anyBlocked = () => blockedCount() > 0;
+      // Lists compile one after another: wait for most probes to be refused.
+      while (blockedCount() < 3 && Date.now() - adStart < 120000) {
         await new Promise((r) => setTimeout(r, 8000));
         await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
         verdicts = await m.send("WebDriver:ExecuteAsyncScript", { script: adProbe, args: [] }).then((r) => String(r.value), (e) => `error: ${e.message}`);

@@ -512,16 +512,26 @@ async function runEngineChecks(port, daemon, pid) {
       if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
       // The first start downloads and compiles about 30 lists: give uBlock
       // up to two minutes before calling a loaded ad script a failure.
-      // A <script> element, like a real page: its request belongs to the
-      // tab, which is what uBlock filters (a fetch from Marionette's
-      // sandbox may count as a behind-the-scene request).
+      // The probe runs in the page itself (an inline script), so its
+      // request belongs to the tab as a real ad's would. adsbygoogle.js is
+      // no probe: uBlock answers it with a harmless stand-in script (a
+      // redirect), which "loads". ad.doubleclick.net is blocked outright;
+      // example.org is the control (the network works).
       const adProbe = `const done = arguments[arguments.length - 1];
+        const root = document.documentElement;
+        delete root.dataset.adProbe;
+        delete root.dataset.controlProbe;
         const s = document.createElement("script");
-        s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?oxidefox-e2e=" + Date.now();
-        s.onload = () => done("loaded");
-        s.onerror = () => done("blocked");
-        setTimeout(() => done("timed out"), 15000);
-        document.head.appendChild(s);`;
+        s.textContent = 'fetch("https://ad.doubleclick.net/ddm/trackclk/oxidefox-e2e?" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => { document.documentElement.dataset.adProbe = "loaded"; }, () => { document.documentElement.dataset.adProbe = "blocked"; });'
+          + 'fetch("https://example.org/?" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => { document.documentElement.dataset.controlProbe = "ok"; }, () => { document.documentElement.dataset.controlProbe = "offline"; });';
+        document.head.appendChild(s);
+        const started = Date.now();
+        const poll = () => {
+          if (root.dataset.adProbe && root.dataset.controlProbe) return done(root.dataset.controlProbe === "ok" ? root.dataset.adProbe : "unknown (network down)");
+          if (Date.now() - started > 15000) return done("timed out");
+          setTimeout(poll, 100);
+        };
+        poll();`;
       let blocked = "loaded";
       const adStart = Date.now();
       while (blocked !== "blocked" && Date.now() - adStart < 120000) {
@@ -584,11 +594,24 @@ async function runEngineChecks(port, daemon, pid) {
             if (store?.reviveCrashedTab) store.reviveCrashedTab(tab);
             else gBrowser.reloadTab(tab);
             return true;`).catch((err) => (crash.reviveError = String(err.message ?? err).split("\n")[0]));
+          const revivedCheck = `
+              const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
+              const spec = tab?.linkedBrowser.currentURI.spec ?? "";
+              return { ok: Boolean(tab && !tab.hasAttribute("crashed") && spec.startsWith("https://example.org") && !tab.linkedBrowser.webProgress.isLoadingDocument), spec };`;
           for (let i = 0; i < 30 && !crash.revived; i += 1) {
             await new Promise((r) => setTimeout(r, 500));
-            crash.revived = await chrome(`
-              const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
-              return Boolean(tab && !tab.hasAttribute("crashed") && tab.linkedBrowser.currentURI.spec.startsWith("https://example.org") && !tab.linkedBrowser.webProgress.isLoadingDocument);`).catch(() => false);
+            const state = await chrome(revivedCheck).catch(() => null);
+            crash.revived = Boolean(state?.ok);
+            crash.url = state?.spec;
+            // Halfway, the way a user would: reload the tab (the button of
+            // the crashed-tab page when the session copy is unavailable).
+            if (i === 14 && !crash.revived) {
+              crash.reloaded = await chrome(`
+                const tab = gBrowser.tabs.find((t) => t.getAttribute("oxidefox-e2e-crash") === "1");
+                gBrowser.selectedTab = tab;
+                tab.linkedBrowser.loadURI(Services.io.newURI("https://example.org/"), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                return true;`).catch((err) => String(err.message ?? err).split("\n")[0]);
+            }
           }
         }
       }

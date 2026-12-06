@@ -845,6 +845,7 @@ export function opensKeySheet(event, target) {
   return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable);
 }
 
+/** `storage.local` keys of the start page. */
 export const START_KEYS = Object.freeze({
   pins: "oxidefox:start:pins",
   hidden: "oxidefox:start:hidden",

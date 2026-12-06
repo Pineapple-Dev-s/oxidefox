@@ -50,3 +50,18 @@ test("release notes add the version's CHANGELOG section, and releases wait for a
   assert.match(workflow, /needs: ci-green/);
   assert.match(workflow, /node scripts\/release-notes\.mjs "\$GITHUB_REF_NAME"/);
 });
+
+test("the JS lint flags undocumented exports, eval, HTML injection and console.log", async () => {
+  const { lintText } = await import("../../scripts/lint-js.mjs");
+  const rules = (text, ui = true) => lintText(text, { ui }).map((f) => f.rule);
+  assert.deepEqual(rules("/** Doc. */\nexport const A = 1;\n"), []);
+  assert.deepEqual(rules("export function f() {}\n"), ["jsdoc"]);
+  assert.deepEqual(rules("/**\n * Doc.\n */\n\nexport async function g() {}\n"), []);
+  assert.deepEqual(rules("var x = 1; \n"), ["var", "whitespace"]);
+  assert.deepEqual(rules("el.innerHTML = s;\nel.insertAdjacentHTML('x', s);\n"), ["html", "html"]);
+  assert.deepEqual(rules("el.innerHTML = s;\nconsole.log(1);\n", false), [], "outside the UI");
+  assert.deepEqual(rules("if (a.innerHTML === b) {}\nconsole.warn(1);\n"), []);
+  assert.deepEqual(rules("eval(code);\nnew Function('x');\ndevtools.inspectedWindow.eval(s);\n"), ["eval", "eval"]);
+  assert.deepEqual(rules(" * eval( and innerHTML = are named in comments\n"), []);
+  assert.deepEqual(rules("debugger;\n"), ["debugger"]);
+});

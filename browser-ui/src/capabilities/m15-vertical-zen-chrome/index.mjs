@@ -29,11 +29,13 @@ export const VIRTUALIZE_AFTER = 40;
 export const OVERSCAN = 4;
 /** Capacity of the FPS sample ring (one second at 120 Hz). */
 export const RING_CAPACITY = 120;
-/** At most this many tabs and events are considered. */
+/** At most this many tabs are considered. */
 export const MAX_TABS = 10000;
+/** At most this many events are considered. */
 export const MAX_EVENTS = 1000;
-/** Shortcuts. */
+/** Shortcut that toggles Zen mode. */
 export const ZEN_SHORTCUT = "Cmd+Shift+Z";
+/** Shortcut that folds or unfolds the vertical rail. */
 export const RAIL_SHORTCUT = "Cmd+Alt+B";
 
 // --- Helpers ---------------------------------------------------------------------

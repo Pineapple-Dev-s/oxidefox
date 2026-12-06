@@ -31,7 +31,9 @@ boundary fails verification.
    [capability proposal](.github/ISSUE_TEMPLATE/capability_proposal.yml).
 2. Claim it in the matching issue (`[m01]` … `[m15]`).
 3. Work only inside your slot's **Allowed Files**.
-4. Run `bash scripts/verify.sh`. It must be green.
+4. Run `bash scripts/verify.sh`. It must be green. It includes
+   `node scripts/lint-js.mjs` (JSDoc on every export, no `eval`, no
+   `innerHTML` in the browser UI, no `console.log`, no trailing spaces).
 5. Open a PR referencing your issue with `Closes #<number>`.
 
 ## Coexisting with AI agents

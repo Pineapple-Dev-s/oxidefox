@@ -31,9 +31,13 @@
 
 import { formatOklch, parseColor, rgbToOklch, toHex } from "./color.mjs";
 
+/** Ancestors a generated selector may climb through. */
 export const MAX_SELECTOR_DEPTH = 6;
+/** At most this many computed-style properties are kept per capture. */
 export const MAX_COMPUTED = 64;
+/** Text longer than this many characters is cut with an ellipsis. */
 export const MAX_TEXT = 200;
+/** What replaces a secret value (password field, token in an address). */
 export const REDACTED = "[REDACTED]";
 
 const TEST_HOOKS = ["data-testid", "data-test", "data-cy", "data-qa", "data-id"];

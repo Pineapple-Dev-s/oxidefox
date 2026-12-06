@@ -4,6 +4,7 @@
 #
 # Runs, in order:
 #   1. Slot-boundary integrity check (node scripts/check-slot-boundaries.mjs)
+#      and the JS lint (node scripts/lint-js.mjs)
 #   2. JS / UI unit tests (node --test browser-ui/tests/*.test.mjs)
 #   3. Rust workspace tests (cargo test --workspace --offline)
 #   4. CLI smoke test (oxidefox profile-build, then cleanup)
@@ -45,6 +46,7 @@ fi
 step "1/8  Slot-boundary integrity"
 if command -v node >/dev/null 2>&1; then
   if node scripts/check-slot-boundaries.mjs; then pass "slot boundaries intact"; else fail "slot-boundary check failed"; fi
+  if node scripts/lint-js.mjs; then pass "JS lint clean (JSDoc on exports, no eval, no HTML injection)"; else fail "JS lint failed (node scripts/lint-js.mjs)"; fi
 else
   fail "node not found (required for slot-boundary check)"
 fi

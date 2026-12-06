@@ -128,6 +128,16 @@ export function rememberCommand(recent, id) {
   return [id, ...ids].slice(0, RECENT_COMMANDS);
 }
 
+/**
+ * Create an element: `attrs` become attributes (`on*` functions become
+ * listeners, `style` objects inline styles, false/null are skipped) and
+ * `children` are appended (strings as text, arrays flattened).
+ * @param {Document} doc
+ * @param {string} tag
+ * @param {Record<string, unknown>} [attrs]
+ * @param {...unknown} children
+ * @returns {HTMLElement}
+ */
 export function h(doc, tag, attrs = {}, ...children) {
   const el = doc.createElement(tag);
   for (const [key, value] of Object.entries(attrs ?? {})) {

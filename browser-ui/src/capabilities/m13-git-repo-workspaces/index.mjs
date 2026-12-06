@@ -27,9 +27,11 @@ import { fnv1a } from "../../core/color.mjs";
 
 /** Ports probed by default. */
 export const RADAR_PORTS = Object.freeze([3000, 5173, 8080]);
-/** Limits on the snapshot size. */
+/** At most this many ports are probed per snapshot. */
 export const MAX_PORTS = 32;
+/** At most this many tabs are grouped per snapshot. */
 export const MAX_TABS = 500;
+/** At most this many repositories are listed per snapshot. */
 export const MAX_REPOS = 200;
 /** Only this many characters of a probe body are fingerprinted. */
 export const MAX_BODY = 4096;

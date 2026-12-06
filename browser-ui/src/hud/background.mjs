@@ -135,6 +135,13 @@ export const FOCUS_MINUTES = 25;
 /** Length of the break after it, in minutes. */
 export const BREAK_MINUTES = 5;
 
+/**
+ * The HUD's background page: routes commands and messages, talks to the
+ * daemon, sleeps tabs, hands `.onion` pages to Tor Browser.
+ * @param {typeof globalThis.browser} browser the WebExtension API (a fake in tests)
+ * @param {{ fetch?: typeof fetch, now?: () => number, timers?: object, WebSocketImpl?: Function }} [deps]
+ *   injected dependencies; the real ones by default
+ */
 export function createBackground(browser, deps = {}) {
   const fetchImpl = deps.fetch ?? ((...a) => globalThis.fetch(...a));
   let previousWindowState = "normal";

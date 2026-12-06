@@ -17,11 +17,17 @@
 
 import { contrastRatio, deltaEOk, formatNumber, formatOklch, parseColorFull, rgbToOklch, roundTo, toHex } from "../../core/color.mjs";
 
+/** At most this many elements are sampled per extraction. */
 export const MAX_SAMPLES = 512;
+/** Palette size when `maxColors` is not given. */
 export const DEFAULT_MAX_COLORS = 8;
+/** Largest `maxColors` accepted. */
 export const MAX_COLORS_LIMIT = 16;
+/** Colors closer than this OKLab distance (ΔE OK) merge into one cluster. */
 export const CLUSTER_THRESHOLD = 0.04;
+/** Least OKLCH chroma for a color to count as an accent. */
 export const ACCENT_MIN_CHROMA = 0.08;
+/** WCAG AA contrast ratio for body text. */
 export const AA_TEXT = 4.5;
 
 const NAMED_SCALES = [

@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **JS lint:** `scripts/lint-js.mjs` (no dependency, part of `verify.sh`) requires JSDoc on every export and forbids `eval`, HTML injection (`innerHTML =`) and `console.log` in the browser UI; the 17 exports that lacked documentation now have it.
 - **Downloads ask first:** a file type seen for the first time (a program, a script) asks whether to open or save it (`browser.download.always_ask_before_handling_new_types`). Tests cover a `.onion` tab without history (it closes) and the French and English Tor Browser notice.
 - **Checked in the real browser:** the CI tour now fails if a web page does not see `navigator.globalPrivacyControl` or if Gecko does not run with the Strict prefs (GPC, strict tracking protection, partitioned cookies, fingerprinting protection); `privacy.globalprivacycontrol.functionality.enabled` is set so pages see the signal.
 - **The real Desktop:** desktop shortcuts, `oxidefox doctor` and the Tor Browser search use the Desktop folder Windows really uses (the known folder, which follows OneDrive or a move to another drive) and, on Linux, `XDG_DESKTOP_DIR` (`~/Bureau`); `OXIDEFOX_DESKTOP` overrides it. A test finds Tor Browser under a user folder with accents.

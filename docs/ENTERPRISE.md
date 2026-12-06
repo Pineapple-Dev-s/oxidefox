@@ -74,6 +74,16 @@ reports `admin policies: …` or the reason the file was ignored.
   (SHA-256) and installed at the next start. To manage versions yourself,
   set the `check_updates` policy to disabled (or `"check_updates": false`
   in each user's `config.json`) and deploy new folders. `update_channel: "stable"` skips pre-releases.
+- **What the HUD receives:** the launcher hands the HUD extension part of
+  the configuration through Gecko's managed storage (the `3rdparty`
+  section of `policies.json`, read with `storage.managed`), so a policy on
+  the matching setting reaches it too. Among others: `historyDays`
+  (`history_days`: history older than this is erased, 0 keeps all),
+  `uaCompat` (`ua_compat`: hosts that get Chrome's user-agent),
+  `maxDownloads` (`max_downloads`: downloads running at once, 0 no limit),
+  `sleepExceptions`, `federatedEngines` and `updateChannel`. Do not write
+  these keys yourself: set the OxideFox setting, the launcher keeps them in
+  step at every start.
 
 ## Network
 

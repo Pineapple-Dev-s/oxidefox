@@ -192,6 +192,9 @@ pub struct Config {
     /// Ask for a primary password that protects saved passwords (Gecko's
     /// `PrimaryPassword` policy).
     pub primary_password: bool,
+    /// Keep the error feed (console errors of local sites, m03) between
+    /// launches, in `errors.json` next to the settings. Off by default.
+    pub keep_error_log: bool,
     /// Firefox Sync (end-to-end encrypted): `"off"`, `"mozilla"` (Mozilla's
     /// servers) or the `https://` token-server address of a self-hosted
     /// server. Off by default: data stays on the computer.
@@ -277,6 +280,7 @@ impl Default for Config {
             ai_model: String::new(),
             mica: false,
             primary_password: false,
+            keep_error_log: false,
             sync: "off".into(),
             history_days: 0,
             frame_rate: "auto".into(),
@@ -936,6 +940,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "Windows 11: translucent Mica backdrop behind the tabs (with the System theme)",
     },
     KeyDoc {
+        key: "keep_error_log",
+        values: "true | false",
+        help: "keep the error feed of local sites (m03) between launches, in errors.json next to the settings",
+    },
+    KeyDoc {
         key: "primary_password",
         values: "true | false",
         help: "ask for a primary password that encrypts saved passwords and protects the profile",
@@ -1163,6 +1172,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "https_exceptions" => config.https_exceptions = want_hosts(value)?,
         "mica" => config.mica = want_bool(value)?,
         "primary_password" => config.primary_password = want_bool(value)?,
+        "keep_error_log" => config.keep_error_log = want_bool(value)?,
         "sync" => config.sync = want_sync(value)?,
         "history_days" => config.history_days = want_int(value, 0, 3650)?,
         "frame_rate" => config.frame_rate = want_choice(value, FRAME_RATES)?,
@@ -1468,6 +1478,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         ),
         "mica" => Json::Bool(config.mica),
         "primary_password" => Json::Bool(config.primary_password),
+        "keep_error_log" => Json::Bool(config.keep_error_log),
         "sync" => Json::String(config.sync.clone()),
         "history_days" => Json::Number(f64::from(config.history_days)),
         "frame_rate" => Json::String(config.frame_rate.clone()),
@@ -1918,6 +1929,7 @@ mod tests {
             ("https_exceptions", "printer.lan", "a/b c"),
             ("mica", "true", "maybe"),
             ("primary_password", "true", "maybe"),
+            ("keep_error_log", "true", "maybe"),
         ] {
             let raw = |s: &str| value_from_cli(key, s);
             assert!(apply(&mut c, key, &raw(good)).is_ok(), "{key} = {good}");

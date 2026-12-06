@@ -281,7 +281,42 @@ pub struct Server {
     host: Option<Arc<dyn HostMethods>>,
     state: DaemonState,
     vault_file: Option<Arc<VaultFile>>,
+    traps_file: Option<Arc<TrapsFile>>,
     extension_gate: Option<ExtensionGate>,
+}
+
+/// Where the error feed (m03 traps) is kept between launches, when the user
+/// asked for it; see [`Server::with_traps_file`].
+#[derive(Debug)]
+struct TrapsFile {
+    path: std::path::PathBuf,
+    /// When the file was last written (ms since the server started), to
+    /// write at most once a second during a burst of errors.
+    last_save_ms: AtomicU64,
+}
+
+impl TrapsFile {
+    /// Write the traps now (to a temporary file first).
+    fn save(&self, state: &DaemonState) {
+        let doc = Json::obj(vec![
+            ("version", Json::Number(1.0)),
+            ("traps", Json::Array(state.recent_events())),
+        ]);
+        let tmp = self.path.with_extension("json.tmp");
+        if std::fs::write(&tmp, doc.to_string()).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
+    }
+
+    /// Write the traps unless the file was written less than a second ago
+    /// (the final state is written by [`Server::drain`]).
+    fn save_soon(&self, state: &DaemonState, now_ms: u64) {
+        let last = self.last_save_ms.load(Ordering::SeqCst);
+        if last == 0 || now_ms.saturating_sub(last) >= 1000 {
+            self.last_save_ms.store(now_ms.max(1), Ordering::SeqCst);
+            self.save(state);
+        }
+    }
 }
 
 /// Decides whether an extension origin (`moz-extension://<uuid>`) may talk
@@ -366,6 +401,7 @@ impl Server {
             started: Instant::now(),
             host: None,
             vault_file: None,
+            traps_file: None,
             extension_gate: None,
             state: DaemonState::default(),
         }
@@ -408,6 +444,9 @@ impl Server {
             .unwrap_or_default();
         for trap in &feed {
             seq = self.state.push_trap(trap.clone());
+        }
+        if let (Some(file), false) = (&self.traps_file, feed.is_empty()) {
+            file.save_soon(&self.state, self.started.elapsed().as_millis() as u64);
         }
         Ok(Json::obj(vec![
             ("stored", Json::Number(feed.len() as f64)),
@@ -487,6 +526,39 @@ impl Server {
             unpinned: Vec::new(),
             recent: a.strings("recent").unwrap_or_default(),
         })
+    }
+
+    /// Keep the error feed (`traps.push`) between launches in `path`: the
+    /// traps already there are loaded now (renumbered), and the file follows
+    /// every push (at most once a second, and once more on [`Server::drain`]).
+    /// The traps are already redacted when stored. An unreadable file is
+    /// left aside as `path.broken`.
+    pub fn with_traps_file(mut self, path: std::path::PathBuf) -> Self {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            match Json::parse(&text) {
+                Ok(doc) => {
+                    let traps = doc
+                        .get("traps")
+                        .and_then(Json::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    for mut trap in traps.into_iter().filter(|t| matches!(t, Json::Object(_))) {
+                        if let Json::Object(map) = &mut trap {
+                            map.remove("seq");
+                        }
+                        self.state.push_trap(trap);
+                    }
+                }
+                Err(_) => {
+                    let _ = std::fs::rename(&path, path.with_extension("json.broken"));
+                }
+            }
+        }
+        self.traps_file = Some(Arc::new(TrapsFile {
+            path,
+            last_save_ms: AtomicU64::new(0),
+        }));
+        self
     }
 
     /// Keep the vault between launches in `path` (JSON: the entries saved
@@ -679,6 +751,9 @@ impl Server {
         loop {
             let running = self.stats.in_flight.load(Ordering::SeqCst);
             if running == 0 || Instant::now() >= deadline {
+                if let Some(file) = &self.traps_file {
+                    file.save(&self.state);
+                }
                 return running;
             }
             thread::sleep(std::time::Duration::from_millis(10));
@@ -1270,6 +1345,39 @@ mod tests {
             bad["error"]["code"],
             Json::Number(ERR_INVALID_PARAMS as f64)
         );
+    }
+
+    #[test]
+    fn the_error_feed_can_be_kept_between_launches() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-traps-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("errors.json");
+        let _ = std::fs::remove_file(&path);
+        let first = server().with_traps_file(path.clone());
+        let push = |s: &Server, msg: &str| {
+            s.handle_text(&format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"traps.push","params":{{"trap":{{"level":"error","message":"{msg}","source":"http://localhost:3000/app.js"}}}}}}"#
+            ))
+        };
+        assert!(push(&first, "TypeError: x is undefined token=abc123").contains("\"stored\":1"));
+        assert!(push(&first, "ReferenceError: y").contains("\"stored\":1"));
+        first.drain(std::time::Duration::from_millis(10));
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("ReferenceError"), "{saved}");
+        assert!(!saved.contains("abc123"), "redacted before it is written");
+        let second = server().with_traps_file(path.clone());
+        let recent =
+            second.handle_text(r#"{"jsonrpc":"2.0","id":2,"method":"traps.recent","params":{}}"#);
+        assert!(
+            recent.contains("TypeError") && recent.contains("ReferenceError"),
+            "{recent}"
+        );
+        assert!(recent.contains("\"seq\":2"), "renumbered: {recent}");
+        std::fs::write(&path, "{broken").unwrap();
+        let third = server().with_traps_file(path.clone());
+        assert!(third.state.recent_events().is_empty());
+        assert!(path.with_extension("json.broken").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

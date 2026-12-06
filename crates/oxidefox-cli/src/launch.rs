@@ -672,13 +672,15 @@ pub fn hud_gate(profile: PathBuf) -> oxidefox_daemon::server::ExtensionGate {
 }
 
 /// Serve the daemon from a background thread of this process, with the
-/// launcher's `browser.*` methods when `host` is given. The thread is
+/// launcher's `browser.*` methods when `host` is given; `vault_file` and
+/// `traps_file` keep the vault and the error feed between launches. The thread is
 /// supervised ([`supervise`]): if the daemon stops or panics, it is bound
 /// again on the same port.
 pub fn serve_in_background(
     port: u16,
     host: Option<Arc<dyn HostMethods>>,
     vault_file: Option<PathBuf>,
+    traps_file: Option<PathBuf>,
     gate: Option<oxidefox_daemon::server::ExtensionGate>,
 ) -> io::Result<DaemonHandle> {
     let listener = bind_loopback(port)?;
@@ -694,6 +696,9 @@ pub fn serve_in_background(
     }
     if let Some(path) = vault_file {
         server = server.with_vault_file(path);
+    }
+    if let Some(path) = traps_file {
+        server = server.with_traps_file(path);
     }
     if let Some(gate) = gate {
         server = server.with_extension_gate(gate);
@@ -1064,11 +1069,16 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             let methods: Arc<dyn HostMethods> = host.clone();
             // The m09 vault's own entries are kept next to the settings.
             let vault = config_file.with_file_name("vault.json");
+            // The error feed too, when the user asked to keep it.
+            let errors = config
+                .keep_error_log
+                .then(|| config_file.with_file_name("errors.json"));
             _daemon = Some(
                 serve_in_background(
                     daemon_port,
                     Some(methods),
                     Some(vault),
+                    errors,
                     Some(hud_gate(profile_dir.clone())),
                 )
                 .map_err(|err| {
@@ -1807,7 +1817,7 @@ mod tests {
             .unwrap()
             .port();
         assert!(!daemon_answers(port));
-        let _daemon = serve_in_background(port, None, None, None).unwrap();
+        let _daemon = serve_in_background(port, None, None, None, None).unwrap();
         assert!(daemon_answers(port));
     }
 }

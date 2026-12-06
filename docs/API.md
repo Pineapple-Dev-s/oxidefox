@@ -125,6 +125,10 @@ Key-like text in the page and password field values arrive as
 | `traps.push` | `{traps: [object…]}` or `{trap: object}`, optional `pageOrigin` | `{stored, collapsed, dropped, seq}` — errors are redacted (tokens, e-mails) and deduplicated |
 | `traps.recent` | `{after?: seq, limit?: 1…capacity}` (default 50) | `{traps, seq, evicted}` |
 
+With `keep_error_log` on, the launcher keeps the feed between launches in
+`errors.json` next to `config.json` (redacted traps only; renumbered on
+load; a broken file is set aside as `errors.json.broken`).
+
 ### Skills and prompts vault (m09)
 
 | Method | Params | Result |

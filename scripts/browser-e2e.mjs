@@ -502,6 +502,23 @@ async function runEngineChecks(port, daemon, pid) {
     await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const facts = await chrome(ENGINE_FACTS, true);
     console.log(`browser-e2e: engine facts ${JSON.stringify(facts)}`);
+    // The bundled language packs: French must be available to the whole
+    // browser, DevTools included (their strings ship in the language pack).
+    const l10n = await chrome(`
+      const available = Services.locale.availableLocales;
+      const devtools = (locale) => {
+        try {
+          return new Localization(["devtools/client/toolbox.ftl"], true, undefined, [locale]).formatValueSync("toolbox-meatball-menu-dock-bottom-label");
+        } catch (err) {
+          return "error: " + err.message;
+        }
+      };
+      return { available, current: Services.locale.appLocaleAsBCP47, devtoolsEn: devtools("en-US"), devtoolsFr: devtools("fr") };`).catch((err) => ({ error: String(err.message ?? err) }));
+    console.log(`browser-e2e: language packs ${JSON.stringify(l10n)}`);
+    if (Array.isArray(l10n?.available) && l10n.available.length > 1) {
+      if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
+      else if (!l10n.devtoolsFr || l10n.devtoolsFr === l10n.devtoolsEn || String(l10n.devtoolsFr).startsWith("error")) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
+    }
     if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
     if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);
     if (facts?.prefs?.["taskbar.grouping.useprofile"] !== true) failures.push("taskbar.grouping.useprofile is not on");

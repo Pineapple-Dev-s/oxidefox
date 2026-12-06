@@ -81,6 +81,21 @@ test("manifest is a clean Firefox MV2 manifest", async () => {
       const html = readFileSync(new URL(`../${dir}/${f}`, import.meta.url), "utf8");
       assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>\s*\S/, `${dir}/${f} has an inline script the CSP would block`);
       assert.doesNotMatch(html, /\son[a-z]+=["']/, `${dir}/${f} has an inline event handler`);
+      if (dir !== "background" && /<link[^>]+stylesheet/.test(html)) {
+        assert.match(html, /design\/tokens\.css/, `${dir}/${f} misses the shared tokens (visible keyboard focus)`);
+      }
+    }
+  }
+  const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
+  assert.match(tokens, /:focus-visible\s*\{[^}]*outline:\s*2px solid/, "keyboard focus stays visible on every OxideFox page");
+  for (const dir of ["pages", "sidebar", "devtools"]) {
+    for (const f of readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((n) => n.endsWith(".css"))) {
+      const css = readFileSync(new URL(`../${dir}/${f}`, import.meta.url), "utf8");
+      for (const rule of css.match(/[^{}]*:focus(-visible)?[^{}]*\{[^}]*\}/g) ?? []) {
+        if (/outline:\s*(none|0)/.test(rule)) {
+          assert.match(rule, /border-color|box-shadow|background/, `${dir}/${f} hides the focus ring without a replacement: ${rule.trim().slice(0, 80)}`);
+        }
+      }
     }
   }
 });

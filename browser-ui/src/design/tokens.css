@@ -43,6 +43,20 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Keyboard focus is always visible (pages may restyle it, never hide it
+   without a replacement). The accent follows the user's colour where the
+   page sets --ox-accent. */
+:focus-visible {
+  outline: 2px solid var(--ox-accent, var(--ox-rust));
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
 /* Hairline utility */
 .ox-hairline {
   border: 1px solid var(--ox-hairline);

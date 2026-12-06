@@ -234,7 +234,7 @@ async function agentProbe(m, daemon) {
   }
   await act;
   const result = reply?.result;
-  out.reply = result ? { ok: result.ok, optIn: result.optIn, reads: result.reads?.length ?? 0, denied: result.denied, allowed: result.allowed, injection: result.injection?.suspected ?? null } : (reply?.error ?? null);
+  out.reply = result ? { ok: result.ok, error: result.error, optIn: result.optIn, reads: result.reads?.length ?? 0, denied: result.denied, allowed: result.allowed, injection: result.injection?.suspected ?? null } : (reply?.error ?? null);
   out.after = (await rpc(daemon, "browser.agent.status"))?.result ?? null;
   return out;
 }

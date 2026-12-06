@@ -1509,8 +1509,9 @@ pub fn desktop_exe(engine: &Engine) -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-/// Create or refresh the menu shortcut in the background (PowerShell can take
-/// a second on Windows; the browser must not wait for it).
+/// Create or refresh the menu shortcut in the background (a network path
+/// still goes through PowerShell, which can take a second; the browser must
+/// not wait for it).
 fn spawn_shortcut_refresh(engine: &Engine, log: &mut dyn FnMut(&str)) {
     let Some(exe) = desktop_exe(engine) else {
         return;

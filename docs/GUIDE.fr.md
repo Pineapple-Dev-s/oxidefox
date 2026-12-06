@@ -28,6 +28,18 @@ Applications installées*. Le bouton *Désinstaller* de Windows (ou
 `oxidefox-cli uninstall`) retire raccourcis, association de navigateur par
 défaut et programme, et vous demande s'il faut aussi effacer vos profils.
 
+**Avec un gestionnaire de paquets** (les fichiers sont dans
+[`packaging/`](../packaging)) :
+
+```powershell
+scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/packaging/scoop/oxidefox.json
+winget install --manifest packaging\winget     # depuis une copie du dépôt, en attendant winget-pkgs
+choco pack packaging\choco\oxidefox.nuspec; choco install oxidefox --source .
+```
+
+Mettez ensuite à jour par le gestionnaire (`scoop update oxidefox`…) ; vos
+profils restent dans `%LOCALAPPDATA%\OxideFox`.
+
 La page d'accueil vous fait choisir le thème, la couleur d'accent, le moteur
 de recherche, et propose de faire d'OxideFox le navigateur par défaut et de
 l'ajouter au menu Démarrer.
@@ -115,6 +127,21 @@ quotidien), `dev` ou `paranoid` ; vos anciens réglages restent dans
 diffère des réglages par défaut. Baisser une protection n'est jamais
 silencieux : la page des réglages le signale et demande confirmation.
 
+**Après une mise à jour**, vos réglages ne changent jamais tout seuls, même
+quand une version renforce les défauts. Pour adopter les nouveaux défauts :
+`oxidefox-cli config diff` liste ce qui diffère (les protections plus
+faibles sont marquées), puis `oxidefox-cli config preset daily` ou le bouton
+*Réinitialiser* d'un réglage dans la page des réglages.
+
+**Mémoire avec 20 onglets, sans jamais en décharger :** gardez le niveau
+*Économe* (ou *Extrême* si vous n'utilisez pas de lecteur d'écran) ; fermez
+les onglets que vous n'utilisez plus plutôt que de les laisser dormir ;
+Maj+Échap montre ce qui consomme le plus (souvent une vidéo, une carte ou
+un outil web lourd) ; `oxidefox-cli memory --watch` mesure toutes les
+2 secondes. Un onglet ne se décharge que si vous activez vous-même la mise
+en veille (*Réglages > Mémoire*). Moins d'1 Go pour 20 onglets variés est
+un objectif, pas une promesse : cela dépend surtout des sites.
+
 ## 5. Plusieurs profils
 
 *Réglages > Système > Profils OxideFox* : créez « Travail », « Perso »… Chaque profil a
@@ -124,9 +151,59 @@ profil (pas le principal ni celui ouvert) : ses raccourcis disparaissent et
 ses données sont mises de côté dans `removed-profiles\` jusqu'à ce que vous
 supprimiez ce dossier.
 
-Un profil de développement à côté du profil quotidien (connecté à Google) :
-`oxidefox-cli users new Dev --preset dev`. Les cookies et connexions de l'un
-ne sont jamais vus par l'autre.
+**Un profil Google au quotidien et un profil dev séparés, pas à pas :**
+
+1. Le profil principal reste celui du quotidien : connectez-vous à Google,
+   gardez la protection *Stricte* (`oxidefox-cli config preset daily`).
+2. Créez le profil dev : `oxidefox-cli users new Dev --preset dev` (ou
+   *Réglages > Système > Profils*). Il a son raccourci « OxideFox (Dev) ».
+3. Donnez-lui une autre couleur d'accent pour ne jamais les confondre
+   (*Réglages > Apparence*).
+4. Les cookies, connexions, extensions et l'historique de l'un ne sont
+   jamais vus par l'autre ; vos comptes de test et serveurs locaux vivent
+   dans *Dev*.
+
+**Google demande une vérification** (« Ce navigateur n'est peut-être pas
+sécurisé », captcha répété) : c'est presque toujours le niveau
+*Paranoïaque* (empreinte uniformisée) ou un VPN / Tor dont l'adresse est
+partagée. Gardez *Stricte* dans le profil Google, essayez sans VPN le temps
+de la connexion, et ne baissez jamais la protection sans que la page des
+réglages vous le demande.
+
+## Windows : komorebi, yasb, certificats de développement
+
+- **komorebi** : la fenêtre Picture-in-Picture et les boîtes de dialogue
+  doivent flotter. Dans `komorebi.json` :
+
+  ```json
+  "floating_applications": [
+    { "kind": "Title", "id": "Picture-in-Picture", "matching_strategy": "Equals" },
+    { "kind": "Title", "id": "Incrustation vidéo", "matching_strategy": "Equals" },
+    { "kind": "Class", "id": "MozillaDialogClass", "matching_strategy": "Equals" }
+  ]
+  ```
+
+- **yasb** : la mémoire d'OxideFox dans la barre (`config.yaml`) :
+
+  ```yaml
+  oxidefox_memory:
+    type: "yasb.custom.CustomWidget"
+    options:
+      label: "OxideFox {data[mb]} Mo"
+      label_alt: "{data[processes]} processus"
+      class_name: "oxidefox-memory"
+      exec_options:
+        run_cmd: "oxidefox-cli memory --json"
+        run_interval: 10000
+        return_format: "json"
+  ```
+
+- **Certificats de développement (mkcert)** : `mkcert -install` ajoute son
+  autorité au magasin de Windows ; sous Windows, Gecko lit ce magasin par
+  défaut (`security.enterprise_roots.enabled`), donc
+  `https://monapp.localhost` est accepté sans réglage. Si ce n'est pas le
+  cas : `oxidefox-cli config set prefs '{"security.enterprise_roots.enabled": true}'`. `oxidefox-cli doctor` signale aussi si Docker
+  est joignable.
 
 ## 6. Agents IA
 

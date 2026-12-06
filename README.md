@@ -29,17 +29,52 @@ It is a hardened, AI-native browser control plane built on a **zero-dependency R
 
 No telemetry. No studies. No Pocket. No bloat. No `crates.io` at build time.
 
+## Vision
+
+A personal browser for people who build the web: one window for signing in
+to Google every day and for developing, with the strongest protection that
+keeps those sites working, the least memory Gecko allows **without ever
+unloading a tab behind your back**, and AI agents that may do a lot but must
+ask before anything important. Everything stays on your PC.
+
+What OxideFox does **not** promise: zero tracking, zero viruses, or a blocker
+no site can detect. It reduces tracking and blocks what its lists know; a
+site can still notice or refuse. When a site breaks, OxideFox never lowers a
+protection silently: it says what it costs and asks.
+
 ## How OxideFox compares
 
-| | **OxideFox** | Chrome | Stock Firefox | Electron Browsers |
+An honest comparison with browsers that share some of its goals (defaults as
+shipped; each can be configured further):
+
+| | **OxideFox** | Brave | LibreWolf | Mullvad Browser |
 |---|---|---|---|---|
-| Built-in ad / bloat blocking | ✅ Hardened policies | ❌ MV3 limited | ⚠️ Partial | ❌ |
-| RAM footprint | ✅ Rust daemon, std-only | ⚠️ Heavy | ✅ Light | ❌ ~4 GB |
-| Structured AI signal layer | ✅ 15 slots, JSON-RPC | ❌ | ❌ | ❌ |
-| Live DOM / CSS → prompt | ✅ `m01`, `m05` | ❌ | ❌ | ❌ |
-| Deterministic offline build | ✅ `cargo --offline` | N/A | N/A | N/A |
-| Telemetry | ✅ Zero | ❌ | ❌ | ❌ |
-| Open source | ✅ MPL-2.0 | ❌ | ✅ | ⚠️ |
+| Engine | Gecko (Firefox ESR / unbranded) | Chromium | Gecko | Gecko (Tor Browser's) |
+| Ad and tracker blocking | uBlock Origin, Maximum lists, by policy | built-in Shields (Rust) | uBlock Origin | uBlock Origin |
+| Full Manifest V2 blockers | ✅ | ⚠️ MV2 support is temporary | ✅ | ✅ |
+| Google sign-in by default | ✅ (Strict level) | ✅ | ⚠️ some sites break (RFP on) | ⚠️ often challenged |
+| Fingerprinting | strict ETP; full RFP only at *Paranoid* | randomisation | RFP on | uniform fingerprint (strongest) |
+| Telemetry | none | some, opt-out | none | none |
+| Sponsored content / crypto | none | Brave Rewards, Wallet, News (can be turned off) | none | none |
+| Developer tooling | 15 HUD capabilities, local JSON-RPC daemon, agent bridge | DevTools | DevTools | DevTools |
+| Supervised AI agents | ✅ confirmation, redaction, local log | Leo assistant | ❌ | ❌ |
+| Memory | trimmed Gecko prefs, no tab unloading | Chromium (more per tab) | stock Gecko | stock Gecko |
+| Anonymity by IP | ❌ (hands off to Tor Browser) | Tor windows | ❌ | ❌ (built for a VPN) |
+| Signed builds and auto-updates | ❌ not yet (preview) | ✅ | ✅ | ✅ |
+
+If you need anonymity, use **Tor Browser**; if you need the strongest
+anti-fingerprinting with a VPN, **Mullvad Browser** is built for it.
+OxideFox is for daily signed-in use and development with strong defaults.
+
+### Why is Tor not built in?
+
+Doing Tor well means Tor Browser's whole set of patches (uniform
+fingerprint, circuit isolation, letterboxing) and a release cadence that
+follows Tor's security fixes. A browser that merely routes through Tor
+looks unique and leaks more than it hides. So OxideFox hands `.onion` links
+and *Open link in Tor Browser* to the official Tor Browser, installed
+separately (`oxidefox tor --install`), and never sends its own traffic
+through Tor.
 
 ## Architecture
 
@@ -186,7 +221,7 @@ Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js`
 | `oxidefox backup [list \| now \| verify [name] \| restore <name>]` | profile backups: bookmarks, history, passwords, cookies, permissions, session; every `backup_every` days, `backup_keep` are kept, each with a `SHA256SUMS.txt` that is checked before a restore (a damaged copy is refused), and a restore saves the current state first. The settings page lists them too and queues a backup or a restore for the next restart |
 | `oxidefox import-firefox [--list] [--from <dir>]` | copies bookmarks, history, passwords (with their key), cookies, form history, permissions and per-site zoom from a Firefox profile (both browsers closed; the OxideFox profile is backed up first) |
 | `oxidefox tor [<url>] [--status [--json]] [--install]` | opens a page in the official Tor Browser, installed separately (`oxidefox tor --install` runs `winget install --id TorProject.TorBrowser`, Scoop or Chocolatey; `OXIDEFOX_TOR_BROWSER` for other places). `.onion` links clicked in OxideFox and *Open link in Tor Browser* (right-click) go there too; OxideFox itself never routes traffic through Tor |
-| `oxidefox memory [--json]` | memory used by the running browser (all its processes) and shown in Settings > System |
+| `oxidefox memory [--json] [--watch]` | memory used by the running browser (all its processes), also shown in Settings > System; `--watch` measures every 2 seconds until Ctrl+C; `--json` adds `mb` for status bars (yasb) |
 | `oxidefox cache [size \| clear]` | how much the rebuildable caches weigh, or delete them (bookmarks and logins untouched) |
 | `oxidefox agent-log [--limit N] [--json] [--clear]` | what AI agents did through OxideFox (opt-ins, page reads, refusals), newest first, from the local `agent-log.jsonl`; typed text is never stored |
 | `oxidefox search <words…> [@alias] [--print]` | opens a search in OxideFox from a terminal, with your engine or an `@` keyword engine anywhere in the words (`oxidefox search tokio spawn @gh`); `--print` only prints the address |

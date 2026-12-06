@@ -375,7 +375,7 @@ const USAGE: &[&str] = &[
     "  oxidefox default-browser [--status] [--remove]",
     "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
     "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
-    "  oxidefox memory [--json]             memory used by the running browser",
+    "  oxidefox memory [--json] [--watch]   memory used by the running browser (--watch: every 2 s until Ctrl+C)",
     "  oxidefox install [--desktop]         install this folder for the current user (no admin rights; /S also works)",
     "  oxidefox uninstall [--delete-data] [--yes]  remove OxideFox (profiles kept unless --delete-data)",
     "  (status, version, doctor, users list, backup list and cache size take --json)",

@@ -58,6 +58,31 @@ bash scripts/verify.sh
 
 No `npm install` is required. No `crates.io` access is required.
 
+## Common additions
+
+**A search shortcut (`@alias` in the address bar).** Add
+`(name, "@alias", "https://…{searchTerms}")` to `SEARCH_SHORTCUTS` in
+`crates/oxidefox-cli/src/personalize.rs`, and the same alias (without `@`)
+to `KEYWORDS` in `browser-ui/src/hud/start-model.mjs` so the start-page box
+understands it. Tests check that both lists match, that aliases are unique,
+one plain word, and never hide one of Firefox's own (`@google`, `@tabs`…).
+The help page and the guide list them from the catalog. A start-page bang
+(`!x`) goes in `BANGS` in the same file, with a parity case in
+`browser-ui/tests/parity-cases.mjs` if the Rust side knows it.
+
+**A uBlock Origin list for the Maximum blocker.** Add its id to
+`MAX_BLOCKER_LISTS` (or a language to `regional_blocker_lists`) in
+`personalize.rs`. The id must exist in uBlock's `assets.json`: the test keeps
+a frozen copy (`UBLOCK_CATALOG`); refresh it from uBlock's repository when a
+new list appears. Prefer lists that block (ads, trackers, malware, cookie
+notices) over cosmetic ones, and say in the PR what it costs in memory and
+which sites you checked.
+
+**A setting.** Add the field to `Config` with its default, a `KeyDoc`, the
+fr/en labels and descriptions in `browser-ui/src/hud/settings-model.mjs`,
+and a row in the README's settings table: tests fail until all exist. If the
+new value can lower a protection, add it to `config::weakened()`.
+
 ## Commit & PR guidelines
 
 - Commits are concise and describe *what changed and why*.

@@ -1090,12 +1090,10 @@ fn tree_size(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// `oxidefox cache [size | clear]` — how much the rebuildable caches of the
-/// profile weigh, or delete them (the browser must be closed). Bookmarks,
-/// passwords, cookies and history are never touched.
-/// `oxidefox memory [--json]`: the memory of the running browser.
+/// `oxidefox memory [--json] [--watch]`: the memory of the running browser;
+/// `--watch` measures again every two seconds until Ctrl+C.
 pub fn cmd_memory(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--json"]) {
+    let (flags, _) = match parse_flags(rest, &["--json", "--watch"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -1103,32 +1101,35 @@ pub fn cmd_memory(rest: &[String]) -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| launch::default_profile_dir(&env_var));
     let engine = launch::find_engine(flag(&flags, "--gecko").map(Path::new)).ok();
-    let usage = oxidefox_cli::memory::browser_usage(
-        &profile_dir,
-        engine.as_ref().map(|e| e.path.as_path()),
-    );
-    if flag(&flags, "--json").is_some() {
-        let body = match &usage {
-            Some(u) => Json::obj(vec![
-                ("running", Json::Bool(true)),
-                ("processes", Json::Number(u.processes as f64)),
-                ("bytes", Json::Number(u.bytes as f64)),
-                ("measure", Json::String(u.measure.into())),
-            ]),
-            None => Json::obj(vec![("running", Json::Bool(false))]),
-        };
-        println!("{body}");
+    let json = flag(&flags, "--json").is_some();
+    let measure = || {
+        oxidefox_cli::memory::browser_usage(&profile_dir, engine.as_ref().map(|e| e.path.as_path()))
+    };
+    if flag(&flags, "--watch").is_some() {
+        loop {
+            let usage = measure();
+            let stamp = resilience::now_stamp();
+            if json {
+                let mut body = memory_json(usage.as_ref());
+                body["time"] = Json::String(stamp);
+                println!("{body}");
+            } else {
+                match &usage {
+                    Some(u) => println!("{stamp}  {}", memory_text(u)),
+                    None => println!("{stamp}  not running"),
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    }
+    let usage = measure();
+    if json {
+        println!("{}", memory_json(usage.as_ref()));
         return ExitCode::SUCCESS;
     }
     match usage {
         Some(u) => {
-            println!(
-                "{} in {} process{} ({})",
-                backup::human_size(u.bytes),
-                u.processes,
-                if u.processes == 1 { "" } else { "es" },
-                u.measure
-            );
+            println!("{}", memory_text(&u));
             if u.measure == "working set" {
                 println!("  (every process of this engine binary is counted, including another browser using it)");
             }
@@ -1141,6 +1142,34 @@ pub fn cmd_memory(rest: &[String]) -> ExitCode {
     }
 }
 
+/// `oxidefox memory --json`: `{ running, processes, bytes, mb, measure }`
+/// (`mb` rounded, for status bars such as yasb).
+fn memory_json(usage: Option<&oxidefox_cli::memory::Usage>) -> Json {
+    match usage {
+        Some(u) => Json::obj(vec![
+            ("running", Json::Bool(true)),
+            ("processes", Json::Number(u.processes as f64)),
+            ("bytes", Json::Number(u.bytes as f64)),
+            ("mb", Json::Number((u.bytes as f64 / 1_048_576.0).round())),
+            ("measure", Json::String(u.measure.into())),
+        ]),
+        None => Json::obj(vec![("running", Json::Bool(false))]),
+    }
+}
+
+fn memory_text(u: &oxidefox_cli::memory::Usage) -> String {
+    format!(
+        "{} in {} process{} ({})",
+        backup::human_size(u.bytes),
+        u.processes,
+        if u.processes == 1 { "" } else { "es" },
+        u.measure
+    )
+}
+
+/// `oxidefox cache [size | clear]` — how much the rebuildable caches of the
+/// profile weigh, or delete them (the browser must be closed). Bookmarks,
+/// passwords, cookies and history are never touched.
 pub fn cmd_cache(rest: &[String]) -> ExitCode {
     let (flags, positional) = match parse_flags(rest, &["--json"]) {
         Ok(parsed) => parsed,

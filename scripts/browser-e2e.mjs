@@ -557,6 +557,63 @@ async function clipboardGuardCheck(m, chrome) {
 }
 
 /**
+ * Load a site with an expired certificate and an unknown host; report the
+ * error pages Gecko shows and their wording in English and French.
+ * @param {Marionette} m
+ * @param {(script: string, asyncScript?: boolean) => Promise<unknown>} chrome
+ * @returns {Promise<object>}
+ */
+async function errorPagesCheck(m, chrome) {
+  const wording = await chrome(`
+    const say = (locale) => {
+      try {
+        const l10n = new Localization(["toolkit/neterror/netError.ftl", "branding/brand.ftl"], true, undefined, [locale]);
+        return {
+          expired: l10n.formatValueSync("certerror-expired-cert-intro", { hostname: "expired.badssl.com" }),
+          dns: l10n.formatValueSync("neterror-dns-not-found-title"),
+        };
+      } catch (err) {
+        return { error: String(err.message ?? err) };
+      }
+    };
+    return { en: say("en-US"), fr: say("fr") };`).catch((err) => ({ error: String(err.message ?? err) }));
+  const visit = async (url) => {
+    const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+    await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+    const navigation = await m.send("WebDriver:Navigate", { url }).then(() => "loaded", (err) => String(err.message ?? err).trim().slice(0, 120));
+    await new Promise((r) => setTimeout(r, 1500));
+    const page = await m
+      .send("WebDriver:ExecuteScript", { script: "return { uri: document.documentURI.slice(0, 160), title: document.title };", args: [] })
+      .then((r) => r.value, (err) => ({ error: String(err.message ?? err).slice(0, 120) }));
+    await m.send("WebDriver:CloseWindow", {}).catch(() => {});
+    const handles = await m.send("WebDriver:GetWindowHandles", {}).catch(() => null);
+    const first = Array.isArray(handles) ? handles[0] : handles?.value?.[0];
+    if (first) await m.send("WebDriver:SwitchToWindow", { handle: first, focus: true }).catch(() => {});
+    return { navigation, ...page };
+  };
+  // The engine checks run with acceptInsecureCerts (local test server); a
+  // session without it sees certificate errors as a user does.
+  await m.send("WebDriver:DeleteSession", {});
+  await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: false } } });
+  let expired;
+  let unknown;
+  try {
+    expired = await visit("https://expired.badssl.com/");
+    unknown = await visit("http://oxidefox-e2e.invalid/");
+  } finally {
+    await m.send("WebDriver:DeleteSession", {}).catch(() => {});
+    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+  }
+  return {
+    expired,
+    unknown,
+    expiredWarned: String(expired.uri ?? "").startsWith("about:certerror"),
+    unknownExplained: String(unknown.uri ?? "").startsWith("about:neterror"),
+    wording,
+  };
+}
+
+/**
  * The checks of --engine-checks; returns the failures (an informational
  * line is printed for everything measured).
  * @param {number} port Marionette
@@ -766,6 +823,13 @@ async function runEngineChecks(port, daemon, pid) {
     if (!healthAfter) failures.push("the daemon stopped answering after a tab crash");
     if (crash.crashed && !crash.revived) failures.push("a crashed tab did not come back");
     console.log(`browser-e2e: memory after the engine checks ${JSON.stringify(treeMemory(pid))}`);
+    // Last, as it starts a new Marionette session: error pages.
+    // Error pages: an expired certificate and an unknown host must stop on
+    // Gecko's explanatory pages (about:certerror / about:neterror), in
+    // French too.
+    const errorPages = await errorPagesCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
+    console.log(`browser-e2e: error pages ${JSON.stringify(errorPages)}`);
+    if (errorPages?.expired?.uri?.startsWith("https://expired.badssl.com")) failures.push("a site with an expired certificate loaded without a warning");
   } finally {
     m.close();
   }

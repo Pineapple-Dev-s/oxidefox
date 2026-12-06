@@ -26,6 +26,10 @@ pub const APP_NAME: &str = "OxideFox";
 pub const PROG_ID: &str = "OxideFoxHTML";
 /// File types offered to Windows.
 pub const FILE_TYPES: [&str; 6] = [".htm", ".html", ".shtml", ".xht", ".xhtml", ".svg"];
+/// Windows ProgID for PDF documents (opened in the built-in PDF viewer).
+pub const PDF_PROG_ID: &str = "OxideFoxPDF";
+/// Document types offered to Windows with their own ProgID.
+pub const DOCUMENT_TYPES: [&str; 1] = [".pdf"];
 /// URL schemes offered to Windows.
 pub const URL_SCHEMES: [&str; 2] = ["http", "https"];
 /// The Windows settings page, scrolled to OxideFox's entry.
@@ -33,6 +37,7 @@ pub const WINDOWS_SETTINGS_URI: &str = "ms-settings:defaultapps?registeredAppUse
 
 const START_MENU_KEY: &str = r"HKCU\Software\Clients\StartMenuInternet\OxideFox";
 const CLASS_KEY: &str = r"HKCU\Software\Classes\OxideFoxHTML";
+const PDF_CLASS_KEY: &str = r"HKCU\Software\Classes\OxideFoxPDF";
 const REGISTERED_APPS: &str = r"HKCU\Software\RegisteredApplications";
 
 /// One registry value: key, value name (`None` = the default value), data.
@@ -107,6 +112,29 @@ pub fn windows_registry_entries(exe: &Path) -> Vec<RegValue> {
             &format!(r"{caps}\FileAssociations"),
             Some(ext),
             PROG_ID,
+        ));
+    }
+    // PDF documents: their own ProgID, so Explorer shows "OxideFox PDF
+    // Document" with OxideFox's icon, and opening one uses pdf.js.
+    out.extend([
+        value(PDF_CLASS_KEY, None, "OxideFox PDF Document"),
+        value(
+            PDF_CLASS_KEY,
+            Some("FriendlyTypeName"),
+            "OxideFox PDF Document",
+        ),
+        value(&format!(r"{PDF_CLASS_KEY}\DefaultIcon"), None, &icon),
+        value(
+            &format!(r"{PDF_CLASS_KEY}\shell\open\command"),
+            None,
+            &open_url,
+        ),
+    ]);
+    for ext in DOCUMENT_TYPES {
+        out.push(value(
+            &format!(r"{caps}\FileAssociations"),
+            Some(ext),
+            PDF_PROG_ID,
         ));
     }
     for scheme in URL_SCHEMES {
@@ -215,7 +243,7 @@ pub fn register(exe: &Path, icon: Option<&Path>) -> io::Result<Registered> {
 /// undo beyond choosing another browser).
 pub fn unregister() -> io::Result<()> {
     if cfg!(windows) {
-        for key in [CLASS_KEY, START_MENU_KEY] {
+        for key in [CLASS_KEY, PDF_CLASS_KEY, START_MENU_KEY] {
             let _ = checked("reg", &["delete".into(), key.into(), "/f".into()]);
         }
         let _ = checked(
@@ -294,6 +322,14 @@ mod tests {
         );
         assert_eq!(
             find(r"StartMenuInternet\OxideFox\DefaultIcon", None).unwrap(),
+            r"C:\Apps\OxideFox\OxideFox.exe,0"
+        );
+        assert_eq!(
+            find(r"Capabilities\FileAssociations", Some(".pdf")).unwrap(),
+            PDF_PROG_ID
+        );
+        assert_eq!(
+            find(r"OxideFoxPDF\DefaultIcon", None).unwrap(),
             r"C:\Apps\OxideFox\OxideFox.exe,0"
         );
     }

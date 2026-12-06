@@ -28,7 +28,7 @@ import { MSG } from "./protocol.mjs";
 const RECENT_KEY = "oxidefox.recentCommands";
 import { openVault, skillEntry } from "./vault-store.mjs";
 import { distillElement } from "../core/dom-distiller.mjs";
-import { installElementStealer } from "../capabilities/m01-element-stealer/index.mjs";
+import { installElementStealer, toTailwind } from "../capabilities/m01-element-stealer/index.mjs";
 import { scanDocument, extract } from "../capabilities/m02-skill-extractor/index.mjs";
 import { installConsolePipe } from "../capabilities/m03-console-error-pipe/index.mjs";
 import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs";
@@ -125,6 +125,9 @@ export function boot(env = {}) {
       ],
       actions: [
         { label: "Copy prompt", primary: true, onClick: () => copyText(prompt).then(() => ui.toast("Copied", "ok")) },
+        ...(capture.group
+          ? []
+          : [{ label: "Copy as Tailwind", onClick: () => copyText(toTailwind(capture).className).then((ok) => ui.toast(ok ? "Tailwind classes copied" : "Could not copy", ok ? "ok" : "err")) }]),
         { label: "Tweak this element (m05)", onClick: () => actions["tweak-vibe"]() },
       ],
     });

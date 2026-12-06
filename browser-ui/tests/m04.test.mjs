@@ -96,3 +96,27 @@ test("m04 analyzes canvas ImageData and paints the overlay", () => {
   renderOverlay(ctx, result);
   assert.deepEqual([...ctx.painted.data.slice(4, 8)], [194, 65, 12, 255]);
 });
+
+test("drag to compare: reference left of the seam, the page now right of it", async () => {
+  const { splitComposite } = await import("../src/capabilities/m04-onion-skin-split/index.mjs");
+  const solid = (w, h, v) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(v) });
+  const view = splitComposite(solid(10, 2, 10), solid(12, 3, 200), 0.3);
+  assert.deepEqual([view.width, view.height, view.seam], [10, 2, 3]);
+  assert.equal(view.data[0], 10, "left is the reference");
+  assert.equal(view.data[9 * 4], 200, "right is now");
+  assert.deepEqual([...view.data.slice(3 * 4, 3 * 4 + 4)], [255, 79, 0, 255], "orange seam");
+  assert.equal(splitComposite(solid(4, 1, 1), solid(4, 1, 2), "x").seam, 2, "bad ratio: middle");
+});
+
+test("references are remembered per project, the 8 most recent", async () => {
+  const { projectKey, rememberReference, MAX_REMEMBERED } = await import("../src/capabilities/m04-onion-skin-split/index.mjs");
+  assert.equal(projectKey("http://localhost:5173/app?x=1"), "http://localhost:5173");
+  assert.equal(projectKey("file:///home/a/site/index.html"), "file:///home/a/site/");
+  assert.equal(projectKey("about:blank"), null);
+  assert.equal(projectKey("nope"), null);
+  let refs = {};
+  for (let i = 0; i < 10; i += 1) refs = rememberReference(refs, `http://p${i}`, { dataUrl: "data:image/jpeg;base64,AA", at: i });
+  assert.equal(Object.keys(refs).length, MAX_REMEMBERED);
+  assert.ok(!refs["http://p0"] && refs["http://p9"]);
+  assert.deepEqual(Object.keys(rememberReference(null, "k", { dataUrl: "javascript:x", at: 1 })), [], "only pictures");
+});

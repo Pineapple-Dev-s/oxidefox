@@ -151,3 +151,12 @@ test("m01 redacts credentials in the query of captured addresses", async () => {
   assert.deepEqual(attributes, [["href", "/a?session_id=[REDACTED]"], ["title", "token=1"]]);
   assert.deepEqual(redacted, ["href"]);
 });
+
+test("a capture's styles become Tailwind classes (utilities, then arbitrary values)", async () => {
+  const { toTailwind, steal } = await import("../src/capabilities/m01-element-stealer/index.mjs");
+  const tw = toTailwind(steal());
+  for (const c of ["flex", "items-center", "justify-between", "gap-[24px]", "p-[32px_48px]", "rounded-[12px]", "font-semibold", "bg-[rgb(9,9,11)]", "text-[length:18px]", "[transition-property:opacity,transform]"]) assert.ok(tw.classes.includes(c), c);
+  assert.ok(!tw.className.includes("visible") && !tw.className.includes("none"), "defaults are left out");
+  assert.deepEqual(toTailwind([["display", "none"], ["color", "red;}<x"], ["margin", "0px"]]), { classes: ["hidden"], className: "hidden", skipped: ["color"] });
+  assert.deepEqual(toTailwind(null).classes, []);
+});

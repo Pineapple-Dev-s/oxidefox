@@ -55,8 +55,10 @@
           <button id="m04-ref" type="button">Capture reference</button>
           <button id="m04-cmp" type="button" class="primary" disabled>Compare with now</button>
           <label class="ctl">threshold <input id="m04-threshold" type="number" min="0" max="255" value="12" /></label>
+          <button id="m04-forget" type="button" hidden>Forget reference</button>
         </div>
-        <canvas id="m04-canvas" width="320" height="200" hidden></canvas>
+        <label id="m04-reveal-row" class="ctl" hidden>Reference ← drag → now <input id="m04-reveal" type="range" min="0" max="100" value="50" /></label>
+        <canvas id="m04-canvas" width="320" height="200" hidden role="img" aria-label="Comparison picture: drag across it to move the seam between the reference and the page now"></canvas>
         <p id="m04-summary" class="hint"></p>
       </section>
 

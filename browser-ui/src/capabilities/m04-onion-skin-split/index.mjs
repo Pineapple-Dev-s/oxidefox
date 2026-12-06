@@ -667,6 +667,76 @@ export function renderOverlay(ctx, result) {
   return image;
 }
 
+/**
+ * The "drag to compare" picture: the reference left of `ratio` (0–1 of the
+ * width), the current page right of it, with a 2 px orange seam. Both
+ * images are read at the smaller common size.
+ * @param {{ width: number, height: number, data: ArrayLike<number> }} reference
+ * @param {{ width: number, height: number, data: ArrayLike<number> }} current
+ * @param {number} ratio
+ * @returns {{ width: number, height: number, data: Uint8ClampedArray, seam: number }}
+ */
+export function splitComposite(reference, current, ratio) {
+  const width = Math.max(0, Math.min(reference.width, current.width));
+  const height = Math.max(0, Math.min(reference.height, current.height));
+  const r = Number.isFinite(Number(ratio)) ? Math.min(Math.max(Number(ratio), 0), 1) : 0.5;
+  const seam = Math.round(width * r);
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const out = (y * width + x) * 4;
+      if (Math.abs(x - seam) < 1 && width > 2) {
+        data.set([255, 79, 0, 255], out);
+        continue;
+      }
+      const src = x < seam ? reference : current;
+      const i = (y * src.width + x) * 4;
+      data[out] = src.data[i];
+      data[out + 1] = src.data[i + 1];
+      data[out + 2] = src.data[i + 2];
+      data[out + 3] = 255;
+    }
+  }
+  return { width, height, data, seam };
+}
+
+/** At most this many projects keep a remembered reference. */
+export const MAX_REMEMBERED = 8;
+
+/**
+ * The project a page belongs to, for remembering its reference: the origin
+ * of an http(s) or file address (`http://localhost:5173`), else `null`.
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function projectKey(url) {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol === "file:") return `file://${u.pathname.replace(/\/[^/]*$/, "/")}`;
+    return u.protocol === "http:" || u.protocol === "https:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Remember `entry` (a reference picture) for `key`, keeping the
+ * {@link MAX_REMEMBERED} most recent projects. Returns a new map.
+ * @param {Record<string, { at: number }> | null | undefined} refs
+ * @param {string} key
+ * @param {{ dataUrl: string, at: number, label?: string }} entry
+ * @param {number} [max]
+ * @returns {Record<string, { dataUrl: string, at: number, label?: string }>}
+ */
+export function rememberReference(refs, key, entry, max = MAX_REMEMBERED) {
+  const all = { ...(refs && typeof refs === "object" ? refs : {}), [key]: entry };
+  const keep = Object.entries(all)
+    .filter(([, v]) => v && typeof v.dataUrl === "string" && v.dataUrl.startsWith("data:image/"))
+    .sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0))
+    .slice(0, max);
+  return Object.fromEntries(keep);
+}
+
 /** Keyboard shortcuts of the live view. */
 export const SHORTCUTS = Object.freeze([
   { keys: "[ / ]", action: "Opacity −/+ 0.1" },

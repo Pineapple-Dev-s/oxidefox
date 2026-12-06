@@ -59,6 +59,70 @@ export function steal(params = {}) {
   return { ...distillCapture(SAMPLE_CAPTURE), notes: ["No capture was supplied; used the built-in sample."] };
 }
 
+/** Keyword values with a plain Tailwind utility. */
+const TW_KEYWORDS = Object.freeze({
+  display: { flex: "flex", "inline-flex": "inline-flex", grid: "grid", block: "block", "inline-block": "inline-block", inline: "inline", none: "hidden" },
+  position: { relative: "relative", absolute: "absolute", fixed: "fixed", sticky: "sticky" },
+  "flex-direction": { row: "flex-row", column: "flex-col", "row-reverse": "flex-row-reverse", "column-reverse": "flex-col-reverse" },
+  "flex-wrap": { wrap: "flex-wrap", nowrap: "flex-nowrap" },
+  "align-items": { center: "items-center", "flex-start": "items-start", start: "items-start", "flex-end": "items-end", end: "items-end", baseline: "items-baseline", stretch: "items-stretch" },
+  "justify-content": { center: "justify-center", "space-between": "justify-between", "space-around": "justify-around", "space-evenly": "justify-evenly", "flex-start": "justify-start", start: "justify-start", "flex-end": "justify-end", end: "justify-end" },
+  "text-align": { left: "text-left", center: "text-center", right: "text-right", justify: "text-justify" },
+  "font-weight": { 100: "font-thin", 200: "font-extralight", 300: "font-light", 400: "font-normal", 500: "font-medium", 600: "font-semibold", 700: "font-bold", 800: "font-extrabold", 900: "font-black" },
+  overflow: { hidden: "overflow-hidden", auto: "overflow-auto", scroll: "overflow-scroll" },
+  "text-transform": { uppercase: "uppercase", lowercase: "lowercase", capitalize: "capitalize" },
+  "font-style": { italic: "italic" },
+});
+
+/** Properties with a Tailwind prefix taking an arbitrary `[value]`. */
+const TW_PREFIX = Object.freeze({
+  color: "text", "background-color": "bg", "border-color": "border", "border-radius": "rounded", "font-size": "text",
+  "line-height": "leading", "letter-spacing": "tracking", gap: "gap", "row-gap": "gap-y", "column-gap": "gap-x",
+  width: "w", height: "h", "min-width": "min-w", "max-width": "max-w", "min-height": "min-h", "max-height": "max-h",
+  opacity: "opacity", "z-index": "z", top: "top", right: "right", bottom: "bottom", left: "left", "box-shadow": "shadow",
+  "padding-top": "pt", "padding-right": "pr", "padding-bottom": "pb", "padding-left": "pl",
+  "margin-top": "mt", "margin-right": "mr", "margin-bottom": "mb", "margin-left": "ml",
+});
+
+/** Values that equal the browser default: no class needed. */
+const TW_DEFAULTS = new Set(["none", "normal", "auto", "visible", "0px", "0s", "ease", "static", "transparent", "rgba(0, 0, 0, 0)"]);
+
+/**
+ * Turn the computed styles of a capture into Tailwind CSS classes:
+ * utilities where one exists (`flex`, `items-center`, `font-semibold`),
+ * arbitrary values otherwise (`p-[32px_48px]`, `bg-[rgb(9,9,11)]`), and an
+ * arbitrary property (`[transition-property:opacity,transform]`) for the
+ * rest. Defaults (`none`, `0px`, `auto`…) are left out.
+ * @param {Array<[string, string]> | { computed?: Array<[string, string]> }} input computed pairs, or a capture
+ * @returns {{ classes: string[], className: string, skipped: string[] }}
+ */
+export function toTailwind(input) {
+  const pairs = Array.isArray(input) ? input : Array.isArray(input?.computed) ? input.computed : [];
+  const classes = [];
+  const skipped = [];
+  const arb = (value) => value.trim().replace(/,\s+/g, ",").replace(/\s+/g, "_").replace(/[\]\[]/g, "");
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || pair.length < 2) continue;
+    const prop = String(pair[0]).trim().toLowerCase();
+    const value = String(pair[1]).trim();
+    if (!prop || !value || /[;{}<>]/.test(value)) {
+      skipped.push(prop);
+      continue;
+    }
+    if (TW_DEFAULTS.has(value) && prop !== "display") continue;
+    const keyword = TW_KEYWORDS[prop]?.[value];
+    if (keyword) classes.push(keyword);
+    else if (prop === "padding" || prop === "margin") classes.push(`${prop[0]}-[${arb(value)}]`);
+    else if (prop === "font-family") classes.push(`font-[${arb(value.replace(/["']/g, ""))}]`);
+    else if (prop === "font-size") classes.push(`text-[length:${arb(value)}]`);
+    else if (TW_PREFIX[prop]) classes.push(`${TW_PREFIX[prop]}-[${arb(value)}]`);
+    else if (/^[a-z-]+$/.test(prop)) classes.push(`[${prop}:${arb(value)}]`);
+    else skipped.push(prop);
+  }
+  const unique = [...new Set(classes)];
+  return { classes: unique, className: unique.join(" "), skipped };
+}
+
 /**
  * Copy a prompt to the clipboard. Resolves to `true` on success.
  * @param {string} prompt

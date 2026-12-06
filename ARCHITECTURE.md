@@ -242,13 +242,17 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   kept alive for closed sites, no link prefetching or speculative
   connections, the refresh driver at the display's rate, a fixed 256 MB disk
   cache, session saves every 30 s, tabs restored only when shown (pinned
-  ones too), a 25-entry per-tab history, a 16 MB media memory cache and a
-  smaller history database.
+  ones too), a 25-entry per-tab history, a 16 MB media memory cache, a
+  smaller history database, decoded images capped at 512 MB (Gecko allows a
+  quarter of the RAM, up to 2 GB) and a JavaScript heap that grows 1.2x
+  between garbage collections instead of 1.5x to 3x (a little more CPU,
+  less memory held by busy pages).
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
   no back/forward page cache, no background reader-mode parsing, no hover
-  thumbnails, Gecko's accessibility engine off (unless a screen reader asks
-  for it) and no interface animations.
+  thumbnails, decoded images capped at 256 MB, Gecko's accessibility engine
+  off even when a Windows tool asks for it (screen-reader users should pick
+  `saver`) and no interface animations.
 
 `tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the

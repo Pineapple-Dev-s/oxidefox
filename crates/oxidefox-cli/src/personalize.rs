@@ -63,7 +63,8 @@ fn s(v: &str) -> Pref {
 /// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
 /// undo lists, processes kept alive for closed sites, link prefetching and
 /// speculative connections, and the refresh driver follows the display
-/// instead of a fixed 120 Hz. With `unload_tabs` (`tab_sleep` is not
+/// instead of a fixed 120 Hz, decoded images are capped at 512 MB and the
+/// JavaScript heap grows 1.2x between collections. With `unload_tabs` (`tab_sleep` is not
 /// `off`), tabs also unload early when the system runs low; without it,
 /// no tab is ever unloaded.
 ///
@@ -153,6 +154,27 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         // history database.
         ("media.memory_cache_max_size", Pref::Int(16_384)),
         ("places.history.expiration.max_pages", Pref::Int(50_000)),
+        // Decoded images: at most 512 MB (Gecko allows a quarter of the RAM,
+        // up to 2 GB); images scrolled away are decoded again when needed.
+        (
+            "image.mem.surfacecache.max_size_kb",
+            Pref::Int(if extreme { 262_144 } else { 524_288 }),
+        ),
+        // The JavaScript heap may grow 1.2x (not 1.5x to 3x) between
+        // collections: a little more CPU for garbage collection, less
+        // memory held by every busy page. Nothing is unloaded.
+        (
+            "javascript.options.mem.gc_low_frequency_heap_growth",
+            Pref::Int(120),
+        ),
+        (
+            "javascript.options.mem.gc_high_frequency_large_heap_growth",
+            Pref::Int(120),
+        ),
+        (
+            "javascript.options.mem.gc_high_frequency_small_heap_growth",
+            Pref::Int(150),
+        ),
     ];
     if extreme {
         out.extend([
@@ -164,7 +186,6 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
                 "browser.tabs.hoverPreview.showThumbnails",
                 Pref::Bool(false),
             ),
-            ("image.mem.surfacecache.max_size_kb", Pref::Int(262_144)),
             // Gecko's accessibility engine stays off even when a Windows
             // tool asks for it (it can cost hundreds of MB); screen-reader
             // users should not pick this level.
@@ -1525,8 +1546,33 @@ mod tests {
         );
         assert_eq!(pref(&saver, "layout.frame_rate"), Some(&Pref::Int(-1)));
         assert!(pref(&saver, "fission.webContentIsolationStrategy").is_none());
+        assert_eq!(
+            pref(&saver, "image.mem.surfacecache.max_size_kb"),
+            Some(&Pref::Int(524_288))
+        );
+        let large = pref(
+            &saver,
+            "javascript.options.mem.gc_high_frequency_large_heap_growth",
+        );
+        let small = pref(
+            &saver,
+            "javascript.options.mem.gc_high_frequency_small_heap_growth",
+        );
+        match (large, small) {
+            (Some(Pref::Int(l)), Some(Pref::Int(s))) => {
+                assert!(
+                    100 < *l && l <= s,
+                    "growth factors are percentages over 100"
+                )
+            }
+            other => panic!("heap growth prefs missing: {other:?}"),
+        }
         c.memory = "extreme".into();
         let extreme = prefs(&c);
+        assert_eq!(
+            pref(&extreme, "image.mem.surfacecache.max_size_kb"),
+            Some(&Pref::Int(262_144))
+        );
         assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
         assert_eq!(
             pref(&extreme, "browser.sessionhistory.max_total_viewers"),

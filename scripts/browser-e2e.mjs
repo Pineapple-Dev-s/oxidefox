@@ -30,8 +30,10 @@
  * proportional memory of the whole process tree. `--memory standard|saver|
  * extreme` picks the level, so one run per level compares OxideFox with the
  * stock engine settings (`standard`). `--adblock on` keeps uBlock Origin as
- * users get it (installed by policy; the run waits for it). It then puts the
- * background tabs to sleep, as `tab_sleep` does, and measures again.
+ * users get it (installed by policy; the run waits for it), with the Maximum
+ * lists unless `--blocker standard` asks for uBlock's defaults. It then
+ * measures the memory after Gecko's "Minimize memory usage" with every tab awake, then
+ * puts the background tabs to sleep, as `tab_sleep` does, and measures again.
  * `--workload mixed20` opens the reference scenario instead: twenty tabs
  * mixing development (docs, repositories, registries) and everyday sites
  * (news, video, maps, a sign-in page), all kept loaded.
@@ -59,6 +61,11 @@ const expectStart = args.includes("--expect-start-page");
 const memoryBench = args.includes("--memory-bench");
 const memoryLevel = opt("memory", null);
 const benchAdblock = opt("adblock", "off") === "on";
+const benchBlocker = opt("blocker", null);
+if (benchBlocker && !["standard", "max"].includes(benchBlocker)) {
+  console.error(`browser-e2e: --blocker must be standard or max, not ${benchBlocker}`);
+  process.exit(2);
+}
 /** The memory benchmark's workload: six everyday sites, one per tab. */
 const BENCH_SITES = [
   "https://en.wikipedia.org/wiki/Firefox",
@@ -504,6 +511,7 @@ writeFileSync(
     check_updates: false,
     ...(gui ? { daemon_port: daemonPort, rdp_port: rdpPort } : {}),
     ...(memoryLevel ? { memory: memoryLevel } : {}),
+    ...(benchBlocker ? { blocker: benchBlocker } : {}),
     prefs: marionettePort
       ? {
           "marionette.port": marionettePort,
@@ -614,8 +622,15 @@ try {
         }
         await new Promise((r) => setTimeout(r, 15000));
         const usage = treeMemory(child.pid);
-        const label = `${memoryLevel ?? "saver"}${benchAdblock ? "+ublock" : ""}`;
+        const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}`;
         console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
+        // Every tab still awake, after Gecko's "Minimize memory usage"
+        // (about:memory): what a heap-minimize pass could give back.
+        const minimized = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
+        if (minimized) {
+          await new Promise((r) => setTimeout(r, 8000));
+          console.log(`browser-e2e: memory-bench ${label} after heap-minimize, all awake ${JSON.stringify(treeMemory(child.pid))}`);
+        }
         // Sleeping tabs: discard every background tab, as tabs.discard does.
         const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
         if (slept !== null) {

@@ -170,6 +170,7 @@ jobs:
           run --memory standard --adblock off
           run --memory saver --adblock off
           run --memory saver --adblock on
+          run --memory saver --adblock on --blocker standard
           run --memory extreme --adblock on
           run --memory saver --adblock on --workload mixed20
           summary=$(grep -E "memory-bench|failed" bench.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')

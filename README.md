@@ -255,7 +255,7 @@ In the browser:
 
 | Keys | What happens |
 |---|---|
-| <kbd>Alt</kbd>+<kbd>K</kbd> (or <kbd>Ctrl/Cmd</kbd>+<kbd>K</kbd> on `localhost`) | m11 command bar over the page: all 24 commands |
+| <kbd>Alt</kbd>+<kbd>K</kbd> (or <kbd>Ctrl/Cmd</kbd>+<kbd>K</kbd> on `localhost`) | m11 command bar over the page: all 24 commands plus the HUD's own; type `?` to list the `@` engines and `!` bangs, `@gh tokio spawn` or `!w Guadeloupe` to search one in a new tab |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | HUD sidebar: daemon status, m15 tab rail and telemetry, the 15 slots, m04 onion skin, m13 workspaces, m01 captures |
 | <kbd>Alt</kbd>+Click | m01: steal the element under the pointer into an AI prompt |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> · <kbd>Alt</kbd>+<kbd>X</kbd> · <kbd>Alt</kbd>+<kbd>T</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | steal (pick mode) · extract SKILL.md · anti-slop X-ray · fill the form · Zen |

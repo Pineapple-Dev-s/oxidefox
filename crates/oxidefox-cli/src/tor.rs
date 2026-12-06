@@ -157,6 +157,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_unwrap_outside_tests_and_every_public_item_documented() {
+        let src = include_str!("tor.rs");
+        let code = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
+        assert!(!code.contains(".unwrap()") && !code.contains(".expect("));
+        let lines: Vec<&str> = code.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.starts_with("pub ") {
+                let mut j = i;
+                while j > 0 && lines[j - 1].starts_with("#[") {
+                    j -= 1;
+                }
+                assert!(
+                    j > 0 && lines[j - 1].starts_with("///"),
+                    "undocumented: {line}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn onion_urls_are_recognised() {
         assert!(is_onion_url(
             "http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/"

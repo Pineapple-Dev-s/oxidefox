@@ -688,6 +688,61 @@ export function watchAudit(doc, options = {}) {
   };
 }
 
+// --- Password fields ------------------------------------------------------------
+
+/** At most this many password fields are checked per page. */
+export const MAX_PASSWORD_FIELDS = 50;
+/** `autocomplete` tokens that suit a password field. */
+const PASSWORD_TOKENS = ["current-password", "new-password", "one-time-code"];
+/** Hints (name, id, label) that the field creates or confirms a password. */
+const NEW_PASSWORD_HINT = /new|confirm|repeat|retype|register|sign-?up|create|nouveau|nouvel|confirmer|inscription|cr[ée]er/i;
+/** Hints that the field is a one-time code rather than a password. */
+const OTP_HINT = /otp|one-?time|2fa|totp|verification|code/i;
+
+/**
+ * Advice for password fields whose `autocomplete` does not tell password
+ * managers what they are: a missing or generic value (`on`, `off`, empty),
+ * or a token meant for another kind of field. Advisory only: it does not
+ * change the `/100` score, which stays a twin of the Rust audit.
+ * @param {{ selector?: string, autocomplete?: string | null, hint?: string }[]} fields
+ *   one entry per `<input type="password">`; `hint` joins its name, id and label
+ * @returns {{ selector: string, autocomplete: string, suggest: string, problem: string }[]}
+ */
+export function passwordAdvice(fields) {
+  const out = [];
+  for (const f of (Array.isArray(fields) ? fields : []).slice(0, MAX_PASSWORD_FIELDS)) {
+    const value = String(f?.autocomplete ?? "").trim().toLowerCase();
+    const tokens = value.split(/\s+/).filter(Boolean);
+    if (tokens.some((tok) => PASSWORD_TOKENS.includes(tok))) continue;
+    const hint = String(f?.hint ?? "");
+    const suggest = OTP_HINT.test(hint) && !/pass|mot de passe|mdp/i.test(hint) ? "one-time-code" : NEW_PASSWORD_HINT.test(hint) ? "new-password" : "current-password";
+    const problem =
+      tokens.length === 0 || value === "on"
+        ? "no autocomplete hint: password managers have to guess"
+        : tokens.includes("off")
+          ? "autocomplete=off: browsers ignore it on password fields, and it blocks nothing useful"
+          : `autocomplete="${value}" is meant for another kind of field`;
+    out.push({ selector: String(f?.selector ?? "input[type=password]"), autocomplete: value, suggest, problem });
+  }
+  return out;
+}
+
+/**
+ * Collect the password fields of a live document for {@link passwordAdvice}.
+ * @param {Document} doc
+ * @returns {{ selector: string, autocomplete: string | null, hint: string }[]}
+ */
+export function scanPasswordFields(doc) {
+  const fields = [];
+  for (const el of doc.querySelectorAll?.('input[type="password" i]') ?? []) {
+    if (fields.length >= MAX_PASSWORD_FIELDS) break;
+    const labels = Array.from(el.labels ?? [], (l) => l.textContent ?? "").join(" ");
+    const hint = [el.getAttribute("name"), el.id, el.getAttribute("aria-label"), el.getAttribute("placeholder"), labels].filter(Boolean).join(" ");
+    fields.push({ selector: computeSelector(el), autocomplete: el.getAttribute("autocomplete"), hint });
+  }
+  return fields;
+}
+
 export default {
   id: "m12",
   name: "Anti-Slop X-Ray",

@@ -302,6 +302,12 @@ test("background runs privileged commands", async () => {
   assert.equal(wall.ok, true);
   assert.equal(created[0].url, "moz-extension://uuid/pages/sync-wall.html?url=http%3A%2F%2Flocalhost%3A3000%2F");
   assert.equal((await bg.runCommand("toggle-dpr")).ok, false);
+  const search = await bg.runCommand("search-with", { params: { query: "@crates serde json" } });
+  assert.equal(search.ok, true);
+  assert.equal(created.at(-1).url, "https://crates.io/search?q=serde%20json");
+  // Only a known engine: a page cannot make the background open any address.
+  assert.equal((await bg.runCommand("search-with", { params: { query: "https://evil.example/" } })).ok, false);
+  assert.equal(created.at(-1).url, "https://crates.io/search?q=serde%20json");
 });
 
 test("background stores m01 captures (newest first, capped) and settings", async () => {
@@ -652,4 +658,31 @@ test("Docker's published ports join the radar, and the dev context reads in one 
   assert.equal(gitSummary({ repo: true, branch: "main", upstream: "origin/main", ahead: 2, behind: 0, changed: 3, untracked: 1, conflicts: 0 }), "main · 2 ahead · 3 changed · 1 untracked");
   assert.equal(gitSummary({ repo: true, branch: "dev", upstream: null, ahead: 0, behind: 0, changed: 0, untracked: 0, conflicts: 0 }), "dev · no upstream · clean");
   assert.equal(gitSummary({ repo: false, message: "Not a Git repository." }), "Not a Git repository.");
+});
+
+test("the command bar lists the @ engines and bangs on ?, and searches one with @kw or !bang", async () => {
+  const { keywordQuery, KEYWORD_LIST_MAX } = await import("../src/hud/dev-model.mjs");
+  const { KEYWORDS } = await import("../src/hud/start-model.mjs");
+  const all = keywordQuery("?");
+  assert.equal(all.kind, "engines");
+  assert.equal(all.engines.length, KEYWORD_LIST_MAX);
+  assert.deepEqual(all.engines[0], { prefix: "@", keyword: "gh", name: KEYWORDS.gh.name });
+  // A bare @ lists keywords only, a bare ! bangs only; a filter ranks keyword prefixes first.
+  assert.ok(keywordQuery("@").engines.every((e) => e.prefix === "@"));
+  assert.ok(keywordQuery("!").engines.every((e) => e.prefix === "!"));
+  assert.deepEqual(keywordQuery("@do").engines.slice(0, 2).map((e) => e.keyword), ["docs", "docker"]);
+  assert.ok(keywordQuery("? git").engines.some((e) => e.keyword === "gitlab"));
+  assert.deepEqual(keywordQuery("@nothing-like-this").engines, []);
+  assert.deepEqual(keywordQuery("@gh tokio spawn"), {
+    kind: "search",
+    prefix: "@",
+    keyword: "gh",
+    name: KEYWORDS.gh.name,
+    query: "tokio spawn",
+    url: "https://github.com/search?type=code&q=tokio%20spawn",
+  });
+  assert.equal(keywordQuery("Guadeloupe !we").url, "https://en.wikipedia.org/w/index.php?search=Guadeloupe");
+  assert.equal(keywordQuery("!W a&b").url, "https://fr.wikipedia.org/w/index.php?search=a%26b");
+  // Commands and unknown engines fall through to the normal list.
+  for (const q of ["", "hard reload", "@nope words", "!zz words", "a ? b"]) assert.equal(keywordQuery(q), null, q);
 });

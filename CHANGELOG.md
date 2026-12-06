@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **X-Ray password advice:** the m12 panel lists password fields with a missing, generic or wrong `autocomplete` and suggests `current-password`, `new-password` or `one-time-code`. Advisory only; the score is unchanged.
+- **Command bar searches:** in the Alt+K bar, `?` (or a bare `@` / `!`) lists the 36 keyword engines and the bangs with a filter; `@gh tokio spawn` or `!w Guadeloupe` opens that search in a new tab next to the current one. The background parses the query again, so a page can only open a known engine.
 - Federated search: `!all <words>` on the start page (or `oxidefox search … !all`) opens your engine plus the shortcuts of the new `federated_search` setting (default `w, gh, so, mdn, yt`) in background tabs, six at most; the CLI uses the same bang addresses as the start page (a test compares them).
 - Protection at a glance: a Protection card heads the settings (level, blocker, encrypted DNS, HTTPS, Safe Browsing, custom prefs, agent rules — lowered rows marked and one click from their setting), the start page says when protections are lowered, and the sidebar shows the level next to the daemon pill. One rule (`protection-model.mjs`) feeds all three and the settings' warnings.
 - Update notices say what changes before anything is downloaded: the start page's update pill shows the release's first bullet points (tooltip) and marks a security fix with 🔒; `oxidefox update --check` prints them and says when a release fixes a security flaw (security fix, MFSA or CVE in the notes).

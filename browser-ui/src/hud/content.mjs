@@ -35,7 +35,7 @@ import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs
 import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
 import { captureAccessibilityTree, buildOptInPrompt } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { scanPage, audit, watchAudit, reportMarkdown } from "../capabilities/m12-anti-slop-xray/index.mjs";
+import { scanPage, audit, watchAudit, reportMarkdown, passwordAdvice, scanPasswordFields } from "../capabilities/m12-anti-slop-xray/index.mjs";
 import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
 
 /** Whether the page is a local dev server (the HUD is more eager there). */
@@ -180,9 +180,9 @@ export function boot(env = {}) {
       const recent = saved?.[RECENT_KEY] ?? [];
       ui.commandBar({
         recent,
-        onRun: (command) => {
+        onRun: (command, params) => {
           store?.set({ [RECENT_KEY]: rememberCommand(recent, command) }).catch(() => {});
-          send({ type: MSG.RUN, command }).then((reply) => {
+          send({ type: MSG.RUN, command, params }).then((reply) => {
             if (reply && reply.ok === false && reply.error !== "cancelled") ui.toast(reply.error, "warn", 5000);
             else if (reply?.hint) ui.toast(reply.hint, "info", 5000);
             else if (reply?.sidebar && reply.sidebar !== "opened") ui.toast(reply.sidebar, "info", 4000);
@@ -439,6 +439,7 @@ export function boot(env = {}) {
 
     "slop-xray": async () => {
       const render = (report) => {
+        const passwords = passwordAdvice(scanPasswordFields(doc));
         handle.setBody(
           h(doc, "div", { class: "row" }, h(doc, "span", { class: "score" }, String(report.score)), h(doc, "span", { class: `pill ${report.severity === "pass" ? "pass" : report.severity === "warn" ? "warn" : "fail"}` }, report.severity), h(doc, "span", { class: "hint" }, report.summary)),
           h(
@@ -449,6 +450,15 @@ export function boot(env = {}) {
             report.checks.map((c) => h(doc, "tr", {}, h(doc, "td", {}, c.rule), h(doc, "td", {}, String(c.value)), h(doc, "td", {}, String(c.threshold)), h(doc, "td", {}, h(doc, "span", { class: `pill ${c.pass ? "pass" : "fail"}` }, c.pass ? "pass" : "fail")))),
           ),
           report.signals?.length ? h(doc, "ul", {}, report.signals.map((s) => h(doc, "li", { class: "hint" }, `${s.signal}: ${s.detail}`))) : null,
+          passwords.length
+            ? h(
+                doc,
+                "div",
+                {},
+                h(doc, "p", { class: "hint" }, `Password fields (advice, not scored): ${passwords.length}`),
+                h(doc, "ul", {}, passwords.map((p) => h(doc, "li", { class: "hint" }, `${p.selector}: ${p.problem}; use autocomplete="${p.suggest}"`))),
+              )
+            : null,
         );
         last = report;
       };

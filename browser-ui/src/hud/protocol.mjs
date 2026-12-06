@@ -107,6 +107,7 @@ export const PLAN = Object.freeze({
   "open-in-tor": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-help": { where: WHERE.BACKGROUND, slot: "m11" },
   "duplicate-tab": { where: WHERE.BACKGROUND, slot: "m11" },
+  "search-with": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },
 });
 

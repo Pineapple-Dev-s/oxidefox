@@ -11,7 +11,7 @@
  */
 
 import { HudDaemon } from "./daemon-client.mjs";
-import { radarPorts, dockerSummary } from "./dev-model.mjs";
+import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, planCommand, isHudMessage, isScriptableUrl, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { fingerprint, group, probePorts, RADAR_PORTS, MAX_PORTS } from "../capabilities/m13-git-repo-workspaces/index.mjs";
@@ -394,6 +394,14 @@ export function createBackground(browser, deps = {}) {
       case "open-help": {
         const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
         return ok({ command: id, openedTab: created?.id ?? null });
+      }
+      case "search-with": {
+        // The query is parsed again here: a page cannot make the background
+        // open an arbitrary address, only one of the known engines.
+        const found = keywordQuery(String(params?.query ?? ""));
+        if (found?.kind !== "search") return fail("Type @keyword or !bang followed by your search (? lists the engines).");
+        const created = await browser.tabs.create({ url: found.url, ...(tab?.index != null ? { index: tab.index + 1 } : {}) });
+        return ok({ command: id, engine: found.name, openedTab: created?.id ?? null });
       }
       case "duplicate-tab": {
         if (tab?.id == null) return fail("no tab to duplicate");

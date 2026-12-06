@@ -10,7 +10,7 @@
  */
 
 import { CommandBar, renderModel, COMMANDS as M11_COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
-import { HUD_COMMANDS } from "./dev-model.mjs";
+import { HUD_COMMANDS, keywordQuery } from "./dev-model.mjs";
 
 /** The command bar's list: the 24 m11 commands, then the HUD's own. */
 const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
@@ -256,8 +256,10 @@ export function createOverlay(doc) {
   }
 
   /**
-   * Open the m11 command bar; `onRun` receives the chosen command id.
-   * @param {{ onRun: (commandId: string) => void, isOpen?: boolean }} options
+   * Open the m11 command bar; `onRun` receives the chosen command id (and,
+   * for `search-with`, the typed query). `?` or `@` lists the keyword
+   * engines; `@gh words` or `!w words` searches one.
+   * @param {{ onRun: (commandId: string, params?: object) => void, recent?: string[] }} options
    */
   function commandBar({ onRun, recent = [] }) {
     ensure();
@@ -267,10 +269,49 @@ export function createOverlay(doc) {
     }
     const bar = new CommandBar(orderByRecent(COMMANDS, recent));
     bar.open();
-    const input = h(doc, "input", { type: "text", placeholder: "Type a command…  (↑↓ to move, Enter to run, Esc to close)", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
+    const input = h(doc, "input", { type: "text", placeholder: "Type a command, or ? for search engines…  (↑↓ Enter Esc)", "aria-label": "OxideFox command", spellcheck: "false", autocomplete: "off" });
     const list = h(doc, "ul", { role: "listbox" });
     const foot = h(doc, "div", { class: "foot" });
+    // Search mode: what keywordQuery() made of the input, and its active row.
+    let search = null;
+    let searchActive = 0;
+    const searchRows = () => (search?.kind === "search" ? [search] : search?.engines ?? []);
+    const paintSearch = () => {
+      const rows = searchRows();
+      searchActive = Math.min(Math.max(0, searchActive), Math.max(0, rows.length - 1));
+      list.replaceChildren(
+        ...(rows.length === 0
+          ? [h(doc, "li", { class: "empty" }, "No engine matches. Type ? to list them all.")]
+          : rows.map((row, i) =>
+              h(
+                doc,
+                "li",
+                { class: i === searchActive ? "active" : "", role: "option", "aria-selected": i === searchActive ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => runSearch(i) },
+                h(doc, "span", {}, search.kind === "search" ? `Search ${row.name}` : `${row.prefix}${row.keyword}`),
+                h(doc, "span", { class: "muted" }, search.kind === "search" ? `“${row.query}”` : row.name),
+                h(doc, "span", { class: "cat" }, row.prefix === "@" ? "keyword" : "bang"),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      const tip = search.kind === "search" ? "Enter opens a new tab" : "Enter picks the engine, then type your search";
+      foot.replaceChildren(h(doc, "span", {}, tip), h(doc, "span", {}, "@keyword · !bang"));
+    };
+    const runSearch = (i) => {
+      const row = searchRows()[i];
+      if (!row) return;
+      if (search.kind === "search") {
+        const query = input.value;
+        closeBar();
+        onRun("search-with", { query });
+        return;
+      }
+      input.value = `${row.prefix}${row.keyword} `;
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    };
     const paint = () => {
+      if (search) return paintSearch();
       const model = renderModel(bar);
       list.replaceChildren(
         ...(model.emptyState
@@ -292,11 +333,20 @@ export function createOverlay(doc) {
     const run = (i) => {
       const match = bar.matches[i];
       if (!match) return;
+      const id = bar.commands[match.index].id;
+      if (id === "search-with") {
+        // Picked from the list: show the engines instead of running blind.
+        input.value = "?";
+        input.dispatchEvent(new Event("input"));
+        return;
+      }
       closeBar();
-      onRun(bar.commands[match.index].id);
+      onRun(id);
     };
     input.addEventListener("input", () => {
-      bar.setQuery(input.value);
+      search = keywordQuery(input.value);
+      searchActive = 0;
+      if (!search) bar.setQuery(input.value);
       paint();
     });
     input.addEventListener("keydown", (e) => {
@@ -304,6 +354,12 @@ export function createOverlay(doc) {
       if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape"].includes(e.key)) {
         e.preventDefault();
         if (e.key === "Escape") return closeBar();
+        if (search) {
+          if (e.key === "Enter") return runSearch(searchActive);
+          const last = searchRows().length - 1;
+          searchActive = e.key === "Home" ? 0 : e.key === "End" ? last : searchActive + (e.key === "ArrowDown" ? 1 : -1);
+          return paintSearch();
+        }
         if (e.key === "Enter") return run(bar.active);
         bar.press(e.key);
         paint();

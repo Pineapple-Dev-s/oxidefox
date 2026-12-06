@@ -1604,6 +1604,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_preset_is_one_atomic_write_with_one_history_line_per_key() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-preset-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("config.json");
+        save(&file, &Config::default()).unwrap();
+        let before = load(&file).config;
+        let after = apply_preset(&before, "paranoid").unwrap();
+        let changed = changes(&before, &after);
+        assert!(!changed.is_empty());
+        save(&file, &after).unwrap();
+        assert!(
+            !file.with_extension("json.tmp").exists(),
+            "no temporary file left"
+        );
+        assert_eq!(load(&file).config, after);
+        let lines = fs::read_to_string(history_path(&file)).unwrap();
+        assert_eq!(lines.lines().count(), changed.len());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn federated_search_takes_shortcut_words_only() {
         let mut c = Config::default();
         assert_eq!(federated_shortcuts(&c), vec!["w", "gh", "so", "mdn", "yt"]);

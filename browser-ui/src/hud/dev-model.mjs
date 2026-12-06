@@ -12,6 +12,7 @@
  * Docker's published ports join the m13 server radar, so a database or an
  * app started with `docker compose up` shows up next to `npm run dev`.
  */
+import { BANGS, KEYWORDS, parseBang } from "./start-model.mjs";
 
 /**
  * HUD commands that are not in the m11 registry (which stays at its 24
@@ -26,6 +27,7 @@ export const HUD_COMMANDS = Object.freeze(
     ["duplicate-tab", "Duplicate Tab", "browser"],
     ["close-duplicate-tabs", "Close Duplicate Tabs", "browser"],
     ["open-help", "Open Help", "browser"],
+    ["search-with", "Search With… (@keyword or !bang)", "browser"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 
@@ -105,4 +107,43 @@ export function gitSummary(git) {
   if (git.conflicts) parts.push(`${git.conflicts} in conflict`);
   if (!git.changed && !git.untracked && !git.conflicts) parts.push("clean");
   return parts.join(" · ");
+}
+
+/** Most engines the command bar lists for `?` or a bare `@`. */
+export const KEYWORD_LIST_MAX = 40;
+
+/**
+ * What the command bar does with a search query instead of matching
+ * commands: `?` or a bare `@` (optionally followed by a filter, `@do`)
+ * lists the `@` keyword engines and the `!` bangs; `@gh tokio spawn` or
+ * `!w Guadeloupe` (bang first or last) searches that engine. Anything else
+ * returns null and the command list is shown as usual.
+ * @param {string} query
+ * @returns {{ kind: "engines", engines: { prefix: "@" | "!", keyword: string, name: string }[] }
+ *   | { kind: "search", prefix: "@" | "!", keyword: string, name: string, query: string, url: string }
+ *   | null}
+ */
+export function keywordQuery(query) {
+  const text = String(query ?? "").trim();
+  const listing = /^(?:\?\s*([\w.-]*)|@([\w.-]*)|!([\w.-]*))$/.exec(text);
+  if (listing) {
+    const only = text.startsWith("@") ? "@" : text.startsWith("!") ? "!" : null;
+    const filter = (listing[1] ?? listing[2] ?? listing[3] ?? "").toLowerCase();
+    // Keywords that start with the filter come before names that contain it.
+    const rank = ([key, engine]) => (!filter || key.startsWith(filter) ? 0 : engine.name.toLowerCase().includes(filter) ? 1 : 2);
+    const pick = (table, prefix) =>
+      Object.entries(table)
+        .map((entry, i) => ({ entry, i, r: rank(entry) }))
+        .filter((x) => x.r < 2)
+        .sort((a, b) => a.r - b.r || a.i - b.i)
+        .map(({ entry: [keyword, e] }) => ({ prefix, keyword, name: e.name }));
+    const engines = [...(only === "!" ? [] : pick(KEYWORDS, "@")), ...(only === "@" ? [] : pick(BANGS, "!"))];
+    return { kind: "engines", engines: engines.slice(0, KEYWORD_LIST_MAX) };
+  }
+  const found = parseBang(text);
+  if (!found || !found.query) return null;
+  const keyword = (/^@(\w+)/.exec(text) ?? /^!(\w+)/.exec(text) ?? /!(\w+)$/.exec(text))[1].toLowerCase();
+  const prefix = text.startsWith("@") ? "@" : "!";
+  const name = (prefix === "@" ? KEYWORDS : BANGS)[keyword].name;
+  return { kind: "search", prefix, keyword, name, query: found.query, url: found.url.replace("{q}", encodeURIComponent(found.query)) };
 }

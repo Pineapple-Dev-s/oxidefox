@@ -157,3 +157,25 @@ test("the report reads as Markdown: score, a table, what to fix", () => {
   if (report.checks.some((c) => c.pass === false && c.failures.length)) assert.match(md, /### To fix\n\n\*\*/);
   assert.match(reportMarkdown({ score: 1, severity: "fail", checks: [{ rule: "a|b", value: 1, threshold: 2, pass: false, failures: [] }] }), /a\\\|b/);
 });
+
+test("password fields without a fitting autocomplete get advice (not scored)", async () => {
+  const { passwordAdvice, MAX_PASSWORD_FIELDS } = await import("../src/capabilities/m12-anti-slop-xray/index.mjs");
+  const advice = passwordAdvice([
+    { selector: "#login", autocomplete: null, hint: "password Mot de passe" },
+    { selector: "#ok", autocomplete: "current-password", hint: "password" },
+    { selector: "#ok2", autocomplete: "section-a new-password", hint: "" },
+    { selector: "#signup", autocomplete: "off", hint: "new_password Créer un mot de passe" },
+    { selector: "#confirm", autocomplete: "on", hint: "confirm" },
+    { selector: "#otp", autocomplete: "", hint: "otp Verification code" },
+    { selector: "#odd", autocomplete: "email", hint: "pwd" },
+  ]);
+  assert.deepEqual(
+    advice.map((a) => [a.selector, a.suggest]),
+    [["#login", "current-password"], ["#signup", "new-password"], ["#confirm", "new-password"], ["#otp", "one-time-code"], ["#odd", "current-password"]],
+  );
+  assert.match(advice[0].problem, /no autocomplete hint/);
+  assert.match(advice[1].problem, /autocomplete=off/);
+  assert.match(advice[4].problem, /"email" is meant for another kind of field/);
+  assert.deepEqual(passwordAdvice(null), []);
+  assert.equal(passwordAdvice(Array.from({ length: 80 }, () => ({}))).length, MAX_PASSWORD_FIELDS);
+});

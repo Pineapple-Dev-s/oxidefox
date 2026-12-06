@@ -18,12 +18,7 @@ pub enum Json {
 }
 
 impl Json {
-    /// Serialize this value to a compact JSON string.
-    pub fn to_string(&self) -> String {
-        let mut out = String::with_capacity(64);
-        self.write(&mut out);
-        out
-    }
+    // Compact serialization is `to_string()`, from the `Display` impl below.
 
     fn write(&self, out: &mut String) {
         match self {
@@ -77,9 +72,12 @@ impl Json {
     }
 }
 
+/// Compact JSON: `json.to_string()` is the wire form.
 impl fmt::Display for Json {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.to_string())
+        let mut out = String::with_capacity(64);
+        self.write(&mut out);
+        f.write_str(&out)
     }
 }
 

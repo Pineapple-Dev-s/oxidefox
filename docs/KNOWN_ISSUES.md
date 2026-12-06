@@ -27,3 +27,7 @@ a problem* (it opens a pre-filled GitHub issue; nothing is sent by itself).
 - **Blocking is not undetectable:** some sites detect a blocker and refuse
   to work; OxideFox asks before weakening anything for them. / *Some
   sites detect the blocker.*
+- **Clippy style advice is not cleared yet:** CI fails on compiler warnings
+  and on clippy's correctness and suspicious lints, and only counts its
+  style, complexity and performance advice (written before clippy ran in
+  CI). / *Clippy style advice remains.*

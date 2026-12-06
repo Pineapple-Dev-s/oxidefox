@@ -14,7 +14,9 @@ Produces ``dist/OxideFox-<version>-<target>/`` and an archive next to it
                           names ignore case, so it would overwrite OxideFox.exe)
     gecko/                the engine: Mozilla's official *unbranded* release
                           build, renamed OxideFox, with policies in
-                          gecko/distribution/ and the oxidefox-engine.json marker
+                          gecko/distribution/ and the oxidefox-engine.json marker;
+                          Mozilla's language packs and a signed uBlock Origin
+                          in gecko/distribution/extensions/ (new profiles)
     browser-ui/           the HUD extension
     LISEZ-MOI.txt, LICENSE.txt
     Installer OxideFox.cmd   Windows only: optional per-user installation
@@ -247,6 +249,36 @@ def install_langpacks(gecko: Path, target: str, version: str, local_dir: Path | 
     return installed
 
 
+UBLOCK_ID = "uBlock0@raymondhill.net"
+UBLOCK_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+
+
+def install_ublock(gecko: Path, local: Path | None) -> str | None:
+    """Bundle uBlock Origin (Mozilla-signed, from addons.mozilla.org) so that
+    a new profile blocks ads from the very first page, even offline; the
+    policy's AMO address then only serves its updates. Returns its version."""
+    dest = gecko / "distribution" / "extensions"
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / f"{UBLOCK_ID}.xpi"
+    try:
+        if local is not None:
+            shutil.copy(local, target)
+        else:
+            with urllib.request.urlopen(UBLOCK_URL, timeout=120) as response:
+                target.write_bytes(response.read())
+        with zipfile.ZipFile(target) as xpi:
+            manifest = json.loads(xpi.read("manifest.json"))
+            names = set(xpi.namelist())
+        gecko_id = manifest.get("browser_specific_settings", manifest.get("applications", {})).get("gecko", {}).get("id")
+        if gecko_id != UBLOCK_ID or not any(n.startswith("META-INF/") for n in names):
+            raise ValueError(f"unexpected add-on (id {gecko_id!r}, signed: {any(n.startswith('META-INF/') for n in names)})")
+        return str(manifest.get("version", "unknown"))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as err:
+        target.unlink(missing_ok=True)
+        log(f"warning: uBlock Origin not bundled, it installs from addons.mozilla.org at first launch ({err})")
+        return None
+
+
 ENGINE_SUMS = "oxidefox-engine.sha256"
 ENGINE_BINARY_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".ja"}
 ENGINE_BINARY_NAMES = {"firefox", "firefox-bin", "plugin-container", "XUL"}
@@ -283,6 +315,8 @@ def main() -> int:
     parser.add_argument("--gecko-archive", type=Path, help="use a local engine archive instead of downloading")
     parser.add_argument("--langpacks-dir", type=Path, help="use local <locale>.xpi files instead of downloading")
     parser.add_argument("--no-langpacks", action="store_true", help="ship English only")
+    parser.add_argument("--ublock-xpi", type=Path, help="bundle this uBlock Origin .xpi instead of downloading it")
+    parser.add_argument("--no-ublock", action="store_true", help="do not bundle uBlock Origin (it installs at first launch)")
     args = parser.parse_args()
 
     windows = args.target.startswith("windows")
@@ -316,6 +350,9 @@ def main() -> int:
     log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
     languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
     log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")
+    ublock = None if args.no_ublock else install_ublock(gecko, args.ublock_xpi)
+    if ublock:
+        log(f"uBlock Origin {ublock} bundled (blocks from the first page, offline too)")
 
     # Policies (written again at each launch, with the chosen daemon port) and
     # the about-dialog customization line.
@@ -338,6 +375,7 @@ def main() -> int:
                 "unbranded": True,
                 "accepts_unsigned": True,
                 "languages": ["en-US", *languages],
+                "ublock": ublock,
             },
             indent=2,
         )

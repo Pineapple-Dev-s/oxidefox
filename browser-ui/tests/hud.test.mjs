@@ -810,3 +810,17 @@ test("a tab moves to another profile through the launcher, then closes here", as
   assert.equal((await bg.moveToProfile("Perso", { id: 14, url: "https://a.test/" })).ok, false);
   assert.deepEqual(removed, [12]);
 });
+
+test("the HUD follows the browser's light or dark theme, with readable contrast", async () => {
+  const { OVERLAY_CSS } = await import("../src/hud/overlay.mjs");
+  const light = OVERLAY_CSS.slice(OVERLAY_CSS.indexOf("@media (prefers-color-scheme: light)"));
+  assert.ok(light.length > 100, "a light-theme block exists");
+  for (const sel of [".panel", ".bar", "button", "input", ".toast"]) assert.ok(light.includes(sel), sel);
+  // Relative luminance contrast of the light theme's main pairs (WCAG AA: 4.5).
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  for (const [fg, bg] of [["#18181b", "#ffffff"], ["#18181b", "#f4f4f5"], ["#52525b", "#f4f4f5"], ["#ffffff", "#c2410c"], ["#92400e", "#f4f4f5"]]) assert.ok(ratio(fg, bg) >= 4.5, `${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
+});

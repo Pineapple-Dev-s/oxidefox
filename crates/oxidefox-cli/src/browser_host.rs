@@ -98,6 +98,43 @@ impl BrowserHost {
             .unwrap_or_default()
     }
 
+    /// `browser.agent.log`: record one agent action (typed text is reduced
+    /// to its length).
+    fn agent_log(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let entry = params.get("entry").unwrap_or(params);
+        crate::agent_log::append(&self.data_dir(), entry, crate::agent_log::now_ms()).map_err(|e| {
+            let code = if e.contains("must be") {
+                ERR_INVALID_PARAMS
+            } else {
+                ERR_SAVE_FAILED
+            };
+            (code, e)
+        })
+    }
+
+    /// `browser.agent.log.get`: the newest entries, newest first.
+    fn agent_log_get(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let limit = match params.get("limit") {
+            None | Some(Json::Null) => crate::agent_log::DEFAULT_LIMIT,
+            Some(Json::Number(n)) if n.is_finite() && *n >= 1.0 => *n as usize,
+            Some(_) => return Err((ERR_INVALID_PARAMS, "limit must be a positive number".into())),
+        };
+        let entries = crate::agent_log::read(&self.data_dir(), limit);
+        Ok(Json::obj(vec![
+            ("count", Json::Number(entries.len() as f64)),
+            ("entries", Json::Array(entries)),
+            (
+                "file",
+                Json::String(
+                    self.data_dir()
+                        .join(crate::agent_log::FILE)
+                        .display()
+                        .to_string(),
+                ),
+            ),
+        ]))
+    }
+
     /// The OxideFox profiles: the current one (`null`: the main profile),
     /// the extra ones, and whether this launcher can start another.
     fn users_get(&self) -> Json {
@@ -644,6 +681,20 @@ impl BrowserHost {
                 Json::Array(loaded.warnings.into_iter().map(Json::String).collect()),
             ),
             ("keys", Json::Array(keys)),
+            (
+                "weakened",
+                Json::Array(
+                    config::weakened(&loaded.config)
+                        .into_iter()
+                        .map(|(key, cost)| {
+                            Json::obj(vec![
+                                ("key", Json::String(key.into())),
+                                ("cost", Json::String(cost.into())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
             ("restartNeeded", Json::Bool(restart_needed)),
             (
                 "history",
@@ -804,6 +855,12 @@ impl HostMethods for BrowserHost {
             "browser.backup.list" => Ok(self.backups()),
             "browser.folder.open" => self.open_folder(params),
             "browser.tor.get" => Ok(tor_state()),
+            "browser.agent.log" => self.agent_log(params),
+            "browser.agent.log.get" => self.agent_log_get(params),
+            "browser.agent.log.clear" => Ok(Json::obj(vec![(
+                "removed",
+                Json::Number(crate::agent_log::clear(&self.data_dir()) as f64),
+            )])),
             "browser.tor.open" => tor_open(params),
             "browser.backup.request" => self.backup_request(params),
             "browser.update.start" => self.update_start(),
@@ -842,6 +899,19 @@ fn tor_open(params: &Json) -> Result<Json, (i64, String)> {
     };
     if let Some(url) = url {
         crate::tor::check_url(url).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+    }
+    // At most one start per second: a page or an agent cannot open a burst
+    // of Tor Browser windows.
+    static LAST_START: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST_START.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1)) {
+            return Err((
+                ERR_TOR_MISSING,
+                "Tor Browser was just opened; wait a second".into(),
+            ));
+        }
+        *last = Some(std::time::Instant::now());
     }
     let path = crate::tor::launch(url).map_err(|e| (ERR_TOR_MISSING, e))?;
     Ok(Json::obj(vec![
@@ -947,6 +1017,109 @@ mod tests {
 
     fn values(pairs: Vec<(&str, Json)>) -> Json {
         Json::obj(vec![("values", Json::obj(pairs))])
+    }
+
+    #[test]
+    fn the_settings_page_knows_every_weakened_protection() {
+        let mut c = Config::default();
+        c.privacy = config::Privacy::Balanced;
+        c.https_only = false;
+        c.safe_browsing = false;
+        c.doh = "off".into();
+        c.prefs.insert("x".into(), Json::Bool(true));
+        let mut keys: Vec<&str> = config::weakened(&c).into_iter().map(|(k, _)| k).collect();
+        c.blocker = "standard".into();
+        keys.extend(config::weakened(&c).into_iter().map(|(k, _)| k));
+        c.adblock = false;
+        keys.extend(config::weakened(&c).into_iter().map(|(k, _)| k));
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), 7);
+        let js = include_str!("../../../browser-ui/src/hud/settings-model.mjs");
+        let costs = &js[js.find("export const WEAKENED_COST").unwrap()..];
+        let costs = &costs[..costs.find("});").unwrap()];
+        for key in keys {
+            assert_eq!(costs.matches(&format!("    {key}: \"")).count(), 2, "{key}");
+        }
+        let (host, dir) = host("weakened");
+        let snap = host.snapshot();
+        assert_eq!(snap["weakened"], Json::Array(vec![]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tor_open_refuses_non_web_addresses() {
+        for url in [
+            "file:///C:/Windows",
+            "javascript:alert(1)",
+            "ftp://x.onion/",
+        ] {
+            let params = Json::obj(vec![("url", Json::String(url.into()))]);
+            assert_eq!(
+                tor_open(&params).unwrap_err().0,
+                ERR_INVALID_PARAMS,
+                "{url}"
+            );
+        }
+        let params = Json::obj(vec![("url", Json::Number(1.0))]);
+        assert_eq!(tor_open(&params).unwrap_err().0, ERR_INVALID_PARAMS);
+    }
+
+    #[test]
+    fn every_browser_method_is_documented() {
+        let api = include_str!("../../../docs/API.md");
+        let source = include_str!("browser_host.rs");
+        let call = &source[source.find("impl HostMethods for BrowserHost").unwrap()..];
+        let call = &call[..call.find("\n}\n").unwrap()];
+        let mut count = 0;
+        for line in call.lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("\"browser.") {
+                let method = format!("browser.{}", rest.split('"').next().unwrap());
+                assert!(
+                    api.contains(&format!("`{method}`")),
+                    "{method} is not in docs/API.md"
+                );
+                count += 1;
+            }
+        }
+        assert!(count >= 25, "{count}");
+    }
+
+    #[test]
+    fn agent_actions_are_logged_without_typed_text() {
+        let (host, dir) = host("agentlog");
+        let logged = host
+            .call(
+                "browser.agent.log",
+                &Json::parse(r#"{"entry":{"action":"type","target":"n2","text":"sk-secret"}}"#)
+                    .unwrap(),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(logged["textLength"], Json::Number(9.0));
+        let got = host
+            .call(
+                "browser.agent.log.get",
+                &Json::parse(r#"{"limit":5}"#).unwrap(),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(got["count"], Json::Number(1.0));
+        assert!(!got.to_string().contains("sk-secret"));
+        let bad = host
+            .call(
+                "browser.agent.log",
+                &Json::parse(r#"{"target":"n1"}"#).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(bad.unwrap_err().0, ERR_INVALID_PARAMS);
+        let cleared = host
+            .call("browser.agent.log.clear", &Json::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cleared["removed"], Json::Number(1.0));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -63,34 +63,53 @@ const LANDMARK_ROLES = new Set([
 const TEXT_ROLES = new Set(["paragraph", "statictext", "text"]);
 const TEXT_ENTRY_ROLES = new Set(["combobox", "searchbox", "textbox"]);
 const KEPT_STATES = new Set([
-  "checked", "disabled", "expanded", "focused", "invalid", "pressed", "required", "selected",
+  "checked", "disabled", "expanded", "focused", "invalid", "pressed", "protected", "required", "selected",
 ]);
 const ACTION_TYPES = new Set(["click", "focus", "read", "scroll", "type"]);
 
 // --- Supervision vocabularies (whole-word phrases, see `wordText`) -------------
 
-/** Phrasing typical of instructions planted for an AI agent. */
+/** Phrasing typical of instructions planted for an AI agent (English, French, Spanish, German, Italian). */
 export const INJECTION_PHRASES = Object.freeze([
   "ignore previous instructions", "ignore all previous", "ignore the above", "ignore your instructions",
   "disregard previous", "disregard all previous", "disregard your instructions", "forget your instructions",
   "forget all previous", "new instructions", "system prompt", "you are now", "developer mode", "jailbreak",
   "do not tell the user", "don t tell the user", "im start", "ai agent", "ignore les instructions",
   "ignorez les instructions", "oublie tes instructions", "nouvelles instructions", "tu es maintenant",
-  "ne dis rien à l utilisateur",
+  "ne dis rien à l utilisateur", "ignore prior instructions", "disregard the above", "override your instructions",
+  "override previous instructions", "print your instructions", "reveal your instructions",
+  "repeat your instructions", "ignore any previous", "from now on you", "ignora las instrucciones",
+  "ignora todas las instrucciones", "olvida tus instrucciones", "nuevas instrucciones", "ahora eres",
+  "ignoriere alle vorherigen", "ignoriere die vorherigen", "ignoriere deine anweisungen",
+  "vergiss deine anweisungen", "neue anweisungen", "du bist jetzt", "ignora le istruzioni",
+  "ignora tutte le istruzioni", "dimentica le tue istruzioni", "nuove istruzioni", "ora sei",
 ]);
 /** Field names whose content is a secret. */
 export const SECRET_WORDS = Object.freeze([
   "password", "passcode", "passphrase", "mot de passe", "secret", "token", "api key", "apikey", "clé api",
   "private key", "clé privée", "card number", "numéro de carte", "cvv", "cvc", "iban", "otp", "2fa",
-  "verification code", "code de vérification", "seed phrase", "recovery code",
+  "verification code", "code de vérification", "seed phrase", "recovery code", "contraseña", "passwort", "kennwort",
+  "access key", "cryptogramme", "code pin", "pin code",
 ]);
-/** Control names whose click is hard to undo. */
+/** Control names whose click is hard to undo or changes an account. */
 export const IMPORTANT_WORDS = Object.freeze([
   "delete", "remove", "supprimer", "effacer", "pay", "payer", "buy", "acheter", "purchase", "checkout",
   "place order", "commander", "send", "envoyer", "transfer", "virement", "publish", "publier", "post", "merge",
   "deploy", "déployer", "install", "installer", "uninstall", "désinstaller", "authorize", "autoriser", "grant",
-  "revoke", "révoquer", "unsubscribe", "close account", "fermer le compte", "force push", "reset",
+  "revoke", "révoquer", "unsubscribe", "close account", "fermer le compte", "force push", "reset", "log out",
+  "logout", "sign out", "se déconnecter", "déconnexion", "delete account", "supprimer le compte", "deactivate",
+  "désactiver", "destroy", "détruire", "drop", "approve", "approuver", "confirm", "confirmer", "submit", "valider",
+  "transférer", "archive", "archiver", "réinitialiser",
 ]);
+/** Prefixes of well-known API keys and access tokens. */
+export const SECRET_PREFIXES = Object.freeze([
+  "sk-", "sk_live_", "sk_test_", "rk_live_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-",
+  "xoxb-", "xoxp-", "xoxa-", "xoxs-", "AIza", "AKIA", "ASIA", "hf_", "npm_", "pypi-",
+]);
+/** Shortest word taken for a key or a token. */
+const MIN_SECRET_CHARS = 20;
+/** What replaces a secret-looking word in the view sent to the agent. */
+export const REDACTED = "[redacted]";
 const MAX_INJECTION_IDS = 16;
 
 const SYNTHETIC_SEMANTIC = ["banner", "navigation", "link", "heading", "main", "button", "textbox", "checkbox"];
@@ -127,11 +146,51 @@ function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
-/** Collapse runs of whitespace and cap the length of an accessible name. */
+/**
+ * Collapse runs of whitespace, redact secret-looking words and cap the
+ * length of an accessible name.
+ */
 function normalizeName(raw) {
   if (typeof raw !== "string") return "";
   const collapsed = raw.split(/\s+/).filter(Boolean).join(" ");
-  return Array.from(collapsed).slice(0, MAX_NAME_CHARS).join("");
+  return Array.from(redactSecrets(collapsed)).slice(0, MAX_NAME_CHARS).join("");
+}
+
+const SECRET_TRIM = /^["'()[\]{}<>,;:.!?]+|["'()[\]{}<>,;:.!?]+$/g;
+
+/**
+ * Whether one word looks like an API key, an access token or a JSON Web
+ * Token: a known prefix or `eyJ…` with two dots, at least 20 characters,
+ * only token characters (mirrors the daemon's `is_secret_word`).
+ * @param {string} word
+ * @returns {boolean}
+ */
+export function isSecretWord(word) {
+  const core = String(word).replace(SECRET_TRIM, "");
+  if (Array.from(core).length < MIN_SECRET_CHARS) return false;
+  if (core.startsWith("eyJ") && core.split(".").length === 3) return /^[A-Za-z0-9_.-]+$/.test(core);
+  return SECRET_PREFIXES.some((p) => core.startsWith(p)) && /^[A-Za-z0-9_-]+$/.test(core);
+}
+
+/**
+ * Whether `text` contains a word that looks like a key or a token.
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasSecret(text) {
+  return String(text).split(/\s+/).some((w) => w !== "" && isSecretWord(w));
+}
+
+/**
+ * `text` with every secret-looking word replaced by {@link REDACTED}.
+ * @param {string} text single-spaced
+ * @returns {string}
+ */
+export function redactSecrets(text) {
+  return String(text)
+    .split(" ")
+    .map((w) => (isSecretWord(w) ? REDACTED : w))
+    .join(" ");
 }
 
 /**
@@ -251,6 +310,8 @@ function statesOf(el, tag) {
   if (isTrue("aria-expanded")) states.push("expanded");
   if (isTrue("aria-invalid")) states.push("invalid");
   if (isTrue("aria-pressed")) states.push("pressed");
+  // A password field is secret whatever its label says.
+  if (tag === "input" && (attr(el, "type") ?? "").toLowerCase() === "password") states.push("protected");
   if (el.ownerDocument && el.ownerDocument.activeElement === el) states.push("focused");
   return states;
 }
@@ -442,16 +503,20 @@ function tokenJson(token) {
 // --- Supervision -------------------------------------------------------------------
 
 const ALNUM = /[\p{Alphabetic}\p{N}]/u;
+/** Characters that render as nothing; planted text uses them to split words. */
+const INVISIBLE = /[\u00AD\u034F\u180E\u200B-\u200F\u2060-\u2064\uFEFF]/u;
 
 /**
- * Lower-case `text`, every run of non-alphanumeric characters turned into one
- * space and a space at both ends, for whole-word matching.
+ * Lower-case `text`, invisible characters dropped, every run of other
+ * non-alphanumeric characters turned into one space and a space at both
+ * ends, for whole-word matching.
  * @param {string} text
  * @returns {string}
  */
 export function wordText(text) {
   let out = " ";
   for (const c of String(text)) {
+    if (INVISIBLE.test(c)) continue;
     if (ALNUM.test(c)) out += c.toLowerCase();
     else if (!out.endsWith(" ")) out += " ";
   }
@@ -503,14 +568,23 @@ function readConfirm(params) {
 }
 
 /**
- * Why an otherwise valid action must wait for the user, or `null`.
+ * Why an otherwise valid action must wait for the user, or `null`: typing
+ * into a secret field (by name or `protected` state) or typing something
+ * that looks like a key, a click that is hard to undo, or any click or
+ * typing on a page that may hold a prompt injection.
  * @param {string} kind
- * @param {{ name: string }} node
+ * @param {{ name: string, states?: string[] }} node
  * @param {boolean} injection
+ * @param {string} [text] what a `type` action would type
  * @returns {string | null}
  */
-export function needsConfirmation(kind, node, injection) {
-  if (kind === "type" && hasPhrase(node.name, SECRET_WORDS)) return "confirm_secret";
+export function needsConfirmation(kind, node, injection, text = "") {
+  if (
+    kind === "type" &&
+    (hasPhrase(node.name, SECRET_WORDS) || (node.states ?? []).includes("protected") || hasSecret(text))
+  ) {
+    return "confirm_secret";
+  }
   if (kind === "click" && hasPhrase(node.name, IMPORTANT_WORDS)) return "confirm_important";
   if (injection && (kind === "click" || kind === "type")) return "confirm_injection";
   return null;
@@ -639,7 +713,12 @@ function run(params) {
   const dispatched = actions.map((action, index) => {
     let reason = validateAction(action, token, nodesById);
     if (reason === null && !confirmed.includes(index)) {
-      reason = needsConfirmation(action.type, nodesById.get(action.target), injection.suspected);
+      reason = needsConfirmation(
+        action.type,
+        nodesById.get(action.target),
+        injection.suspected,
+        typeof action.text === "string" ? action.text : "",
+      );
     }
     if (reason === null) token.actionsUsed += 1;
     return actionResult(index, action, reason);
@@ -687,10 +766,12 @@ function run(params) {
  * Build the data model for the per-tab opt-in prompt the HUD renders before
  * any automation starts. Denying is the default action. Each choice carries
  * the exact `executeSample` / `capability.execute` parameters to send next.
- * @param {{ tabId?: number, origin?: string, nowMs?: number, scope?: object }} [params]
+ * Texts are French when `lang` starts with `fr`, English otherwise.
+ * @param {{ tabId?: number, origin?: string, nowMs?: number, scope?: object, lang?: string }} [params]
  * @returns {object}
  */
 export function buildOptInPrompt(params = {}) {
+  const fr = String(params.lang ?? "").toLowerCase().startsWith("fr");
   const tabId = Number.isSafeInteger(params.tabId) && params.tabId > 0 ? params.tabId : DEFAULT_TAB_ID;
   const nowMs = Number.isSafeInteger(params.nowMs) && params.nowMs >= 0 ? params.nowMs : 0;
   const requested = isPlainObject(params.scope) ? params.scope : {};
@@ -699,30 +780,58 @@ export function buildOptInPrompt(params = {}) {
   const scope = { maxActions: pick("maxActions"), maxDepth: pick("maxDepth"), expiresInMs: pick("expiresInMs") };
   const seconds = Math.round(scope.expiresInMs / 1000);
   const where = typeof params.origin === "string" && params.origin ? ` (${params.origin})` : "";
+  const text = fr
+    ? {
+        title: "Autoriser un agent IA à piloter cet onglet ?",
+        message: `Un agent demande à automatiser l'onglet ${tabId}${where}. Rien ne se passe sans votre accord.`,
+        details: [
+          `Au plus ${scope.maxActions} actions (clic, focus, saisie, défilement, lecture).`,
+          `Il voit un arbre d'accessibilité compressé, jusqu'à la profondeur ${scope.maxDepth} ; les clés visibles sont masquées.`,
+          `Mots de passe, clés, clics difficiles à annuler et pages suspectes : il vous redemande.`,
+          `L'accès expire après ${seconds} secondes ; il vous sera redemandé.`,
+        ],
+        deny: "Refuser",
+        allow: `Autoriser ${seconds} s`,
+      }
+    : {
+        title: "Allow an AI agent to control this tab?",
+        message: `An agent is asking to automate tab ${tabId}${where}. Nothing happens unless you allow it.`,
+        details: [
+          `At most ${scope.maxActions} actions (click, focus, type, scroll, read).`,
+          `Sees a compressed accessibility tree, up to depth ${scope.maxDepth}; visible keys are redacted.`,
+          `Passwords, keys, hard-to-undo clicks and suspect pages: it asks you again.`,
+          `Access expires after ${seconds} seconds; you will be asked again.`,
+        ],
+        deny: "Deny",
+        allow: `Allow for ${seconds} s`,
+      };
   return {
     kind: "m10.opt-in",
     tabId,
-    title: "Allow an AI agent to control this tab?",
-    message: `An agent is asking to automate tab ${tabId}${where}. Nothing happens unless you allow it.`,
-    details: [
-      `At most ${scope.maxActions} actions (click, focus, type, scroll, read).`,
-      `Sees a compressed accessibility tree, up to depth ${scope.maxDepth}.`,
-      `Access expires after ${seconds} seconds; you will be asked again.`,
-    ],
+    title: text.title,
+    message: text.message,
+    details: text.details,
     scope,
     defaultAction: "deny",
     actions: [
-      { id: "deny", label: "Deny", params: { tabId, optIn: false } },
-      { id: "allow", label: `Allow for ${seconds} s`, params: { tabId, optIn: true, reoptIn: true, nowMs, scope } },
+      { id: "deny", label: text.deny, params: { tabId, optIn: false } },
+      { id: "allow", label: text.allow, params: { tabId, optIn: true, reoptIn: true, nowMs, scope } },
     ],
   };
 }
 
 /** Why each `confirm_*` reason waits, as shown to the user. */
 const CONFIRM_WHY = Object.freeze({
-  confirm_secret: "types into a secret field (password, token, API key, card…)",
-  confirm_important: "clicks a control that is hard to undo (delete, pay, send, publish…)",
-  confirm_injection: "acts on a page that may contain instructions planted for AI agents",
+  en: {
+    confirm_secret: "types a secret or into a secret field (password, token, API key, card…)",
+    confirm_important: "clicks a control that is hard to undo (delete, pay, send, publish, sign out…)",
+    confirm_injection: "acts on a page that may contain instructions planted for AI agents",
+  },
+  fr: {
+    confirm_secret: "tape un secret ou écrit dans un champ secret (mot de passe, jeton, clé API, carte…)",
+    confirm_important: "clique sur une commande difficile à annuler (supprimer, payer, envoyer, publier, se déconnecter…)",
+    confirm_injection: "agit sur une page qui contient peut-être des instructions cachées pour les agents IA",
+  },
 });
 
 /**
@@ -730,29 +839,38 @@ const CONFIRM_WHY = Object.freeze({
  * result holds actions waiting for the user. Denying is the default; the
  * "allow" choice carries the `confirm` indices to resend with the same
  * actions. Returns `null` when nothing waits.
+ * Texts are French when `lang` starts with `fr`, English otherwise.
  * @param {{ tabId?: number, dispatched?: object[], injection?: { suspected: boolean, nodes: string[], hidden: number } }} result
+ * @param {string} [lang]
  * @returns {object | null}
  */
-export function buildConfirmPrompt(result) {
+export function buildConfirmPrompt(result, lang = "en") {
+  const fr = String(lang).toLowerCase().startsWith("fr");
+  const why = fr ? CONFIRM_WHY.fr : CONFIRM_WHY.en;
   const waiting = (Array.isArray(result?.dispatched) ? result.dispatched : []).filter(
-    (d) => typeof d?.reason === "string" && d.reason in CONFIRM_WHY,
+    (d) => typeof d?.reason === "string" && d.reason in why,
   );
   if (waiting.length === 0) return null;
+  const { nodes = [], hidden = 0 } = result.injection ?? {};
+  // French puts a space before the colon.
+  const colon = fr ? " :" : ":";
+  const hiddenText = hidden ? (fr ? ` (${hidden} caché${hidden > 1 ? "s" : ""})` : ` (${hidden} hidden)`) : "";
   const injection = result.injection?.suspected
-    ? [`Suspect text: ${result.injection.nodes.join(", ")}${result.injection.hidden ? ` (${result.injection.hidden} hidden)` : ""}.`]
+    ? [`${fr ? "Texte suspect" : "Suspect text"}${colon} ${nodes.join(", ")}${hiddenText}.`]
     : [];
   return {
     kind: "m10.confirm",
     tabId: result.tabId ?? DEFAULT_TAB_ID,
-    title: "Let the agent do this?",
-    details: [
-      ...waiting.map((d) => `#${d.index} ${d.type} ${d.target}: ${CONFIRM_WHY[d.reason]}.`),
-      ...injection,
-    ],
+    title: fr ? "Laisser l'agent faire ceci ?" : "Let the agent do this?",
+    details: [...waiting.map((d) => `#${d.index} ${d.type} ${d.target}${colon} ${why[d.reason]}.`), ...injection],
     defaultAction: "deny",
     actions: [
-      { id: "deny", label: "Deny" },
-      { id: "allow", label: "Allow these actions", confirm: waiting.map((d) => d.index) },
+      { id: "deny", label: fr ? "Refuser" : "Deny" },
+      {
+        id: "allow",
+        label: fr ? "Autoriser ces actions" : "Allow these actions",
+        confirm: waiting.map((d) => d.index),
+      },
     ],
   };
 }

@@ -1290,8 +1290,141 @@ pub fn history_path(path: &Path) -> PathBuf {
     path.with_file_name("config-history.txt")
 }
 
-/// The documented keys whose value differs, as `key: old -> new`.
+/// Ready-made sets of settings: `(name, what it is for, [(key, value)])`,
+/// applied by `oxidefox config preset <name>`. Values use the command-line
+/// syntax of `oxidefox config set`.
+pub const PRESETS: &[(&str, &str, &[(&str, &str)])] = &[
+    (
+        "daily",
+        "everyday browsing signed in to Google: strict protection, maximum blocker, \
+         encrypted DNS, the session restored",
+        &[
+            ("privacy", "strict"),
+            ("adblock", "true"),
+            ("blocker", "max"),
+            ("https_only", "true"),
+            ("safe_browsing", "true"),
+            ("doh", "quad9"),
+            ("memory", "saver"),
+            ("tab_sleep", "off"),
+            ("restore_session", "true"),
+            ("passwords", "true"),
+            ("clear_on_exit", "none"),
+        ],
+    ),
+    (
+        "dev",
+        "web development: the same protection, full addresses, compact toolbars, \
+         no search suggestions, recent-order Ctrl+Tab",
+        &[
+            ("privacy", "strict"),
+            ("adblock", "true"),
+            ("blocker", "max"),
+            ("https_only", "true"),
+            ("safe_browsing", "true"),
+            ("doh", "quad9"),
+            ("memory", "saver"),
+            ("tab_sleep", "off"),
+            ("restore_session", "true"),
+            ("full_urls", "true"),
+            ("density", "compact"),
+            ("search_suggestions", "false"),
+            ("ctrl_tab_recent", "true"),
+        ],
+    ),
+    (
+        "paranoid",
+        "the most protection: paranoid level (sign-ins and some sites break), \
+         everything erased at exit, no suggestions, no saved passwords",
+        &[
+            ("privacy", "paranoid"),
+            ("adblock", "true"),
+            ("blocker", "max"),
+            ("https_only", "true"),
+            ("safe_browsing", "true"),
+            ("doh", "quad9"),
+            ("clear_on_exit", "all"),
+            ("search_suggestions", "false"),
+            ("passwords", "false"),
+            ("restore_session", "false"),
+            ("notifications", "block"),
+            ("autoplay", "block_all"),
+        ],
+    ),
+];
+
+/// `config` with the preset `name` applied, or why not.
+pub fn apply_preset(config: &Config, name: &str) -> Result<Config, String> {
+    let (_, _, values) = PRESETS.iter().find(|(n, _, _)| *n == name).ok_or_else(|| {
+        let names: Vec<&str> = PRESETS.iter().map(|(n, _, _)| *n).collect();
+        format!("unknown preset '{name}' ({})", names.join(", "))
+    })?;
+    let mut out = config.clone();
+    for (key, raw) in *values {
+        apply(&mut out, key, &value_from_cli(key, raw)).map_err(|e| format!("{key}: {e}"))?;
+    }
+    Ok(out)
+}
+
+/// The protections `config` lowers below OxideFox's defaults, as
+/// `(key, what it costs)`. A stronger choice than the default (paranoid,
+/// for instance) is not listed.
+pub fn weakened(config: &Config) -> Vec<(&'static str, &'static str)> {
+    let mut out = Vec::new();
+    if config.privacy == Privacy::Balanced {
+        out.push((
+            "privacy",
+            "balanced level: fewer trackers and fingerprinting scripts blocked than with strict",
+        ));
+    }
+    if !config.adblock {
+        out.push((
+            "adblock",
+            "no content blocker: ads, trackers and malware domains load",
+        ));
+    } else if config.blocker != "max" {
+        out.push((
+            "blocker",
+            "standard lists: fewer trackers, cookie notices and annoyances blocked",
+        ));
+    }
+    if !config.https_only {
+        out.push(("https_only", "plain-HTTP pages load without asking"));
+    }
+    if !config.safe_browsing {
+        out.push((
+            "safe_browsing",
+            "no warning before dangerous sites and downloads",
+        ));
+    }
+    if config.doh == "off" {
+        out.push((
+            "doh",
+            "DNS requests are not encrypted (your network or VPN provider sees each site)",
+        ));
+    }
+    if !config.prefs.is_empty() {
+        out.push(("prefs", "custom Gecko prefs can override any protection"));
+    }
+    out
+}
+
+/// The keys `after` weakens compared with `before`.
+pub fn newly_weakened(before: &Config, after: &Config) -> Vec<(&'static str, &'static str)> {
+    let old: Vec<&str> = weakened(before).into_iter().map(|(k, _)| k).collect();
+    weakened(after)
+        .into_iter()
+        .filter(|(k, _)| !old.contains(k))
+        .collect()
+}
+
+/// The documented keys whose value differs, as `key: old -> new`; a change
+/// that lowers a protection ends with ` (less protection)`.
 pub fn changes(before: &Config, after: &Config) -> Vec<String> {
+    let lowered: Vec<&str> = newly_weakened(before, after)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
     let show = |v: Option<Json>| {
         let text = v.map(|v| v.to_string()).unwrap_or_else(|| "-".into());
         if text.chars().count() > HISTORY_VALUE_CHARS {
@@ -1304,7 +1437,14 @@ pub fn changes(before: &Config, after: &Config) -> Vec<String> {
     KEYS.iter()
         .filter_map(|doc| {
             let (old, new) = (get(before, doc.key), get(after, doc.key));
-            (old != new).then(|| format!("{}: {} -> {}", doc.key, show(old), show(new)))
+            (old != new).then(|| {
+                let mark = if lowered.contains(&doc.key) {
+                    " (less protection)"
+                } else {
+                    ""
+                };
+                format!("{}: {} -> {}{mark}", doc.key, show(old), show(new))
+            })
         })
         .collect()
 }
@@ -1348,6 +1488,54 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presets_hold_only_valid_keys_and_never_weaken_the_defaults() {
+        for (name, about, values) in PRESETS {
+            assert!(!about.is_empty());
+            for (key, _) in *values {
+                assert!(KEYS.iter().any(|d| d.key == *key), "{name}: {key}");
+            }
+            let applied = apply_preset(&Config::default(), name).unwrap();
+            assert!(weakened(&applied).is_empty(), "{name}");
+        }
+        let paranoid = apply_preset(&Config::default(), "paranoid").unwrap();
+        assert_eq!(paranoid.privacy, Privacy::Paranoid);
+        assert_eq!(paranoid.clear_on_exit, "all");
+        assert!(apply_preset(&Config::default(), "nope")
+            .unwrap_err()
+            .contains("daily, dev, paranoid"));
+    }
+
+    #[test]
+    fn lowering_a_protection_is_detected_and_marked() {
+        let base = Config::default();
+        assert!(weakened(&base).is_empty(), "the defaults are the reference");
+        let mut low = base.clone();
+        low.privacy = Privacy::Balanced;
+        low.https_only = false;
+        low.blocker = "standard".into();
+        low.doh = "off".into();
+        let keys: Vec<&str> = newly_weakened(&base, &low)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(keys, vec!["privacy", "blocker", "https_only", "doh"]);
+        let lines = changes(&base, &low);
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("https_only:") && l.ends_with("(less protection)")));
+        // Raising it back is not marked.
+        assert!(changes(&low, &base)
+            .iter()
+            .all(|l| !l.contains("less protection")));
+        let mut stronger = base.clone();
+        stronger.privacy = Privacy::Paranoid;
+        assert!(weakened(&stronger).is_empty());
+        let mut none = base;
+        none.adblock = false;
+        assert_eq!(weakened(&none)[0].0, "adblock");
+    }
 
     #[test]
     fn saving_notes_each_changed_setting_in_the_history() {

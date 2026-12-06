@@ -391,7 +391,7 @@ export function boot(env = {}) {
     },
 
     "pilot-tabs": async () => {
-      const prompt = buildOptInPrompt({ tabId: 0, origin: win.location.origin, scope: { maxActions: 12, maxDepth: 6, expiresInMs: 60000 } });
+      const prompt = buildOptInPrompt({ tabId: 0, origin: win.location.origin, lang: win.navigator?.language, scope: { maxActions: 12, maxDepth: 6, expiresInMs: 60000 } });
       return new Promise((resolve) => {
         const decide = async (action) => {
           if (action.params?.optIn !== true) {

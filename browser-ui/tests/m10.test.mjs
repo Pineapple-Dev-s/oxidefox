@@ -64,3 +64,29 @@ test("the confirmation prompt lists what waits and defaults to deny", async () =
   assert.match(prompt.details.join("\n"), /hard to undo[\s\S]*planted[\s\S]*n1 \(1 hidden\)/);
   assert.equal(buildConfirmPrompt(m10.executeSample({})), null);
 });
+
+test("the vocabularies are the daemon's, word for word", async () => {
+  const { readFileSync } = await import("node:fs");
+  const mod = await import("../src/capabilities/m10-agent-tab-pilot/index.mjs");
+  const rust = readFileSync(new URL("../../crates/oxidefox-daemon/src/capabilities/m10_agent_tab_pilot.rs", import.meta.url), "utf8");
+  for (const name of ["INJECTION_PHRASES", "SECRET_WORDS", "IMPORTANT_WORDS", "SECRET_PREFIXES"]) {
+    const body = new RegExp(`const ${name}: &\\[&str\\] = &\\[([\\s\\S]*?)\\];`).exec(rust)[1];
+    const words = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual([...mod[name]], words, name);
+  }
+});
+
+test("keys are redacted and typing one waits, in the HUD as in the daemon", async () => {
+  const { isSecretWord, redactSecrets, needsConfirmation, buildConfirmPrompt, buildOptInPrompt } = await import("../src/capabilities/m10-agent-tab-pilot/index.mjs");
+  assert.equal(isSecretWord("AKIAIOSFODNN7EXAMPLE"), true);
+  assert.equal(isSecretWord("scikit-learn-is-a-python-library"), false);
+  assert.equal(redactSecrets("key sk-abcdefghijklmnopqrstuvwxyz0123 here"), "key [redacted] here");
+  assert.equal(needsConfirmation("type", { name: "Value", states: [] }, false, "ghp_0123456789abcdefghijABCDEFGHIJ"), "confirm_secret");
+  assert.equal(needsConfirmation("type", { name: "Field", states: ["protected"] }, false, "x"), "confirm_secret");
+  assert.equal(needsConfirmation("click", { name: "Se déconnecter", states: [] }, false), "confirm_important");
+  const prompt = buildConfirmPrompt({ tabId: 2, dispatched: [{ index: 0, type: "click", target: "n4", reason: "confirm_important" }], injection: { suspected: true, nodes: ["n1"], hidden: 1 } }, "fr");
+  assert.equal(prompt.title, "Laisser l'agent faire ceci ?");
+  assert.match(prompt.details.join("\n"), /n4 : clique[\s\S]*Texte suspect : n1 \(1 caché\)/);
+  assert.equal(buildOptInPrompt({ lang: "fr-FR" }).actions[0].label, "Refuser");
+  assert.equal(buildOptInPrompt({}).actions[0].label, "Deny");
+});

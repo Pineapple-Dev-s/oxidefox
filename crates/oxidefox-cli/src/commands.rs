@@ -139,6 +139,7 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
             let (Some(key), Some(raw)) = (positional.get(1), positional.get(2)) else {
                 return usage_error("usage: oxidefox config set <key> <value>");
             };
+            let before = config::load(&file).config;
             match config::set(&file, key, &config::value_from_cli(key, raw)) {
                 Ok(c) => {
                     println!(
@@ -148,6 +149,9 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                             .unwrap_or_default(),
                         file.display()
                     );
+                    for (lowered, cost) in config::newly_weakened(&before, &c) {
+                        eprintln!("warning: less protection ({lowered}): {cost}");
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(err) => {
@@ -206,6 +210,60 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                 }
             }
         }
+        "diff" => {
+            let current = config::load(&file).config;
+            let lines = config::changes(&config::Config::default(), &current);
+            if lines.is_empty() {
+                println!("every setting has its default value");
+            }
+            for line in lines {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        "preset" => {
+            let Some(name) = positional.get(1) else {
+                println!("usage: oxidefox config preset <name>\n");
+                for (name, about, _) in config::PRESETS {
+                    println!("  {name:<9} {about}");
+                }
+                return ExitCode::SUCCESS;
+            };
+            let before = config::load(&file).config;
+            let after = match config::apply_preset(&before, name) {
+                Ok(after) => after,
+                Err(err) => return usage_error(&format!("oxidefox config: {err}")),
+            };
+            // The previous settings are kept beside config.json.
+            let saved = file.with_extension("before-preset.json");
+            if file.exists() {
+                if let Err(err) = fs::copy(&file, &saved) {
+                    eprintln!("oxidefox config: {}: {err}", saved.display());
+                    return ExitCode::FAILURE;
+                }
+            }
+            match config::save(&file, &after) {
+                Ok(()) => {
+                    for line in config::changes(&before, &after) {
+                        println!("  {line}");
+                    }
+                    println!(
+                        "preset '{name}' applied to {} (restart OxideFox to apply){}",
+                        file.display(),
+                        if file.exists() && saved.exists() {
+                            format!("; previous settings: {}", saved.display())
+                        } else {
+                            String::new()
+                        }
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox config: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "reset" => match config::save(&file, &config::Config::default()) {
             Ok(()) => {
                 println!("defaults written to {}", file.display());
@@ -217,7 +275,7 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
             }
         },
         other => usage_error(&format!(
-            "unknown config action '{other}' (show, path, keys, get, set, reset)"
+            "unknown config action '{other}' (show, path, keys, get, set, diff, preset, export, import, reset)"
         )),
     }
 }
@@ -390,6 +448,37 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
                 format!("{}: {}", install.display(), warnings.join("; "))
             },
         );
+    }
+    let loaded = config::load(&config::config_path(&data));
+    let lowered = config::weakened(&loaded.config);
+    if lowered.is_empty() {
+        doc.report(
+            true,
+            "protection",
+            "every protection at its recommended level".into(),
+        );
+    }
+    for (key, cost) in lowered {
+        doc.warn(
+            "protection",
+            format!(
+                "{key}: {cost} (oxidefox config diff; oxidefox config preset daily restores them)"
+            ),
+        );
+    }
+    match oxidefox_cli::tor::find() {
+        Some(path) => doc.report(true, "tor", format!("Tor Browser: {}", path.display())),
+        None => doc.report(
+            true,
+            "tor",
+            format!(
+                "Tor Browser not installed (optional, for .onion sites: {})",
+                oxidefox_cli::tor::INSTALL_HINTS
+                    .first()
+                    .copied()
+                    .unwrap_or("")
+            ),
+        ),
     }
     let others = launch::list_users(&env_var);
     if !others.is_empty() {
@@ -1554,6 +1643,15 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
                 }
             };
             println!("profile {name}: {}", created.dir.display());
+            if let Some(preset) = flag(&flags, "--preset") {
+                let file = config::config_path(&created.dir);
+                let applied = config::apply_preset(&config::load(&file).config, preset)
+                    .and_then(|c| config::save(&file, &c));
+                match applied {
+                    Ok(()) => println!("  preset: {preset}"),
+                    Err(err) => eprintln!("  preset not applied: {err}"),
+                }
+            }
             println!(
                 "  ports {} / {} (it can run next to the others)",
                 created.daemon_port, created.rdp_port
@@ -1647,7 +1745,7 @@ pub fn cmd_users(rest: &[String]) -> ExitCode {
             }
         }
         _ => usage_error(
-            "usage: oxidefox users [list | new <name> [--desktop] | copy <from> <name> | guest | remove <name> [--delete-data]]",
+            "usage: oxidefox users [list | new <name> [--desktop] [--preset <daily|dev|paranoid>] | copy <from> <name> | guest | remove <name> [--delete-data]]",
         ),
     }
 }

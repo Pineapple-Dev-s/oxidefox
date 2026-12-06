@@ -8,7 +8,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
-import { buildForm, parseField, changes, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
@@ -290,7 +290,7 @@ function render(lang) {
     for (const field of group.fields) {
       const row = document.createElement("div");
       row.className = field.kind === "json" ? "row wide" : "row";
-      row.dataset.key = field.key;
+      row.dataset.key = `${field.key} ${SEARCH_ALIASES[field.key] ?? ""}`.trim();
       const label = document.createElement("label");
       label.htmlFor = `f-${field.key}`;
       label.textContent = field.label;
@@ -334,6 +334,15 @@ function render(lang) {
         });
         dflt.append(reset);
         label.append(dflt);
+      }
+      // A protection below the recommended level says so in words, not
+      // only in colour.
+      if (weakenedKeys(snapshot.config).includes(field.key)) {
+        const weak = document.createElement("small");
+        weak.className = "weakened";
+        weak.textContent = `⚠ ${L.lessProtected}`;
+        label.append(weak);
+        row.classList.add("is-weakened");
       }
       const problem = document.createElement("small");
       problem.className = "problem";
@@ -417,6 +426,12 @@ async function save(restart) {
   const values = collect();
   if (!values) return banner(L.invalidJson, "error");
   const diff = changes(snapshot.config, values);
+  // Never lower a protection silently: say what it costs and ask.
+  const lowered = loweredBy(snapshot.config, diff, document.documentElement.lang === "fr" ? "fr" : "en");
+  if (lowered.length > 0) {
+    const ok = await askUser(L.confirmLower(lowered.map((l) => `${L.keys?.[l.key] ?? l.key} — ${l.cost}`)), { danger: true });
+    if (!ok) return banner(L.lowerCancelled, "error");
+  }
   try {
     if (Object.keys(diff).length > 0) snapshot = await rpc("browser.config.set", { values: diff });
   } catch (err) {
@@ -830,7 +845,7 @@ async function systemSection() {
   if (defaults || update) rows.push(folderRow());
   if (update?.supported) rows.push(updateRow(update, update.current ?? api?.runtime?.getManifest?.().version ?? "?"));
   if (rows.length === 0) return;
-  rows.push(await memoryRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -850,6 +865,61 @@ async function memoryRow() {
     const [u, h] = await read();
     small.textContent = memoryLine(u, h, document.documentElement.lang === "fr" ? "fr" : "en");
     button.disabled = false;
+  });
+  return row;
+}
+
+/** The AI-agent action log: the latest entries, and a way to clear it. */
+async function agentLogRow() {
+  const lang = () => (document.documentElement.lang === "fr" ? "fr" : "en");
+  const log = await rpc("browser.agent.log.get", { limit: 50 }).catch(() => null);
+  const { row, small, button } = actionRow(L.agentLog, agentLogLine(log, lang()), L.agentLogShow, "agent-log-show");
+  row.dataset.key = "agent log journal agents ia ai";
+  const list = document.createElement("ol");
+  list.className = "agent-log";
+  list.hidden = true;
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "link";
+  clear.textContent = L.agentLogClear;
+  clear.hidden = true;
+  button.addEventListener("click", async () => {
+    const fresh = await rpc("browser.agent.log.get", { limit: 50 }).catch(() => log);
+    list.replaceChildren(
+      ...(fresh?.entries ?? []).map((e) => {
+        const li = document.createElement("li");
+        li.textContent = agentLogEntry(e, lang());
+        return li;
+      }),
+    );
+    list.hidden = !list.hidden;
+    clear.hidden = list.hidden || !fresh?.count;
+  });
+  clear.addEventListener("click", async () => {
+    if (!(await askUser(L.agentLogConfirmClear, { danger: true }))) return;
+    const done = await rpc("browser.agent.log.clear").catch(() => null);
+    if (done) banner(L.agentLogCleared(done.removed), "ok");
+    list.replaceChildren();
+    list.hidden = true;
+    clear.hidden = true;
+    small.textContent = agentLogLine(null, lang());
+  });
+  row.querySelector("label").append(list, clear);
+  return row;
+}
+
+/** Tor Browser: found or not, open it or get it. */
+async function torRow() {
+  const state = await rpc("browser.tor.get").catch(() => null);
+  const found = Boolean(state?.found);
+  const { row, button } = actionRow(L.torBrowser, found ? L.torFound(state.path) : L.torMissing, found ? L.torOpen : L.torDownload, "tor-open");
+  row.dataset.key = "tor onion anonymous anonyme vpn";
+  button.addEventListener("click", async () => {
+    if (!found) {
+      await api.tabs.create({ url: state?.download ?? "https://www.torproject.org/download/" }).catch(() => {});
+      return;
+    }
+    await rpc("browser.tor.open").catch((err) => banner(String(err.message ?? err), "error"));
   });
   return row;
 }

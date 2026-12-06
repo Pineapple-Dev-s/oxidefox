@@ -115,6 +115,10 @@ export const GROUPS = Object.freeze([
 export const LABELS = Object.freeze({
   fr: {
     title: "Réglages OxideFox",
+    lessProtected: "Moins protégé que recommandé",
+    confirmLower: (lines) =>
+      `Ces changements baissent la protection :\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nEnregistrer quand même ?`,
+    lowerCancelled: "Rien n'a été enregistré : la protection reste la même.",
     groups: { look: "Apparence", browsing: "Navigation", tabs: "Onglets, médias et outils", memory: "Mémoire et performances", privacy: "Vie privée et sécurité", backups: "Sauvegardes", advanced: "Avancé" },
     keys: {
       theme: "Thème",
@@ -211,6 +215,16 @@ export const LABELS = Object.freeze({
     about: "À propos d'OxideFox",
     releaseNotes: "Lire les notes de version",
     memoryInUse: "Mémoire utilisée",
+    agentLog: "Journal des agents IA",
+    agentLogShow: "Afficher",
+    agentLogClear: "Vider le journal",
+    agentLogCleared: (n) => `${n} entrée${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}.`,
+    agentLogConfirmClear: "Supprimer tout le journal des actions des agents ?",
+    torBrowser: "Tor Browser (sites .onion)",
+    torFound: (path) => `Installé : ${path}. Les liens .onion s'y ouvrent.`,
+    torMissing: "Non installé. Les liens .onion ont besoin du Tor Browser officiel, installé à part.",
+    torOpen: "Ouvrir Tor Browser",
+    torDownload: "Télécharger",
     refresh: "Actualiser",
     advancedToggle: "Afficher les réglages avancés (ports, préférences Gecko)",
     preview: "Préversion",
@@ -321,6 +335,10 @@ export const LABELS = Object.freeze({
   },
   en: {
     title: "OxideFox settings",
+    lessProtected: "Less protected than recommended",
+    confirmLower: (lines) =>
+      `These changes lower your protection:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\nSave anyway?`,
+    lowerCancelled: "Nothing was saved: your protection stays the same.",
     groups: { look: "Appearance", browsing: "Browsing", tabs: "Tabs, media and tools", memory: "Memory and performance", privacy: "Privacy & security", backups: "Backups", advanced: "Advanced" },
     keys: {
       theme: "Theme",
@@ -417,6 +435,16 @@ export const LABELS = Object.freeze({
     about: "About OxideFox",
     releaseNotes: "Read the release notes",
     memoryInUse: "Memory in use",
+    agentLog: "AI agent log",
+    agentLogShow: "Show",
+    agentLogClear: "Clear the log",
+    agentLogCleared: (n) => `${n} entr${n === 1 ? "y" : "ies"} removed.`,
+    agentLogConfirmClear: "Delete the whole log of agent actions?",
+    torBrowser: "Tor Browser (.onion sites)",
+    torFound: (path) => `Installed: ${path}. .onion links open there.`,
+    torMissing: "Not installed. .onion links need the official Tor Browser, installed separately.",
+    torOpen: "Open Tor Browser",
+    torDownload: "Download",
     refresh: "Refresh",
     advancedToggle: "Show advanced settings (ports, Gecko prefs)",
     preview: "Preview",
@@ -715,6 +743,111 @@ export function validateField(key, value, lang) {
  */
 export function isPreview(version) {
   return typeof version === "string" && /^v?\d+\.\d+\.\d+-/.test(version.trim());
+}
+
+/**
+ * The status line of the agent log row: how many actions, and the newest.
+ * @param {{ count?: number, entries?: object[] } | null} log `browser.agent.log.get`
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function agentLogLine(log, lang) {
+  const fr = lang === "fr";
+  const count = Number(log?.count) || 0;
+  if (count === 0) return fr ? "Aucune action d'agent enregistrée (tout reste sur ce PC)." : "No agent action recorded (everything stays on this PC).";
+  const newest = log.entries?.[0];
+  const what = newest ? agentLogEntry(newest, lang) : "";
+  return fr ? `${count} dernière${count > 1 ? "s" : ""} action${count > 1 ? "s" : ""} · ${what}` : `${count} latest action${count > 1 ? "s" : ""} · ${what}`;
+}
+
+/**
+ * One agent-log entry as a line: time, action, target, status.
+ * @param {{ time?: number, action?: string, target?: string, status?: string, origin?: string, agent?: string, textLength?: number }} entry
+ * @param {"fr" | "en"} lang
+ * @returns {string}
+ */
+export function agentLogEntry(entry, lang) {
+  const when = Number.isFinite(entry?.time) ? new Date(entry.time).toISOString().slice(0, 16).replace("T", " ") : "?";
+  const parts = [when, entry?.agent, entry?.action, entry?.target, entry?.origin].filter((p) => typeof p === "string" && p);
+  if (Number.isFinite(entry?.textLength)) parts.push(lang === "fr" ? `${entry.textLength} caractères tapés` : `${entry.textLength} characters typed`);
+  if (entry?.status && entry.status !== "applied") parts.push(`(${entry.status})`);
+  return parts.join(" · ");
+}
+
+/**
+ * Extra words the settings search matches for a key (French and English),
+ * so "pub", "uBlock", "VPN" or "pisteurs" find the right rows.
+ */
+export const SEARCH_ALIASES = Object.freeze({
+  adblock: "ublock origin pub pubs publicité ads ad blocker bloqueur",
+  blocker: "ublock origin pub pubs publicité ads listes lists annoyances cookies bandeaux",
+  privacy: "protection pisteurs trackers empreinte fingerprinting strict paranoïaque paranoid vie privée",
+  doh: "dns chiffré encrypted quad9 vpn résolveur resolver",
+  https_only: "https sécurité http",
+  safe_browsing: "sites dangereux malware hameçonnage phishing virus",
+  tab_sleep: "veille sleep décharger unload onglets tabs mémoire ram",
+  memory: "ram mémoire économe saver extrême extreme performance",
+  clear_on_exit: "effacer fermeture cookies historique",
+  search: "moteur recherche engine google duckduckgo",
+  search_suggestions: "suggestions recherche",
+});
+
+/** What lowering each protection costs, as told before saving. */
+export const WEAKENED_COST = Object.freeze({
+  fr: {
+    privacy: "niveau Équilibré : moins de pisteurs et de scripts d'empreinte bloqués qu'en Strict",
+    adblock: "aucun bloqueur : publicités, pisteurs et domaines malveillants se chargent",
+    blocker: "listes standard : moins de pisteurs, bandeaux de cookies et nuisances bloqués",
+    https_only: "les pages en HTTP simple se chargent sans demander",
+    safe_browsing: "plus d'avertissement avant les sites et téléchargements dangereux",
+    doh: "DNS non chiffré (votre réseau ou votre VPN voit chaque site)",
+    prefs: "des réglages Gecko personnalisés peuvent annuler n'importe quelle protection",
+  },
+  en: {
+    privacy: "balanced level: fewer trackers and fingerprinting scripts blocked than with strict",
+    adblock: "no content blocker: ads, trackers and malware domains load",
+    blocker: "standard lists: fewer trackers, cookie notices and annoyances blocked",
+    https_only: "plain-HTTP pages load without asking",
+    safe_browsing: "no warning before dangerous sites and downloads",
+    doh: "DNS requests are not encrypted (your network or VPN provider sees each site)",
+    prefs: "custom Gecko prefs can override any protection",
+  },
+});
+
+/**
+ * The protections `config` lowers below OxideFox's defaults, in the
+ * launcher's order (mirrors `config::weakened`). A stronger choice than the
+ * default is not listed.
+ * @param {Record<string, unknown>} config
+ * @returns {string[]}
+ */
+export function weakenedKeys(config) {
+  const c = config ?? {};
+  const out = [];
+  if (c.privacy === "balanced") out.push("privacy");
+  if (c.adblock === false) out.push("adblock");
+  else if (c.blocker !== undefined && c.blocker !== "max") out.push("blocker");
+  if (c.https_only === false) out.push("https_only");
+  if (c.safe_browsing === false) out.push("safe_browsing");
+  if (c.doh === "off") out.push("doh");
+  if (c.prefs && typeof c.prefs === "object" && Object.keys(c.prefs).length > 0) out.push("prefs");
+  return out;
+}
+
+/**
+ * The protections a change set would newly lower, each with what it costs:
+ * the settings page asks before saving them.
+ * @param {Record<string, unknown>} before saved settings
+ * @param {Record<string, unknown>} diff the changes about to be sent
+ * @param {"fr" | "en"} lang
+ * @returns {{ key: string, cost: string }[]}
+ */
+export function loweredBy(before, diff, lang) {
+  const old = new Set(weakenedKeys(before));
+  const costs = WEAKENED_COST[lang] ?? WEAKENED_COST.en;
+  return weakenedKeys({ ...before, ...diff })
+    .filter((k) => !old.has(k))
+    .map((key) => ({ key, cost: costs[key] }));
 }
 
 /**

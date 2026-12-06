@@ -72,7 +72,7 @@ method takes none.
 | `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
 | `-32602` | invalid parameters (the message says which) |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
-| `-32011` | Tor Browser is not installed or did not start (`browser.tor.open`) |
+| `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
 
 ## Methods
 
@@ -110,7 +110,7 @@ and specified in [`docs/specs`](specs).
 | Method | Params | Result |
 |---|---|---|
 | `browser.info` | — | versions, engine (`engineAgeDays`: days since its build), folders, `safeMode`, `restartNeeded` |
-| `browser.config.get` | — | `{config, keys, warnings, restartNeeded, history, …}`: every setting with its documentation, default and options; `history` lists the 15 latest saved changes (`"<UTC time> key: old -> new"`, newest first, from `config-history.txt` beside `config.json`) |
+| `browser.config.get` | — | `{config, keys, warnings, weakened, restartNeeded, history, …}`: every setting with its documentation, default and options; `weakened` lists the protections lowered below the defaults as `{key, cost}`; `history` lists the 15 latest saved changes (`"<UTC time> key: old -> new"`, newest first, from `config-history.txt` beside `config.json`) |
 | `browser.config.set` | `{key: value, …}` | the new snapshot; invalid values are refused with `-32602` |
 | `browser.config.reset` | — | the default snapshot |
 | `browser.restart` | — | `{restarting: true}`; the launcher restarts the engine, tabs are restored |
@@ -123,6 +123,8 @@ and specified in [`docs/specs`](specs).
 | `browser.backup.request` | `{action: "backup" \| "restore" \| "cancel", name?}` | the queued action, run at the next start |
 | `browser.folder.open` | `{which: "data" \| "log" \| "bookmarks"}` | `{opened, path}`; `"bookmarks"` copies the profile's `bookmarks.html` (written at every exit) to the Downloads folder as `OxideFox-bookmarks-<date>.html` and opens that folder; `path` is the copy |
 | `browser.tor.get` / `browser.tor.open` | — / `{url?}` (`http://` or `https://` only) | `{found, path, download}` / `{opened, path}`: hands the page to the official Tor Browser, installed separately (`.onion` sites, anonymous visits); OxideFox never routes traffic through Tor itself |
+| `browser.agent.log` | `{entry: {action, target?, status?, reason?, origin?, agent?, tab?, text?}}` | records one AI-agent action in `agent-log.jsonl` beside `config.json` (on this PC only); `text` is never stored, only `textLength`; returns the stored entry with its `time` (ms). The file rotates at 512 KiB to `agent-log.1.jsonl` |
+| `browser.agent.log.get` / `browser.agent.log.clear` | `{limit?}` (default 100, at most 2000) / — | `{count, entries, file}`, newest first / `{removed}` |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
 | `browser.users.open` with `{name: "guest", guest: true}` | — | starts a guest session: a temporary profile deleted when its window closes |
 | `browser.users.remove` | `{name}` | removes another profile (never the main or current one): shortcuts deleted, data moved to `removed-profiles/`; returns the profiles and `keptIn` |

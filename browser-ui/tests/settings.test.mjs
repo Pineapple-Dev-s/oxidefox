@@ -288,3 +288,35 @@ test("an engine older than a Firefox cycle is flagged", () => {
   assert.match(engineAgeWarning({ engineAgeDays: 40, bundled: true }, "fr"), /40 jours.*mise à jour/);
   assert.match(engineAgeWarning({ engineAgeDays: 40, bundled: false }, "en"), /40 days old.*update Firefox/);
 });
+
+test("lowering a protection is detected, explained and never silent", async () => {
+  const { weakenedKeys, loweredBy, WEAKENED_COST, LABELS } = await import("../src/hud/settings-model.mjs");
+  const base = { privacy: "strict", adblock: true, blocker: "max", https_only: true, safe_browsing: true, doh: "quad9", prefs: {} };
+  assert.deepEqual(weakenedKeys(base), []);
+  assert.deepEqual(weakenedKeys({ ...base, privacy: "paranoid" }), [], "stronger is not weaker");
+  const lowered = loweredBy(base, { privacy: "balanced", blocker: "standard", https_only: false, doh: "off" }, "fr");
+  assert.deepEqual(lowered.map((l) => l.key), ["privacy", "blocker", "https_only", "doh"]);
+  assert.match(lowered[0].cost, /Équilibré/);
+  assert.deepEqual(weakenedKeys({ ...base, adblock: false, blocker: "standard" }), ["adblock"]);
+  assert.deepEqual(loweredBy({ ...base, https_only: false }, { https_only: false }, "en"), [], "already lowered");
+  assert.deepEqual(weakenedKeys({ ...base, prefs: { "x.y": 1 } }), ["prefs"]);
+  for (const lang of ["fr", "en"]) {
+    assert.deepEqual(Object.keys(WEAKENED_COST[lang]).sort(), ["adblock", "blocker", "doh", "https_only", "prefs", "privacy", "safe_browsing"]);
+    assert.ok(LABELS[lang].lessProtected && LABELS[lang].confirmLower(["a"]).includes("• a"));
+  }
+});
+
+test("the agent log row says what the agents did, never what they typed", async () => {
+  const { agentLogLine, agentLogEntry } = await import("../src/hud/settings-model.mjs");
+  assert.match(agentLogLine(null, "fr"), /Aucune action/);
+  const entry = { time: Date.UTC(2026, 11, 2, 9, 30), agent: "claude", action: "type", target: "n4", status: "confirm_secret", textLength: 12 };
+  assert.equal(agentLogEntry(entry, "en"), "2026-12-02 09:30 · claude · type · n4 · 12 characters typed · (confirm_secret)");
+  assert.match(agentLogLine({ count: 3, entries: [entry] }, "fr"), /^3 dernières actions · 2026-12-02/);
+});
+
+test("the settings search finds the blocker, Tor-adjacent DNS and memory by everyday words", async () => {
+  const { SEARCH_ALIASES } = await import("../src/hud/settings-model.mjs");
+  for (const [word, key] of [["pub", "adblock"], ["uBlock", "blocker"], ["VPN", "doh"], ["pisteurs", "privacy"], ["RAM", "tab_sleep"]]) {
+    assert.ok(matchesQuery(`${key} ${SEARCH_ALIASES[key]}`, word), `${word} → ${key}`);
+  }
+});

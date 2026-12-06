@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Local formats:** the agent log shows your local time (it showed UTC), and the low-disk notice on the start page says `600 Mo` / `2,5 Go` in French.
 - **Silent find:** find-in-page no longer beeps when nothing matches (`accessibility.typeaheadfind.enablesound` off; Firefox beeps by default on Windows). OxideFox makes no sound of its own.
 - **Proxies:** on Windows, update checks, update downloads and the AI assistant now go through the proxy set in Windows Settings > Network > Proxy (curl does not read it by itself; `HTTPS_PROXY` still wins, local addresses never use it). The browser itself already follows the system proxy (Firefox's default, left untouched).
 - **Network check:** Settings > System > *Network check*, `oxidefox doctor` and `browser.network.check` try Quad9, addons.mozilla.org and api.github.com (name resolution, then a TCP connection to port 443, nothing sent, 3 s each, in parallel) and say whether the PC is offline, HTTPS is blocked, or only Quad9 is — common behind company networks and some VPNs — with the fix (another encrypted DNS, or the network's own).

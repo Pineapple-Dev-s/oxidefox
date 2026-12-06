@@ -371,7 +371,9 @@ test("the start page warns when the profile's disk is nearly full", () => {
   assert.equal(diskNotice({ freeBytes: 50e9, low: false, critical: false }, STRINGS.en), "");
   assert.equal(diskNotice({ freeBytes: null, low: false }, STRINGS.en), "");
   assert.equal(diskNotice(null, STRINGS.fr), "");
-  assert.match(diskNotice({ freeBytes: 600 * 1048576, low: true, critical: false }, STRINGS.fr), /presque plein \(600 MB libres\)/);
+  assert.match(diskNotice({ freeBytes: 600 * 1048576, low: true, critical: false }, STRINGS.fr), /presque plein \(600 Mo libres\)/);
+  assert.match(diskNotice({ freeBytes: 2.5 * 1024 ** 3, low: true, critical: false }, STRINGS.fr), /\(2,5 Go libres\)/);
+  assert.match(diskNotice({ freeBytes: 2.5 * 1024 ** 3, low: true, critical: false }, STRINGS.en), /\(2\.5 GB free\)/);
   assert.match(diskNotice({ freeBytes: 80 * 1048576, low: true, critical: true }, STRINGS.en), /^Disk full \(80 MB free\)/);
 });
 

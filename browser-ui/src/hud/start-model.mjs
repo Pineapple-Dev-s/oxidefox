@@ -334,6 +334,7 @@ export const STRINGS = Object.freeze({
     updateWaits: (who) => `Fermez aussi le profil « ${who === "main" ? "principal" : who} » : la mise à jour s'installe quand tous les profils OxideFox sont fermés.`,
     updateFailed: "Mise à jour impossible · Télécharger",
     updateSize: (mb) => `${mb} Mo`,
+    sizeGb: (gb) => `${gb.toFixed(1).replace(".", ",")} Go`,
     cancelUpdate: "Annuler",
     resumeUpdate: (v) => `Mise à jour ${v} en pause · Reprendre`,
     addSite: "Ajouter un site",
@@ -418,6 +419,7 @@ export const STRINGS = Object.freeze({
     updateWaits: (who) => `Close the "${who === "main" ? "main" : who}" profile too: the update installs once every OxideFox profile is closed.`,
     updateFailed: "Update failed · Download",
     updateSize: (mb) => `${mb} MB`,
+    sizeGb: (gb) => `${gb.toFixed(1)} GB`,
     cancelUpdate: "Cancel",
     resumeUpdate: (v) => `Update ${v} paused · Resume`,
     addSite: "Add a site",
@@ -470,7 +472,7 @@ export const STRINGS = Object.freeze({
 export function diskNotice(disk, s) {
   if (!disk || typeof disk.freeBytes !== "number" || !disk.low) return "";
   const mb = disk.freeBytes / 1048576;
-  const free = mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(0, Math.round(mb))} MB`;
+  const free = mb >= 1024 ? s.sizeGb(mb / 1024) : s.updateSize(Math.max(0, Math.round(mb)));
   return (disk.critical ? s.diskCritical : s.diskLow)(free);
 }
 

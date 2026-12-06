@@ -309,7 +309,8 @@ test("lowering a protection is detected, explained and never silent", async () =
 test("the agent log row says what the agents did, never what they typed", async () => {
   const { agentLogLine, agentLogEntry } = await import("../src/hud/settings-model.mjs");
   assert.match(agentLogLine(null, "fr"), /Aucune action/);
-  const entry = { time: Date.UTC(2026, 11, 2, 9, 30), agent: "claude", action: "type", target: "n4", status: "confirm_secret", textLength: 12 };
+  // Local time, whatever the time zone of the machine running the tests.
+  const entry = { time: new Date(2026, 11, 2, 9, 30).getTime(), agent: "claude", action: "type", target: "n4", status: "confirm_secret", textLength: 12 };
   assert.equal(agentLogEntry(entry, "en"), "2026-12-02 09:30 · claude · type · n4 · 12 characters typed · (confirm_secret)");
   assert.match(agentLogLine({ count: 3, entries: [entry] }, "fr"), /^3 dernières actions · 2026-12-02/);
 });

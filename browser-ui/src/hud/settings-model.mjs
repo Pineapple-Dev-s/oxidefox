@@ -870,7 +870,10 @@ export function agentLogLine(log, lang) {
  * @returns {string}
  */
 export function agentLogEntry(entry, lang) {
-  const when = Number.isFinite(entry?.time) ? new Date(entry.time).toISOString().slice(0, 16).replace("T", " ") : "?";
+  // Local time, as the user's clock shows it.
+  const at = new Date(entry?.time);
+  const pad = (n) => String(n).padStart(2, "0");
+  const when = Number.isFinite(entry?.time) ? `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}` : "?";
   const parts = [when, entry?.agent, entry?.action, entry?.target, entry?.origin].filter((p) => typeof p === "string" && p);
   if (Number.isFinite(entry?.textLength)) parts.push(lang === "fr" ? `${entry.textLength} caractères tapés` : `${entry.textLength} characters typed`);
   if (entry?.status && entry.status !== "applied") parts.push(`(${entry.status})`);

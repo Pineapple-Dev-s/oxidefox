@@ -96,5 +96,7 @@ test("the overview's parity count and keyword count follow the real lists", asyn
   const app = readFileSync(new URL("../workbench/app.mjs", import.meta.url), "utf8");
   assert.match(app, new RegExp(`const PARITY_CASE_COUNT = ${PARITY_CASES.length};`));
   assert.match(app, new RegExp(`the ${Object.keys(KEYWORDS).length} @ engines`));
-  assert.match(app, /releases\/latest/);
+  const scoop = JSON.parse(readFileSync(new URL("../../packaging/scoop/oxidefox.json", import.meta.url), "utf8"));
+  assert.match(app, new RegExp(`const RELEASED = "v${scoop.version.replace(/\./g, "\\.")}";`));
+  assert.doesNotMatch(app, /releases\/latest/, "GitHub's /releases/latest skips pre-releases");
 });

@@ -22,14 +22,52 @@ import { h, append, esc, card, tiles, jsonHtml, copyButton } from "./ui.mjs";
 import { demos } from "./demos.mjs";
 
 const REPO = "https://github.com/Pineapple-Dev-s/oxidefox";
-/** Always the newest release's page (GitHub redirects to it). */
-const LATEST = `${REPO}/releases/latest`;
+/** Every release (previews included; the GitHub "latest" link skips pre-releases). */
+const RELEASES = `${REPO}/releases`;
+/** The newest published release; a test keeps it equal to the scoop manifest's version. */
+const RELEASED = "v0.8.0-preview.1";
+/** Direct downloads of that release, by system. */
+const DOWNLOADS = [
+  { os: "windows", label: "Windows 10/11 (x64, .zip)", file: `OxideFox-${RELEASED}-windows-x64.zip` },
+  { os: "linux", label: "Linux (x64, .tar.gz)", file: `OxideFox-${RELEASED}-linux-x64.tar.gz` },
+  { os: "mac", label: "macOS (Apple silicon, launcher)", file: `OxideFox-${RELEASED}-macos-arm64.tar.gz` },
+];
+
+/** The visitor's system, read locally from the browser (never sent anywhere). */
+function visitorOs() {
+  const p = `${navigator.userAgentData?.platform ?? ""} ${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`.toLowerCase();
+  if (p.includes("win")) return "windows";
+  if (p.includes("mac")) return "mac";
+  if (p.includes("linux") || p.includes("x11")) return "linux";
+  return "";
+}
 /** `PARITY_CASES.length` in `browser-ui/tests/parity-cases.mjs` (a test keeps it in step). */
 const PARITY_CASE_COUNT = 80;
 /** The newest release's highlights, shown on the overview. */
 const NEWS = [
   ["0.9", "Command bar searches (? lists the 36 @ engines and the bangs), !all federated search, a Protection card and a lowered-protection banner, per-site agent permissions, page-as-Markdown for agents, per-process memory, update notices that flag security fixes."],
   ["0.8", "Strict protection by default (built to keep Google and GitHub signed in), the Maximum uBlock Origin lists, DNS over HTTPS with Quad9, tabs never unloaded, supervised AI agents with prompt-injection checks, Tor Browser hand-off."],
+];
+/**
+ * Memory measured by CI (Linux x64, real OxideFox build, proportional set
+ * size of the whole process tree, every tab awake), commit 6abdd3b.
+ */
+const MEMORY = {
+  source: "CI · Linux x64 · commit 6abdd3b · PSS of all processes",
+  rows: [
+    ["6 everyday sites, standard", "968 MB"],
+    ["6 sites, memory saver", "926 MB"],
+    ["6 sites, saver + uBlock Origin (Maximum lists)", "1,358 MB"],
+    ["20 mixed tabs (the reference), saver + uBlock Origin", "2,305 MB"],
+  ],
+  note: "Above the 1 GB target: most of it is the sites themselves (video, web apps). Tabs are never unloaded, so the figure grows with what the pages do.",
+};
+/** Where OxideFox stands next to other browsers, without marketing. */
+const COMPARE = [
+  ["Stock Firefox", "Same Gecko engine; OxideFox adds strict defaults, uBlock Origin with the Maximum lists, DNS over HTTPS, the HUD, supervised agents and dev tools. Firefox has signed builds, automatic updates and Sync."],
+  ["Brave", "Brave has its own built-in blocker, signed builds and mobile apps, on Chromium. OxideFox stays on Gecko, asks before any protection is lowered, and keeps every byte of data on your PC."],
+  ["Chrome / Edge", "More sites are tested on Chromium first; OxideFox blocks ads and trackers by default and sends nothing to a vendor."],
+  ["Tor Browser", "Tor Browser is for anonymity; OxideFox hands .onion links to it instead of pretending to be it."],
 ];
 /** What OxideFox does not claim, said plainly. */
 const NOT_PROMISED = [
@@ -416,12 +454,23 @@ function renderOverview() {
       h(
         "div",
         { class: "row" },
-        h("a", { class: "btn", href: LATEST, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Latest release →"),
+        ...[...DOWNLOADS]
+          .sort((a, b) => (b.os === visitorOs()) - (a.os === visitorOs()))
+          .map((d, i) => h("a", { class: i === 0 && d.os === visitorOs() ? "btn" : "btn ghost", href: `${RELEASES}/download/${RELEASED}/${d.file}`, style: { textDecoration: "none" } }, `⭳ ${d.label}`)),
+      ),
+      h("p", { class: "hint" }, `${RELEASED} — checksums in SHA256SUMS.txt on the release page.`),
+      h(
+        "div",
+        { class: "row" },
+        h("a", { class: "btn ghost", href: RELEASES, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "All releases →"),
+        h("a", { href: `${REPO}/actions/workflows/ci.yml`, target: "_blank", rel: "noopener", title: "Build status (GitHub Actions)" }, h("img", { src: `${REPO}/actions/workflows/ci.yml/badge.svg`, alt: "CI status", height: 20 })),
         h("a", { class: "btn ghost", href: `${REPO}/blob/main/docs/GUIDE.fr.md`, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Guide (français)"),
       ),
       h("pre", { class: "code" }, ["scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/packaging/scoop/oxidefox.json", "winget install --manifest packaging\\winget"].join("\n")),
     ),
     card("What's new", h("table", { class: "t" }, NEWS.map(([v, text]) => h("tr", {}, h("td", {}, h("b", {}, v)), h("td", {}, text))))),
+    card("Measured memory", h("p", { class: "hint" }, MEMORY.source), h("table", { class: "t" }, MEMORY.rows.map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, v))))), h("p", { class: "hint" }, MEMORY.note)),
+    card("Compared honestly", h("table", { class: "t" }, COMPARE.map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", {}, v))))),
     card("What OxideFox does not promise", h("ul", {}, NOT_PROMISED.map((line) => h("li", { class: "hint" }, line)))),
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => go("m01") }, "Start with m01 →"), h("button", { class: "btn ghost", type: "button", onclick: openBar }, "Open the command bar ⌘K"), h("a", { class: "btn ghost", href: REPO, target: "_blank", rel: "noopener", style: { textDecoration: "none" } }, "Source on GitHub")),
     h("h3", { class: "pix-label", style: { margin: "24px 0 10px" } }, "THE 15 SLOTS — headline numbers from each executeSample, computed live"),

@@ -102,7 +102,32 @@ Mozilla advisory id (`MFSA 2026-41`) or a CVE id; the notice then marks it 🔒.
 The release body is `.github/release-notes.md` followed by the version's
 `CHANGELOG.md` section (`node scripts/release-notes.mjs v0.9.0-preview.1`
 prints it), so rename `## Unreleased` to the version before tagging. The
-Release workflow only builds a tag whose commit passed CI.
+Release workflow only builds a tag whose commit passed CI, and appends the
+memory that CI measured on that commit and `docs/KNOWN_ISSUES.md`.
+
+**Releasing, step by step:**
+
+1. Bump the version (`Cargo.toml`, `browser-ui/manifest.json`, packaging
+   manifests) and regenerate `docs/AUTOCRITIQUE.md` for it (a test fails
+   until its title carries the new version).
+2. Rename `## Unreleased` in `CHANGELOG.md`; update `docs/KNOWN_ISSUES.md`
+   (remove what is fixed, add what users reported).
+3. Write the summary in `.github/release-notes.md` from this model, French
+   first, then English:
+
+   ```markdown
+   **Nouveau dans X.Y — <thème> :**
+   - **<Le plus utile>** : <ce que ça change pour vous>.
+   - Correctif de sécurité : <si c'en est un>.
+   - Une installation existante garde ses réglages : pour adopter les
+     nouveaux défauts, cliquez « Rétablir » sur <réglages changés> (ou
+     `oxidefox-cli config reset`).
+   ```
+
+   The last bullet is required whenever a default changed: existing
+   installs never get a new default silently.
+4. Push, wait for CI to be green, then tag `vX.Y.Z-preview.N` and push the
+   tag.
 
 ## Code of Conduct
 

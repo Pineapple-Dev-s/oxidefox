@@ -91,3 +91,10 @@ test("the self-critique is regenerated for every version", () => {
   assert.ok(m, "the summary line is present");
   assert.equal(Number(m[2]) + Number(m[3]), Number(m[1]));
 });
+
+test("the release checklist carries the release-notes model with the new-defaults bullet", () => {
+  const text = readFileSync(new URL("../../CONTRIBUTING.md", import.meta.url), "utf8");
+  assert.match(text, /\*\*Releasing, step by step:\*\*/);
+  assert.match(text, /pour adopter les\s+nouveaux défauts/);
+  assert.match(text, /KNOWN_ISSUES\.md/);
+});

@@ -395,6 +395,17 @@ async function tour(port, daemon = null) {
       await shot("08-whats-new");
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 1500));
+      // Accessibility audit of every OxideFox page in the real engine.
+      results.a11y = {};
+      for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "sidebar/sidebar.html"]) {
+        await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, page) }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 1200));
+        const problems = await run(A11Y_AUDIT);
+        if (Array.isArray(problems)) results.a11y[page.split("?")[0]] = problems;
+      }
+      console.log(`browser-e2e: accessibility audit ${JSON.stringify(results.a11y)}`);
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
       const strayInSettings = await run(strayHidden);
       if (Array.isArray(strayInSettings) && strayInSettings.length > 0) {
         results.hiddenOk = false;
@@ -629,6 +640,63 @@ async function runEngineChecks(port, daemon, pid) {
   }
   return failures;
 }
+
+/**
+ * Content script: an accessibility audit of the page in the real engine
+ * (the rules axe calls name, label, image-alt, aria-roles, tabindex,
+ * duplicate-id and html-lang). Returns the problems found, at most 30.
+ */
+const A11Y_AUDIT = `
+  const problems = [];
+  const say = (rule, el) => {
+    if (problems.length < 30) problems.push(rule + " " + (el.id ? "#" + el.id : el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/)[0] : "")));
+  };
+  const visible = (el) => {
+    if (el.closest("[hidden], [aria-hidden=true], template, dialog:not([open])")) return false;
+    const s = getComputedStyle(el);
+    return s.display !== "none" && s.visibility !== "hidden";
+  };
+  const textOf = (el) => (el.textContent || "").replace(/\\s+/g, " ").trim();
+  const nameOf = (el) => {
+    const label = el.getAttribute("aria-label");
+    if (label && label.trim()) return label.trim();
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const text = by.split(/\\s+/).map((id) => textOf(document.getElementById(id) || document.createElement("i"))).join(" ").trim();
+      if (text) return text;
+    }
+    if (el.id) {
+      const lab = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+      if (lab && textOf(lab)) return textOf(lab);
+    }
+    const wrap = el.closest("label");
+    if (wrap && textOf(wrap)) return textOf(wrap);
+    if (["BUTTON", "A", "SUMMARY", "OPTION"].includes(el.tagName) || el.getAttribute("role")) {
+      const text = textOf(el) || [...el.querySelectorAll("img[alt]")].map((i) => i.alt).join(" ").trim();
+      if (text) return text;
+    }
+    if (el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type) && el.value) return el.value;
+    return (el.getAttribute("title") || el.getAttribute("placeholder") || "").trim();
+  };
+  if (!document.documentElement.lang) problems.push("html-lang");
+  if (!document.title.trim()) problems.push("document-title");
+  const interactive = document.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=switch], [role=tab], [role=option], [role=menuitem], [contenteditable=true]");
+  for (const el of interactive) {
+    if (!visible(el)) continue;
+    if (!nameOf(el)) say("name", el);
+    if (el.tabIndex < 0 && !el.disabled && !el.closest("[role=listbox], [role=tablist], [role=menu]")) say("not-focusable", el);
+  }
+  for (const el of document.querySelectorAll("[tabindex]")) if (Number(el.getAttribute("tabindex")) > 0) say("positive-tabindex", el);
+  for (const img of document.querySelectorAll("img")) if (!img.hasAttribute("alt") && visible(img)) say("image-alt", img);
+  const ROLES = new Set("alert alertdialog application article banner button cell checkbox columnheader combobox complementary contentinfo definition dialog directory document feed figure form grid gridcell group heading img link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status switch tab table tablist tabpanel term textbox timer toolbar tooltip tree treegrid treeitem".split(" "));
+  for (const el of document.querySelectorAll("[role]")) for (const role of el.getAttribute("role").trim().split(/\\s+/)) if (!ROLES.has(role)) say("aria-role(" + role + ")", el);
+  const seen = new Set();
+  for (const el of document.querySelectorAll("[id]")) {
+    if (seen.has(el.id)) say("duplicate-id", el);
+    seen.add(el.id);
+  }
+  return problems;
+`;
 
 /** Chrome script: the protection prefs that Strict (the default) sets. */
 const PROTECTION_PREFS = `
@@ -991,13 +1059,15 @@ try {
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+        const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
+        for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
         // a refused script); only a wrong answer fails.
         const gpcOk = t.gpcPage !== false;
         const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false)) ok = false;
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

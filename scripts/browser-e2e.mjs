@@ -467,6 +467,29 @@ function treeMemory(pgid) {
   return { processes, pssMb: Math.round(pss / 1024), rssMb: Math.round(rss / 1024) };
 }
 
+/**
+ * CPU time used so far by the browser's process tree (Linux), in seconds:
+ * user + system time of the processes of the launcher's process group.
+ * @param {number} pgid
+ * @returns {number | null}
+ */
+function treeCpuSeconds(pgid) {
+  if (process.platform !== "linux") return null;
+  let ticks = 0;
+  for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (Number(fields[2]) !== pgid) continue;
+      ticks += Number(fields[11]) + Number(fields[12]);
+    } catch {
+      /* the process exited, or is not ours */
+    }
+  }
+  // USER_HZ is 100 on every Linux CI runner.
+  return ticks / 100;
+}
+
 const health = (port) =>
   new Promise((resolve) => {
     const req = request({ host: "127.0.0.1", port, path: "/health", timeout: 2000 }, (res) => {
@@ -584,6 +607,14 @@ try {
     await new Promise((r) => setTimeout(r, 3000));
     const memory = treeMemory(child.pid);
     if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
+    // Idle CPU: the share of one core the whole tree uses over 10 s with
+    // only the start page open (timers, the HUD, the daemon).
+    const cpuBefore = treeCpuSeconds(child.pid);
+    if (cpuBefore !== null) {
+      await new Promise((r) => setTimeout(r, 10000));
+      const percent = ((treeCpuSeconds(child.pid) - cpuBefore) / 10) * 100;
+      console.log(`browser-e2e: CPU at idle ${percent.toFixed(1)}% of one core over 10 s`);
+    }
     // The shared daemon state: an error trap goes in, an agent reads it back.
     await rpc(daemonPort, "traps.push", { trap: { level: "error", message: "e2e probe token=sk_live_0123456789ab" } });
     const traps = await rpc(daemonPort, "traps.recent", {});
@@ -619,6 +650,24 @@ try {
           console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
           await new Promise((r) => setTimeout(r, 3000));
         }
+        // How long a new tab (the OxideFox start page) takes to open.
+        const newTabMs = await chromeScript(`
+          const t0 = performance.now();
+          const tab = gBrowser.addTrustedTab("about:newtab");
+          return new Promise((resolve) => {
+            // The page runs in another process: done when the tab stops
+            // being busy with the start page loaded (10 s at most).
+            const check = () => {
+              const ms = performance.now() - t0;
+              const loaded = !tab.hasAttribute("busy") && tab.linkedBrowser.currentURI?.spec !== "about:blank";
+              if (loaded || ms > 10000) {
+                gBrowser.removeTab(tab);
+                resolve(loaded ? Math.round(ms) : null);
+              } else setTimeout(check, 10);
+            };
+            check();
+          });`).catch(() => null);
+        if (newTabMs !== null) console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
         for (const url of workload) {
           const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
           await m.send("WebDriver:SwitchToWindow", { handle, focus: true });

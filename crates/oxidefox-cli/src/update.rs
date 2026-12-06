@@ -249,6 +249,58 @@ pub fn pick_same_release(feed: &Json, current: &str, suffix: &str) -> Option<Rel
     pick(feed, current, suffix, false, std::cmp::Ordering::Equal)
 }
 
+/// The newest release strictly older than `current` (pre-releases
+/// included): what "go back to the previous version" installs.
+pub fn pick_previous_release(feed: &Json, current: &str, suffix: &str) -> Option<Release> {
+    let mut best: Option<Release> = None;
+    let Json::Array(releases) = feed else {
+        return None;
+    };
+    for r in releases {
+        // One release at a time through `pick`, which keeps its rules
+        // (drafts, assets, https) in one place.
+        let Some(Json::String(tag)) = r.get("tag_name") else {
+            continue;
+        };
+        if compare_versions(tag, current) != std::cmp::Ordering::Less {
+            continue;
+        }
+        let one = Json::Array(vec![r.clone()]);
+        if let Some(found) = pick(&one, tag, suffix, false, std::cmp::Ordering::Equal) {
+            if best.as_ref().map_or(true, |b| {
+                compare_versions(&found.tag, &b.tag) == std::cmp::Ordering::Greater
+            }) {
+                best = Some(found);
+            }
+        }
+    }
+    best
+}
+
+/// Ask GitHub for the release just before `current`.
+pub fn previous_release(current: &str) -> Result<Option<Release>, String> {
+    let suffix = asset_suffix().ok_or("going back is available on Windows and Linux x64")?;
+    let body = fetch(RELEASES_API, None).map_err(|e| e.to_string())?;
+    let feed =
+        Json::parse(body.trim()).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
+    Ok(pick_previous_release(&feed, current, suffix))
+}
+
+/// The release the user went back from: automatic updates skip it (a
+/// manual update still offers it). Stored in `<update dir>/skip.txt`.
+pub fn skipped(data_dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(update_dir(data_dir).join("skip.txt")).ok()?;
+    let tag = text.trim();
+    (!tag.is_empty()).then(|| tag.to_string())
+}
+
+/// Remember `tag` as the release automatic updates skip.
+pub fn skip(data_dir: &Path, tag: &str) {
+    let dir = update_dir(data_dir);
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(dir.join("skip.txt"), format!("{tag}\n"));
+}
+
 fn pick(
     feed: &Json,
     current: &str,
@@ -1025,6 +1077,34 @@ pub fn cleanup(install_dir: &Path) {
 mod tests {
     use super::*;
     use std::cmp::Ordering;
+
+    #[test]
+    fn going_back_picks_the_release_just_before() {
+        let release = |tag: &str, pre: bool| {
+            format!(
+                r#"{{"tag_name":"{tag}","prerelease":{pre},"html_url":"https://g/{tag}","assets":[{{"name":"OxideFox-{tag}-windows-x64.zip","browser_download_url":"https://g/{tag}.zip","size":10}},{{"name":"SHA256SUMS.txt","browser_download_url":"https://g/{tag}.sums"}}]}}"#
+            )
+        };
+        let feed = Json::parse(&format!(
+            "[{},{},{},{}]",
+            release("v0.9.0-preview.1", true),
+            release("v0.8.0-preview.1", true),
+            release("v0.7.0", false),
+            release("v1.0.0", false)
+        ))
+        .unwrap();
+        let back = pick_previous_release(&feed, "v0.9.0-preview.1", "-windows-x64.zip").unwrap();
+        assert_eq!(back.tag, "v0.8.0-preview.1");
+        assert_eq!(back.url, "https://g/v0.8.0-preview.1.zip");
+        assert!(back.sums_url.is_some());
+        assert!(pick_previous_release(&feed, "v0.7.0", "-windows-x64.zip").is_none());
+        let dir = std::env::temp_dir().join(format!("oxidefox-skip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(skipped(&dir), None);
+        skip(&dir, "v0.9.0-preview.1");
+        assert_eq!(skipped(&dir).as_deref(), Some("v0.9.0-preview.1"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn release_notes_give_highlights_and_the_security_mark() {

@@ -1092,7 +1092,10 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             .name("oxidefox-auto-update".into())
             .spawn(move || {
                 std::thread::sleep(AUTO_UPDATE_DELAY);
-                let _ = host.call("browser.update.start", &Json::Null);
+                let _ = host.call(
+                    "browser.update.start",
+                    &Json::obj(vec![("auto", Json::Bool(true))]),
+                );
             });
         log("updates: automatic (background download, installed at the next start)");
     }

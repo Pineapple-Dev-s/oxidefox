@@ -1553,16 +1553,36 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
     }
 }
 
-/// `oxidefox update [--check]` — look for a newer release; download, verify
+/// `oxidefox update [--check|--previous]` — look for a newer release; download, verify
 /// and stage it; install it now when OxideFox is closed (otherwise at the
 /// next start).
 pub fn cmd_update(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--check"]) {
+    let (flags, _) = match parse_flags(rest, &["--check", "--previous"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
     let current = personalize::release_version();
     let data = launch::shared_dir(&launch::data_dir(&env_var));
+    if flag(&flags, "--previous").is_some() {
+        let release = match update::previous_release(current) {
+            Ok(Some(release)) => release,
+            Ok(None) => {
+                eprintln!("oxidefox update: no release before {current} for this platform");
+                return ExitCode::FAILURE;
+            }
+            Err(err) => {
+                eprintln!("oxidefox update: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        println!(
+            "Going back to OxideFox {} (you have {current}); automatic updates skip {current} from now on",
+            release.tag
+        );
+        update::skip(&data, current);
+        update::record(&data, &format!("going back to {}", release.tag));
+        return install_release("update", &release, &data);
+    }
     if let Some(tag) = update::pending(&data) {
         println!("{tag} is already downloaded; it is installed at the next start");
     }

@@ -793,7 +793,12 @@ impl BrowserHost {
         ])
     }
 
-    fn update_start(&self) -> Result<Json, (i64, String)> {
+    /// `browser.update.start {previous?, auto?}`: download the newest
+    /// release (or, with `previous`, the one before this version, which
+    /// automatic updates then skip); it installs at the next start.
+    fn update_start(&self, params: &Json) -> Result<Json, (i64, String)> {
+        let previous = params.get("previous") == Some(&Json::Bool(true));
+        let auto = params.get("auto") == Some(&Json::Bool(true));
         if self.browser_exe.is_none() || crate::update::asset_suffix().is_none() {
             return Err((
                 ERR_INVALID_PARAMS,
@@ -809,7 +814,7 @@ impl BrowserHost {
                 return Ok(self.update_get_locked(&state));
             }
             // Already downloaded and verified: nothing more to fetch.
-            if let Some(tag) = crate::update::pending(&self.update_home()) {
+            if let Some(tag) = crate::update::pending(&self.update_home()).filter(|_| !previous) {
                 *state = ("ready".into(), tag);
                 return Ok(self.update_get_locked(&state));
             }
@@ -830,7 +835,24 @@ impl BrowserHost {
         std::thread::Builder::new()
             .name("oxidefox-update".into())
             .spawn(move || {
-                match crate::update::check(crate::personalize::release_version(), stable_only) {
+                let current = crate::personalize::release_version();
+                let found = if previous {
+                    crate::update::previous_release(current).map(|r| {
+                        if let Some(r) = &r {
+                            crate::update::skip(&data, current);
+                            crate::update::record(&data, &format!("going back to {}", r.tag));
+                        }
+                        r
+                    })
+                } else {
+                    crate::update::check(current, stable_only).map(|r| {
+                        r.filter(|r| {
+                            !auto
+                                || crate::update::skipped(&data).as_deref() != Some(r.tag.as_str())
+                        })
+                    })
+                };
+                match found {
                     // Cancelled while checking: do not start the download.
                     Ok(Some(_)) if crate::update::take_cancel() => set("cancelled", String::new()),
                     Ok(Some(release)) => {
@@ -1319,7 +1341,7 @@ impl BrowserHost {
             "browser.ai.allow" => self.ai_allow(params),
             "browser.ai.chat" => self.ai_chat(params),
             "browser.backup.request" => self.backup_request(params),
-            "browser.update.start" => self.update_start(),
+            "browser.update.start" => self.update_start(params),
             "browser.update.cancel" => Ok(self.update_cancel()),
             "browser.memory" => Ok(self.memory()),
             "browser.disk" => Ok(self.disk()),

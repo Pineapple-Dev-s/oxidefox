@@ -388,7 +388,7 @@ const USAGE: &[&str] = &[
     "  (status, version, doctor, users list, backup list and cache size take --json)",
     "  oxidefox import-firefox [--list] [--from <profile dir>]",
     "                                       bookmarks, history, passwords, cookies from Firefox",
-    "  oxidefox update [--check]            download and install the newest release",
+    "  oxidefox update [--check|--previous] download and install the newest (or previous) release",
     "  oxidefox repair                      download this version again and reinstall it",
     "  oxidefox profile-reset               move the profile aside, start fresh",
     "  oxidefox users [list | new <name> [--desktop] [--preset <name>] | copy <from> <name> | guest | remove <name> [--delete-data]]",

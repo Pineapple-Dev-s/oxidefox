@@ -735,16 +735,30 @@ function updateRow(state, version) {
   };
   paintHistory(state.history);
   row.querySelector("label").append(history);
+  // A release that misbehaves: download the one before (installs at the
+  // next restart; automatic updates then skip the current one).
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "link";
+  back.textContent = L.goBack;
+  back.addEventListener("click", () => {
+    if (globalThis.confirm?.(L.goBackConfirm) === false) return;
+    fetchUpdate({ previous: true });
+  });
+  row.querySelector("label").append(back);
   if (state.state === "ready" && state.pending) ready(state.pending);
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", () => {
     if (button.dataset.ready) {
       rpc("browser.restart").catch((err) => banner(String(err.message ?? err), "error"));
       return;
     }
+    fetchUpdate(null);
+  });
+  async function fetchUpdate(params) {
     button.disabled = true;
     small.textContent = L.checking;
     try {
-      await rpc("browser.update.start");
+      await rpc("browser.update.start", params);
       for (;;) {
         await new Promise((r) => setTimeout(r, 1500));
         const now = await rpc("browser.update.get");
@@ -764,7 +778,7 @@ function updateRow(state, version) {
       button.disabled = false;
       banner(String(err.message ?? err), "error");
     }
-  });
+  }
   return row;
 }
 

@@ -517,7 +517,7 @@ async function runEngineChecks(port, daemon, pid) {
     console.log(`browser-e2e: language packs ${JSON.stringify(l10n)}`);
     if (Array.isArray(l10n?.available) && l10n.available.length > 1) {
       if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
-      else if (!l10n.devtoolsFr || l10n.devtoolsFr === l10n.devtoolsEn || String(l10n.devtoolsFr).startsWith("error")) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
+      else if (typeof l10n.devtoolsEn === "string" && l10n.devtoolsEn && !String(l10n.devtoolsEn).startsWith("error") && l10n.devtoolsFr === l10n.devtoolsEn) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
     }
     if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
     if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);

@@ -85,6 +85,10 @@ it. Match on the code, never on the message.
 
 ## Methods
 
+The same list, machine-readable: [`openrpc.json`](openrpc.json) (OpenRPC
+1.2.6, generated from these tables by `node scripts/openrpc.mjs`; a test
+fails when it is stale).
+
 ### Core
 
 | Method | Params | Result |

@@ -87,6 +87,11 @@ fr/en labels and descriptions in `browser-ui/src/hud/settings-model.mjs`,
 and a row in the README's settings table: tests fail until all exist. If the
 new value can lower a protection, add it to `config::weakened()`.
 
+**A daemon or launcher method.** Route it (`browser_host.rs` for
+`browser.*`), add its row to the method tables of `docs/API.md`, then run
+`node scripts/openrpc.mjs` to refresh `docs/openrpc.json`; the docs test
+fails while a routed method is undocumented or the OpenRPC file is stale.
+
 ## Commit & PR guidelines
 
 - Commits are concise and describe *what changed and why*.

@@ -1,0 +1,1078 @@
+{
+  "openrpc": "1.2.6",
+  "info": {
+    "title": "OxideFox daemon",
+    "version": "0.9.0",
+    "description": "JSON-RPC 2.0 over WebSocket, HTTP POST or newline-delimited TCP on 127.0.0.1. Generated from docs/API.md by scripts/openrpc.mjs; API.md is the reference.",
+    "license": {
+      "name": "MPL-2.0"
+    }
+  },
+  "servers": [
+    {
+      "name": "local daemon",
+      "url": "ws://127.0.0.1:9477/"
+    }
+  ],
+  "methods": [
+    {
+      "name": "browser.agent.act",
+      "summary": "acts on a real tab under the user's supervision",
+      "description": "acts on a real tab under the user's supervision (see Agents on real tabs); waits for the answer: {url, title, optIn, fingerprint, tree, injection?, dispatched: [{index, type, target, status, reason?}], reads: [{index, text}], allowed, denied, blocked}",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{agent, actions?: [{type: \"click\" | \"focus\" | \"read\" | \"scroll\" | \"type\", target: \"n12\", text?}], open?: \"https://…\", fingerprint?, timeoutMs?} (24 actions at most; timeoutMs 1,000–600,000, default 120,000)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.done",
+      "summary": "the HUD's side of browser.agent.act",
+      "description": "the HUD's side of browser.agent.act (refused with -32014 without the per-launch secret): the next request or null after waitMs (25 s at most); the answer ({accepted, blocked}); let a blocked agent ask again ({unblocked})",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{secret, waitMs?} / {secret, id, agent, result, denied, allowed} / {secret, agent}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.log",
+      "summary": "records one AI-agent action in agent-log.jsonl beside config.json",
+      "description": "records one AI-agent action in agent-log.jsonl beside config.json (on this PC only); text is never stored, only textLength; returns the stored entry with its time (ms). The file rotates at 512 KiB to agent-log.1.jsonl",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{entry: {action, target?, status?, reason?, origin?, agent?, tab?, text?}}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.log.clear",
+      "summary": "{count, entries, file}, newest first / {removed}",
+      "description": "{count, entries, file}, newest first / {removed}",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{limit?} (default 100, at most 2000) / —",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.log.get",
+      "summary": "{count, entries, file}, newest first / {removed}",
+      "description": "{count, entries, file}, newest first / {removed}",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{limit?} (default 100, at most 2000) / —",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.next",
+      "summary": "the HUD's side of browser.agent.act",
+      "description": "the HUD's side of browser.agent.act (refused with -32014 without the per-launch secret): the next request or null after waitMs (25 s at most); the answer ({accepted, blocked}); let a blocked agent ask again ({unblocked})",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{secret, waitMs?} / {secret, id, agent, result, denied, allowed} / {secret, agent}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.status",
+      "summary": "{available, pending, blocked: [agents], denials: {agent: n}}",
+      "description": "{available, pending, blocked: [agents], denials: {agent: n}}",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.agent.unblock",
+      "summary": "the HUD's side of browser.agent.act",
+      "description": "the HUD's side of browser.agent.act (refused with -32014 without the per-launch secret): the next request or null after waitMs (25 s at most); the answer ({accepted, blocked}); let a blocked agent ask again ({unblocked})",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{secret, waitMs?} / {secret, id, agent, result, denied, allowed} / {secret, agent}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.ai.allow",
+      "summary": "lets browser.ai.chat use the stored key for that long",
+      "description": "lets browser.ai.chat use the stored key for that long; the browser calls it only after the user agreed",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{minutes} (1–480, 0 withdraws)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.ai.chat",
+      "summary": "{reply, model, promptTokens?, completionTokens?}: an OpenAI-compatible /chat/completions request sent by the launcher th",
+      "description": "{reply, model, promptTokens?, completionTokens?}: an OpenAI-compatible /chat/completions request sent by the launcher through the system curl (the key goes to curl on its standard input); a local endpoint (http://localhost…) needs no key. Each request is written to the agent log (provider, size, model; never the content)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{messages: [{role: \"system\" | \"user\" | \"assistant\", content}]} (200,000 characters at most)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.ai.get",
+      "summary": "{endpoint, model, host, local, keyStored, protection, allowedSeconds}: the assistant's provider",
+      "description": "{endpoint, model, host, local, keyStored, protection, allowedSeconds}: the assistant's provider (config keys ai_endpoint, ai_model); protection is \"dpapi\" on Windows (the key file is encrypted for this Windows account) or \"file-permissions\"; the key itself is never returned by any method",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.ai.key.clear",
+      "summary": "stores the API key in ai-key.bin beside config.json / deletes it and ends the session",
+      "description": "stores the API key in ai-key.bin beside config.json / deletes it and ends the session (removed); both return the browser.ai.get state",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{key} / —",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.ai.key.set",
+      "summary": "stores the API key in ai-key.bin beside config.json / deletes it and ends the session",
+      "description": "stores the API key in ai-key.bin beside config.json / deletes it and ends the session (removed); both return the browser.ai.get state",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{key} / —",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.backup.list",
+      "summary": "{backups: [{name, label, taken, bytes}], pending, lastError}",
+      "description": "{backups: [{name, label, taken, bytes}], pending, lastError} (lastError: the last failed backup, until one succeeds)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.backup.request",
+      "summary": "the queued action, run at the next start",
+      "description": "the queued action, run at the next start",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{action: \"backup\" | \"restore\" | \"cancel\", name?}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.config.get",
+      "summary": "{config, keys, warnings, weakened, restartNeeded, history, …}: every setting with its documentation, default and options",
+      "description": "{config, keys, warnings, weakened, restartNeeded, history, …}: every setting with its documentation, default and options; weakened lists the protections lowered below the defaults as {key, cost}; history lists the 15 latest saved changes (\"<UTC time> key: old -> new\", newest first, from config-history.txt beside config.json)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.config.reset",
+      "summary": "the default snapshot",
+      "description": "the default snapshot",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.config.set",
+      "summary": "the new snapshot",
+      "description": "the new snapshot; invalid values are refused with -32602",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{values: {key: value, …}}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.default.get",
+      "summary": "default-browser state / opens the system dialog",
+      "description": "default-browser state / opens the system dialog",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.default.set",
+      "summary": "default-browser state / opens the system dialog",
+      "description": "default-browser state / opens the system dialog",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.dev.docker",
+      "summary": "{available, containers: [{id, name, image, status, ports: [{host, container, proto}]}], message}: running containers thr",
+      "description": "{available, containers: [{id, name, image, status, ports: [{host, container, proto}]}], message}: running containers through the docker command, at most 3 s and 64 containers; Docker missing or stopped gives available: false and a message, never an error. The HUD adds the published TCP ports to the m13 server radar",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.dev.git",
+      "summary": "{path, repo, branch, upstream, ahead, behind, changed, untracked, conflicts, files: [{state, path}], message}: read-only",
+      "description": "{path, repo, branch, upstream, ahead, behind, changed, untracked, conflicts, files: [{state, path}], message}: read-only git status (optional locks off), at most 3 s and 50 files; not a repository gives repo: false and a message",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{path} (absolute folder)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.disk",
+      "summary": "free space on the profile's disk: {freeBytes, low, critical}",
+      "description": "free space on the profile's disk: {freeBytes, low, critical} (under 1 GiB / 200 MiB; freeBytes is null when unknown)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.extensions.info",
+      "summary": "{extensions: [{id, listed, lastUpdated, version}]} from addons.mozilla.org",
+      "description": "{extensions: [{id, listed, lastUpdated, version}]} from addons.mozilla.org; listed: false for an extension AMO does not know",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{ids: string[]} (at most 50)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.folder.open",
+      "summary": "{opened, path}",
+      "description": "{opened, path}; \"bookmarks\" copies the profile's bookmarks.html (written at every exit) to the Downloads folder as OxideFox-bookmarks-<date>.html and opens that folder; path is the copy",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{which: \"data\" | \"log\" | \"bookmarks\"}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.info",
+      "summary": "versions, engine",
+      "description": "versions, engine (engineAgeDays: days since its build), folders, safeMode, restartNeeded",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.links.check",
+      "summary": "{results: [{url, status, verdict}]} with verdict ok, dead",
+      "description": "{results: [{url, status, verdict}]} with verdict ok, dead (404, 410, no answer), moved (a redirect, not followed), blocked (401, 403, 429), error (5xx) or skipped; one-byte requests through the system curl. Loopback, private, link-local and .local addresses are skipped and never contacted",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{urls: string[]} (at most 100)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.memory",
+      "summary": "memory of the running browser: {running, processes, bytes, measure, contentProcesses, largestContent}",
+      "description": "memory of the running browser: {running, processes, bytes, measure, contentProcesses, largestContent} (\"PSS\" on Linux, \"working set\" on Windows; contentProcesses counts the processes rendering pages, known on Linux, largestContent is the biggest one's bytes or null)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.network.check",
+      "summary": "{ok, verdict, targets: [{host, for, state: reached|no-name|blocked, ms}]}: resolves and opens a TCP connection to port 4",
+      "description": "{ok, verdict, targets: [{host, for, state: reached|no-name|blocked, ms}]}: resolves and opens a TCP connection to port 443 of dns.quad9.net, addons.mozilla.org and api.github.com (nothing is sent), 3 s each, and says whether the PC is offline, HTTPS is blocked, or only Quad9 is (company networks, some VPNs); also in oxidefox doctor and Settings > System",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.page.open",
+      "summary": "{opened, url}",
+      "description": "{opened, url}; opens that engine page (about:logins, about:preferences#privacy, about:protections…), which extensions may not open, in a new tab of the running browser",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{page: \"logins\" | \"privacy\" | \"permissions\" | \"https\" | \"import\" | \"sync\" | \"protections\" | \"crashes\" | \"addons\" | \"support\" | \"memory\" | \"processes\" | \"translations\" | \"downloads\" | \"policies\"}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.presets.get",
+      "summary": "{ presets: [{ name, about, values }] } — the settings presets",
+      "description": "{ presets: [{ name, about, values }] } — the settings presets (daily, dev, paranoid) with typed values, ready for browser.config.set",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.restart",
+      "summary": "{restarting: true}",
+      "description": "{restarting: true}; the launcher restarts the engine, tabs are restored",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.tor.get",
+      "summary": "{found, path, download} / {opened, path}: hands the page to the official Tor Browser, installed separately",
+      "description": "{found, path, download} / {opened, path}: hands the page to the official Tor Browser, installed separately (.onion sites, anonymous visits); OxideFox never routes traffic through Tor itself",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "— / {url?} (http:// or https:// only)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.tor.open",
+      "summary": "{found, path, download} / {opened, path}: hands the page to the official Tor Browser, installed separately",
+      "description": "{found, path, download} / {opened, path}: hands the page to the official Tor Browser, installed separately (.onion sites, anonymous visits); OxideFox never routes traffic through Tor itself",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "— / {url?} (http:// or https:// only)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.update.cancel",
+      "summary": "stops the download in progress, keeping the partial file for a later resume",
+      "description": "stops the download in progress, keeping the partial file for a later resume; {cancelled}",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.update.get",
+      "summary": "update state",
+      "description": "update state (idle, checking, downloading with progress {received, total, percent}, ready (with waitingFor: another open OxideFox profile that must close first, or null), uptodate, cancelled, error) and history (the last 10 events, newest first: checks, downloads, installs, failures) / start a check and download (resumes a partial one); {previous: true} downloads the release just before this version instead (it installs at the next start, and automatic updates then skip the current version), {auto: true} (the launcher's background check) skips that version",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.update.start",
+      "summary": "update state",
+      "description": "update state (idle, checking, downloading with progress {received, total, percent}, ready (with waitingFor: another open OxideFox profile that must close first, or null), uptodate, cancelled, error) and history (the last 10 events, newest first: checks, downloads, installs, failures) / start a check and download (resumes a partial one); {previous: true} downloads the release just before this version instead (it installs at the next start, and automatic updates then skip the current version), {auto: true} (the launcher's background check) skips that version",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.users.create",
+      "summary": "OxideFox profiles",
+      "description": "OxideFox profiles (users.create also adds Start-menu and desktop shortcuts)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "— / {name} / {name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.users.duplicate",
+      "summary": "copies a closed profile",
+      "description": "copies a closed profile (\"default\": the main one) into a new one with its own ports; returns the profiles and created",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{from, name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.users.get",
+      "summary": "OxideFox profiles",
+      "description": "OxideFox profiles (users.create also adds Start-menu and desktop shortcuts)",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "— / {name} / {name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.users.open",
+      "summary": "OxideFox profiles",
+      "description": "OxideFox profiles (users.create also adds Start-menu and desktop shortcuts)\nbrowser.users.open with {name: \"guest\", guest: true}: starts a guest session: a temporary profile deleted when its window closes\nbrowser.users.open with {name, url}: opens that profile on url (an http(s) address): the tab's *Move to profile* menu; anything else is refused",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "— / {name} / {name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.users.remove",
+      "summary": "removes another profile",
+      "description": "removes another profile (never the main or current one): shortcuts deleted, data moved to removed-profiles/; returns the profiles and keptIn",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "capability.describe",
+      "summary": "the capability's description and parameters",
+      "description": "the capability's description and parameters",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{id}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "capability.execute",
+      "summary": "the capability's JSON result",
+      "description": "the capability's JSON result; deterministic and offline",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{id, ...params}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "capability.list",
+      "summary": "array of {id, name, summary, keyboard_shortcut, target_files}",
+      "description": "array of {id, name, summary, keyboard_shortcut, target_files}",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "capability.ping",
+      "summary": "a liveness answer from one capability",
+      "description": "a liveness answer from one capability",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{id}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "health.status",
+      "summary": "daemon_up, version, api_version, port, capability_count, memory_mb, uptime_secs, transports, clients",
+      "description": "daemon_up, version, api_version, port, capability_count, memory_mb, uptime_secs, transports, clients (connections per framing since start), requests_total, errors_total, open_connections, methods (calls per method; at most 64 names, the rest under other)",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "ping",
+      "summary": "\"pong\"",
+      "description": "\"pong\"",
+      "tags": [
+        {
+          "name": "Core"
+        }
+      ],
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "traps.push",
+      "summary": "{stored, collapsed, dropped, seq} — errors are redacted",
+      "description": "{stored, collapsed, dropped, seq} — errors are redacted (tokens, e-mails) and deduplicated",
+      "tags": [
+        {
+          "name": "Error feed (m03)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{traps: [object…]} or {trap: object}, optional pageOrigin",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "traps.recent",
+      "summary": "{traps, seq, evicted}",
+      "description": "{traps, seq, evicted}",
+      "tags": [
+        {
+          "name": "Error feed (m03)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{after?: seq, limit?: 1…capacity} (default 50)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "vault.remove",
+      "summary": "{removed, count}",
+      "description": "{removed, count}",
+      "tags": [
+        {
+          "name": "Skills and prompts vault (m09)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{name}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "vault.search",
+      "summary": "ranked entries",
+      "description": "ranked entries",
+      "tags": [
+        {
+          "name": "Skills and prompts vault (m09)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{query, kind?, limit?, pinned?, recent?}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "vault.upsert",
+      "summary": "{name, count, warnings}",
+      "description": "{name, count, warnings}",
+      "tags": [
+        {
+          "name": "Skills and prompts vault (m09)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{entry} (an m02 vaultEntry works as is)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    }
+  ]
+}

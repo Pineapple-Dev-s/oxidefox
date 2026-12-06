@@ -98,3 +98,14 @@ test("the release checklist carries the release-notes model with the new-default
   assert.match(text, /pour adopter les\s+nouveaux défauts/);
   assert.match(text, /KNOWN_ISSUES\.md/);
 });
+
+test("docs/openrpc.json is generated from API.md and lists every browser method the launcher routes", async () => {
+  const { openrpc } = await import("../../scripts/openrpc.mjs");
+  const version = /\nversion\s*=\s*"([^"]+)"/.exec(readFileSync(join(ROOT, "Cargo.toml"), "utf8"))[1];
+  const doc = openrpc(readFileSync(join(ROOT, "docs/API.md"), "utf8"), version);
+  assert.equal(readFileSync(join(ROOT, "docs/openrpc.json"), "utf8"), `${JSON.stringify(doc, null, 2)}\n`, "stale: run node scripts/openrpc.mjs");
+  const names = new Set(doc.methods.map((m) => m.name));
+  const routed = [...readFileSync(join(ROOT, "crates/oxidefox-cli/src/browser_host.rs"), "utf8").matchAll(/"(browser\.[a-z.]+)" =>/g)].map((m) => m[1]);
+  for (const name of routed) assert.ok(names.has(name), `${name} missing from API.md`);
+  for (const name of ["ping", "health.status", "capability.execute", "vault.upsert", "traps.push"]) assert.ok(names.has(name), name);
+});

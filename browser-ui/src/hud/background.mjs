@@ -313,7 +313,10 @@ export function createBackground(browser, deps = {}) {
     const timers = deps.timers ?? globalThis;
     const deadline = (deps.now ?? Date.now)() + OPEN_TIMEOUT_MS;
     let tab = await browser.tabs.get(tabId);
-    while (tab?.status !== "complete" && (deps.now ?? Date.now)() < deadline) {
+    // A new tab reports about:blank, already "complete", before it starts
+    // loading the address it was created with.
+    const loading = (t) => t?.status !== "complete" || !t?.url || t.url === "about:blank";
+    while (loading(tab) && (deps.now ?? Date.now)() < deadline) {
       await new Promise((r) => timers.setTimeout(r, 250));
       tab = await browser.tabs.get(tabId).catch(() => null);
       if (!tab) throw new Error("the agent's tab was closed");

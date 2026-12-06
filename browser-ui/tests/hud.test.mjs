@@ -765,3 +765,18 @@ test("agents: open goes to a new background tab that the agent keeps; prompts br
   const refused = await bg.handleMessage({ type: MSG.AGENTS, unblock: "claude" }, { tab: { id: 7 }, url: "http://localhost:3000/" });
   assert.equal(refused.ok, false);
 });
+
+test("agents: a new tab is used only once it has left about:blank (Firefox reports it complete first)", async () => {
+  const { browser, sentToTabs } = fakeBrowser();
+  let calls = 0;
+  browser.tabs.get = async (id) => {
+    calls += 1;
+    return calls < 3 ? { id, url: "about:blank", windowId: 1, status: "complete" } : { id, url: "https://example.org/", windowId: 1, status: "complete" };
+  };
+  const timers = { setTimeout: (f) => (f(), 0) };
+  const bg = createBackground(browser, { ...offlineDeps(), timers });
+  const reply = await bg.runAgentJob({ agent: "e2e", request: { open: "https://example.org/", actions: [] } });
+  assert.ok(calls >= 3);
+  assert.equal(reply.tabId, 99);
+  assert.equal(sentToTabs.at(-1).tabId, 99, "the page got the request instead of a 'cannot run here' refusal");
+});

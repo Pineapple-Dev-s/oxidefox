@@ -502,10 +502,90 @@ pub fn clear_cancel() {
     CANCEL.store(false, Ordering::SeqCst);
 }
 
+/// The HTTPS proxy from `reg query` output for Windows' Internet Settings
+/// (`ProxyEnable` and `ProxyServer`, which is `host:port` or
+/// `http=h:p;https=h:p;…`), as `http://host:port`; `None` when the proxy is
+/// off or unset.
+pub fn proxy_from_reg(output: &str) -> Option<String> {
+    let value = |name: &str| {
+        output.lines().find_map(|line| {
+            let mut parts = line.split_whitespace();
+            (parts.next()? == name).then(|| {
+                parts.next();
+                parts.collect::<Vec<_>>().join(" ")
+            })
+        })
+    };
+    let enabled = value("ProxyEnable")?;
+    if enabled.trim() == "0x0" || enabled.trim() == "0" {
+        return None;
+    }
+    let server = value("ProxyServer")?;
+    let server = server.trim();
+    let chosen = if server.contains('=') {
+        let pick = |scheme: &str| {
+            server.split(';').find_map(|part| {
+                let (k, v) = part.split_once('=')?;
+                (k.trim().eq_ignore_ascii_case(scheme)).then(|| v.trim().to_string())
+            })
+        };
+        pick("https").or_else(|| pick("http"))?
+    } else {
+        server.to_string()
+    };
+    if chosen.is_empty() || chosen.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(if chosen.contains("://") {
+        chosen
+    } else {
+        format!("http://{chosen}")
+    })
+}
+
+/// The system proxy curl should use: none when `HTTPS_PROXY` / `ALL_PROXY`
+/// is set (curl reads those itself); on Windows, the proxy set in Settings >
+/// Network > Proxy (curl does not read it); elsewhere none.
+fn system_proxy() -> Option<String> {
+    let set = |k: &str| std::env::var_os(k).map_or(false, |v| !v.is_empty());
+    if ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+        .iter()
+        .any(|k| set(k))
+    {
+        return None;
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let output = system_tool("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    proxy_from_reg(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Add `--proxy` for the system proxy, when there is one (local addresses,
+/// such as a local AI model, never go through it).
+pub fn with_proxy(command: &mut Command) {
+    if let Some(proxy) = system_proxy() {
+        command
+            .arg("--proxy")
+            .arg(proxy)
+            .args(["--noproxy", "localhost,127.0.0.1,::1"]);
+    }
+}
+
 /// Download `url` into `dest`, resuming a partial file (`curl -C -`); a
 /// call to [`cancel`] stops it within a quarter of a second.
 pub fn download(url: &str, dest: &Path) -> io::Result<()> {
-    let mut child = system_tool("curl")
+    let mut command = system_tool("curl");
+    with_proxy(&mut command);
+    let mut child = command
         .args([
             "-fsSL",
             "--retry",
@@ -562,6 +642,7 @@ pub fn downloaded(release_asset: &str, data_dir: &Path) -> (PathBuf, u64) {
 /// when `dest` is `None`).
 pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
     let mut command = system_tool("curl");
+    with_proxy(&mut command);
     command.args([
         "-fsSL",
         "--retry",
@@ -937,6 +1018,27 @@ mod tests {
         ));
         assert!(!fixes_security("cve-12 and a faster start page"));
         assert!(!fixes_security(""));
+    }
+
+    #[test]
+    fn the_windows_system_proxy_is_read_from_internet_settings() {
+        let on = "HKEY_CURRENT_USER\\Software\\...\\Internet Settings\r\n    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    proxy.corp:8080\r\n";
+        assert_eq!(
+            proxy_from_reg(on).as_deref(),
+            Some("http://proxy.corp:8080")
+        );
+        let off = on.replace("0x1", "0x0");
+        assert_eq!(proxy_from_reg(&off), None);
+        let per_scheme = "    ProxyEnable    REG_DWORD    0x1\n    ProxyServer    REG_SZ    http=a:80;https=b:443;ftp=c:21\n";
+        assert_eq!(proxy_from_reg(per_scheme).as_deref(), Some("http://b:443"));
+        let http_only =
+            "    ProxyEnable    REG_DWORD    0x1\n    ProxyServer    REG_SZ    http=a:80\n";
+        assert_eq!(proxy_from_reg(http_only).as_deref(), Some("http://a:80"));
+        assert_eq!(
+            proxy_from_reg("    ProxyEnable    REG_DWORD    0x1\n"),
+            None
+        );
+        assert_eq!(proxy_from_reg(""), None);
     }
 
     #[test]

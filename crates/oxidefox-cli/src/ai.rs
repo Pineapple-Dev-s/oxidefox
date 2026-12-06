@@ -429,6 +429,7 @@ pub fn chat(
 
 fn run_curl(url: &str, key: Option<&str>, body_file: &Path) -> Result<(u16, String), String> {
     let mut command = curl();
+    crate::update::with_proxy(&mut command);
     command
         .args(["-sS", "--connect-timeout", "15", "--max-time"])
         .arg(TIMEOUT_SECS.to_string())

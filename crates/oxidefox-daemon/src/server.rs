@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -34,6 +34,8 @@ use crate::{CapabilityRegistry, DaemonState};
 pub const ERR_PARSE_ERROR: i64 = -32700;
 pub const ERR_METHOD_NOT_FOUND: i64 = -32601;
 pub const ERR_INVALID_PARAMS: i64 = -32602;
+/// The daemon is stopping ([`Server::drain`]) and takes no new request.
+pub const ERR_SHUTTING_DOWN: i64 = -32000;
 
 /// The default daemon port (`oxidefox serve`, the HUD, and the launcher).
 pub const DEFAULT_PORT: u16 = 9477;
@@ -184,6 +186,10 @@ pub struct Stats {
     errors: AtomicU64,
     /// Connections open right now (shared with the accept loop).
     open: Arc<AtomicUsize>,
+    /// Requests being answered right now (what [`Server::drain`] waits for).
+    in_flight: AtomicUsize,
+    /// Set by [`Server::drain`]: no new connection or request is taken.
+    draining: AtomicBool,
     methods: Mutex<BTreeMap<String, u64>>,
 }
 
@@ -243,6 +249,70 @@ pub struct Server {
     started: Instant,
     host: Option<Arc<dyn HostMethods>>,
     state: DaemonState,
+    vault_file: Option<Arc<VaultFile>>,
+}
+
+/// Where the vault's own changes (saved entries, removed built-ins) are
+/// kept between launches; see [`Server::with_vault_file`].
+#[derive(Debug)]
+struct VaultFile {
+    path: std::path::PathBuf,
+    /// Entries saved through `vault.upsert`, and names removed.
+    changes: Mutex<(Vec<m09::Entry>, Vec<String>)>,
+}
+
+impl VaultFile {
+    fn entry_json(e: &m09::Entry) -> Json {
+        Json::obj(vec![
+            ("name", Json::String(e.name.clone())),
+            ("kind", Json::String(e.kind.clone())),
+            ("tags", Json::strings(e.tags.clone())),
+            ("body", Json::String(e.body.clone())),
+            ("pinned", Json::Bool(e.pinned)),
+            ("updated", Json::String(e.updated.clone())),
+        ])
+    }
+
+    /// Write the changes (to a temporary file first, so a crash never
+    /// leaves half a vault).
+    fn save(&self) {
+        let Ok(changes) = self.changes.lock() else {
+            return;
+        };
+        let doc = Json::obj(vec![
+            ("version", Json::Number(1.0)),
+            (
+                "entries",
+                Json::Array(changes.0.iter().map(VaultFile::entry_json).collect()),
+            ),
+            ("removed", Json::strings(changes.1.clone())),
+        ]);
+        let tmp = self.path.with_extension("json.tmp");
+        if std::fs::write(&tmp, doc.to_string()).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
+    }
+
+    fn upserted(&self, entry: &m09::Entry) {
+        if let Ok(mut changes) = self.changes.lock() {
+            let key = entry.name.to_ascii_lowercase();
+            changes.0.retain(|e| e.name.to_ascii_lowercase() != key);
+            changes.0.push(entry.clone());
+            changes.1.retain(|n| n.to_ascii_lowercase() != key);
+        }
+        self.save();
+    }
+
+    fn removed(&self, name: &str) {
+        if let Ok(mut changes) = self.changes.lock() {
+            let key = name.to_ascii_lowercase();
+            changes.0.retain(|e| e.name.to_ascii_lowercase() != key);
+            if !changes.1.iter().any(|n| n.to_ascii_lowercase() == key) {
+                changes.1.push(name.to_string());
+            }
+        }
+        self.save();
+    }
 }
 
 impl Server {
@@ -259,6 +329,7 @@ impl Server {
             stats: Arc::new(Stats::default()),
             started: Instant::now(),
             host: None,
+            vault_file: None,
             state: DaemonState::default(),
         }
     }
@@ -338,6 +409,9 @@ impl Server {
             .ok_or((ERR_INVALID_PARAMS, "entry is required".to_string()))?;
         let (entry, warnings) = m09::Entry::from_json(raw).map_err(|e| (ERR_INVALID_PARAMS, e))?;
         let name = entry.name.clone();
+        if let Some(file) = &self.vault_file {
+            file.upserted(&entry);
+        }
         self.state.vault.upsert(entry);
         Ok(Json::obj(vec![
             ("name", Json::String(name)),
@@ -352,6 +426,11 @@ impl Server {
             .str("name")
             .ok_or((ERR_INVALID_PARAMS, "name is required".to_string()))?;
         let removed = self.state.vault.remove(name);
+        if removed {
+            if let Some(file) = &self.vault_file {
+                file.removed(name);
+            }
+        }
         Ok(Json::obj(vec![
             ("removed", Json::Bool(removed)),
             ("count", Json::Number(self.state.vault.len() as f64)),
@@ -371,6 +450,44 @@ impl Server {
             unpinned: Vec::new(),
             recent: a.strings("recent").unwrap_or_default(),
         })
+    }
+
+    /// Keep the vault between launches in `path` (JSON: the entries saved
+    /// with `vault.upsert` and the names removed). What is already there is
+    /// applied now; an unreadable file is left aside as `path.broken` and
+    /// the vault starts from the built-ins.
+    pub fn with_vault_file(mut self, path: std::path::PathBuf) -> Self {
+        let mut entries = Vec::new();
+        let mut removed = Vec::new();
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            match Json::parse(&text) {
+                Ok(doc) => {
+                    if let Some(list) = doc.get("entries").and_then(Json::as_array) {
+                        entries = list
+                            .iter()
+                            .filter_map(|e| m09::Entry::from_json(e).ok().map(|(e, _)| e))
+                            .collect();
+                    }
+                    if let Some(list) = doc.get("removed").and_then(Json::as_array) {
+                        removed = list.iter().filter_map(Json::as_string).cloned().collect();
+                    }
+                }
+                Err(_) => {
+                    let _ = std::fs::rename(&path, path.with_extension("json.broken"));
+                }
+            }
+        }
+        for name in &removed {
+            self.state.vault.remove(name);
+        }
+        for entry in &entries {
+            self.state.vault.upsert(entry.clone());
+        }
+        self.vault_file = Some(Arc::new(VaultFile {
+            path,
+            changes: Mutex::new((entries, removed)),
+        }));
+        self
     }
 
     /// Add host-provided methods (see [`HostMethods`]).
@@ -495,8 +612,41 @@ impl Server {
         }
     }
 
+    /// Stop taking connections and requests, then wait up to `timeout` for
+    /// the requests being answered to finish. Returns how many were still
+    /// running at the deadline (0: a clean stop). Open connections are told
+    /// to go away after their current request.
+    pub fn drain(&self, timeout: std::time::Duration) -> usize {
+        self.stats.draining.store(true, Ordering::SeqCst);
+        let deadline = Instant::now() + timeout;
+        loop {
+            let running = self.stats.in_flight.load(Ordering::SeqCst);
+            if running == 0 || Instant::now() >= deadline {
+                return running;
+            }
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// Whether [`Server::drain`] was called.
+    pub fn is_draining(&self) -> bool {
+        self.stats.draining.load(Ordering::SeqCst)
+    }
+
     /// Parse, dispatch, and serialize one JSON-RPC text frame.
     pub fn handle_text(&self, text: &str) -> String {
+        if self.is_draining() {
+            return RpcResponse::err(0, ERR_SHUTTING_DOWN, "the daemon is shutting down")
+                .to_json()
+                .to_string();
+        }
+        self.stats.in_flight.fetch_add(1, Ordering::SeqCst);
+        let out = self.answer_text(text);
+        self.stats.in_flight.fetch_sub(1, Ordering::SeqCst);
+        out
+    }
+
+    fn answer_text(&self, text: &str) -> String {
         Stats::bump(&self.stats.requests);
         let response = match Json::parse(text.trim()).and_then(|v| RpcRequest::from_json(&v)) {
             Ok(request) => {
@@ -527,6 +677,14 @@ impl Server {
                     continue;
                 }
             };
+            if self.is_draining() {
+                let mut stream = stream;
+                let _ = stream.write_all(
+                    ws::http_response("503 Service Unavailable", "text/plain", "shutting down")
+                        .as_bytes(),
+                );
+                continue;
+            }
             if !ConnectionSlot::available(&open) {
                 // Too many connections at once: refuse this one politely.
                 let mut stream = stream;
@@ -630,6 +788,9 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
             let out = format!("{}\n", server.handle_text(trimmed));
             stream.write_all(out.as_bytes())?;
             stream.flush()?;
+        }
+        if server.is_draining() {
+            break;
         }
         line.clear();
         if read_line_limited(&mut reader, &mut line, ws::MAX_MESSAGE)? == 0 {
@@ -771,6 +932,11 @@ fn websocket_loop(
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
             {
+                if server.is_draining() {
+                    // 1001: going away (the daemon is stopping).
+                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    break;
+                }
                 if unanswered >= MAX_UNANSWERED_PINGS {
                     // 1001: going away (the peer stopped answering).
                     let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
@@ -794,6 +960,10 @@ fn websocket_loop(
                 pacer.pace();
                 let out = server.handle_text(&text);
                 ws::write_text(&mut stream, &out)?;
+                if server.is_draining() {
+                    let _ = stream.write_all(&ws::encode_frame(0x8, &1001u16.to_be_bytes()));
+                    break;
+                }
             }
             Ok(Message::Ping(payload)) => {
                 stream.write_all(&ws::encode_frame(0xA, &payload))?;
@@ -1037,6 +1207,45 @@ mod tests {
     }
 
     #[test]
+    fn the_vault_file_keeps_saved_and_removed_entries_between_launches() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-vault-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("vault.json");
+        let builtin = m09::builtin_entries()[0].name.clone();
+        let first = server().with_vault_file(path.clone());
+        let base = first.state().vault.len();
+        call(
+            &first,
+            "vault.upsert",
+            r#"{"entry":{"name":"Team rule","kind":"rule","body":"Always add tests.","tags":["team"]}}"#,
+        );
+        call(
+            &first,
+            "vault.remove",
+            &format!(r#"{{"name":"{builtin}"}}"#),
+        );
+        // The next launch starts from the file.
+        let second = server().with_vault_file(path.clone());
+        assert_eq!(second.state().vault.len(), base);
+        let found = call(&second, "vault.search", r#"{"query":"team rule"}"#)["result"].to_string();
+        assert!(found.contains("Always add tests."), "{found}");
+        let gone = call(
+            &second,
+            "vault.search",
+            &format!(r#"{{"query":"{builtin}"}}"#),
+        )["result"]
+            .to_string();
+        assert!(!gone.contains(&format!("\"name\":\"{builtin}\"")), "{gone}");
+        // A broken file is set aside, never fatal.
+        std::fs::write(&path, "{not json").unwrap();
+        let third = server().with_vault_file(path.clone());
+        assert_eq!(third.state().vault.len(), m09::builtin_entries().len());
+        assert!(path.with_extension("json.broken").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn overlong_lines_are_refused_without_buffering_them() {
         let mut ok = io::Cursor::new(b"short\nnext".to_vec());
         let mut buf = String::new();
@@ -1223,12 +1432,104 @@ mod tests {
     #[test]
     fn every_error_code_is_documented_in_the_api_reference() {
         let api = include_str!("../../../docs/API.md");
-        for code in [ERR_PARSE_ERROR, ERR_METHOD_NOT_FOUND, ERR_INVALID_PARAMS] {
+        for code in [
+            ERR_PARSE_ERROR,
+            ERR_METHOD_NOT_FOUND,
+            ERR_INVALID_PARAMS,
+            ERR_SHUTTING_DOWN,
+        ] {
             assert!(
                 api.contains(&format!("| `{code}` |")),
                 "{code} missing from docs/API.md"
             );
         }
+    }
+
+    /// Load test (run in CI with the rest): 1000 requests from 10 clients
+    /// at once, mixing cheap and real calls; every one is answered, and
+    /// the daemon's memory stays flat (Linux, where it is measured).
+    #[test]
+    fn a_thousand_requests_from_parallel_clients() {
+        let (addr, srv) = live();
+        let before = resident_memory_mb();
+        let started = Instant::now();
+        let clients: Vec<_> = (0..10)
+            .map(|client| {
+                thread::spawn(move || {
+                    let mut stream = TcpStream::connect(addr).unwrap();
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut answered = 0;
+                    for i in 0..100 {
+                        let id = client * 1000 + i;
+                        let request = match i % 4 {
+                            0 => format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"capability.execute\",\"params\":{{\"id\":\"m11\",\"query\":\"zen\"}}}}\n"),
+                            1 => format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"health.status\"}}\n"),
+                            2 => format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"nope\"}}\n"),
+                            _ => format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"ping\"}}\n"),
+                        };
+                        stream.write_all(request.as_bytes()).unwrap();
+                        let mut line = String::new();
+                        reader.read_line(&mut line).unwrap();
+                        assert!(line.contains(&format!("\"id\":{id}")), "{line}");
+                        answered += 1;
+                    }
+                    answered
+                })
+            })
+            .collect();
+        let answered: usize = clients.into_iter().map(|c| c.join().unwrap()).sum();
+        let elapsed = started.elapsed();
+        assert_eq!(answered, 1000);
+        let health = srv.health();
+        assert!(health["requests_total"].as_number().unwrap() >= 1000.0);
+        assert!(
+            health["errors_total"].as_number().unwrap() >= 250.0,
+            "the unknown methods are counted"
+        );
+        let after = resident_memory_mb();
+        println!("load: 1000 requests from 10 clients in {elapsed:?}; resident memory {before} MB → {after} MB");
+        if before > 0.0 {
+            assert!(
+                after - before < 32.0,
+                "memory grew from {before} to {after} MB"
+            );
+        }
+        assert!(elapsed < std::time::Duration::from_secs(30), "{elapsed:?}");
+    }
+
+    #[test]
+    fn drain_finishes_running_requests_then_refuses_new_ones() {
+        let (addr, srv) = live();
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")
+            .unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(line.contains("pong"));
+        assert_eq!(srv.drain(std::time::Duration::from_secs(2)), 0);
+        assert!(srv.is_draining());
+        // The open line connection is closed after its current request; a
+        // request sent in the meantime is refused with -32000.
+        let _ = stream.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n");
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => {}
+            Ok(_) => {
+                assert!(line.contains("-32000"), "{line}");
+                line.clear();
+                assert!(
+                    matches!(reader.read_line(&mut line), Ok(0) | Err(_)),
+                    "closed after it"
+                );
+            }
+        }
+        // A new connection is refused.
+        let mut fresh = TcpStream::connect(addr).unwrap();
+        let mut answer = String::new();
+        let _ = fresh.read_to_string(&mut answer);
+        assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
     }
 
     #[test]

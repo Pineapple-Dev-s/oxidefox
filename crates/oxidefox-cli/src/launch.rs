@@ -589,9 +589,51 @@ pub fn daemon_answers(port: u16) -> bool {
     BufReader::new(stream).read_line(&mut line).is_ok() && line.contains("pong")
 }
 
+/// Times the daemon is restarted after it stopped or panicked, before the
+/// launcher gives up (the browser keeps running without it).
+pub const DAEMON_RESTARTS: u32 = 5;
+
+/// Run `serve` again whenever it returns or panics, at most `restarts`
+/// more times, pausing a little longer each time; returns the restarts
+/// made. A panic inside the daemon thus never leaves the HUD without it.
+pub fn supervise(mut serve: impl FnMut() -> io::Result<()>, restarts: u32, pause: Duration) -> u32 {
+    let mut made = 0;
+    loop {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut serve));
+        if made >= restarts {
+            return made;
+        }
+        made += 1;
+        thread::sleep(pause * made);
+    }
+}
+
+/// The daemon served by this process: drained when dropped, so requests
+/// being answered finish before OxideFox exits.
+pub struct DaemonHandle(Server);
+
+impl DaemonHandle {
+    /// Stop taking requests and wait up to `timeout` for running ones.
+    pub fn drain(&self, timeout: Duration) -> usize {
+        self.0.drain(timeout)
+    }
+}
+
+impl Drop for DaemonHandle {
+    fn drop(&mut self) {
+        let _ = self.0.drain(Duration::from_secs(2));
+    }
+}
+
 /// Serve the daemon from a background thread of this process, with the
-/// launcher's `browser.*` methods when `host` is given.
-pub fn serve_in_background(port: u16, host: Option<Arc<dyn HostMethods>>) -> io::Result<()> {
+/// launcher's `browser.*` methods when `host` is given. The thread is
+/// supervised ([`supervise`]): if the daemon stops or panics, it is bound
+/// again on the same port.
+pub fn serve_in_background(
+    port: u16,
+    host: Option<Arc<dyn HostMethods>>,
+    vault_file: Option<PathBuf>,
+) -> io::Result<DaemonHandle> {
     let listener = bind_loopback(port)?;
     let mut server = Server::with_config(
         Arc::new(CapabilityRegistry::with_builtin_slots()),
@@ -603,12 +645,30 @@ pub fn serve_in_background(port: u16, host: Option<Arc<dyn HostMethods>>) -> io:
     if let Some(host) = host {
         server = server.with_host_methods(host);
     }
+    if let Some(path) = vault_file {
+        server = server.with_vault_file(path);
+    }
+    let handle = DaemonHandle(server.clone());
     thread::Builder::new()
         .name("oxidefox-daemon".into())
         .spawn(move || {
-            let _ = server.serve(listener);
+            let mut first = Some(listener);
+            supervise(
+                || {
+                    if server.is_draining() {
+                        return Ok(());
+                    }
+                    let listener = match first.take() {
+                        Some(listener) => listener,
+                        None => bind_loopback(port)?,
+                    };
+                    server.serve(listener)
+                },
+                DAEMON_RESTARTS,
+                Duration::from_millis(500),
+            );
         })?;
-    Ok(())
+    Ok(handle)
 }
 
 /// Whether a running Gecko holds the profile.
@@ -945,15 +1005,20 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         .with_agent_secret(agent_secret.clone()),
     );
 
-    // Daemon.
+    // Daemon: drained (running requests finish) when this function returns.
+    let mut _daemon: Option<DaemonHandle> = None;
     if options.daemon {
         if reused {
             log(&format!("daemon: reusing 127.0.0.1:{daemon_port}"));
         } else {
             let methods: Arc<dyn HostMethods> = host.clone();
-            serve_in_background(daemon_port, Some(methods)).map_err(|err| {
-                format!("could not serve the daemon on port {daemon_port}: {err}")
-            })?;
+            // The m09 vault's own entries are kept next to the settings.
+            let vault = config_file.with_file_name("vault.json");
+            _daemon = Some(
+                serve_in_background(daemon_port, Some(methods), Some(vault)).map_err(|err| {
+                    format!("could not serve the daemon on port {daemon_port}: {err}")
+                })?,
+            );
             log(&format!(
                 "daemon: 127.0.0.1:{daemon_port} (with browser.* settings methods)"
             ));
@@ -1365,6 +1430,37 @@ mod tests {
     }
 
     #[test]
+    fn a_panicking_daemon_is_restarted_a_bounded_number_of_times() {
+        let mut runs = 0;
+        let made = super::supervise(
+            || {
+                runs += 1;
+                if runs < 3 {
+                    panic!("simulated daemon crash");
+                }
+                Ok(())
+            },
+            super::DAEMON_RESTARTS,
+            std::time::Duration::from_millis(1),
+        );
+        assert_eq!(made, super::DAEMON_RESTARTS, "it keeps coming back");
+        assert_eq!(runs, super::DAEMON_RESTARTS + 1);
+        let mut calls = 0;
+        assert_eq!(
+            super::supervise(
+                || {
+                    calls += 1;
+                    Ok(())
+                },
+                0,
+                std::time::Duration::from_millis(1)
+            ),
+            0
+        );
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
     fn safe_mode_on_request() {
         let env = |value: &'static str| {
             move |name: &str| (name == super::SAFE_MODE_ENV).then(|| value.to_string())
@@ -1628,7 +1724,7 @@ mod tests {
             .unwrap()
             .port();
         assert!(!daemon_answers(port));
-        serve_in_background(port, None).unwrap();
+        let _daemon = serve_in_background(port, None, None).unwrap();
         assert!(daemon_answers(port));
     }
 }

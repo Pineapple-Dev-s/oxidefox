@@ -71,6 +71,7 @@ method takes none.
 | `-32700` | the message is not valid JSON or not a JSON-RPC request |
 | `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
 | `-32602` | invalid parameters (the message says which) |
+| `-32000` | the daemon is shutting down (OxideFox is closing): it finishes the requests it was answering and takes no new one |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
 | `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
 | `-32012` | the AI assistant has no provider or model yet, or may not use the stored API key (call `browser.ai.allow` after the user agreed) |
@@ -123,6 +124,10 @@ Key-like text in the page and password field values arrive as
 | `vault.upsert` | `{entry}` (an m02 `vaultEntry` works as is) | `{name, count, warnings}` |
 | `vault.remove` | `{name}` | `{removed, count}` |
 | `vault.search` | `{query, kind?, limit?, pinned?, recent?}` | ranked entries |
+
+Inside the launcher, saved and removed entries are kept between launches in
+`vault.json` next to `config.json` (a broken file is set aside as
+`vault.json.broken`); `oxidefox serve` keeps them in memory only.
 
 ### Browser (only when the daemon runs inside the launcher)
 

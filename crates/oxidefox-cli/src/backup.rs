@@ -486,6 +486,53 @@ pub fn restore(backup: &Path, profile: &Path) -> io::Result<u64> {
     Ok(bytes)
 }
 
+/// Bring back only the bookmarks of `backup`: its bookmark snapshots
+/// (`bookmarkbackups/*.jsonlz4`, written by Firefox every day) are copied
+/// into the profile's own `bookmarkbackups` folder under a recognisable
+/// name, so they appear in the Library (Import and Backup > Restore) next to
+/// the current ones. Nothing else of the profile is touched: history,
+/// passwords, cookies and tabs stay as they are, and the browser may keep
+/// running. Returns the copied file names (newest first).
+pub fn stage_bookmarks(backup: &Path, profile: &Path) -> io::Result<Vec<String>> {
+    if !backup.join(MANIFEST).is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not an OxideFox backup", backup.display()),
+        ));
+    }
+    let mut snapshots: Vec<String> = fs::read_dir(backup.join("bookmarkbackups"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.starts_with("bookmarks-") && n.ends_with(".jsonlz4"))
+                .collect()
+        })
+        .unwrap_or_default();
+    if snapshots.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{} holds no bookmark snapshot", backup.display()),
+        ));
+    }
+    // Firefox names them bookmarks-YYYY-MM-DD_<count>_<hash>.jsonlz4: the
+    // name order is the date order.
+    snapshots.sort_unstable_by(|a, b| b.cmp(a));
+    let target = profile.join("bookmarkbackups");
+    fs::create_dir_all(&target)?;
+    let mut copied = Vec::new();
+    for name in snapshots {
+        // Firefox lists every bookmarks-<date>… file and keeps the date
+        // in the name, so the copy keeps it (the hash is not checked).
+        let dest = target.join(&name);
+        if !dest.is_file() {
+            fs::copy(backup.join("bookmarkbackups").join(&name), &dest)?;
+        }
+        copied.push(name);
+    }
+    Ok(copied)
+}
+
 /// File (in the backups folder) holding an action requested while the
 /// browser runs, carried out by the launcher before the next engine start.
 const PENDING: &str = "pending.txt";
@@ -687,6 +734,43 @@ pub fn human_size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bookmark_snapshots_are_staged_alone() {
+        let root = std::env::temp_dir().join(format!("oxf-bm-stage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (b, p) = (root.join("backup"), root.join("profile"));
+        fs::create_dir_all(b.join("bookmarkbackups")).unwrap();
+        fs::create_dir_all(&p).unwrap();
+        assert!(
+            super::stage_bookmarks(&b, &p).is_err(),
+            "no manifest: refused"
+        );
+        fs::write(b.join(super::MANIFEST), "x").unwrap();
+        assert!(
+            super::stage_bookmarks(&b, &p).is_err(),
+            "no snapshot: refused"
+        );
+        fs::write(
+            b.join("bookmarkbackups/bookmarks-2026-11-01_12_abc.jsonlz4"),
+            "old",
+        )
+        .unwrap();
+        fs::write(
+            b.join("bookmarkbackups/bookmarks-2026-11-30_14_def.jsonlz4"),
+            "new",
+        )
+        .unwrap();
+        fs::write(b.join("places.sqlite"), "history").unwrap();
+        let names = super::stage_bookmarks(&b, &p).unwrap();
+        assert_eq!(names[0], "bookmarks-2026-11-30_14_def.jsonlz4");
+        assert_eq!(names.len(), 2);
+        assert!(p
+            .join("bookmarkbackups/bookmarks-2026-11-01_12_abc.jsonlz4")
+            .is_file());
+        assert!(!p.join("places.sqlite").exists(), "history is left alone");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     use super::*;
 
     #[test]

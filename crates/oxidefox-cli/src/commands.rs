@@ -1548,8 +1548,33 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
                 }
             }
         }
+        "bookmarks" => {
+            let Some(name) = positional.get(1) else {
+                return usage_error("oxidefox backup bookmarks <name> (see oxidefox backup list)");
+            };
+            let source = if Path::new(name).is_absolute() {
+                PathBuf::from(name)
+            } else {
+                dir.join(name)
+            };
+            match backup::stage_bookmarks(&source, &profile_dir) {
+                Ok(names) => {
+                    println!(
+                        "{} bookmark snapshot(s) of {name} added to the profile (newest: {}).",
+                        names.len(),
+                        names[0]
+                    );
+                    println!("In OxideFox: Bookmarks > Manage bookmarks (Ctrl+Shift+O) > Import and Backup > Restore, then pick that date. Only the bookmarks are replaced.");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         other => usage_error(&format!(
-            "unknown backup action '{other}' (list, now, restore <name>)"
+            "unknown backup action '{other}' (list, now, verify, restore <name>, bookmarks <name>)"
         )),
     }
 }

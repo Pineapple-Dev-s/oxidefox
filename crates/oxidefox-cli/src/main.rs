@@ -426,7 +426,7 @@ const USAGE: &[&str] = &[
     "                         (--audit: the sensitive calls instead: keys, protection, agents, updates)",
     "  oxidefox shortcuts [--desktop] [--remove]",
     "  oxidefox default-browser [--status] [--remove]",
-    "  oxidefox backup [list | now | verify [name] | restore <name>]   profile backups",
+    "  oxidefox backup [list | now | verify [name] | restore <name> | bookmarks <name>]   profile backups",
     "  oxidefox cache [size | clear]        weight of the rebuildable caches, or delete them",
     "  oxidefox memory [--json] [--watch]   memory used by the running browser (--watch: every 2 s until Ctrl+C)",
     "  oxidefox install [--desktop]         install this folder for the current user (no admin rights; /S also works)",

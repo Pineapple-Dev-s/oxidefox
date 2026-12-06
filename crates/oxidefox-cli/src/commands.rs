@@ -1806,6 +1806,47 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
 
 /// `oxidefox tor [<url>] [--status]`: hand a page (a `.onion` site, or any
 /// page to visit anonymously) to the official Tor Browser.
+/// `oxidefox agent-log [--limit N] [--json] [--clear]` — what AI agents did
+/// through OxideFox (the local `agent-log.jsonl`), newest first.
+pub fn cmd_agent_log(rest: &[String]) -> ExitCode {
+    use oxidefox_cli::agent_log;
+    let (flags, positional) = match parse_flags(rest, &["--json", "--clear"]) {
+        Ok(parsed) => parsed,
+        Err(err) => return usage_error(&err),
+    };
+    if !positional.is_empty() {
+        return usage_error("usage: oxidefox agent-log [--limit N] [--json] [--clear]");
+    }
+    let file = config_file(&flags);
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    if flag(&flags, "--clear").is_some() {
+        let removed = agent_log::clear(&dir);
+        println!("Agent log cleared ({removed} entries removed).");
+        return ExitCode::SUCCESS;
+    }
+    let limit = match flag(&flags, "--limit").map(|v| v.parse::<usize>()) {
+        None => agent_log::DEFAULT_LIMIT,
+        Some(Ok(n)) if n > 0 => n,
+        Some(_) => return usage_error("--limit takes a positive number"),
+    };
+    let entries = agent_log::read(&dir, limit);
+    if flag(&flags, "--json").is_some() {
+        println!("{}", Json::Array(entries));
+        return ExitCode::SUCCESS;
+    }
+    if entries.is_empty() {
+        println!(
+            "No agent action recorded ({}).",
+            dir.join(agent_log::FILE).display()
+        );
+        return ExitCode::SUCCESS;
+    }
+    for entry in &entries {
+        println!("{}", agent_log::line(entry));
+    }
+    ExitCode::SUCCESS
+}
+
 pub fn cmd_tor(rest: &[String]) -> ExitCode {
     use oxidefox_cli::tor;
     let status = rest.iter().any(|a| a == "--status");

@@ -392,10 +392,15 @@ export function boot(env = {}) {
 
     "pilot-tabs": async () => {
       const prompt = buildOptInPrompt({ tabId: 0, origin: win.location.origin, lang: win.navigator?.language, scope: { maxActions: 12, maxDepth: 6, expiresInMs: 60000 } });
+      const origin = win.location.origin;
+      // The local agent log (Settings > AI agent log); only a launcher-hosted
+      // daemon has it, so a refusal is ignored.
+      const log = (entry) => rpc("browser.agent.log", { entry: { agent: "hud", origin, ...entry } }).catch(() => null);
       return new Promise((resolve) => {
         const decide = async (action) => {
           if (action.params?.optIn !== true) {
             handle.close();
+            log({ action: "opt-in", status: "refused" });
             resolve({ ok: true, optIn: false });
             return;
           }
@@ -412,7 +417,13 @@ export function boot(env = {}) {
             return;
           }
           const json = JSON.stringify(result, null, 2);
-          handle.setBody(h(doc, "p", { class: "hint" }, `Compressed by ${via === "daemon" ? "the Rust daemon" : "the in-process slot"}.`), h(doc, "pre", {}, json));
+          const suspect = result?.injection?.suspected === true;
+          log({ action: "read-page", status: suspect ? "suspect" : "applied", reason: suspect ? "possible prompt injection" : undefined });
+          const fr = /^fr/i.test(String(win.navigator?.language ?? ""));
+          const warning = suspect
+            ? h(doc, "p", { class: "warn" }, fr ? "Cette page contient peut-être des instructions cachées pour les agents IA : relisez ce que l'agent propose avant de l'autoriser." : "This page may contain instructions hidden for AI agents: review what the agent proposes before allowing it.")
+            : null;
+          handle.setBody(...[warning].filter(Boolean), h(doc, "p", { class: "hint" }, `Compressed by ${via === "daemon" ? "the Rust daemon" : "the in-process slot"}.`), h(doc, "pre", {}, json));
           copyText(json).then((ok) => ok && ui.toast("Agent payload copied", "ok"));
           resolve({ ok: true, optIn: true, via });
         };

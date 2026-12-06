@@ -30,6 +30,21 @@ Out of scope:
 - Vulnerabilities in upstream Gecko / Firefox itself (report to Mozilla).
 - Vulnerabilities in third-party sites you browse.
 
+## Threat model
+
+What OxideFox defends against, and what it does not:
+
+| Threat | Defence | Limit |
+|---|---|---|
+| Trackers and ads | strict tracking protection, uBlock Origin at Maximum, GPC, partitioned storage | a site can still refuse to work without them; no blocker is undetectable |
+| A website driving the local daemon | loopback-only bind, `Host` and `Origin` checks | another local program can reach loopback ports |
+| Prompt injection against agents | m10 phrase scan, hidden-text count, mandatory confirmation | phrasing it does not know gets through; when in doubt, the user decides |
+| Secrets leaking to an agent | redaction of key-like text and password / `protected` fields | a secret in an unusual format can be missed |
+| Silent loss of protection | every weakening is reported and confirmed | a user who confirms gets the weaker setting |
+| Network observers | HTTPS-First, encrypted DNS (Quad9), ECH where offered | the IP address and the site's address are still visible; use a VPN or Tor Browser |
+| Tracking by IP | not handled by OxideFox | Tor Browser (a separate program) through the hand-off |
+| Malware downloads | Safe Browsing lists, a warning before opening programs | no antivirus inside the browser |
+
 ## Hardening posture
 
 - **Zero telemetry, zero studies, zero Pocket, zero ads** by policy.
@@ -44,7 +59,15 @@ Out of scope:
 - The Remote Debugging Protocol only listens when the launcher passes
   `--start-debugger-server <port>`, and only on loopback
   (`devtools.debugger.force-local`). It is
-  used once per launch to install the HUD.
+  used once per launch to install the HUD. The connection prompt is off
+  (`devtools.debugger.prompt-connection`), because the launcher connects
+  unattended; any local program could therefore connect to that port while
+  the browser runs. Run untrusted programs under another Windows account.
+- Extension signatures are not required (`xpinstall.signatures.required`
+  false, honoured by ESR and unbranded builds), so the unsigned HUD can be
+  installed. To keep that from becoming a door, `ExtensionSettings` only
+  allows installs from `addons.mozilla.org`, and `extensions.enabledScopes`
+  ignores add-ons dropped in the user's or the system's folders.
 - The HUD's privileged actions are bounded: "Nuke origin" refuses
   non-loopback origins; m10 tab automation only runs after an explicit,
   time-boxed opt-in; m01, m03 and m08 redact tokens, passwords and

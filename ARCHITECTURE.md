@@ -237,23 +237,60 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   no tab warming, no page thumbnails, no local AI engine or Firefox Suggest
   data, a back/forward cache of two pages, shorter undo lists, no process
   kept alive for closed sites, no link prefetching or speculative
-  connections, the refresh driver at the display's rate, and tabs unloaded
-  early when the system runs low on memory.
+  connections, the refresh driver at the display's rate, a fixed 256 MB disk
+  cache, session saves every 30 s, tabs restored only when shown (pinned
+  ones too), a 25-entry per-tab history, a 16 MB media memory cache and a
+  smaller history database.
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
-  no back/forward page cache, no background reader-mode parsing and a 256 MB
-  image cache.
+  no back/forward page cache, no background reader-mode parsing, no hover
+  thumbnails, Gecko's accessibility engine off (unless a screen reader asks
+  for it) and no interface animations.
 
-`tab_sleep` (`off`, `10m`, `30m` by default, `1h`, `4h`) makes the HUD
+`tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the
 pinned ones, those playing sound or those sharing the camera, microphone or
-screen. They reload on click.
+screen. They reload on click. With `off`, `browser.tabs.unloadOnLowMemory` is
+off too: no tab is ever unloaded behind the user's back, the memory savings
+come from the prefs above instead.
 
 The HUD itself costs almost nothing per tab: the background page registers a
 small loader (`content-loader.js`) that imports the HUD modules only on
 local dev servers or on first use (a shortcut, a menu, the Alt key), and in
 `extreme` only on local dev servers. The daemon is a single std-only process
 whose threads use small stacks; `health.status` reports its resident memory.
+
+## Protection
+
+The `privacy` level (`balanced`, `strict` by default, `paranoid`) selects the
+pref sets in `personalize.rs`: `base_prefs` (every level), `strict_prefs`
+and `paranoid_prefs` (applied last, so it wins). Global Privacy Control is
+always sent. The user's own `prefs` are written after all of them.
+
+uBlock Origin is installed by policy (`adblock`). Its configuration comes
+from **managed storage**: the launcher writes
+`3rdparty.Extensions["uBlock0@raymondhill.net"]` in the generated
+`policies.json` with `userSettings` (WebRTC local IP hidden, network held
+until the lists are loaded, no prefetching, hyperlink auditing or CSP
+reports, no cloud storage) and, with `blocker: max`, `toOverwrite.filterLists`
+(the default lists plus AdGuard, URL tracking, LAN intrusion, phishing,
+cookie notices, social widgets, annoyances and the regional list for the
+interface language). uBlock re-reads it at every start, so the lists
+cannot drift. Every list id is checked against a frozen copy of uBlock's
+catalog in the tests.
+
+Lowering protection is never silent: `config::weakened()` lists the keys
+below their default protection, and every surface that changes settings
+(CLI, settings page, presets) reports or asks before writing them.
+
+**Presets** (`config::PRESETS`: `daily`, `dev`, `paranoid`) are sets of
+values applied together by `oxidefox config preset` or `users new --preset`;
+the previous file is kept in `config.before-preset.json`.
+
+**Tor** is never built in: `tor.rs` finds the official Tor Browser
+(`OXIDEFOX_TOR_BROWSER`, then the usual install places) and hands it a URL
+as a separate process; `.onion` navigations and *Open link in Tor Browser*
+go there. OxideFox's own traffic never goes through Tor.
 
 ## Layer 4 — AI Coding Agents
 

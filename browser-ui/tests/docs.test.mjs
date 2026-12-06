@@ -57,3 +57,11 @@ test("no dead relative link in the documentation", async () => {
   }
   assert.deepEqual(dead, []);
 });
+
+test("the CHANGELOG has a section for the current version", async () => {
+  const cargo = await readFile(join(ROOT, "Cargo.toml"), "utf8");
+  const version = cargo.match(/^version = "([^"]+)"/m)[1];
+  const changelog = await readFile(join(ROOT, "CHANGELOG.md"), "utf8");
+  assert.match(changelog, /^## Unreleased$/m, "an Unreleased section collects the next changes");
+  assert.ok(changelog.includes(`\n## ${version}`), `a "## ${version}" section`);
+});

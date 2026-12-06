@@ -87,6 +87,9 @@ test("keys are redacted and typing one waits, in the HUD as in the daemon", asyn
   const prompt = buildConfirmPrompt({ tabId: 2, dispatched: [{ index: 0, type: "click", target: "n4", reason: "confirm_important" }], injection: { suspected: true, nodes: ["n1"], hidden: 1 } }, "fr");
   assert.equal(prompt.title, "Laisser l'agent faire ceci ?");
   assert.match(prompt.details.join("\n"), /n4 : clique[\s\S]*Texte suspect : n1 \(1 caché\)/);
+  const named = buildConfirmPrompt({ dispatched: [{ index: 1, type: "click", target: "n4", reason: "confirm_important" }], tree: [{ id: "n4", role: "button", name: "Delete repository" }], injection: { suspected: true, nodes: ["n2", "n4"] } });
+  assert.match(named.details[0], /^#1 click n4 button "Delete repository": /);
+  assert.match(named.details[1], /^Suspect text: n2, n4 button "Delete repository"\.$/);
   assert.equal(buildOptInPrompt({ lang: "fr-FR" }).actions[0].label, "Refuser");
   assert.equal(buildOptInPrompt({}).actions[0].label, "Deny");
 });

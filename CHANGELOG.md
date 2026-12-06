@@ -16,6 +16,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - Presets: `oxidefox config preset daily|dev|paranoid` (the previous settings are kept in `config.before-preset.json`) and `oxidefox users new <name> --preset <name>`, e.g. a `dev` profile beside the daily one.
 - Settings: a Tor Browser row (opens it, or its download page), the agent log, and search aliases (`pub`, `uBlock`, `VPN`, `pisteurs`, `RAM`… find the right row). `browser.tor.open` starts Tor Browser at most once a second. `oxidefox doctor` also reports Tor Browser.
 - Help: new *Search everywhere*, *Memory* and *AI* sections, every `@` engine and bang listed, the broken-site steps, why no blocker is undetectable, and the limits (memory, prompt injection, Tor) said plainly. Settings help for encrypted DNS behind a VPN, tab sleep (off by default) and Extreme memory.
+- `oxidefox agent-log [--limit N] [--json] [--clear]` shows or empties the agent log; a half-written last line (power cut) no longer swallows the next entry. The in-page Agent Tab Pilot records each opt-in, refusal and page read, warns on a page that may hide instructions for agents, and its confirmation prompt names each target and suspect node by role and visible name.
+- Guide: an *AI agents* chapter, presets, the dev profile and the full `@` list. Docs: threat model and the remote-debugging and unsigned-HUD trade-offs in SECURITY, uBlock managed storage, presets and Tor in ARCHITECTURE, m10 supervision fields in the API reference.
 - New [docs/PRIVACY.md](docs/PRIVACY.md): every connection the browser itself still makes, why, and how to turn it off.
 
 ## 0.8.0-preview.1

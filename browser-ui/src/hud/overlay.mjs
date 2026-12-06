@@ -39,6 +39,7 @@ input:focus, textarea:focus, select:focus { border-color: #ff4f00; }
 .swatch { width: 44px; height: 44px; border-radius: 8px; border: 1px solid #27272a; display: grid; align-items: end; font: 9px ui-monospace, monospace; padding: 2px; color: #fff; text-shadow: 0 1px 2px #000; }
 table { border-collapse: collapse; width: 100%; font-size: 12px; } td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #27272a; } th { color: #a1a1aa; font-weight: 500; }
 .pill { display: inline-block; font: 600 10.5px ui-monospace, monospace; padding: 1px 6px; border-radius: 999px; background: #27272a; }
+p.warn { border-left: 3px solid #ffb000; padding: 6px 10px; background: #ffb0001a; color: #fbbf24; } p.warn::before { content: "! "; font-weight: 700; }
 .pill.pass { background: #10b98133; color: #34d399; } .pill.fail { background: #ef444433; color: #f87171; } .pill.warn { background: #ffb00033; color: #fbbf24; }
 .score { font: 700 40px/1 ui-monospace, Menlo, monospace; }
 ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

@@ -82,13 +82,50 @@ pub fn append(dir: &Path, entry: &Json, now_ms: u64) -> Result<Json, String> {
     if fs::metadata(&path).map(|m| m.len()).unwrap_or(0) >= MAX_BYTES {
         fs::rename(&path, dir.join(PREVIOUS)).map_err(|e| format!("{}: {e}", path.display()))?;
     }
+    // A power cut can leave a half-written last line: start on a new line
+    // so the next entry is not glued to it ([`read`] skips the broken one).
+    let torn = match fs::read(&path) {
+        Ok(bytes) => bytes.last().is_some_and(|b| *b != b'\n'),
+        Err(_) => false,
+    };
+    let line = format!("{}{stored}\n", if torn { "\n" } else { "" });
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    writeln!(file, "{stored}").map_err(|e| format!("{}: {e}", path.display()))?;
+    // One write per entry, so concurrent writers never interleave halves.
+    file.write_all(line.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(stored)
+}
+
+/// One entry as a line for people: `YYYY-MM-DD HH:MM:SS  action  status
+/// target  origin  (reason)`, the empty fields left out.
+pub fn line(entry: &Json) -> String {
+    let text = |key: &str| match entry.get(key) {
+        Some(Json::String(s)) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    };
+    let time = match entry.get("time") {
+        Some(Json::Number(ms)) if *ms >= 0.0 => {
+            crate::resilience::timestamp(std::time::Duration::from_millis(*ms as u64))
+        }
+        _ => "?".into(),
+    };
+    let mut parts = vec![time];
+    parts.extend(
+        ["action", "status", "target", "origin", "agent"]
+            .iter()
+            .filter_map(|k| text(k)),
+    );
+    if let Some(Json::Number(n)) = entry.get("textLength") {
+        parts.push(format!("{n} chars typed"));
+    }
+    if let Some(reason) = text("reason") {
+        parts.push(format!("({reason})"));
+    }
+    parts.join("  ")
 }
 
 fn lines_of(path: PathBuf) -> Vec<Json> {
@@ -131,6 +168,37 @@ mod tests {
 
     fn entry(json: &str) -> Json {
         Json::parse(json).unwrap()
+    }
+
+    #[test]
+    fn a_torn_last_line_does_not_swallow_the_next_entry() {
+        let dir = temp("torn");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(FILE),
+            "{\"time\":1,\"action\":\"click\"}\n{\"time\":2,\"act",
+        )
+        .unwrap();
+        append(&dir, &entry(r#"{"action":"type","text":"abc"}"#), 3).unwrap();
+        let entries = read(&dir, 10);
+        assert_eq!(
+            entries.len(),
+            2,
+            "the broken line is skipped, the new one kept"
+        );
+        assert_eq!(entries[0]["time"], Json::Number(3.0));
+        assert_eq!(
+            line(&entries[0]),
+            "1970-01-01 00:00:00  type  3 chars typed"
+        );
+        let full = entry(
+            r#"{"time":86400000,"action":"click","status":"confirm_important","target":"n4","origin":"https://x.org","reason":"delete"}"#,
+        );
+        assert_eq!(
+            line(&full),
+            "1970-01-02 00:00:00  click  confirm_important  n4  https://x.org  (delete)"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

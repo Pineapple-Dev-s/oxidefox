@@ -165,6 +165,7 @@ oxidefox config import settings.json      # on the other computer; bad values ar
 oxidefox config diff                     # what differs from the defaults; lowered protections are marked
 oxidefox config preset daily             # or dev, paranoid (the previous settings are kept beside config.json)
 oxidefox users new Dev --preset dev      # a separate profile for development
+oxidefox agent-log                       # what AI agents did (local log; --clear empties it)
 oxidefox config reset
 ```
 

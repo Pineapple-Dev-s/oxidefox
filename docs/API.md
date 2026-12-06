@@ -90,6 +90,21 @@ method takes none.
 The 15 capabilities (`m01`–`m15`) are listed by `oxidefox-cli capabilities`
 and specified in [`docs/specs`](specs).
 
+#### Agent supervision (m10)
+
+`capability.execute` with `{"id": "m10", …}` returns, besides the compressed
+tree, the supervision fields agents must honour
+([full spec](specs/m10.md)):
+
+| Field | Meaning |
+|---|---|
+| `injection` | `{ suspected, nodes, count, hidden }` — names that read like instructions planted for agents; `hidden` counts those a person cannot see |
+| `dispatched[]` | each action `{ index, type, target, status: "applied" \| "rejected", reason? }`; the `reason` of a refusal includes `confirm_secret` (typing into a password / `protected` field, or key-like text), `confirm_important` (submit, pay, delete, send, publish, sign out…), `confirm_injection` (any action on a suspected page) |
+| `confirm` (param) | the indices of the actions the **user** approved; the agent never fills it on its own |
+
+Key-like text in the page and password field values arrive as
+`[redacted]`.
+
 ### Error feed (m03)
 
 | Method | Params | Result |

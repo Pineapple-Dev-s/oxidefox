@@ -320,3 +320,18 @@ test("the settings search finds the blocker, Tor-adjacent DNS and memory by ever
     assert.ok(matchesQuery(`${key} ${SEARCH_ALIASES[key]}`, word), `${word} → ${key}`);
   }
 });
+
+test("every value of a choice setting has a label in both languages", () => {
+  const rust = readFileSync(new URL("../../crates/oxidefox-cli/src/config.rs", import.meta.url), "utf8");
+  const values = (key) => {
+    const m = rust.match(new RegExp(`key: "${key}",\\s*values: "([^"]+)"`));
+    assert.ok(m, `${key} documented in config.rs`);
+    return m[1].split("|").map((v) => v.trim()).filter((v) => !v.includes("…") && !v.startsWith("#"));
+  };
+  assert.deepEqual(Object.keys(LABELS.fr.options), Object.keys(LABELS.en.options));
+  for (const key of ["privacy", "blocker", "memory", "tab_sleep", "clear_on_exit", "autoplay", "notifications", "theme", "density", "site_theme", "bookmarks_bar", "update_channel"]) {
+    for (const lang of ["fr", "en"]) {
+      assert.deepEqual(Object.keys(LABELS[lang].options[key]).sort(), values(key).sort(), `${lang}: ${key}`);
+    }
+  }
+});

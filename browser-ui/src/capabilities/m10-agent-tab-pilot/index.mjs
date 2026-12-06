@@ -854,15 +854,24 @@ export function buildConfirmPrompt(result, lang = "en") {
   const { nodes = [], hidden = 0 } = result.injection ?? {};
   // French puts a space before the colon.
   const colon = fr ? " :" : ":";
+  // Name the targets and suspects with their role and visible name when the
+  // compressed tree has them (hidden nodes are not in it: their id stays).
+  const byId = new Map((Array.isArray(result.tree) ? result.tree : []).map((n) => [n?.id, n]));
+  const quote = (s) => (fr ? `« ${s} »` : `"${s}"`);
+  const label = (id) => {
+    const node = byId.get(id);
+    const name = typeof node?.name === "string" ? node.name.slice(0, 60) : "";
+    return node ? `${id} ${node.role}${name ? ` ${quote(name)}` : ""}` : id;
+  };
   const hiddenText = hidden ? (fr ? ` (${hidden} caché${hidden > 1 ? "s" : ""})` : ` (${hidden} hidden)`) : "";
   const injection = result.injection?.suspected
-    ? [`${fr ? "Texte suspect" : "Suspect text"}${colon} ${nodes.join(", ")}${hiddenText}.`]
+    ? [`${fr ? "Texte suspect" : "Suspect text"}${colon} ${nodes.map(label).join(", ")}${hiddenText}.`]
     : [];
   return {
     kind: "m10.confirm",
     tabId: result.tabId ?? DEFAULT_TAB_ID,
     title: fr ? "Laisser l'agent faire ceci ?" : "Let the agent do this?",
-    details: [...waiting.map((d) => `#${d.index} ${d.type} ${d.target}${colon} ${why[d.reason]}.`), ...injection],
+    details: [...waiting.map((d) => `#${d.index} ${d.type} ${label(d.target)}${colon} ${why[d.reason]}.`), ...injection],
     defaultAction: "deny",
     actions: [
       { id: "deny", label: fr ? "Refuser" : "Deny" },

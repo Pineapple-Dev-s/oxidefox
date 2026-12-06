@@ -88,9 +88,14 @@ et un bouton « Rétablir ».
   domaines malveillants connus), effacement à la fermeture, uBlock Origin
   avec les listes *Maximum*. Si un site casse, rien n'est débloqué en
   silence : coupez vous-même son bouclier (icône à gauche de l'adresse).
-- **Recherche :** tapez `@gh`, `@mdn`, `@so`, `@crates`, `@npm`, `@wb`
-  (archives), `@marg` (petit web) ou `@onion` puis votre recherche dans la
-  barre d'adresse. Les liens `.onion` s'ouvrent dans le Tor Browser officiel,
+- **Recherche :** tapez un raccourci `@` puis votre recherche dans la barre
+  d'adresse : `@gh` (GitHub), `@ghi` (tickets GitHub), `@grep` (code),
+  `@mdn`, `@so`, `@crates`, `@std`, `@npm`, `@pypi`, `@py`, `@go`,
+  `@docker`, `@learn`, `@winget`, `@scoop`, `@choco`, `@caniuse`, `@rfc`,
+  `@osv` et `@cve` (failles), `@hf` (Hugging Face), `@arxiv`, `@hn`,
+  `@reddit`, `@wb` (archives), `@marg` (petit web), `@mojeek`, `@onion`…
+  la liste complète est dans l'aide (F1 > *Recherche partout*). La page de
+  démarrage comprend aussi les `!` : `!w Guadeloupe`, `rust traits !gh`. Les liens `.onion` s'ouvrent dans le Tor Browser officiel,
   à installer à part (`winget install --id TorProject.TorBrowser`) ;
   `oxidefox-cli tor --status` vérifie qu'il est trouvé.
 - **Onglets et outils :** dossier des téléchargements, fermeture par
@@ -104,6 +109,12 @@ et un bouton « Rétablir ».
 Les réglages s'exportent et s'importent (boutons en bas de la page) pour
 les reporter sur un autre PC.
 
+Pour tout régler d'un coup : `oxidefox-cli config preset daily` (usage
+quotidien), `dev` ou `paranoid` ; vos anciens réglages restent dans
+`config.before-preset.json`. `oxidefox-cli config diff` montre ce qui
+diffère des réglages par défaut. Baisser une protection n'est jamais
+silencieux : la page des réglages le signale et demande confirmation.
+
 ## 5. Plusieurs profils
 
 *Réglages > Système > Profils OxideFox* : créez « Travail », « Perso »… Chaque profil a
@@ -113,7 +124,28 @@ profil (pas le principal ni celui ouvert) : ses raccourcis disparaissent et
 ses données sont mises de côté dans `removed-profiles\` jusqu'à ce que vous
 supprimiez ce dossier.
 
-## 6. En cas de problème
+Un profil de développement à côté du profil quotidien (connecté à Google) :
+`oxidefox-cli users new Dev --preset dev`. Les cookies et connexions de l'un
+ne sont jamais vus par l'autre.
+
+## 6. Agents IA
+
+- Un agent ne lit une page qu'après votre accord (Alt+K > *Agent Tab
+  Pilot*), pour une durée et un nombre d'actions limités.
+- Il ne voit jamais la valeur des mots de passe ni les clés d'API affichées
+  dans la page : elles deviennent `[redacted]`.
+- Taper dans un champ secret, envoyer, payer, supprimer, publier, se
+  déconnecter, ou agir sur une page qui contient peut-être des instructions
+  cachées pour les IA (« injection de prompt ») : l'agent attend toujours
+  votre confirmation.
+- Le journal des agents (*Réglages > Journal des agents IA*, ou
+  `oxidefox-cli agent-log`) liste ce qu'ils ont fait, sur ce PC seulement ;
+  le texte tapé n'y est jamais écrit, seulement sa longueur.
+  `oxidefox-cli agent-log --clear` l'efface.
+- Limite : la détection d'injection repose sur des phrases connues (français,
+  anglais, espagnol, allemand, italien). En cas de doute, refusez.
+
+## 7. En cas de problème
 
 1. `oxidefox-cli doctor` vérifie le moteur (et son âge), le HUD, les réglages,
    les ports et l'espace disque, et dit quoi faire ; `oxidefox-cli doctor --fix`
@@ -138,7 +170,7 @@ Signalez un problème sur
 bouton *Copier le diagnostic* des Réglages (il ne contient aucune donnée
 personnelle).
 
-## 7. Limites connues
+## 8. Limites connues
 
 - Préversion : exécutables non signés (avertissement SmartScreen), testée
   surtout en intégration continue.

@@ -341,24 +341,7 @@ pub fn export(backup: &Path, file: &Path, settings: Option<&str>) -> Result<u64,
 /// checksums. Settings that came along are kept inside the backup as
 /// [`EXPORT_SETTINGS`]; nothing is applied to the current profile.
 pub fn import(file: &Path, dir: &Path) -> Result<Backup, String> {
-    let listing = crate::update::system_tool("tar")
-        .arg("-tf")
-        .arg(file)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("tar is needed to import a backup ({e})"))?;
-    if !listing.status.success() {
-        return Err(format!(
-            "{} is not an OxideFox backup export",
-            file.display()
-        ));
-    }
-    let names = String::from_utf8_lossy(&listing.stdout).into_owned();
-    if let Some(bad) = names.lines().find(|n| !safe_member(n)) {
-        return Err(format!(
-            "refused: the archive contains an unsafe path ({bad})"
-        ));
-    }
+    archive_members(file)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let partial = dir.join(format!(".import-{}.partial", std::process::id()));
     let _ = fs::remove_dir_all(&partial);
@@ -432,6 +415,189 @@ pub fn import(file: &Path, dir: &Path) -> Result<Backup, String> {
     let _ = fs::remove_dir_all(&partial);
     let found = list(dir).into_iter().find(|b| b.name == name);
     found.ok_or_else(|| format!("{} was imported but is not listed", path.display()))
+}
+
+/// Marker file at the top of a full-profile export.
+pub const FULL_MARKER: &str = "oxidefox-full-profile.txt";
+
+/// Profile entries a full export leaves out: caches and crash data Gecko
+/// rebuilds, and the lock files of a running engine.
+pub const FULL_SKIP: &[&str] = &[
+    "cache2",
+    "startupCache",
+    "shader-cache",
+    "thumbnails",
+    "safebrowsing",
+    "crashes",
+    "minidumps",
+    "saved-telemetry-pings",
+    "datareporting",
+    "parent.lock",
+    ".parentlock",
+    "lock",
+];
+
+/// The member names of an archive, each checked with [`safe_member`].
+fn archive_members(file: &Path) -> Result<Vec<String>, String> {
+    let listing = crate::update::system_tool("tar")
+        .arg("-tf")
+        .arg(file)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("tar is needed to import a backup ({e})"))?;
+    if !listing.status.success() {
+        return Err(format!(
+            "{} is not an OxideFox backup export",
+            file.display()
+        ));
+    }
+    let names: Vec<String> = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .map(|l| l.trim_start_matches("./").to_string())
+        .filter(|l| !l.is_empty() && l != ".")
+        .collect();
+    if let Some(bad) = names.iter().find(|n| !safe_member(n)) {
+        return Err(format!(
+            "refused: the archive contains an unsafe path ({bad})"
+        ));
+    }
+    Ok(names)
+}
+
+/// True when `file` is a full-profile export (made by [`export_full`]).
+pub fn is_full_export(file: &Path) -> Result<bool, String> {
+    Ok(archive_members(file)?.iter().any(|n| n == FULL_MARKER))
+}
+
+/// Pack the whole profile (everything but [`FULL_SKIP`]: extensions and
+/// their data, site storage, certificates, every setting) and the exported
+/// settings into one `.tar.gz`. The engine must be closed.
+pub fn export_full(profile: &Path, file: &Path, settings: Option<&str>) -> Result<u64, String> {
+    let (Some(parent), Some(name)) = (profile.parent(), profile.file_name()) else {
+        return Err(format!("{} is not a profile folder", profile.display()));
+    };
+    if !has_user_data(profile) {
+        return Err(format!("nothing to export in {}", profile.display()));
+    }
+    let side = std::env::temp_dir().join(format!(
+        "oxidefox-export-{}-{}",
+        std::process::id(),
+        now().as_nanos()
+    ));
+    fs::create_dir_all(&side).map_err(|e| e.to_string())?;
+    let marker = format!(
+        "OxideFox full profile export\ntaken {}\nversion {}\n",
+        now_secs(),
+        env!("CARGO_PKG_VERSION")
+    );
+    fs::write(side.join(FULL_MARKER), marker).map_err(|e| e.to_string())?;
+    let partial = file.with_extension("partial");
+    let mut command = crate::update::system_tool("tar");
+    command.arg("-czf").arg(&partial);
+    for skip in FULL_SKIP {
+        command.arg(format!("--exclude={skip}"));
+    }
+    command.arg("-C").arg(&side).arg(FULL_MARKER);
+    if let Some(text) = settings {
+        fs::write(side.join(EXPORT_SETTINGS), text).map_err(|e| e.to_string())?;
+        command.arg(EXPORT_SETTINGS);
+    }
+    command.arg("-C").arg(parent).arg(name);
+    let status = command.stdin(std::process::Stdio::null()).status();
+    let _ = fs::remove_dir_all(&side);
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(_) => {
+            let _ = fs::remove_file(&partial);
+            return Err(format!("tar could not write {}", file.display()));
+        }
+        Err(err) => return Err(format!("tar is needed to export a profile ({err})")),
+    }
+    fs::rename(&partial, file).map_err(|e| e.to_string())?;
+    fs::metadata(file)
+        .map(|m| m.len())
+        .map_err(|e| e.to_string())
+}
+
+/// Put the profile of a full export in place of `profile` (engine closed).
+/// The current profile is kept aside as `<profile>.before-import-<stamp>`
+/// (returned); settings that came along land next to the profile as
+/// `oxidefox-settings.imported.json`, not applied.
+pub fn import_full(file: &Path, profile: &Path) -> Result<Option<PathBuf>, String> {
+    let names = archive_members(file)?;
+    if !names.iter().any(|n| n == FULL_MARKER) {
+        return Err(format!("{} is not a full-profile export", file.display()));
+    }
+    let parent = profile.parent().ok_or("the profile has no parent folder")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let partial = parent.join(format!(".import-full-{}.partial", std::process::id()));
+    let _ = fs::remove_dir_all(&partial);
+    fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    let fail = |message: String| {
+        let _ = fs::remove_dir_all(&partial);
+        Err(message)
+    };
+    let status = crate::update::system_tool("tar")
+        .arg("-xf")
+        .arg(file)
+        .arg("-C")
+        .arg(&partial)
+        .stdin(std::process::Stdio::null())
+        .status();
+    if !matches!(status, Ok(s) if s.success()) {
+        return fail(format!("could not extract {}", file.display()));
+    }
+    if has_symlink(&partial) {
+        return fail("refused: the archive contains links".into());
+    }
+    let folders: Vec<PathBuf> = fs::read_dir(&partial)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect()
+        })
+        .unwrap_or_default();
+    let [source] = folders.as_slice() else {
+        return fail(format!(
+            "{} does not hold exactly one profile",
+            file.display()
+        ));
+    };
+    if !has_user_data(source) {
+        return fail("the profile in the archive holds no bookmarks, passwords or cookies".into());
+    }
+    let aside = if profile.exists() {
+        let stamp = resilience::timestamp(now())
+            .replace(' ', "_")
+            .replace(':', "");
+        let name = profile
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let aside = parent.join(format!("{name}.before-import-{stamp}"));
+        if let Err(err) = fs::rename(profile, &aside) {
+            return fail(format!("could not set the current profile aside ({err})"));
+        }
+        Some(aside)
+    } else {
+        None
+    };
+    if let Err(err) = fs::rename(source, profile) {
+        if let Some(aside) = &aside {
+            let _ = fs::rename(aside, profile);
+        }
+        return fail(format!(
+            "could not put the imported profile in place ({err})"
+        ));
+    }
+    let settings = partial.join(EXPORT_SETTINGS);
+    if settings.is_file() {
+        let _ = fs::rename(&settings, parent.join("oxidefox-settings.imported.json"));
+    }
+    let _ = fs::remove_dir_all(&partial);
+    Ok(aside)
 }
 
 /// Total size of the backups in `dir`, in bytes.
@@ -1123,6 +1289,64 @@ mod tests {
         fs::write(root.join("garbage.tar.gz"), "not an archive").unwrap();
         assert!(import(&root.join("garbage.tar.gz"), &other).is_err());
         assert_eq!(list(&other).len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_full_profile_moves_without_caches_and_the_old_one_is_kept_aside() {
+        let root = temp_dir("full");
+        let profile = root.join("a").join("profile");
+        fs::create_dir_all(profile.join("cache2/entries")).unwrap();
+        fs::create_dir_all(profile.join("extensions")).unwrap();
+        fs::create_dir_all(profile.join("storage/default/https+++example.org")).unwrap();
+        fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
+        fs::write(profile.join("cache2/entries/x"), "cache").unwrap();
+        fs::write(profile.join("extensions/addon.xpi"), "addon").unwrap();
+        fs::write(
+            profile.join("storage/default/https+++example.org/ls"),
+            "site",
+        )
+        .unwrap();
+        fs::write(profile.join("parent.lock"), "").unwrap();
+        let file = root.join("full.tar.gz");
+        assert!(export_full(&profile, &file, Some("{}")).unwrap() > 0);
+        assert!(is_full_export(&file).unwrap());
+
+        let target = root.join("b").join("profile");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("places.sqlite"), "old pc").unwrap();
+        let aside = import_full(&file, &target).unwrap().unwrap();
+        assert_eq!(
+            fs::read_to_string(aside.join("places.sqlite")).unwrap(),
+            "old pc"
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("places.sqlite")).unwrap(),
+            "bookmarks"
+        );
+        assert!(
+            target.join("extensions/addon.xpi").is_file(),
+            "extensions travel"
+        );
+        assert!(
+            target
+                .join("storage/default/https+++example.org/ls")
+                .is_file(),
+            "site data travels"
+        );
+        assert!(!target.join("cache2").exists(), "caches stay behind");
+        assert!(!target.join("parent.lock").exists());
+        assert!(root.join("b/oxidefox-settings.imported.json").is_file());
+        assert!(is_full_export(&file).is_ok());
+
+        // A backup export is not a full export, and the other way round.
+        let dir = root.join("backups");
+        let taken = create_keeping(&target, &dir, "x", 2).unwrap();
+        let small = root.join("small.tar.gz");
+        export(&taken.path, &small, None).unwrap();
+        assert!(!is_full_export(&small).unwrap());
+        assert!(import_full(&small, &target).is_err());
+        assert!(import(&file, &root.join("other")).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 

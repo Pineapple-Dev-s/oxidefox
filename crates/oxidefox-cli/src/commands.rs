@@ -1425,7 +1425,7 @@ pub fn cmd_default_browser(rest: &[String]) -> ExitCode {
 /// `oxidefox backup [list | now | restore <name>] [--profile <dir>]` —
 /// profile backups (bookmarks, history, passwords, cookies, session).
 pub fn cmd_backup(rest: &[String]) -> ExitCode {
-    let (flags, positional) = match parse_flags(rest, &["--json"]) {
+    let (flags, positional) = match parse_flags(rest, &["--json", "--full"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -1594,6 +1594,32 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
                 }
             }
         }
+        "export" if flag(&flags, "--full").is_some() => {
+            if launch::profile_locked(&profile_dir) {
+                eprintln!("oxidefox backup: OxideFox is running; close it first so the databases are consistent");
+                return ExitCode::FAILURE;
+            }
+            let file = positional
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("oxidefox-profile.tar.gz"));
+            let settings = config::export_document(&config::load(&config_file(&flags)).config);
+            match backup::export_full(&profile_dir, &file, Some(&settings)) {
+                Ok(bytes) => {
+                    println!(
+                        "exported the whole profile to {} ({}, compressed, with the settings; caches left out)",
+                        file.display(),
+                        backup::human_size(bytes)
+                    );
+                    println!("On the other PC (OxideFox closed): oxidefox backup import {}", file.display());
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("oxidefox backup: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "export" => {
             let Some(name) = positional.get(1) else {
                 return usage_error("oxidefox backup export <name|latest> [file] (see oxidefox backup list)");
@@ -1642,6 +1668,35 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
             let Some(file) = positional.get(1) else {
                 return usage_error("oxidefox backup import <file>");
             };
+            if matches!(backup::is_full_export(Path::new(file)), Ok(true)) {
+                if launch::profile_locked(&profile_dir) {
+                    eprintln!("oxidefox backup: OxideFox is running; close it first");
+                    return ExitCode::FAILURE;
+                }
+                return match backup::import_full(Path::new(file), &profile_dir) {
+                    Ok(aside) => {
+                        println!("the profile of {file} is now in {}", profile_dir.display());
+                        if let Some(aside) = aside {
+                            println!("the previous profile is kept in {}", aside.display());
+                        }
+                        let settings = profile_dir
+                            .parent()
+                            .map(|p| p.join("oxidefox-settings.imported.json"))
+                            .filter(|p| p.is_file());
+                        if let Some(settings) = settings {
+                            println!(
+                                "Settings of the other PC, to apply if you want them: oxidefox config import {}",
+                                settings.display()
+                            );
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(err) => {
+                        eprintln!("oxidefox backup: {err}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             match backup::import(Path::new(file), &dir) {
                 Ok(b) => {
                     println!(
@@ -1666,7 +1721,7 @@ pub fn cmd_backup(rest: &[String]) -> ExitCode {
             }
         }
         other => usage_error(&format!(
-            "unknown backup action '{other}' (list, now, verify, restore <name>, bookmarks <name>, export <name> [file], import <file>)"
+            "unknown backup action '{other}' (list, now, verify, restore <name>, bookmarks <name>, export <name> [file], export --full [file], import <file>)"
         )),
     }
 }

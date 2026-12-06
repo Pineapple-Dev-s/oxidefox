@@ -144,6 +144,9 @@ et un bouton « Rétablir ».
   latest` crée un seul fichier compressé (`.tar.gz`, réglages compris) ; sur
   l'autre PC, `oxidefox-cli backup import <fichier>` le vérifie et l'ajoute
   aux sauvegardes, puis `oxidefox-cli backup restore <nom>` (OxideFox fermé).
+  Pour tout emporter (extensions, données des sites) : `backup export --full`,
+  puis `backup import` du fichier sur l'autre PC ; l'ancien profil y est
+  gardé de côté.
 
 Les réglages s'exportent et s'importent (boutons en bas de la page) pour
 les reporter sur un autre PC.

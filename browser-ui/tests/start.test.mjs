@@ -485,3 +485,46 @@ test("search suggestions come from this computer, without duplicates", () => {
   const many = Array.from({ length: 20 }, (_, i) => ({ title: `t${i}`, url: `https://e.example/${i}` }));
   assert.equal(searchSuggestions("example", [], many).length, MAX_SUGGESTIONS);
 });
+
+test("pinned sites file into folders, grouped where the first one was", async () => {
+  const { setPinFolder, groupTiles, cleanFolder, mergeTiles } = await import("../src/hud/start-model.mjs");
+  assert.equal(cleanFolder("  Dev   tools  "), "Dev tools");
+  assert.equal(cleanFolder(42), "");
+  assert.equal(cleanFolder("x".repeat(40)).length, 24);
+  let pins = [
+    { url: "https://github.com/", title: "GitHub" },
+    { url: "https://lemonde.fr/", title: "Le Monde" },
+    { url: "https://docs.rs/", title: "docs.rs" },
+  ];
+  pins = setPinFolder(pins, "https://github.com/", "Dev");
+  pins = setPinFolder(pins, "https://docs.rs/", "dev");
+  assert.equal(pins[0].folder, "Dev");
+  const list = mergeTiles(pins, [{ url: "https://example.org/", title: "Example" }]);
+  const grouped = groupTiles(list);
+  assert.equal(grouped.length, 3, "folder, Le Monde, Example");
+  assert.equal(grouped[0].folder, "Dev");
+  assert.deepEqual(grouped[0].tiles.map((t) => t.title), ["GitHub", "docs.rs"]);
+  assert.equal(grouped[1].title, "Le Monde");
+  pins = setPinFolder(pins, "https://github.com/", "");
+  assert.equal("folder" in pins[0], false, "an empty name takes the pin out");
+});
+
+test("the start-page layout exports and imports safely", async () => {
+  const { layoutFile, readLayout, LAYOUT_FORMAT } = await import("../src/hud/start-model.mjs");
+  const file = layoutFile(
+    { pins: [{ url: "https://github.com/", title: "GitHub", folder: "Dev" }, { url: "javascript:alert(1)", title: "bad" }], hidden: ["example.org", "<script>"], look: { background: "ocean", tileSize: "large" } },
+    new Date("2026-12-02T10:00:00Z"),
+  );
+  assert.equal(file.format, LAYOUT_FORMAT);
+  assert.equal(file.exported, "2026-12-02T10:00:00.000Z");
+  assert.deepEqual(file.pins, [{ url: "https://github.com/", title: "GitHub", folder: "Dev" }]);
+  assert.deepEqual(file.hidden, ["example.org"]);
+  assert.equal("notes" in file, false);
+  const back = readLayout(JSON.stringify(file));
+  assert.equal(back.ok, true);
+  assert.equal(back.layout.look.background, "ocean");
+  assert.equal(back.layout.look.tileSize, "large");
+  assert.equal(readLayout("{").ok, false);
+  assert.equal(readLayout(JSON.stringify({ format: "other" })).ok, false);
+  assert.match(readLayout(JSON.stringify({ format: LAYOUT_FORMAT, version: 9 })).reason, /version 9/);
+});

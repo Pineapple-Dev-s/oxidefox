@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets, searchSuggestions } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets, searchSuggestions } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -96,8 +96,33 @@ async function paintSites(s) {
     });
     return b;
   };
-  ol.replaceChildren(
-    ...list.map((t) => {
+  // An inline field renames the folder of a pinned site (Enter saves,
+  // Escape cancels; empty takes it out of its folder).
+  const folderField = (li, t) => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "folder-field";
+    input.value = t.folder ?? "";
+    input.placeholder = s.askFolder.replace(/\s*:$/, "");
+    input.setAttribute("aria-label", s.moveToFolder);
+    input.maxLength = 24;
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      if (save) await api.storage.local.set({ [START_KEYS.pins]: setPinFolder(pins, t.url, input.value) });
+      paintSites(s);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") finish(true);
+      else if (event.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+    li.replaceChildren(input);
+    input.focus();
+    input.select();
+  };
+  const tileItem = (t) => {
       const li = document.createElement("li");
       const a = document.createElement("a");
       a.href = t.url;
@@ -129,6 +154,19 @@ async function paintSites(s) {
             await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, { url: t.url, title: t.title }) });
           }),
         );
+      } else {
+        const folder = document.createElement("button");
+        folder.type = "button";
+        folder.className = "tile-action folder";
+        folder.title = s.moveToFolder;
+        folder.setAttribute("aria-label", s.moveToFolder);
+        folder.textContent = "▤";
+        folder.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          folderField(li, t);
+        });
+        li.append(folder);
       }
       li.append(
         button("tile-action remove", s.unpin, "×", async () => {
@@ -140,8 +178,52 @@ async function paintSites(s) {
         }),
       );
       return li;
-    }),
-  );
+  };
+  // Folders of pinned sites open in place; which ones are open is kept for
+  // the life of the page.
+  const expanded = (paintSites.expanded ??= new Set());
+  const items = [];
+  for (const entry of groupTiles(list)) {
+    if (!("tiles" in entry)) {
+      items.push(tileItem(entry));
+      continue;
+    }
+    const li = document.createElement("li");
+    li.className = "folder";
+    const open = expanded.has(entry.folder);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "folder-tile";
+    toggle.dataset.folder = entry.folder;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.title = entry.tiles.map((t) => t.title).join("\n");
+    const sign = document.createElement("span");
+    sign.className = "letter";
+    sign.textContent = open ? "▾" : "▸";
+    const name = document.createElement("span");
+    name.className = "title";
+    name.textContent = entry.folder;
+    const count = document.createElement("small");
+    count.className = "count";
+    count.textContent = s.folderSites(entry.tiles.length);
+    toggle.append(sign, name, count);
+    toggle.addEventListener("click", () => {
+      if (open) expanded.delete(entry.folder);
+      else expanded.add(entry.folder);
+      // Keep the keyboard focus on the folder after the repaint.
+      paintSites(s).then(() => [...document.querySelectorAll("#sites .folder-tile")].find((b) => b.dataset.folder === entry.folder)?.focus());
+    });
+    li.append(toggle);
+    items.push(li);
+    if (open) {
+      for (const t of entry.tiles) {
+        const inner = tileItem(t);
+        inner.classList.add("in-folder");
+        items.push(inner);
+      }
+    }
+  }
+  ol.replaceChildren(...items);
   const add = document.createElement("li");
   add.className = "add";
   const plus = document.createElement("button");
@@ -173,6 +255,8 @@ async function paintSites(s) {
     url.inputMode = "url";
     url.spellcheck = false;
     const title = field(s.askTitle, "", "text");
+    const folderName = field(s.askFolder, "", "text");
+    folderName.maxLength = 24;
     const error = document.createElement("small");
     error.className = "add-error";
     error.setAttribute("role", "alert");
@@ -195,13 +279,14 @@ async function paintSites(s) {
         url.focus();
         return;
       }
-      await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, pin) });
+      const folder = cleanFolder(folderName.value);
+      await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, folder ? { ...pin, folder } : pin) });
       paintSites(s);
     });
     const actions = document.createElement("div");
     actions.className = "add-actions";
     actions.append(ok, cancel);
-    form.append(url, title, error, actions);
+    form.append(url, title, folderName, error, actions);
     plus.replaceWith(form);
     url.focus();
     url.select();
@@ -403,6 +488,16 @@ async function main() {
     location.href = api.runtime.getURL("pages/sync-wall.html");
   });
   $("open-private").addEventListener("click", () => api?.windows?.create?.({ incognito: true }));
+  // Firefox's import assistant (Chrome, Edge, Brave, Opera, Safari, a file)
+  // lives in its own preferences, which only the launcher may open.
+  $("import-bookmarks").textContent = s.importBookmarks;
+  $("import-bookmarks").addEventListener("click", async () => {
+    const reply = await api.runtime.sendMessage({ type: MSG.RPC, method: "browser.page.open", params: { page: "import" } }).catch(() => null);
+    if (!reply?.ok || reply.via !== "daemon") {
+      $("settings-help").textContent = s.settingsHelp;
+      $("settings-help").hidden = false;
+    }
+  });
   $("open-settings").addEventListener("click", () => {
     if (api?.runtime?.openOptionsPage) api.runtime.openOptionsPage();
     else {
@@ -782,6 +877,36 @@ async function setupLook(s) {
     $(id).addEventListener("change", () => save({ ...look, [key]: $(id).checked }));
   }
   $("look-reset").addEventListener("click", () => save({}));
+  // The layout as a file, for another profile or PC.
+  $("look-layout-title").textContent = s.layout;
+  $("layout-export").textContent = s.exportLayout;
+  $("layout-import").textContent = s.importLayout;
+  $("layout-hint").textContent = s.layoutHint;
+  $("layout-export").addEventListener("click", async () => {
+    const file = layoutFile({ pins: await readStore(START_KEYS.pins, []), hidden: await readStore(START_KEYS.hidden, []), look });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `oxidefox-start-${file.exported.slice(0, 10)}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  });
+  $("layout-file").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const read = readLayout(await file.text().catch(() => ""));
+    $("layout-error").hidden = read.ok;
+    if (!read.ok) {
+      $("layout-error").textContent = s.layoutBad(read.reason);
+      return;
+    }
+    await api.storage.local.set({ [START_KEYS.pins]: read.layout.pins, [START_KEYS.hidden]: read.layout.hidden }).catch(() => {});
+    await save(read.layout.look);
+    paintSites(s);
+  });
   $("customize").addEventListener("click", () => dialog.showModal());
   // A click on the backdrop closes the panel.
   dialog.addEventListener("click", (event) => {

@@ -898,3 +898,74 @@ html:root.on-photo {
   grid-template-columns: 1fr;
   gap: 4px;
 }
+
+/* ---- Folders of pinned sites ---- */
+.tiles .folder-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ox-accent) 45%, var(--ox-hairline));
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tiles .folder-tile:hover,
+.tiles .folder-tile:focus-visible {
+  border-color: var(--ox-accent);
+  outline: none;
+}
+
+.tiles .folder-tile[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ox-accent) 14%, var(--ox-carbon));
+}
+
+.tiles .folder-tile .count {
+  margin-inline-start: auto;
+  color: var(--ox-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tiles li.in-folder > a {
+  border-style: dashed;
+}
+
+.tile-action.folder {
+  right: 17px;
+}
+
+.tiles .folder-field {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* Keyboard users reach a tile's actions as soon as the tile has focus. */
+.tiles li:focus-within .tile-action {
+  opacity: 1;
+}
+
+/* ---- Layout export / import ---- */
+.look .layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.look .layout-row .hint {
+  flex-basis: 100%;
+  margin: 0;
+}

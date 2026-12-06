@@ -52,6 +52,7 @@
           <button type="button" id="open-wall"></button>
           <button type="button" id="open-private"></button>
           <button type="button" id="open-settings"></button>
+          <button type="button" id="import-bookmarks"></button>
         </div>
         <p class="hint"><span id="keys"></span> · <button type="button" id="open-keys" class="link" aria-haspopup="dialog"></button></p>
         <p id="settings-help" class="hint" hidden></p>
@@ -81,6 +82,13 @@
         <label class="check"><input type="checkbox" id="look-hour" /> <span id="look-hour-text"></span></label>
         <label class="check"><input type="checkbox" id="look-list" /> <span id="look-list-text"></span></label>
         <label class="check size-row"><span id="look-tiles-text"></span> <select id="look-tiles"></select></label>
+        <h3 id="look-layout-title"></h3>
+        <div class="layout-row">
+          <button type="button" id="layout-export" class="link"></button>
+          <label class="file"><input id="layout-file" type="file" accept="application/json,.json" /><span id="layout-import"></span></label>
+          <p id="layout-hint" class="hint"></p>
+          <p id="layout-error" class="hint error" role="alert" hidden></p>
+        </div>
         <footer>
           <button type="button" id="look-reset" class="link"></button>
           <button type="submit" id="look-done" class="primary"></button>

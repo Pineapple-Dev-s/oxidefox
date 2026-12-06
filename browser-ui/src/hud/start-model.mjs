@@ -373,7 +373,16 @@ export const STRINGS = Object.freeze({
     unpin: "Retirer",
     askUrl: "Adresse du site à épingler :",
     askTitle: "Nom affiché (facultatif) :",
+    askFolder: "Dossier (facultatif) :",
     badUrl: "Adresse invalide.",
+    moveToFolder: "Ranger dans un dossier",
+    folderSites: (n) => `${n} site${n > 1 ? "s" : ""}`,
+    layout: "Disposition",
+    exportLayout: "Exporter",
+    importLayout: "Importer…",
+    layoutHint: "Sites épinglés, dossiers et apparence, pour un autre profil ou un autre PC (sans vos notes ni vos recherches).",
+    layoutBad: (why) => `Fichier refusé : ${why}.`,
+    importBookmarks: "Importer les favoris d'un autre navigateur",
   },
   en: {
     morning: "Good morning",
@@ -458,7 +467,16 @@ export const STRINGS = Object.freeze({
     unpin: "Remove",
     askUrl: "Address of the site to pin:",
     askTitle: "Display name (optional):",
+    askFolder: "Folder (optional):",
     badUrl: "Invalid address.",
+    moveToFolder: "Put in a folder",
+    folderSites: (n) => `${n} site${n > 1 ? "s" : ""}`,
+    layout: "Layout",
+    exportLayout: "Export",
+    importLayout: "Import…",
+    layoutHint: "Pinned sites, folders and look, for another profile or PC (without your notes or searches).",
+    layoutBad: (why) => `File refused: ${why}.`,
+    importBookmarks: "Import bookmarks from another browser",
   },
 });
 
@@ -690,7 +708,8 @@ export function tiles(sites, limit = 8) {
     seen.add(url.host);
     const host = url.host.replace(/^www\./, "");
     const favicon = typeof site.favicon === "string" && /^(data:image\/|https:)/.test(site.favicon) ? site.favicon : null;
-    out.push({ url: url.href, title: String(site.title || host).slice(0, 60), host, favicon });
+    const folder = cleanFolder(site.folder);
+    out.push({ url: url.href, title: String(site.title || host).slice(0, 60), host, favicon, ...(folder ? { folder } : {}) });
     if (out.length >= limit) break;
   }
   return out;
@@ -921,7 +940,108 @@ export function cleanNote(text) {
 }
 
 /** Most pinned sites kept. */
-export const MAX_PINS = 12;
+export const MAX_PINS = 24;
+
+/** Longest folder name of a pinned site. */
+export const MAX_FOLDER_CHARS = 24;
+
+/**
+ * A folder name as stored: trimmed, single spaces, at most
+ * {@link MAX_FOLDER_CHARS} characters; `""` for none.
+ * @param {unknown} name
+ * @returns {string}
+ */
+export function cleanFolder(name) {
+  return typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, MAX_FOLDER_CHARS) : "";
+}
+
+/**
+ * Put the pin for `url` in `folder` (`""` takes it out of any folder).
+ * @param {Array<{url: string, title: string, folder?: string}>} pins
+ * @param {string} url
+ * @param {string} folder
+ */
+export function setPinFolder(pins, url, folder) {
+  const name = cleanFolder(folder);
+  return (Array.isArray(pins) ? pins : []).map((p) => {
+    if (p.url !== url) return p;
+    const { folder: _old, ...rest } = p;
+    return name ? { ...rest, folder: name } : rest;
+  });
+}
+
+/**
+ * Group the tiles of pinned sites by folder: a folder takes the place of its
+ * first site and holds every site filed in it; other tiles stay as they are.
+ * @template {{ pinned?: boolean, folder?: string }} T
+ * @param {T[]} list
+ * @returns {Array<T | { folder: string, tiles: T[] }>}
+ */
+export function groupTiles(list) {
+  const out = [];
+  const folders = new Map();
+  for (const tile of Array.isArray(list) ? list : []) {
+    const name = tile.pinned ? cleanFolder(tile.folder) : "";
+    if (!name) {
+      out.push(tile);
+      continue;
+    }
+    let group = folders.get(name.toLowerCase());
+    if (!group) {
+      group = { folder: name, tiles: [] };
+      folders.set(name.toLowerCase(), group);
+      out.push(group);
+    }
+    group.tiles.push(tile);
+  }
+  return out;
+}
+
+/** The `format` of an exported start-page layout file. */
+export const LAYOUT_FORMAT = "oxidefox-start-layout";
+
+/**
+ * The start-page layout as a file another profile or PC can import: pinned
+ * sites (with their folders), hidden sites and the look (background,
+ * sections, tile size). Notes and searches are personal and stay out.
+ * @param {{ pins?: unknown, hidden?: unknown, look?: unknown }} state
+ * @param {Date} [now]
+ */
+export function layoutFile(state, now = new Date()) {
+  const layout = readLayoutObject({ format: LAYOUT_FORMAT, version: 1, ...state });
+  return { format: LAYOUT_FORMAT, version: 1, exported: now.toISOString(), ...(layout.ok ? layout.layout : { pins: [], hidden: [], look: normalizeLook(null) }) };
+}
+
+/**
+ * Read an exported layout (the text of the file). Every part is checked:
+ * pins must be web addresses, hidden entries host names, the look is
+ * normalised; anything else is dropped.
+ * @param {string} text
+ * @returns {{ ok: true, layout: { pins: Array<{url: string, title: string, folder?: string}>, hidden: string[], look: ReturnType<typeof normalizeLook> } } | { ok: false, reason: string }}
+ */
+export function readLayout(text) {
+  let raw;
+  try {
+    raw = JSON.parse(String(text ?? ""));
+  } catch {
+    return { ok: false, reason: "not a JSON file" };
+  }
+  return readLayoutObject(raw);
+}
+
+function readLayoutObject(raw) {
+  if (!raw || typeof raw !== "object" || raw.format !== LAYOUT_FORMAT) return { ok: false, reason: "not an OxideFox start-page layout" };
+  if (raw.version !== 1) return { ok: false, reason: `layout version ${raw.version} is not supported` };
+  let pins = [];
+  for (const p of Array.isArray(raw.pins) ? raw.pins : []) {
+    const pin = makePin(p?.url, p?.title);
+    if (!pin) continue;
+    const folder = cleanFolder(p?.folder);
+    pins = addPin(pins, folder ? { ...pin, folder } : pin);
+  }
+  const hidden = [...new Set((Array.isArray(raw.hidden) ? raw.hidden : []).filter((h) => typeof h === "string" && /^[a-z0-9.-]+(:\d+)?$/i.test(h)))].slice(-200);
+  return { ok: true, layout: { pins, hidden, look: normalizeLook(raw.look) } };
+}
 
 /**
  * A pin from what the user typed: `example.org` → `https://example.org/`.

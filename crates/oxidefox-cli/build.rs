@@ -20,8 +20,8 @@ fn main() {
     println!("cargo:rerun-if-changed={}", ico_path.display());
     println!("cargo:rerun-if-changed=build.rs");
 
-    let windows = env::var("CARGO_CFG_TARGET_OS").map_or(false, |os| os == "windows");
-    let msvc = env::var("CARGO_CFG_TARGET_ENV").map_or(false, |e| e == "msvc");
+    let windows = env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
+    let msvc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc");
     if !(windows && msvc) {
         return;
     }

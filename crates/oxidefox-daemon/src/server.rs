@@ -1151,9 +1151,9 @@ fn handle_http(
         return respond(&mut stream, "400 Bad Request", "malformed request head");
     };
     let origin = head.header("origin").map(str::to_string);
-    let from_extension = origin.as_deref().map_or(false, |o| {
-        o.starts_with("moz-extension://") || o.starts_with("chrome-extension://")
-    });
+    let from_extension = origin
+        .as_deref()
+        .is_some_and(|o| o.starts_with("moz-extension://") || o.starts_with("chrome-extension://"));
 
     if from_extension && !server.extension_allowed(origin.as_deref().unwrap_or("")) {
         return respond(
@@ -1217,7 +1217,7 @@ fn handle_http(
     }
 
     // Plain HTTP: same Host/Origin guard as WebSocket upgrades.
-    if !head.header("host").map_or(false, ws::is_loopback_host) {
+    if !head.header("host").is_some_and(ws::is_loopback_host) {
         return respond(
             &mut stream,
             "421 Misdirected Request",

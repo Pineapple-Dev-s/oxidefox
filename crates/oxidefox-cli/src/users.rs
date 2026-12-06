@@ -330,7 +330,7 @@ pub fn remove(
     else {
         return Err(format!("no profile named {name}"));
     };
-    if current.map_or(false, |c| c.eq_ignore_ascii_case(&name)) {
+    if current.is_some_and(|c| c.eq_ignore_ascii_case(&name)) {
         return Err(format!(
             "{name} is the profile in use: open another one to remove it"
         ));

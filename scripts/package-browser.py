@@ -176,6 +176,36 @@ def extract_engine(archive: Path, dest: Path) -> None:
         shutil.move(str(top), str(dest))
 
 
+# Engine files OxideFox never runs: Mozilla's own updater and its service
+# (OxideFox updates itself; the policies turn Mozilla's off), the telemetry
+# helpers (the policies turn telemetry off) and the crash-dump analyzer
+# (crash reports are not sent). Removing them makes the archive smaller.
+UNUSED_ENGINE_FILES = (
+    "updater",
+    "updater.exe",
+    "updater.ini",
+    "update-settings.ini",
+    "maintenanceservice.exe",
+    "maintenanceservice_installer.exe",
+    "default-browser-agent.exe",
+    "pingsender",
+    "pingsender.exe",
+    "minidump-analyzer",
+    "minidump-analyzer.exe",
+)
+
+
+def trim_engine(gecko: Path) -> int:
+    """Delete UNUSED_ENGINE_FILES from the engine folder; return the bytes saved."""
+    saved = 0
+    for name in UNUSED_ENGINE_FILES:
+        path = gecko / name
+        if path.is_file():
+            saved += path.stat().st_size
+            path.unlink()
+    return saved
+
+
 def rebrand_text(name: str, text: str) -> str:
     """Replace the product names in brand.ftl / brand.properties."""
     if name.endswith(".ftl"):
@@ -347,6 +377,7 @@ def main() -> int:
     except (zipfile.BadZipFile, UnicodeDecodeError, OSError) as err:
         log(f"warning: brand strings left unchanged ({err})")
 
+    log(f"trim: {trim_engine(gecko) / 1e6:.1f} MB of unused engine files removed")
     log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
     languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
     log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")

@@ -30,6 +30,7 @@ pub mod ai;
 pub mod audit;
 pub mod autoconfig;
 pub mod backup;
+pub mod bookmark_sync;
 pub mod browser_host;
 pub mod config;
 pub mod default_browser;

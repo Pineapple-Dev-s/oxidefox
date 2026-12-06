@@ -978,6 +978,11 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     }
     // Windows 11 Mica backdrop behind the tab strip (ignored elsewhere).
     out.push(("widget.windows.mica", Pref::Bool(config.mica)));
+    // Bookmarks kept in step through a file (see bookmark_sync).
+    if !config.bookmarks_file.is_empty() {
+        out.push(("browser.bookmarks.autoExportHTML", Pref::Bool(true)));
+        out.push(("browser.bookmarks.file", s(&config.bookmarks_file)));
+    }
     // Firefox Sync, end-to-end encrypted; off unless chosen.
     let sync = config.sync != "off";
     out.push(("identity.fxaccounts.enabled", Pref::Bool(sync)));

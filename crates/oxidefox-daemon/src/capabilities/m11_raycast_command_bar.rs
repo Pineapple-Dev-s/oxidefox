@@ -498,7 +498,7 @@ fn is_loopback_host(host: &str) -> bool {
 /// Whether `text` is a decimal IPv4 octet (`0`–`255`, at most three digits).
 fn is_octet(text: &str) -> bool {
     let digits = !text.is_empty() && text.len() <= 3 && text.bytes().all(|b| b.is_ascii_digit());
-    digits && text.parse::<u16>().map_or(false, |v| v <= 255)
+    digits && text.parse::<u16>().is_ok_and(|v| v <= 255)
 }
 
 /// Parse and normalize an `http(s)` origin, accepting only loopback hosts.

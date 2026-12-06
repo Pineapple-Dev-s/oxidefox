@@ -165,7 +165,7 @@ pub fn write_settings(profile_dir: &Path, config: &crate::config::Config) -> io:
 }
 
 fn write_if_changed(path: &Path, text: &str) -> io::Result<()> {
-    if fs::read_to_string(path).map_or(false, |old| old == text) {
+    if fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }
     fs::write(path, text)

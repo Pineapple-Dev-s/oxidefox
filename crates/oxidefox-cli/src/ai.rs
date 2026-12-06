@@ -238,7 +238,7 @@ pub fn is_local(endpoint: &str) -> bool {
     ["http://localhost", "http://127.0.0.1", "http://[::1]"]
         .iter()
         .any(|p| {
-            endpoint.strip_prefix(p).map_or(false, |rest| {
+            endpoint.strip_prefix(p).is_some_and(|rest| {
                 rest.is_empty() || rest.starts_with(':') || rest.starts_with('/')
             })
         })
@@ -524,7 +524,7 @@ impl Session {
 
     /// Whether the key may be used at `now`.
     pub fn allowed(&self, now: Instant) -> bool {
-        self.until.map_or(false, |u| now < u)
+        self.until.is_some_and(|u| now < u)
     }
 }
 

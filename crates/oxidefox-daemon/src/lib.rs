@@ -188,7 +188,7 @@ impl DaemonState {
             .filter(|t| {
                 t.get("seq")
                     .and_then(Json::as_number)
-                    .map_or(false, |s| s as u64 > after)
+                    .is_some_and(|s| s as u64 > after)
             })
             .collect();
         let skip = newer.len().saturating_sub(limit);

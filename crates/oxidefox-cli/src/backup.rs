@@ -399,7 +399,7 @@ pub fn remove_interrupted(dir: &Path, grace: Duration) -> usize {
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
-            .map_or(false, |age| age >= grace);
+            .is_some_and(|age| age >= grace);
         if old && fs::remove_dir_all(entry.path()).is_ok() {
             removed += 1;
         }

@@ -343,7 +343,7 @@ fn pick(
         };
         let archive = assets.iter().find(|a| {
             asset_field(a, "name")
-                .map_or(false, |n| n.starts_with("OxideFox-") && n.ends_with(suffix))
+                .is_some_and(|n| n.starts_with("OxideFox-") && n.ends_with(suffix))
         });
         let Some(archive) = archive else {
             continue;
@@ -599,7 +599,7 @@ pub fn proxy_from_reg(output: &str) -> Option<String> {
 /// is set (curl reads those itself); on Windows, the proxy set in Settings >
 /// Network > Proxy (curl does not read it); elsewhere none.
 fn system_proxy() -> Option<String> {
-    let set = |k: &str| std::env::var_os(k).map_or(false, |v| !v.is_empty());
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
     if ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
         .iter()
         .any(|k| set(k))
@@ -1047,7 +1047,7 @@ pub fn migrate_legacy_cli(install_dir: &Path) -> bool {
     }
     let legacy = install_dir.join("oxidefox");
     let cli = install_dir.join("oxidefox-cli");
-    let stale = fs::symlink_metadata(&legacy).map_or(false, |m| m.is_file());
+    let stale = fs::symlink_metadata(&legacy).is_ok_and(|m| m.is_file());
     if !stale || !cli.is_file() {
         return false;
     }

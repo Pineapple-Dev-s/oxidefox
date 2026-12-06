@@ -364,8 +364,8 @@ pub fn ensure_menu_shortcut(
 ) -> io::Result<Option<PathBuf>> {
     let target = exe.display().to_string();
     let menu = shortcut_path(Place::Menu, &system_env);
-    let up_to_date = fs::read_to_string(marker).map_or(false, |t| t.trim() == target)
-        && menu.as_ref().map_or(false, |p| p.exists());
+    let up_to_date = fs::read_to_string(marker).is_ok_and(|t| t.trim() == target)
+        && menu.as_ref().is_some_and(|p| p.exists());
     if up_to_date {
         return Ok(None);
     }

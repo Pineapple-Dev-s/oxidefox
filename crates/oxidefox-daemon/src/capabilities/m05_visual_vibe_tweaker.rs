@@ -1305,7 +1305,7 @@ pub fn tweak(params: &Json) -> Json {
                 .iter()
                 .rev()
                 .find(|ap| ap.mutation.selector == *sel && ap.mutation.prop == *prop)
-                .map_or(false, |ap| ap.mutation.kind == "remove");
+                .is_some_and(|ap| ap.mutation.kind == "remove");
         if before == after && !blind_removal {
             continue;
         }

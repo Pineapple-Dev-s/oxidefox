@@ -216,7 +216,7 @@ pub fn check_upgrade(head: &RequestHead, extra_origins: &[String]) -> Result<Str
     {
         return Err(UpgradeError::NotWebSocket);
     }
-    if !head.header("host").map_or(false, is_loopback_host) {
+    if !head.header("host").is_some_and(is_loopback_host) {
         return Err(UpgradeError::BadHost);
     }
     if !origin_allowed(head.header("origin"), extra_origins) {

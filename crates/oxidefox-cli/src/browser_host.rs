@@ -353,7 +353,7 @@ impl BrowserHost {
             let allowed = self
                 .ai_session
                 .lock()
-                .map_or(false, |s| s.allowed(std::time::Instant::now()));
+                .is_ok_and(|s| s.allowed(std::time::Instant::now()));
             if !allowed {
                 return Err((
                     ERR_AI_NOT_ALLOWED,
@@ -926,8 +926,8 @@ impl BrowserHost {
                 "freeBytes",
                 free.map_or(Json::Null, |b| Json::Number(b as f64)),
             ),
-            ("low", Json::Bool(free.map_or(false, |b| b < low))),
-            ("critical", Json::Bool(free.map_or(false, |b| b < low / 5))),
+            ("low", Json::Bool(free.is_some_and(|b| b < low))),
+            ("critical", Json::Bool(free.is_some_and(|b| b < low / 5))),
         ])
     }
 

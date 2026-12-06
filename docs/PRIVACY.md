@@ -66,7 +66,10 @@ Everything (profile, settings, backups, the agent log, the audit log of
 sensitive calls in `audit.log`, your own prompts-vault entries in
 `vault.json`, the error feed in `errors.json` when `keep_error_log` is on) stays on this PC: in `%LOCALAPPDATA%\OxideFox`, in the `data`
 folder of a portable copy, or in `$OXIDEFOX_HOME`. Nothing is synchronised
-unless you turn on `sync` (off by default; see the table above).
+unless you turn on `sync` (off by default; see the table above), or set
+`bookmarks_file` to a file in a folder your cloud client (OneDrive, Dropbox…)
+copies: OxideFox itself only reads and writes that file; your cloud client
+then sends it to its own servers.
 
 ## No OxideFox server
 

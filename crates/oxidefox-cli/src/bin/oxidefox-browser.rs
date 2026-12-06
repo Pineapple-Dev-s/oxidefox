@@ -196,7 +196,7 @@ fn french() -> bool {
         .iter()
         .filter_map(|name| std::env::var(name).ok())
         .find(|value| !value.is_empty())
-        .map_or(false, |value| value.starts_with("fr"))
+        .is_some_and(|value| value.starts_with("fr"))
 }
 
 fn open_file(path: &std::path::Path) -> std::io::Result<std::process::Child> {

@@ -139,7 +139,7 @@ export const GROUPS = Object.freeze([
   { id: "tabs", keys: ["warn_on_close", "ctrl_tab_recent", "autoplay", "pip_button", "dblclick_close", "downloads_ask", "download_dir", "containers", "translations", "translate_to", "ua_compat"] },
   { id: "memory", keys: ["memory", "tab_sleep", "sleep_exceptions", "frame_rate"] },
   { id: "privacy", keys: ["privacy", "https_only", "safe_browsing", "notifications", "full_urls", "search_suggestions", "doh", "clear_on_exit", "keep_cookies", "history_days", "https_exceptions", "primary_password", "sync", "check_updates", "auto_update", "update_channel", "update_speed_limit"] },
-  { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir"] },
+  { id: "backups", keys: ["backup_every", "backup_keep", "backup_dir", "bookmarks_file"] },
   { id: "agents", keys: ["agent_permissions", "ai_endpoint", "ai_model", "keep_error_log", "daemon_token"] },
   { id: "advanced", keys: ["locked", "daemon_port", "rdp_port", "shortcuts", "prefs"] },
 ]);
@@ -196,6 +196,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Sauvegardes conservées",
       backup_every: "Sauvegarde automatique tous les … jours",
       backup_dir: "Dossier des sauvegardes",
+      bookmarks_file: "Fichier de favoris partagé",
       update_channel: "Versions proposées",
       reduce_motion: "Réduire les animations",
       clear_on_exit: "Effacer à la fermeture",
@@ -242,6 +243,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Les plus anciennes sont supprimées au-delà (1 à 30).",
       backup_every: "Intervalle entre deux copies automatiques du profil (1 à 90 jours).",
       backup_dir: "Chemin complet, par ex. un disque externe (E:\\Sauvegardes). Vide : le dossier de données d'OxideFox.",
+      bookmarks_file: "Chemin complet d'un fichier .html dans un dossier OneDrive ou Dropbox (ex. C:\\Users\\vous\\OneDrive\\favoris.html) : OxideFox y écrit vos favoris en se fermant et les reprend au lancement quand un autre PC l'a modifié (le dernier PC fermé l'emporte ; les sauvegardes quotidiennes de favoris gardent l'état précédent). Vide : désactivé.",
       update_channel: "Stable : ignore les préversions.",
       reduce_motion: "Coupe les animations de l'interface (onglets, menus) et demande aux sites d'en faire autant. Utile contre le mal des transports.",
       clear_on_exit: "Ce qui est effacé quand vous fermez OxideFox.",
@@ -497,6 +499,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Backups kept",
       backup_every: "Automatic backup every … days",
       backup_dir: "Backups folder",
+      bookmarks_file: "Shared bookmarks file",
       update_channel: "Releases offered",
       reduce_motion: "Reduce motion",
       clear_on_exit: "Clear when closing",
@@ -543,6 +546,7 @@ export const LABELS = Object.freeze({
       backup_keep: "Older ones are deleted beyond that (1 to 30).",
       backup_every: "Time between two automatic profile copies (1 to 90 days).",
       backup_dir: "Full path, e.g. an external drive (E:\\Backups). Empty: OxideFox's data folder.",
+      bookmarks_file: "Full path of an .html file in a OneDrive or Dropbox folder (e.g. C:\\Users\\you\\OneDrive\\bookmarks.html): OxideFox writes your bookmarks there when it closes and takes them back at launch when another PC changed it (the last PC closed wins; the daily bookmark backups keep the previous state). Empty: off.",
       update_channel: "Stable: skips previews.",
       reduce_motion: "Turns off interface animations (tabs, menus) and asks sites to do the same. Helps with motion sickness.",
       clear_on_exit: "What is erased when OxideFox closes.",
@@ -869,6 +873,7 @@ const INVALID = Object.freeze({
     url: "Une adresse complète est attendue (https://…), ou « start ».",
     search: "Une adresse http(s) contenant {q} à la place des mots cherchés est attendue.",
     folder: "Un chemin complet est attendu (ex. D:\\Téléchargements), ou rien.",
+    htmlFile: "Le chemin complet d'un fichier .html est attendu (ex. D:\\OneDrive\\favoris.html), ou rien.",
     hosts: "Des noms de sites séparés par des virgules (ex. mail.exemple.fr).",
     color: "Une couleur #rrggbb est attendue.",
     range: (min, max) => `Un nombre entier entre ${min} et ${max} est attendu.`,
@@ -877,6 +882,7 @@ const INVALID = Object.freeze({
     url: "A full address is expected (https://…), or \"start\".",
     search: "An http(s) address containing {q} where the search words go is expected.",
     folder: "A full path is expected (e.g. D:\\Downloads), or nothing.",
+    htmlFile: "The full path of an .html file is expected (e.g. D:\\OneDrive\\bookmarks.html), or nothing.",
     hosts: "Site names separated by commas (e.g. mail.example.org).",
     color: "A #rrggbb colour is expected.",
     range: (min, max) => `A whole number between ${min} and ${max} is expected.`,
@@ -914,6 +920,8 @@ export function validateField(key, value, lang) {
     case "download_dir":
     case "backup_dir":
       return text === "" || /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) ? "" : m.folder;
+    case "bookmarks_file":
+      return text === "" || (/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(text) && /\.html?$/i.test(text)) ? "" : m.htmlFile;
     case "sleep_exceptions":
     case "keep_cookies":
     case "ua_compat":
@@ -995,6 +1003,7 @@ export const SEARCH_ALIASES = Object.freeze({
   mica: "transparence translucide windows 11 fond backdrop",
   primary_password: "mot de passe principal maître master primary password verrou lock",
   keep_error_log: "erreurs console journal log m03 traps garder persist redémarrage restart",
+  bookmarks_file: "favoris bookmarks fichier file partage sync synchroniser onedrive dropbox html pc",
   daemon_token: "jeton token démon daemon sécurité security scripts agents programmes authentification auth",
   sync: "synchronisation synchroniser sync compte account autre appareil devices cloud envoyer onglet send tab",
   history_days: "historique durée conservation effacer jours history retention days",
@@ -1169,7 +1178,7 @@ export function backupRows(list, lang) {
 }
 
 /** Settings that describe this machine rather than the user's taste. */
-export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts", "backup_dir"]);
+export const MACHINE_KEYS = Object.freeze(["daemon_port", "rdp_port", "shortcuts", "backup_dir", "bookmarks_file"]);
 
 /**
  * The portable part of a config, for "Export": machine-specific keys left out.

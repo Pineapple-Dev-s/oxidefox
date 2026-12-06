@@ -199,6 +199,10 @@ pub struct Config {
     /// each launch to `daemon-token.txt` next to the settings. Off by
     /// default: the daemon only listens on 127.0.0.1.
     pub daemon_token: bool,
+    /// An `.html` file (for instance in a OneDrive or Dropbox folder) that
+    /// Gecko writes the bookmarks to when it closes and that is imported at
+    /// the next launch when another PC changed it; empty: off.
+    pub bookmarks_file: String,
     /// Firefox Sync (end-to-end encrypted): `"off"`, `"mozilla"` (Mozilla's
     /// servers) or the `https://` token-server address of a self-hosted
     /// server. Off by default: data stays on the computer.
@@ -286,6 +290,7 @@ impl Default for Config {
             primary_password: false,
             keep_error_log: false,
             daemon_token: false,
+            bookmarks_file: String::new(),
             sync: "off".into(),
             history_days: 0,
             frame_rate: "auto".into(),
@@ -480,7 +485,7 @@ fn want_endpoint(value: &Json) -> Result<String, String> {
     let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
         .iter()
         .any(|p| {
-            s.strip_prefix(p).map_or(false, |rest| {
+            s.strip_prefix(p).is_some_and(|rest| {
                 rest.is_empty() || rest.starts_with(':') || rest.starts_with('/')
             })
         });
@@ -494,7 +499,7 @@ fn want_endpoint(value: &Json) -> Result<String, String> {
     }
     if s.split('/')
         .nth(2)
-        .map_or(false, |authority| authority.contains('@'))
+        .is_some_and(|authority| authority.contains('@'))
     {
         return Err("put the API key in the key store, not in the address".into());
     }
@@ -950,6 +955,11 @@ pub const KEYS: &[KeyDoc] = &[
         help: "keep the error feed of local sites (m03) between launches, in errors.json next to the settings",
     },
     KeyDoc {
+        key: "bookmarks_file",
+        values: "path of an .html file | \"\"",
+        help: "keep bookmarks in step between PCs through this file (in a OneDrive or Dropbox folder): written when OxideFox closes, imported at launch when another PC changed it",
+    },
+    KeyDoc {
         key: "daemon_token",
         values: "true | false",
         help: "daemon clients other than the HUD (scripts, agents, other programs) need the token of daemon-token.txt",
@@ -1073,6 +1083,34 @@ pub fn parse(text: &str) -> Loaded {
     Loaded { config, warnings }
 }
 
+/// An absolute path to an `.html` file, or `""` (off).
+fn want_html_file(value: &Json) -> Result<String, String> {
+    let Json::String(s) = value else {
+        return Err("expected the path of an .html file".into());
+    };
+    let path = s.trim().trim_matches('"').to_string();
+    if path.is_empty() {
+        return Ok(path);
+    }
+    let bytes = path.as_bytes();
+    let absolute = path.starts_with('/')
+        || path.starts_with("\\\\")
+        || (bytes.len() > 2
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/'));
+    let lower = path.to_ascii_lowercase();
+    if !absolute || !(lower.ends_with(".html") || lower.ends_with(".htm")) {
+        return Err(format!(
+            "expected the full path of an .html file, got '{path}'"
+        ));
+    }
+    if path.chars().any(char::is_control) {
+        return Err("the path may not contain control characters".into());
+    }
+    Ok(path)
+}
+
 fn want_bool(value: &Json) -> Result<bool, String> {
     match value {
         Json::Bool(b) => Ok(*b),
@@ -1184,6 +1222,7 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
         "primary_password" => config.primary_password = want_bool(value)?,
         "keep_error_log" => config.keep_error_log = want_bool(value)?,
         "daemon_token" => config.daemon_token = want_bool(value)?,
+        "bookmarks_file" => config.bookmarks_file = want_html_file(value)?,
         "sync" => config.sync = want_sync(value)?,
         "history_days" => config.history_days = want_int(value, 0, 3650)?,
         "frame_rate" => config.frame_rate = want_choice(value, FRAME_RATES)?,
@@ -1491,6 +1530,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "primary_password" => Json::Bool(config.primary_password),
         "keep_error_log" => Json::Bool(config.keep_error_log),
         "daemon_token" => Json::Bool(config.daemon_token),
+        "bookmarks_file" => Json::String(config.bookmarks_file.clone()),
         "sync" => Json::String(config.sync.clone()),
         "history_days" => Json::Number(f64::from(config.history_days)),
         "frame_rate" => Json::String(config.frame_rate.clone()),
@@ -1943,6 +1983,11 @@ mod tests {
             ("primary_password", "true", "maybe"),
             ("keep_error_log", "true", "maybe"),
             ("daemon_token", "true", "maybe"),
+            (
+                "bookmarks_file",
+                "/home/me/Dropbox/bookmarks.html",
+                "bookmarks.txt",
+            ),
         ] {
             let raw = |s: &str| value_from_cli(key, s);
             assert!(apply(&mut c, key, &raw(good)).is_ok(), "{key} = {good}");

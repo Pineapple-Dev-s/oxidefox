@@ -206,7 +206,7 @@ pub fn wgsl_summary(source: &str) -> (Vec<(String, String)>, Vec<(String, String
                 }
             }
         }
-        if w == "var" && !at && words.get(i + 1).map_or(false, |(x, _)| x == "uniform") {
+        if w == "var" && !at && words.get(i + 1).is_some_and(|(x, _)| x == "uniform") {
             if let Some((name, _)) = words.get(i + 2) {
                 let ty = words.get(i + 3).map(|(t, _)| t.clone()).unwrap_or_default();
                 if uniforms.len() < MAX_UNIFORMS {
@@ -446,12 +446,12 @@ pub fn profile(params: &Json) -> Json {
     }
     let hidden = a
         .str("visibility")
-        .map_or(false, |v| v.eq_ignore_ascii_case("hidden"));
-    let throttled = hidden || stats.as_ref().map_or(false, |s| s.p50 >= 100.0);
+        .is_some_and(|v| v.eq_ignore_ascii_case("hidden"));
+    let throttled = hidden || stats.as_ref().is_some_and(|s| s.p50 >= 100.0);
     if throttled {
         warnings.push("RAF is throttled (background tab); timings are not representative.".into());
     }
-    let overbudget = !throttled && stats.as_ref().map_or(false, |s| s.p95 > budget);
+    let overbudget = !throttled && stats.as_ref().is_some_and(|s| s.p95 > budget);
     let active: Vec<&(String, usize, usize, usize, usize)> =
         loops.iter().filter(|l| l.1 >= 2).collect();
     let duplicate_calls: usize = loops.iter().map(|l| l.2 - l.1).sum();

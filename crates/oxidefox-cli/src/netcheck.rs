@@ -68,7 +68,7 @@ pub fn verdict(outcomes: &[Outcome]) -> String {
     }
     if outcomes
         .first()
-        .map_or(false, |o| !matches!(o, Outcome::Reached(_)))
+        .is_some_and(|o| !matches!(o, Outcome::Reached(_)))
     {
         return "Quad9 is blocked on this network (common with company networks and some VPNs): \
                 choose another resolver or `doh off` to use the network's own DNS"

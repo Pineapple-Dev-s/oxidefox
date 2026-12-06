@@ -112,7 +112,7 @@ impl Engine {
     pub fn at(path: PathBuf) -> Engine {
         let bundled = path
             .parent()
-            .map_or(false, |dir| dir.join(ENGINE_MARKER).is_file());
+            .is_some_and(|dir| dir.join(ENGINE_MARKER).is_file());
         Engine { path, bundled }
     }
 
@@ -346,8 +346,7 @@ pub const SAFE_MODE_ENV: &str = "OXIDEFOX_SAFE_MODE";
 /// Whether the user asked for safe mode: `OXIDEFOX_SAFE_MODE` set to
 /// anything but `0` or empty, or (Windows) Shift held down right now.
 pub fn safe_mode_requested(env_var: &dyn Fn(&str) -> Option<String>) -> bool {
-    env_var(SAFE_MODE_ENV).map_or(false, |v| !v.trim().is_empty() && v.trim() != "0")
-        || shift_held()
+    env_var(SAFE_MODE_ENV).is_some_and(|v| !v.trim().is_empty() && v.trim() != "0") || shift_held()
 }
 
 #[cfg(windows)]
@@ -371,7 +370,7 @@ fn shift_held() -> bool {
 /// `<root>/users/<name>`, `data_dir` itself otherwise.
 pub fn shared_dir(data_dir: &Path) -> PathBuf {
     match data_dir.parent() {
-        Some(users) if users.file_name().map_or(false, |n| n == "users") => users
+        Some(users) if users.file_name().is_some_and(|n| n == "users") => users
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| data_dir.to_path_buf()),
@@ -1272,6 +1271,22 @@ fn run_engine_once(
     profile_options.extension = Some(extension.to_path_buf());
     profile_options.config = config.clone();
     profile_options.overrides = overrides;
+    // Bookmarks file changed by another PC: Gecko imports it at startup.
+    let bookmarks = (!config.bookmarks_file.is_empty()).then(|| {
+        (
+            PathBuf::from(&config.bookmarks_file),
+            crate::bookmark_sync::marker(profile_dir),
+        )
+    });
+    if let Some((file, marker)) = &bookmarks {
+        if crate::bookmark_sync::needs_import(file, marker) {
+            profile_options.config.prefs.insert(
+                "browser.places.importBookmarksHTML".into(),
+                Json::Bool(true),
+            );
+            log(&format!("bookmarks: importing {}", file.display()));
+        }
+    }
     timed("profile preparation", log, |_| {
         profile::build(&profile_options)
     })?;
@@ -1353,6 +1368,9 @@ fn run_engine_once(
         .wait()
         .map_err(|err| format!("waiting for the browser: {err}"))?;
     let code = exit_code(&status);
+    if let Some((file, marker)) = &bookmarks {
+        crate::bookmark_sync::remember(file, marker);
+    }
     match code {
         0 => log("browser: exited"),
         code => log(&format!(

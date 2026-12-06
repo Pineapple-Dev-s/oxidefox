@@ -192,6 +192,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |
 | `daemon_port` · `rdp_port` · `prefs` | ports · extra Gecko prefs `{"name": value}` | `9477` · `9478` · `{}` |
 | `keep_error_log` | keep the error feed of local sites (m03, redacted) between launches, in `errors.json` next to the settings | `false` |
+| `bookmarks_file` | keep bookmarks in step between PCs through an `.html` file (e.g. in OneDrive): written when OxideFox closes, imported at launch when another PC changed it (the last PC closed wins) | `""` |
 | `daemon_token` | daemon clients other than the HUD must present the token written at each launch to `daemon-token.txt` next to the settings (`oxidefox call` reads it, or takes `--token`) | `false` |
 | `agent_permissions` | what AI agents may do per site, `{"pattern": mode}` with `example.org`, `*.example.org` (the domain and its subdomains) or `*`; modes `deny` (no page, no action), `read` (read only), `confirm_all` (every action waits for you), `ask` (secrets, irreversible commands and suspected injections wait). The most specific pattern wins, then the strictest. The launcher hands these rules to m10 on every call, replacing any an agent sends | `{}` (every site: `ask`) |
 | `mica` · `frame_rate` | Windows 11 Mica backdrop behind the tabs (System theme) · repaint rate `auto`, `60`, `30` (battery; background tabs are never repainted) | `false` · `auto` |

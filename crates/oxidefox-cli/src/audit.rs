@@ -56,7 +56,7 @@ pub fn line(stamp: &str, method: &str, error: Option<i64>) -> String {
 /// are ignored: auditing never breaks the call itself.
 pub fn record(dir: &Path, method: &str, error: Option<i64>) {
     let path = dir.join(FILE);
-    if fs::metadata(&path).map_or(false, |m| m.len() >= MAX_BYTES) {
+    if fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_BYTES) {
         let _ = fs::rename(&path, dir.join(PREVIOUS));
     }
     let stamp = crate::resilience::now_stamp();

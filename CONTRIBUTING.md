@@ -1,5 +1,7 @@
 # Contributing to OxideFox
 
+*En français : [docs/CONTRIBUER.fr.md](docs/CONTRIBUER.fr.md).*
+
 OxideFox is built for **humans and an agent swarm, in parallel**. The design
 goal is that anyone — person or agent — can ship real work on a capability
 slot without ever colliding with another contributor. This document explains

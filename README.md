@@ -380,6 +380,10 @@ Runs the slot-boundary check, the JS/UI tests (including the HUD: manifest, rout
 - [`AGENTS.md`](AGENTS.md) — the contract for AI agents working in this repo.
 - [`docs/API.md`](docs/API.md) — the daemon's JSON-RPC API; clients and an MCP server in [`examples/`](examples).
 - [`docs/GUIDE.fr.md`](docs/GUIDE.fr.md) — guide de démarrage en français.
+- [`docs/MIGRATION.md`](docs/MIGRATION.md) — moving from Chrome, Edge or Firefox (français · English).
+- [`docs/PROMPTS.md`](docs/PROMPTS.md) — the exact prompts m01, m02, m05 and the AI assistant write.
+- [`docs/BRAND.md`](docs/BRAND.md) — name, colours, type, logo and voice.
+- [`docs/CONTRIBUER.fr.md`](docs/CONTRIBUER.fr.md) — guide de contribution en français.
 - [`docs/ENTERPRISE.md`](docs/ENTERPRISE.md) — deploying, `admin-policies.json`, network.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/AUTOCRITIQUE.md`](docs/AUTOCRITIQUE.md) — what comes next, and every known gap.
 - [`THIRD-PARTY.md`](THIRD-PARTY.md) — Gecko, language packs, uBlock Origin and their licenses.

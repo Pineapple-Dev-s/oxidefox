@@ -161,7 +161,8 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 - **OxideFox Search**: add `!all` to your words and DuckDuckGo, Wikipedia,
   MDN, Stack Overflow, GitHub, Hacker News and npm answer at once, merged
   into one list without duplicates (pages several sources agree on first),
-  straight from your browser; 36 `!bangs` (`!w`, `!gh`, `!yt`, `!maps`…) for the rest.
+  straight from your browser; `-word` and `site:` narrow it, the arrow keys
+  walk it; 36 `!bangs` (`!w`, `!gh`, `!yt`, `!maps`…) for the rest.
 - A **native Windows 11 look**: Mica palette, Segoe UI Variable, Windows
   corners, light or dark with the system.
 - A **start page** with search suggestions, shortcuts in folders (keyboard

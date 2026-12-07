@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets } from "../src/hud/start-model.mjs";
-import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey } from "../src/hud/search-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,10 @@ let filter = "all";
 let query = "";
 let started = 0;
 let generation = 0;
+/** @type {{ words: string, exclude: string[], site: string }} */
+let ops = { words: "", exclude: [], site: "" };
+/** Merges and repaints after an answer (set by `run`, used by a retry). */
+let refresh = () => {};
 
 async function managedSettings() {
   let managed = {};
@@ -45,7 +49,7 @@ async function managedSettings() {
  */
 function fillHighlighted(el, text) {
   el.replaceChildren(
-    ...highlight(text, query).map((part) => {
+    ...highlight(text, ops.words || query).map((part) => {
       if (!part.hit) return document.createTextNode(part.text);
       const mark = document.createElement("mark");
       mark.textContent = part.text;
@@ -109,11 +113,16 @@ function row(r, s) {
   return li;
 }
 
+/**
+ * Draw the results, the summary and the filter chips.
+ * @param {Record<string, any>} s strings
+ */
 function paint(s) {
   const shown = filter === "mine" ? [] : filterResults(merged, filter);
   $("results").replaceChildren(...shown.map((r) => row(r, s)));
   $("mine").hidden = !(filter === "all" || filter === "mine") || mine.length === 0;
   $("mine").replaceChildren(...mine.slice(0, filter === "mine" ? 40 : 4).map((r) => row(r, s)));
+  $("panel").setAttribute("aria-labelledby", `tab-${filter}`);
   const pending = Object.values(bySource).filter((v) => v === null).length;
   const total = shown.length + (filter === "mine" ? mine.length : 0);
   $("summary").textContent = !query ? "" : pending ? s.loading : s.results(merged.length, Date.now() - started);
@@ -126,6 +135,7 @@ function paint(s) {
   for (const button of $("filters").children) {
     const id = button.dataset.filter;
     button.setAttribute("aria-selected", String(id === filter));
+    button.tabIndex = id === filter ? 0 : -1;
     const count = button.querySelector(".count");
     const n = id === "mine" ? mine.length : id === "all" ? merged.length + mine.length : filterResults(merged, id).length;
     count.textContent = query && n ? String(n) : "";
@@ -145,11 +155,19 @@ async function ask(id, lang, gen, done) {
     if (!state || gen !== generation) return;
     state.dataset.state = name;
     state.textContent = text;
+    // A source that did not answer can be asked again with a click.
+    state.disabled = name !== "error";
   };
-  const url = sourceUrl(id, query, lang);
-  if (!url) return;
+  const url = sourceUrl(id, sourceQuery(id, query), lang);
+  if (!url) {
+    // Nothing left to ask this source (a query of operators only).
+    bySource[id] = [];
+    set("ok", "0");
+    if (gen === generation) done();
+    return;
+  }
   const t0 = Date.now();
-  set("loading", "");
+  set("loading", "…");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SOURCE_TIMEOUT_MS);
   try {
@@ -162,18 +180,31 @@ async function ask(id, lang, gen, done) {
   } catch {
     if (gen !== generation) return;
     bySource[id] = [];
-    set("error", SEARCH_STRINGS[lang].noAnswer);
+    set("error", SEARCH_STRINGS[lang].retry);
   } finally {
     clearTimeout(timer);
     if (gen === generation) done();
   }
 }
 
+/**
+ * Ask every source left on and show the answers as they arrive.
+ * @param {string} lang
+ * @param {string[]} enabled source ids
+ */
 async function run(lang, enabled) {
   const s = SEARCH_STRINGS[lang];
   generation += 1;
   const gen = generation;
   query = queryOf($("q").value);
+  // `!gh tokio`, `rust traits !w`: a shortcut opens that site directly.
+  const shortcut = bangUrl(query);
+  if (shortcut) {
+    // Replaced, not pushed: Back must not land here and leave again.
+    location.replace(shortcut);
+    return;
+  }
+  ops = parseOperators(query);
   document.title = query ? `${query} — ${s.title}` : s.title;
   bySource = Object.fromEntries(enabled.map((id) => [id, null]));
   merged = [];
@@ -182,23 +213,49 @@ async function run(lang, enabled) {
   for (const el of document.querySelectorAll(".state")) {
     el.dataset.state = "";
     el.textContent = "";
+    el.disabled = true;
   }
   paint(s);
   if (!query) return;
-  const refresh = () => {
+  refresh = () => {
     const ready = Object.fromEntries(Object.entries(bySource).filter(([, v]) => Array.isArray(v)));
-    merged = mergeResults(ready);
+    merged = applyOperators(mergeResults(ready), ops);
     paint(s);
   };
   api?.runtime
-    ?.sendMessage?.({ type: MSG.LOCAL_SEARCH, query })
+    ?.sendMessage?.({ type: MSG.LOCAL_SEARCH, query: ops.words || query })
     .then((reply) => {
       if (gen !== generation) return;
-      mine = (reply?.results ?? []).filter((r) => /^https?:/.test(r.url));
+      mine = applyOperators((reply?.results ?? []).filter((r) => /^https?:/.test(r.url)), ops);
       paint(s);
     })
     .catch(() => {});
   await Promise.all(enabled.map((id) => ask(id, lang, gen, refresh)));
+}
+
+/**
+ * The result links in reading order (yours first, then the merged list).
+ * @returns {HTMLAnchorElement[]}
+ */
+function resultLinks() {
+  return [...document.querySelectorAll("#mine:not([hidden]) h3 a, #results h3 a")];
+}
+
+/**
+ * Pick a filter chip, keep it in the address (`&f=code`, shareable) and
+ * repaint.
+ * @param {string} id
+ * @param {Record<string, any>} s strings
+ * @param {boolean} [focus] move keyboard focus to the chip
+ */
+function pickFilter(id, s, focus = false) {
+  filter = id;
+  const url = new URL(location.href);
+  if (id === "all") url.searchParams.delete("f");
+  else url.searchParams.set("f", id);
+  history.replaceState(null, "", url);
+  paint(s);
+  if (focus) document.getElementById(`tab-${id}`)?.focus();
 }
 
 async function main() {
@@ -227,15 +284,14 @@ async function main() {
       const b = document.createElement("button");
       b.type = "button";
       b.role = "tab";
+      b.id = `tab-${id}`;
+      b.setAttribute("aria-controls", "panel");
       b.dataset.filter = id;
       b.append(s[id]);
       const count = document.createElement("span");
       count.className = "count";
       b.append(count);
-      b.addEventListener("click", () => {
-        filter = id;
-        paint(s);
-      });
+      b.addEventListener("click", () => pickFilter(id, s));
       return b;
     }),
   );
@@ -250,9 +306,17 @@ async function main() {
       const label = document.createElement("label");
       label.htmlFor = box.id;
       label.textContent = source.label;
-      const state = document.createElement("span");
+      const state = document.createElement("button");
+      state.type = "button";
       state.className = "state";
       state.dataset.source = source.id;
+      state.disabled = true;
+      state.addEventListener("click", () => {
+        if (state.dataset.state !== "error" || !query) return;
+        bySource[source.id] = null;
+        const gen = generation;
+        ask(source.id, lang, gen, refresh).catch(() => {});
+      });
       box.addEventListener("change", async () => {
         const next = SOURCES.map((x) => x.id).filter((id) => document.getElementById(`src-${id}`)?.checked);
         enabled = next.length ? next : enabled;
@@ -299,18 +363,53 @@ async function main() {
     event.preventDefault();
     go();
   });
+  // The filter chips are one tab stop; the arrows move between them.
+  $("filters").addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1, Home: -FILTERS.length, End: FILTERS.length }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const at = FILTERS.indexOf(filter);
+    pickFilter(FILTERS[Math.max(0, Math.min(FILTERS.length - 1, at + step))], s, true);
+  });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "/" && document.activeElement !== $("q")) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const typing = document.activeElement === $("q");
+    if (event.key === "/" && !typing) {
       event.preventDefault();
       $("q").focus();
       $("q").select();
+      return;
     }
+    // Results: down/up (or j/k outside the box), Escape back to the box.
+    const links = resultLinks();
+    const at = links.indexOf(/** @type {HTMLAnchorElement} */ (document.activeElement));
+    const delta = event.key === "ArrowDown" || (!typing && event.key === "j") ? 1 : event.key === "ArrowUp" || (!typing && event.key === "k") ? -1 : 0;
+    if (delta && (at >= 0 || (typing && delta > 0))) {
+      event.preventDefault();
+      const next = stepFocus(at, links.length, delta);
+      if (next < 0) $("q").focus();
+      else links[next].focus();
+      return;
+    }
+    if (event.key === "Escape" && at >= 0) {
+      $("q").focus();
+      return;
+    }
+    const chip = typing ? null : filterForKey(event.key);
+    if (chip) pickFilter(chip, s);
   });
 
-  $("q").value = queryOf(new URLSearchParams(location.search).get("q") ?? "");
+  const params = new URLSearchParams(location.search);
+  $("q").value = queryOf(params.get("q") ?? "");
+  filter = filterFromParam(params.get("f"));
   query = queryOf($("q").value);
   paintEngines();
   await run(lang, enabled);
 }
 
-main().catch(() => {});
+main().catch((error) => {
+  // Say so rather than leave a blank page.
+  const lang = document.documentElement.lang === "fr" ? "fr" : "en";
+  $("empty").hidden = false;
+  $("empty").textContent = `${SEARCH_STRINGS[lang].failed} ${error?.message ?? error}`;
+});

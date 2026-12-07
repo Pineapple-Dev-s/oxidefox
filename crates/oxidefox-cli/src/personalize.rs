@@ -387,6 +387,15 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("browser.urlbar.weather.featureGate", Pref::Bool(false)),
         ("browser.urlbar.yelp.featureGate", Pref::Bool(false)),
         ("browser.topsites.contile.enabled", Pref::Bool(false)),
+        // Visual search ("Search image with Google Lens" in the context
+        // menu) sends the picture to a third party; the policy locks it.
+        ("browser.search.visualSearch.featureGate", Pref::Bool(false)),
+        // No daily upload of the installed add-on list to
+        // addons.mozilla.org for their screenshots and ratings.
+        ("extensions.getAddons.cache.enabled", Pref::Bool(false)),
+        // Firefox's own profile manager makes profiles OxideFox does not
+        // know about; `oxidefox users` and the profile picker do that.
+        ("browser.profiles.enabled", Pref::Bool(false)),
         // Promotions, restart by Windows after a reboot. (Firefox View's
         // button is taken off the tab strip once by the engine script.)
         ("browser.vpn_promo.enabled", Pref::Bool(false)),
@@ -454,6 +463,10 @@ pub fn paranoid_prefs() -> Vec<(&'static str, Pref)> {
         // No XSLT (an old XML transformation engine, rarely used, a
         // recurring source of vulnerabilities; Chrome is removing it).
         ("dom.xslt.enabled", Pref::Bool(false)),
+        // No WebGPU: pages cannot drive the graphics card directly (a large,
+        // young attack surface in the GPU process). The m07 shader radar then
+        // sees WebGL only.
+        ("dom.webgpu.enabled", Pref::Bool(false)),
     ]
 }
 
@@ -2233,6 +2246,9 @@ mod tests {
                 ("network.proxy.socks_remote_dns", Pref::Bool(true)),
                 ("devtools.netmonitor.persistlog", Pref::Bool(true)),
                 ("security.tls.enable_kyber", Pref::Bool(true)),
+                ("browser.search.visualSearch.featureGate", Pref::Bool(false)),
+                ("extensions.getAddons.cache.enabled", Pref::Bool(false)),
+                ("browser.profiles.enabled", Pref::Bool(false)),
             ] {
                 assert_eq!(pref(&p, name), Some(&want), "{name} at {privacy:?}");
             }

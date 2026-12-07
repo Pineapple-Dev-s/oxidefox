@@ -172,7 +172,7 @@ export const HELP = Object.freeze({
             "Archives : @wb (Wayback Machine) et @ia (Internet Archive) retrouvent une page disparue.",
             "Petit web et index indépendants : @marg (Marginalia), @mojeek.",
             "Sites .onion : @onion cherche dans l'index Ahmia ; un lien .onion s'ouvre dans le Tor Browser officiel (installé à part, Réglages > Tor Browser).",
-            "« !all » suivi de vos mots (page de démarrage ou barre d'adresse) ouvre la Recherche OxideFox : le web (DuckDuckGo), Wikipédia, MDN, Stack Overflow, GitHub, Hacker News et npm interrogés à la fois, une seule liste classée sans doublons, vos onglets, favoris et historique au-dessus. Vos mots ne partent que vers les sources cochées ; « / » revient à la case.",
+            "« !all » suivi de vos mots (page de démarrage ou barre d'adresse) ouvre la Recherche OxideFox : le web (DuckDuckGo), Wikipédia, MDN, Stack Overflow, GitHub, Hacker News et npm interrogés à la fois, une seule liste classée sans doublons, vos onglets, favoris et historique au-dessus. Vos mots ne partent que vers les sources cochées. « -mot » écarte les résultats qui le citent, « site:docs.rs » garde un seul site, « !gh tokio » ouvre directement ce site. Clavier : « / » revient à la case, ↓ ↑ (ou j k) parcourent les résultats, Échap remonte, 1 à 6 changent de filtre (gardé dans l'adresse pour le partager), une source sans réponse se relance d'un clic.",
             "Texte sélectionné : clic droit > Rechercher avec… (DuckDuckGo, Wikipédia, YouTube, OpenStreetMap, GitHub, MDN, Google).",
           ],
         ],
@@ -416,12 +416,12 @@ export const HELP = Object.freeze({
         body: [
           "In the address bar and on the start page, a keyword picks the engine: \"@gh tokio spawn\", \"@mdn grid\", \"@osv lodash\". The full list:",
           [KEYWORD_LIST],
-          `On the start page, \"!\" shortcuts work before or after the words (\"!we Guadeloupe\", \"rust traits !gh\"): ${BANG_LIST}. Press ? to see them.`,
+          `On the start page, "!" shortcuts work before or after the words ("!we Guadeloupe", "rust traits !gh"): ${BANG_LIST}. Press ? to see them.`,
           [
             "Archives: @wb (Wayback Machine) and @ia (Internet Archive) find a page that is gone.",
             "The small web and independent indexes: @marg (Marginalia), @mojeek.",
             ".onion sites: @onion searches the Ahmia index; a .onion link opens in the official Tor Browser (installed separately, Settings > Tor Browser).",
-            "“!all” followed by your words (start page or address bar) opens OxideFox Search: the web (DuckDuckGo), Wikipedia, MDN, Stack Overflow, GitHub, Hacker News and npm asked at once, one ranked list without duplicates, your tabs, bookmarks and history above it. Your words go only to the sources you tick; “/” goes back to the box.",
+            "“!all” followed by your words (start page or address bar) opens OxideFox Search: the web (DuckDuckGo), Wikipedia, MDN, Stack Overflow, GitHub, Hacker News and npm asked at once, one ranked list without duplicates, your tabs, bookmarks and history above it. Your words go only to the sources you tick. “-word” leaves out the results that mention it, “site:docs.rs” keeps one site, “!gh tokio” opens that site directly. Keyboard: “/” goes back to the box, ↓ ↑ (or j k) walk the results, Escape goes back up, 1 to 6 pick a filter (kept in the address to share it), a source that did not answer is asked again with a click.",
             "Selected text: right-click > Search with… (DuckDuckGo, Wikipedia, YouTube, OpenStreetMap, GitHub, MDN, Google).",
           ],
         ],

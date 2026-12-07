@@ -9,28 +9,36 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only token by default; the one job that writes check annotations asks
+# for it itself.
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Verify (slots · JS · Rust · CLI)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up Rust (stable, no network crates needed)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
       - name: Cache the Rust build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target
           key: cargo-target-${{ runner.os }}-verify-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-verify-
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
 
@@ -76,11 +84,13 @@ jobs:
     # every pref OxideFox sets against the source of the engine it bundles
     # (Mozilla's release branch), so a renamed or removed pref fails here
     # instead of silently doing nothing.
-    name: Gecko prefs still exist (release source)
+    name: Gecko prefs and policies still exist (release source)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Gecko source (release branch, code files only)
         run: |
@@ -93,21 +103,52 @@ jobs:
       - name: Check the prefs
         run: OXIDEFOX_PREFS_REPORT=1 python3 scripts/gecko-prefs.py /tmp/gecko
 
+  lint:
+    # Generic linters on top of scripts/lint-js.mjs (project conventions):
+    # installed in a temporary folder, the repository keeps no dependency.
+    name: Lint (ESLint · pyflakes · ShellCheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: ESLint (recommended rules)
+        run: |
+          npm install --silent --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/eslint" eslint@9 @eslint/js@9 globals@15
+          ESLINT_HOME="$RUNNER_TEMP/eslint" "$RUNNER_TEMP/eslint/node_modules/.bin/eslint" -c scripts/eslint.config.mjs browser-ui scripts
+
+      - name: pyflakes and ShellCheck
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet pyflakes shellcheck-py
+          "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
+          "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
+
   coverage:
     name: Code coverage (Rust and JS, informational)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up Rust (with llvm-tools for coverage)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
+          toolchain: stable
           components: llvm-tools-preview
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
 
@@ -141,20 +182,24 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
 
       - name: Cache the Rust build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target
           key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-windows-
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
 
@@ -209,25 +254,29 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
 
       - name: Cache the Rust build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target
           key: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -403,7 +452,7 @@ jobs:
       - name: Keep the memory measurements (published with the release)
         if: matrix.target == 'linux-x64'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: memory-bench
           path: memory-bench.txt
@@ -412,7 +461,7 @@ jobs:
 
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OxideFox-screenshots-${{ matrix.target }}
           path: screenshots-${{ matrix.target }}/
@@ -456,7 +505,7 @@ jobs:
           done
           echo "::notice title=screenshot-preview::$notes"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OxideFox-standalone-${{ matrix.target }}
           path: dist/OxideFox-ci-${{ matrix.target }}/

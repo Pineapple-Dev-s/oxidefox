@@ -157,7 +157,7 @@ button:focus-visible {
 
 .pill.offline {
   background: rgb(255 79 0 / 0.2);
-  color: #ff8a4c;
+  color: var(--ox-red);
 }
 
 .pill.connecting {

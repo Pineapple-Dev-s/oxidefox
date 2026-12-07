@@ -15,12 +15,17 @@ which is what the packager bundles):
 - prefs read through a prefix that code completes (listed in ``DYNAMIC``,
   each with the file that does it).
 
+It checks the enterprise policies the same way: every policy name in
+``engine/policies/policies.json`` must be one ``Policies.sys.mjs`` handles,
+since Firefox ignores an unknown policy just as silently.
+
 Usage: ``scripts/gecko-prefs.py <gecko-source-dir>``. Exits 1 and lists the
 unknown prefs; ``OXIDEFOX_PREFS_REPORT=1`` also prints how each was found.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -46,6 +51,9 @@ DYNAMIC = [
     ("network.protocol-handler.external.", "netwerk/base/nsIOService.cpp", r"FORCE_EXTERNAL_PREF_PREFIX"),
     ("network.protocol-handler.warn-external.", "netwerk/base/nsIOService.cpp", r"protocol-handler"),
 ]
+
+# Policies whose keys are add-on IDs or patterns, not settings names.
+KEYED_BY_ID = {"ExtensionSettings"}
 
 # OxideFox's own prefs (read by its engine script and HUD).
 OWN = ("oxidefox.",)
@@ -102,6 +110,25 @@ def found_dynamically(gecko: Path, name: str) -> str | None:
     return None
 
 
+def unknown_policies(gecko: Path) -> tuple[int, list[str]]:
+    """Policy names in policies.json that Policies.sys.mjs does not handle."""
+    ours = json.loads((ROOT / "engine/policies/policies.json").read_text(encoding="utf-8"))["policies"]
+    source = gecko / "browser/components/enterprisepolicies/Policies.sys.mjs"
+    if not source.is_file():
+        return len(ours), list(ours)
+    text = source.read_text(encoding="utf-8")
+    starts = [(m.group(1), m.start()) for m in re.finditer(r"^  ([A-Z][A-Za-z0-9]+): \{", text, re.M)]
+    blocks = {name: text[start : (starts[i + 1][1] if i + 1 < len(starts) else len(text))] for i, (name, start) in enumerate(starts)}
+    bad = []
+    for name, value in ours.items():
+        if name not in blocks:
+            bad.append(name)
+        elif isinstance(value, dict) and name not in KEYED_BY_ID:
+            # A sub-setting the handler never reads is ignored just as quietly.
+            bad += [f"{name}.{key}" for key in value if not re.search(rf"param\.{key}\b|\"{key}\" in param", blocks[name])]
+    return len(ours), sorted(bad)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__.strip().splitlines()[-3])
@@ -130,7 +157,11 @@ def main() -> int:
     print(f"gecko-prefs: Gecko {version}: {len(names)} prefs checked, {len(unknown)} unknown")
     for name in unknown:
         print(f"  unknown: {name}")
-    return 1 if unknown else 0
+    count, bad_policies = unknown_policies(gecko)
+    print(f"gecko-prefs: {count} policies checked, {len(bad_policies)} unknown")
+    for name in bad_policies:
+        print(f"  unknown policy: {name}")
+    return 1 if unknown or bad_policies else 0
 
 
 if __name__ == "__main__":

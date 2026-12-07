@@ -5,6 +5,34 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Policies checked too, and a dead one found:** `gecko-prefs.py` now also
+  checks every enterprise policy (and each of its settings) against
+  Gecko's `Policies.sys.mjs`. `DisablePocket` and `FirefoxHome.Snippets` no
+  longer exist (Pocket is gone from Firefox) and are removed. Google Lens
+  in the context menu (*visual search*) is off and locked by policy, the
+  daily upload of the add-on list to addons.mozilla.org is off, Firefox's
+  own profile manager is hidden (`oxidefox users` does profiles), and the
+  paranoid level turns WebGPU off.
+- **OxideFox Search:** `-word` leaves out the results that mention a word
+  and `site:docs.rs` keeps one site (DuckDuckGo gets them as typed, the
+  other sources the plain words, the merged list is filtered); `!gh tokio`
+  typed there opens that site; ↓ ↑ (or j k) walk the results, Escape goes
+  back to the box, 1 to 6 pick a filter, which stays in the address
+  (`&f=code`) to share; the filter chips are a real tab list (arrow keys,
+  one tab stop); a source that did not answer is asked again with a click;
+  "1 result" is singular; a start-up error shows instead of a blank page.
+- **Readable light theme:** the faint text colour of the light theme was
+  3.1:1 on the background; it is 4.8:1 now, and a test checks every text
+  colour on both surfaces in both themes. The sidebar's "offline" badge
+  follows the theme.
+- **CI hardening:** every GitHub Action is pinned to a commit (Dependabot
+  proposes updates), tokens are read-only by default (only the job that
+  publishes a release can write), checkouts keep no credentials, and a new
+  lint job runs ESLint's recommended rules, pyflakes and ShellCheck
+  (installed outside the repository; the code still has no dependency).
+  The engine scripts are syntax-checked with Node in the Rust tests, and
+  every `oxidefox.*` pref they use is documented in docs/USAGE.md.
+
 - **Every engine pref checked against Gecko's source:** Gecko ignores a pref
   it does not know, without an error. The new `scripts/gecko-prefs.py`
   looks up each of the ~290 prefs OxideFox sets in the source of Mozilla's

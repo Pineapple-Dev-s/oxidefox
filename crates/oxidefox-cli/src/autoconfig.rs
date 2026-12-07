@@ -440,6 +440,72 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Gecko reports a syntax error in the engine script only in the
+    /// browser console, and then runs none of it: check it with Node when
+    /// Node is there (CI always has it).
+    #[test]
+    fn the_engine_scripts_are_valid_javascript_and_not_rewritten_needlessly() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-cfgcheck-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        sync(&dir).unwrap();
+        let cfg = dir.join(CFG_FILE);
+        let written = fs::metadata(&cfg).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        sync(&dir).unwrap();
+        assert_eq!(
+            fs::metadata(&cfg).unwrap().modified().unwrap(),
+            written,
+            "an unchanged script is not written again"
+        );
+        // `node --check` wants a .js (script) or .mjs (module) name.
+        let script = dir.join("engine-script.js");
+        fs::copy(&cfg, &script).unwrap();
+        let actors = dir.join(ACTORS_DIR);
+        let mut files = vec![script];
+        for name in [
+            "ClipboardGuardChild.sys.mjs",
+            "ClipboardGuardParent.sys.mjs",
+        ] {
+            files.push(actors.join(name));
+        }
+        for file in files {
+            match std::process::Command::new("node")
+                .arg("--check")
+                .arg(&file)
+                .output()
+            {
+                Ok(out) => assert!(
+                    out.status.success(),
+                    "{} is not valid JavaScript: {}",
+                    file.display(),
+                    String::from_utf8_lossy(&out.stderr)
+                ),
+                Err(_) => eprintln!("node not found: {} not syntax-checked", file.display()),
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_engine_script_pref_is_documented() {
+        let usage = include_str!("../../../docs/USAGE.md");
+        let script = format!("{}{GUARD_CHILD}{GUARD_PARENT}", cfg_file());
+        let mut names = std::collections::BTreeSet::new();
+        for piece in script.split('"').skip(1).step_by(2) {
+            if piece.starts_with("oxidefox.") && piece != CFG_FILE {
+                names.insert(piece.to_string());
+            }
+        }
+        assert!(names.len() >= 10, "{names:?}");
+        for name in names {
+            assert!(
+                usage.contains(&format!("`{name}`")),
+                "{name} is not in docs/USAGE.md"
+            );
+        }
+    }
+
     #[test]
     fn the_clipboard_guard_is_installed_and_only_clears_what_it_saw_copied() {
         let dir = std::env::temp_dir().join(format!("oxidefox-guard-{}", std::process::id()));

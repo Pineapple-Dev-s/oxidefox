@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey } from "../src/hud/search-model.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 
@@ -144,4 +144,57 @@ test("search: the page is registered and documented", async () => {
   assert.match(page, /credentials: "omit"/, "no cookie goes to a source");
   const privacy = await readFile(new URL("../../docs/PRIVACY.md", import.meta.url), "utf8");
   for (const { host } of SOURCES) assert.ok(privacy.includes(host), `PRIVACY.md lists ${host}`);
+});
+
+test("operators: -word and site: filter the merged list, the web source gets them raw", () => {
+  const ops = parseOperators("rust -async site:docs.rs traits");
+  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs" });
+  assert.equal(sourceQuery("web", "rust -async site:docs.rs"), "rust -async site:docs.rs");
+  assert.equal(sourceQuery("github", "rust -async site:docs.rs"), "rust");
+  assert.equal(sourceQuery("npm", "site:docs.rs"), "docs.rs");
+  assert.equal(sourceQuery("npm", "-only"), "");
+  const rows = [
+    { url: "https://docs.rs/tokio", title: "tokio", snippet: "An async runtime" },
+    { url: "https://docs.rs/serde", title: "serde", snippet: "Serialization" },
+    { url: "https://www.docs.rs/rand", title: "rand", snippet: "" },
+    { url: "https://github.com/serde-rs/serde", title: "serde", snippet: "" },
+    { url: "not a url", title: "x" },
+  ];
+  assert.deepEqual(applyOperators(rows, ops).map((r) => r.title), ["serde", "rand"]);
+  assert.equal(applyOperators(rows, parseOperators("plain words")), rows);
+  // A lone "-" or a quoted phrase is a word, not an operator.
+  assert.deepEqual(parseOperators('a - "-b"').exclude, []);
+});
+
+test("a shortcut typed on the search page opens that site; !all stays", () => {
+  assert.equal(bangUrl("!gh tokio"), "https://github.com/search?q=tokio");
+  assert.match(bangUrl("rust traits !w"), /wikipedia\.org.*rust%20traits/);
+  assert.equal(bangUrl("!all rust"), null);
+  assert.equal(bangUrl("plain words"), null);
+  assert.equal(bangUrl("!nosuchbang words"), null);
+});
+
+test("filters: from the address, from keys 1–6", () => {
+  assert.equal(filterFromParam("code"), "code");
+  assert.equal(filterFromParam("<script>"), "all");
+  assert.equal(filterFromParam(null), "all");
+  assert.deepEqual(["1", "2", "3", "4", "5", "6"].map(filterForKey), FILTERS);
+  assert.equal(filterForKey("7"), null);
+  assert.equal(filterForKey("a"), null);
+});
+
+test("keyboard: down enters the results, up past the first goes back to the box", () => {
+  assert.equal(stepFocus(-1, 3, 1), 0);
+  assert.equal(stepFocus(0, 3, 1), 1);
+  assert.equal(stepFocus(2, 3, 1), 2);
+  assert.equal(stepFocus(0, 3, -1), -1);
+  assert.equal(stepFocus(-1, 3, -1), -1);
+  assert.equal(stepFocus(-1, 0, 1), -1);
+});
+
+test("result counts are singular for one result", () => {
+  assert.match(SEARCH_STRINGS.en.results(1, 5), /^1 result ·/);
+  assert.match(SEARCH_STRINGS.en.results(2, 5), /^2 results ·/);
+  assert.match(SEARCH_STRINGS.fr.results(1, 5), /^1 résultat ·/);
+  assert.match(SEARCH_STRINGS.fr.results(3, 5), /^3 résultats ·/);
 });

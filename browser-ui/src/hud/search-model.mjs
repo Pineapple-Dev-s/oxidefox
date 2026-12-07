@@ -8,6 +8,8 @@
  * sent only to the sources the user leaves on.
  */
 
+import { parseBang } from "./start-model.mjs";
+
 /** Results kept per source. */
 export const PER_SOURCE = 8;
 /** Results the merged list shows at most. */
@@ -53,7 +55,9 @@ export const SEARCH_STRINGS = Object.freeze({
     openTabs: "Open the top 5 in tabs",
     onEngine: "Search on",
     privacy: "Your words go only to the sources ticked here, straight from this browser. Nothing goes to OxideFox.",
-    results: (n, ms) => `${n} results · ${ms} ms`,
+    results: (n, ms) => `${n} ${n === 1 ? "result" : "results"} · ${ms} ms`,
+    retry: "no answer · retry",
+    failed: "The page could not start:",
     alsoIn: "also in",
     yours: "Open tab · bookmark · history",
     kinds: { tab: "Tab", bookmark: "Bookmark", history: "History" },
@@ -75,7 +79,9 @@ export const SEARCH_STRINGS = Object.freeze({
     openTabs: "Ouvrir les 5 premiers dans des onglets",
     onEngine: "Chercher sur",
     privacy: "Vos mots ne partent que vers les sources cochées ici, directement depuis ce navigateur. Rien ne passe par OxideFox.",
-    results: (n, ms) => `${n} résultats · ${ms} ms`,
+    results: (n, ms) => `${n} ${n <= 1 ? "résultat" : "résultats"} · ${ms} ms`,
+    retry: "pas de réponse · relancer",
+    failed: "La page n'a pas pu démarrer :",
     alsoIn: "aussi dans",
     yours: "Onglet ouvert · favori · historique",
     kinds: { tab: "Onglet", bookmark: "Favori", history: "Historique" },
@@ -437,4 +443,106 @@ export function searchPageRedirect(url, searchUrl, pageUrl) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The operators of a query: `-word` leaves out the results that mention a
+ * word, `site:host` keeps one site. DuckDuckGo understands them itself; the
+ * other sources get the plain words and the merged list is filtered here.
+ * @param {string} query
+ * @returns {{ words: string, exclude: string[], site: string }}
+ */
+export function parseOperators(query) {
+  const exclude = [];
+  let site = "";
+  const words = [];
+  for (const token of String(query ?? "").split(/\s+/).filter(Boolean)) {
+    const minus = /^-([^\s"-][^\s"]*)$/.exec(token);
+    const host = /^site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
+    if (minus) exclude.push(minus[1].toLowerCase());
+    else if (host && !site) site = host[1].toLowerCase().replace(/^www\./, "");
+    else words.push(token);
+  }
+  return { words: words.join(" "), exclude, site };
+}
+
+/**
+ * The words sent to source `id`: the whole query to the web source (which
+ * knows the operators), the words alone to the others.
+ * @param {string} id
+ * @param {string} query
+ * @returns {string}
+ */
+export function sourceQuery(id, query) {
+  if (id === "web") return String(query ?? "").trim();
+  const { words, site } = parseOperators(query);
+  return words || site;
+}
+
+/**
+ * Results with the operators applied (see {@link parseOperators}).
+ * @template {{ url: string, title?: string, snippet?: string }} T
+ * @param {T[]} results
+ * @param {{ exclude: string[], site: string }} ops
+ * @returns {T[]}
+ */
+export function applyOperators(results, ops) {
+  if (!ops.exclude.length && !ops.site) return results;
+  return results.filter((r) => {
+    let host = "";
+    try {
+      host = new URL(r.url).hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+    if (ops.site && host !== ops.site && !host.endsWith(`.${ops.site}`)) return false;
+    const text = `${r.title ?? ""} ${r.snippet ?? ""} ${r.url}`.toLowerCase();
+    return !ops.exclude.some((w) => text.includes(w));
+  });
+}
+
+/**
+ * The site to open when the query is a shortcut such as `!gh tokio` or
+ * `rust traits !w` (`!all` stays on this page), or null.
+ * @param {string} query
+ * @returns {string | null}
+ */
+export function bangUrl(query) {
+  const bang = parseBang(String(query ?? "").trim());
+  return bang && bang.query ? bang.url.replace("{q}", encodeURIComponent(bang.query)) : null;
+}
+
+/**
+ * The filter named in the page address (`&f=code`), or `all`.
+ * @param {string | null} value
+ * @returns {string}
+ */
+export function filterFromParam(value) {
+  return FILTERS.includes(String(value)) ? String(value) : "all";
+}
+
+/**
+ * Where keyboard focus goes among `count` results: `delta` 1 for the next,
+ * -1 for the previous, from `current` (-1 when no result has focus).
+ * @param {number} current
+ * @param {number} count
+ * @param {number} delta
+ * @returns {number} the index to focus, or -1 to go back to the search box
+ */
+export function stepFocus(current, count, delta) {
+  if (count <= 0) return -1;
+  if (current < 0) return delta > 0 ? 0 : -1;
+  const next = current + delta;
+  if (next < 0) return -1;
+  return Math.min(next, count - 1);
+}
+
+/**
+ * The filter shortcut for a key: `1` to `6` pick the chips in order.
+ * @param {string} key
+ * @returns {string | null}
+ */
+export function filterForKey(key) {
+  const n = /^[1-9]$/.test(key) ? Number(key) : 0;
+  return FILTERS[n - 1] ?? null;
 }

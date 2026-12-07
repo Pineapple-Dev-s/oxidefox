@@ -6,10 +6,10 @@
     "DisableFirefoxStudies": true,
     "DisableRemoteImprovements": true,
     "DisableFirefoxAccounts": true,
-    "DisablePocket": true,
     "DisableTelemetry": true,
     "DontCheckDefaultBrowser": true,
     "SkipTermsOfUse": true,
+    "VisualSearchEnabled": false,
     "NetworkPrediction": false,
     "CaptivePortal": false,
     "OverrideFirstRunPage": "",
@@ -27,7 +27,6 @@
       "Highlights": false,
       "Pocket": false,
       "SponsoredPocket": false,
-      "Snippets": false,
       "Locked": false
     },
     "FirefoxSuggest": {

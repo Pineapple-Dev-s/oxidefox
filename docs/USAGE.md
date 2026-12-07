@@ -122,7 +122,19 @@ oxidefox config reset
 
 The start page shows your pinned sites (★ to pin, + to add an address, × to remove or hide) before the most visited ones; drag a pinned site, or press Alt+← / Alt+→ on it, to reorder; pinned sites can be grouped in **folders**, and the whole layout (pins, folders, hidden sites) exported to a file and imported on another PC. An **Import bookmarks** button brings them in from another browser. Its ⚙ button opens **Customize**: seven backgrounds (accent glow, plain, aurora, sunset, ocean, forest, ember) or your own photo (scaled to 1920 px, optionally blurred and darkened), and which sections to show (including an optional **notepad**, saved as you type); changes apply instantly and need no restart. A **Recently closed** list reopens a closed tab or a whole window in one click, and pressing **?** shows every keyboard shortcut. The search box understands quick-search shortcuts: `!w`, `!we`, `!yt`, `!gh`, `!m` (OpenStreetMap), `!mdn`, `!rs`, `!g`, `!ddg`, `!so`, `!code` (grep.app), `!crates`, `!npm`, `!pypi`, `!hn`, `!wb` (Wayback Machine), `!ia` (Internet Archive), `!marg` (Marginalia, the small web), `!onion` (Ahmia's `.onion` index), `!caniuse`, `!osv` (package vulnerabilities), `!learn` (Microsoft Learn), `!winget`, before or after the words (`!w Guadeloupe`, `rust traits !gh`). The address bar has the same reach through keyword engines: `@gh`, `@grep`, `@sg`, `@mdn`, `@dd`, `@so`, `@crates`, `@docs`, `@npm`, `@pypi`, `@go`, `@docker`, `@hn`, `@arxiv`, `@wb`, `@ia`, `@marg`, `@mojeek`, `@onion`, `@caniuse`, `@rfc`, `@osv`, `@cve`, `@learn`, `@winget`, `@scoop`, `@choco`, `@reddit`, `@hf` (Hugging Face), `@codeberg`, `@gitlab`, `@man`, `@ghi` (GitHub issues), `@std` (Rust std), `@py` (Python docs), `@dockerdocs` (`@gh tokio spawn`); the start-page box understands them too. After an update to a new feature release, a **What's new** page lists the highlights once. On the very first start, a **welcome page** offers the theme, the accent colour, the interface language, the protection level, the search engine, the start-page background and the default-browser switch in one screen.
 
-Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js` next to it; it is appended last to `user.js`. The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
+Personal Gecko prefs that `config.json` does not cover go in `user-overrides.js` next to it; it is appended last to `user.js`.
+
+The engine script (an AutoConfig file the launcher writes next to Gecko) keeps its own state in `oxidefox.*` prefs, visible in `about:config`:
+
+| Pref | What it is |
+|---|---|
+| `oxidefox.autoconfig` | set by the script when it ran: `false` or missing means the script did not load |
+| `oxidefox.memory.background_secs` | seconds in the background before a memory pass (default 60, `0` turns it off) |
+| `oxidefox.memory.trims` · `oxidefox.memory.last_trim` · `oxidefox.memory.background_requests` | how many passes ran, the reason of the last one (`startup`, `idle`, `background`), and the passes asked by the background timer |
+| `oxidefox.search_bar` · `oxidefox.search_bar.placed` | the separate search box asked for (`search_bar` in `config.json`), and whether the script already put it next to the address bar |
+| `oxidefox.firefox_view.removed` | Firefox View's button was taken off the tab strip once (put it back from *Customize toolbar* and it stays) |
+| `oxidefox.https_exceptions` | the sites HTTPS-Only leaves alone (`https_exceptions` in `config.json`) |
+| `oxidefox.clipboard.guard` · `oxidefox.clipboard.clear_secs` · `oxidefox.clipboard.clears` | the clipboard guard for login details copied from about:logins: `true` once it is registered, the delay before clearing (`0` turns it off), how many times it cleared | The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
 
 ### Keep it running
 

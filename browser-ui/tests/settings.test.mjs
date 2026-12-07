@@ -212,7 +212,7 @@ test("diagnostic report: states and warnings, never setting values", () => {
   assert.match(text, /engine: bundled · Mozilla\/5\.0 Firefox\/141\.0/);
   assert.match(text, /safe mode: yes · restart pending: no/);
   assert.match(text, /update: ready \(v0\.5\.0 ready\)/);
-  assert.match(text, /  - theme: unknown theme 'neon'/);
+  assert.match(text, / {2}- theme: unknown theme 'neon'/);
   assert.match(text, /extra prefs: 2/);
   assert.ok(!text.includes("my-bank"));
   assert.match(diagnosticReport(), /settings warnings: none/);

@@ -390,7 +390,6 @@ mod tests {
         "DisableFeedbackCommands",
         "DisableFirefoxAccounts",
         "DisableFirefoxStudies",
-        "DisablePocket",
         "DisableRemoteImprovements",
         "DisableTelemetry",
         "DontCheckDefaultBrowser",
@@ -403,6 +402,7 @@ mod tests {
         "OverridePostUpdatePage",
         "SkipTermsOfUse",
         "UserMessaging",
+        "VisualSearchEnabled",
     ];
 
     #[test]

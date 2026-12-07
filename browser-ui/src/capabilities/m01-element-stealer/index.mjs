@@ -100,7 +100,7 @@ export function toTailwind(input) {
   const pairs = Array.isArray(input) ? input : Array.isArray(input?.computed) ? input.computed : [];
   const classes = [];
   const skipped = [];
-  const arb = (value) => value.trim().replace(/,\s+/g, ",").replace(/\s+/g, "_").replace(/[\]\[]/g, "");
+  const arb = (value) => value.trim().replace(/,\s+/g, ",").replace(/\s+/g, "_").replace(/[[\]]/g, "");
   for (const pair of pairs) {
     if (!Array.isArray(pair) || pair.length < 2) continue;
     const prop = String(pair[0]).trim().toLowerCase();

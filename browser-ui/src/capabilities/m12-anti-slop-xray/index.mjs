@@ -47,7 +47,7 @@ const INTERACTIVE_TAGS = ["a", "button", "input", "select", "textarea", "summary
 const INTERACTIVE_ROLES = ["button", "link", "checkbox", "radio", "tab", "menuitem", "switch", "option"];
 const COLOR_FUNCTIONS = ["rgb", "rgba", "hsl", "hsla", "oklch"];
 const WHITE = Object.freeze({ r: 1, g: 1, b: 1, a: 1 });
-const ASCII_WS = /[ \t\n\r\u000b\u000c]/;
+const ASCII_WS = /[ \t\n\r\v\f]/;
 
 /** Marketing filler that generated pages overuse. */
 export const BUZZWORDS = [

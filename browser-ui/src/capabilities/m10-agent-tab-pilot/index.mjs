@@ -509,7 +509,7 @@ function tokenJson(token) {
 
 const ALNUM = /[\p{Alphabetic}\p{N}]/u;
 /** Characters that render as nothing; planted text uses them to split words. */
-const INVISIBLE = /[\u00AD\u034F\u180E\u200B-\u200F\u2060-\u2064\uFEFF]/u;
+const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]|\u034F/u;
 
 /**
  * Lower-case `text`, invisible characters dropped, every run of other

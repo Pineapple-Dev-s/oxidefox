@@ -10,6 +10,9 @@
 //! any slot. A bounded [`RingBuffer`] keeps the memory footprint flat no
 //! matter how many events are produced.
 
+// Serves the network (loopback): no unsafe code at all.
+#![forbid(unsafe_code)]
+
 pub mod capabilities;
 pub mod color;
 pub mod params;

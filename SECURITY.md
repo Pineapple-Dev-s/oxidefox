@@ -52,7 +52,7 @@ What OxideFox defends against, and what it does not:
 
 ## Hardening posture
 
-- **Zero telemetry, zero studies, zero Pocket, zero ads** by policy.
+- **Zero telemetry, zero studies, zero remote rollouts, zero ads** by policy (Pocket no longer exists in Firefox).
 - The launcher of a bundled engine writes a Gecko AutoConfig script
   (`gecko/oxidefox.cfg`, enabled from
   `gecko/defaults/pref/oxidefox-autoconfig.js`) and two small window-actor

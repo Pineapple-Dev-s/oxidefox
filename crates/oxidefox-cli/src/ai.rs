@@ -108,6 +108,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
 mod dpapi {
     #[repr(C)]
     pub struct Blob {

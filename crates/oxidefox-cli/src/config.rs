@@ -542,12 +542,13 @@ fn want_hosts(value: &Json) -> Result<String, String> {
     };
     let mut hosts = Vec::new();
     for raw in s.split(|c: char| c == ',' || c.is_whitespace()) {
-        let host = raw
-            .trim()
+        // Lower-cased first: `HTTP://Router.Home/` is `router.home` too.
+        let lower = raw.trim().to_ascii_lowercase();
+        let host = lower
             .trim_start_matches("https://")
             .trim_start_matches("http://")
             .trim_end_matches('/')
-            .to_ascii_lowercase();
+            .to_string();
         if host.is_empty() {
             continue;
         }
@@ -1644,6 +1645,40 @@ pub fn doh_url(config: &Config) -> Option<String> {
 
 /// Keys tied to one computer (ports, shortcuts, backup drive): never exported, never
 /// imported — the same list as the settings page's export.
+/// The settings key closest to a mistyped one (`memmory` → `memory`): at
+/// most 2 edits away, or a key it starts.
+pub fn closest_key(typed: &str) -> Option<&'static str> {
+    let typed = typed.to_ascii_lowercase().replace('-', "_");
+    KEYS.iter()
+        .map(|doc| {
+            let d = if doc.key.starts_with(typed.as_str()) && typed.len() >= 4 {
+                0
+            } else {
+                edit_distance(&typed, doc.key)
+            };
+            (d, doc.key)
+        })
+        .filter(|(d, _)| *d <= 2)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, key)| key)
+}
+
+/// Levenshtein distance between two short strings.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
 pub const MACHINE_KEYS: &[&str] = &["daemon_port", "rdp_port", "shortcuts", "backup_dir"];
 
 /// Pretty-print a config as an editable `config.json`, with a help block.
@@ -2498,5 +2533,27 @@ mod tests {
         assert_eq!(warnings.len(), 2);
         assert!(import_document(&other, "[1, 2]").is_err());
         assert!(import_document(&other, r#"{"rdp_port": 1}"#).is_err());
+    }
+
+    #[test]
+    fn https_exceptions_are_host_names_whatever_the_case() {
+        let mut c = Config::default();
+        apply(
+            &mut c,
+            "https_exceptions",
+            &Json::String("HTTP://Router.Home/, router.home printer.LAN".into()),
+        )
+        .unwrap();
+        assert_eq!(c.https_exceptions, "router.home, printer.lan");
+        assert!(apply(&mut c, "https_exceptions", &Json::String("a b/c".into())).is_err());
+    }
+
+    #[test]
+    fn a_mistyped_key_gets_a_suggestion() {
+        assert_eq!(closest_key("memmory"), Some("memory"));
+        assert_eq!(closest_key("MEMORY"), Some("memory"));
+        assert_eq!(closest_key("search-bar"), Some("search_bar"));
+        assert_eq!(closest_key("https_except"), Some("https_exceptions"));
+        assert_eq!(closest_key("zzzzzzzz"), None);
     }
 }

@@ -1163,7 +1163,9 @@ async function vaultRow() {
 async function aboutRow() {
   const [info, health] = await Promise.all(["browser.info", "health.status"].map((m) => rpc(m).catch(() => null)));
   const hud = api?.runtime?.getManifest?.().version ?? "";
-  const { row, button } = actionRow(L.about, aboutLine({ info, health, hud }), L.releaseNotes, "about-notes");
+  // The blocker's version (it updates itself, apart from the engine).
+  const ublock = (await api?.management?.get?.("uBlock0@raymondhill.net").catch(() => null))?.version ?? "";
+  const { row, button } = actionRow(L.about, aboutLine({ info, health, hud, ublock }), L.releaseNotes, "about-notes");
   row.dataset.key = "about";
   const stale = engineAgeWarning(info, document.documentElement.lang === "fr" ? "fr" : "en");
   if (stale) {

@@ -22,6 +22,8 @@
 //! - `oxidefox users` — separate OxideFox profiles (`--user <name>` selects
 //!   one for any command).
 
+#![deny(unsafe_code)]
+
 mod commands;
 
 use oxidefox_cli::{config, launch, profile, rdp};
@@ -75,6 +77,15 @@ fn main() -> ExitCode {
         }
         print_usage();
         return ExitCode::from(1);
+    }
+    // `oxidefox backup --help`: the command's usage, whatever its options
+    // (each command's own parser would otherwise take `--help` for a flag
+    // missing its value).
+    if args.len() > 2
+        && args[2..].iter().any(|a| a == "--help" || a == "-h")
+        && !command_help(&args[1]).is_empty()
+    {
+        return print_command_help(&args[1]);
     }
     // `oxidefox-cli /S`: the silent-install switch of deployment tools.
     if args[1].eq_ignore_ascii_case("/S") {

@@ -59,6 +59,55 @@ test("no dead relative link in the documentation", async () => {
   assert.deepEqual(dead, []);
 });
 
+/**
+ * The anchors GitHub gives a Markdown file's headings (`## Run the browser`
+ * → `run-the-browser`, repeats numbered), plus explicit `id`/`name`s.
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+export function headingAnchors(text) {
+  const out = new Set();
+  const seen = new Map();
+  for (const line of text.replace(/```[\s\S]*?```/g, "").split("\n")) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    if (!heading) continue;
+    const slug = heading[1]
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+      .replace(/\s/g, "-");
+    const n = seen.get(slug) ?? 0;
+    seen.set(slug, n + 1);
+    out.add(n ? `${slug}-${n}` : slug);
+  }
+  for (const [, id] of text.matchAll(/\b(?:id|name)="([^"]+)"/g)) out.add(id);
+  return out;
+}
+
+test("heading anchors follow GitHub's rules", () => {
+  const anchors = headingAnchors("# OxideFox\n## Run the browser\n## `oxidefox doctor` — checks\n## Run the browser\n```\n## not a heading\n```\n<a id=\"top\"></a>");
+  assert.deepEqual([...anchors].sort(), ["oxidefox", "oxidefox-doctor--checks", "run-the-browser", "run-the-browser-1", "top"]);
+});
+
+test("every #section a documentation link points to exists", async () => {
+  const dead = [];
+  const cache = new Map();
+  for (const file of await markdownFiles(ROOT)) {
+    const prose = (await readFile(file, "utf8")).replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+    for (const [, target] of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target) || !target.includes("#")) continue;
+      const [path, anchor] = target.split("#");
+      const md = path ? join(dirname(file), decodeURIComponent(path)) : file;
+      if (!md.endsWith(".md")) continue;
+      if (!cache.has(md)) cache.set(md, headingAnchors(await readFile(md, "utf8")));
+      if (!cache.get(md).has(decodeURIComponent(anchor).toLowerCase())) dead.push(`${file.slice(ROOT.length + 1)} → ${target}`);
+    }
+  }
+  assert.deepEqual(dead, []);
+});
+
 test("the CHANGELOG has a section for the current version", async () => {
   const cargo = await readFile(join(ROOT, "Cargo.toml"), "utf8");
   const version = cargo.match(/^version = "([^"]+)"/m)[1];

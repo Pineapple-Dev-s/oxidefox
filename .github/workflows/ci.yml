@@ -43,9 +43,30 @@ jobs:
           node-version: 22
 
       - name: Verify
-        run: bash scripts/verify.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify.sh 2>&1 | tee "$RUNNER_TEMP/verify.log"
         env:
           OXIDEFOX_REQUIRE_FMT: "1"
+
+      - name: Summary (counts at a glance)
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/verify.log"
+          [ -f "$log" ] || exit 0
+          js=$(grep -E '^# (pass|fail) ' "$log" | tr '\n' ' ')
+          rust=$(grep -E '^test result: ' "$log" | awk '{p+=$4; f+=$6} END {print p" passed, "f" failed"}')
+          {
+            echo "### Verify"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| JS / UI tests | ${js:-?} |"
+            echo "| Rust tests | ${rust:-?} |"
+            grep -E '^(PARITY|hud-e2e|VERIFY):' "$log" | sed -E 's/^([^:]+): (.*)$/| \1 | \2 |/'
+            grep -E '^\s+✗' "$log" | sed -E 's/^\s+✗ (.*)$/| failed | \1 |/'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Spelling of the English documentation (codespell, see .codespellrc)
         run: pipx run codespell README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine

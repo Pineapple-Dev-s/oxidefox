@@ -230,6 +230,22 @@ If you need anonymity, use **Tor Browser**; for the strongest
 anti-fingerprinting with a VPN, **Mullvad Browser** is built for it.
 OxideFox is for daily signed-in use and development with strong defaults.
 
+### Why Gecko, and not Chromium or Servo?
+
+- **Chromium** dropped full Manifest V2: uBlock Origin, the blocker that
+  keeps sites light and private, only runs in its reduced "Lite" form
+  there. On Gecko it runs in full, with dynamic filtering and cosmetic
+  rules. Gecko also gives an independent engine (one more than the
+  Chromium monoculture), Fission site isolation, and enterprise policies
+  and prefs deep enough to change the engine's behaviour without
+  rebuilding it.
+- **Servo** is a promising Rust engine, but it does not yet load the web
+  people use every day reliably (Google sign-in, complex web apps, video
+  calls), has no extension system for a blocker, and no security update
+  process for a daily browser. OxideFox's Rust is in the launcher, the
+  daemon and the tooling around the engine; the engine stays Gecko,
+  tuned (every pref checked against Gecko's source in CI).
+
 ### Why is Tor not built in?
 
 Doing Tor well means Tor Browser's whole set of patches (uniform

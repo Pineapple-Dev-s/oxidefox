@@ -347,3 +347,19 @@ personnelle).
   fonctionne avec vos autres Firefox/OxideFox. Sans Sync : export des
   réglages et sauvegardes.
 - Le moteur se met à jour avec les versions d'OxideFox, pas en continu.
+
+### Pourquoi Gecko, et pas Chromium ni Servo ?
+
+- **Chromium** a abandonné le Manifest V2 complet : uBlock Origin n'y
+  tourne plus qu'en version « Lite », réduite. Sur Gecko il tourne en
+  entier (filtrage dynamique, règles cosmétiques). Gecko est aussi un
+  moteur indépendant, avec l'isolation des sites (Fission) et des
+  politiques et préférences assez profondes pour modifier le moteur sans
+  le recompiler.
+- **Servo**, moteur en Rust prometteur, ne charge pas encore de façon
+  fiable le web de tous les jours (connexion Google, applications web
+  lourdes, visioconférence), n'a pas de système d'extensions pour un
+  bloqueur, ni de processus de mises à jour de sécurité pour un navigateur
+  quotidien. Le Rust d'OxideFox est dans le lanceur, le démon et les
+  outils autour du moteur ; le moteur reste Gecko, réglé (chaque
+  préférence vérifiée contre la source de Gecko en CI).

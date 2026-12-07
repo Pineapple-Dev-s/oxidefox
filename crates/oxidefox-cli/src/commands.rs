@@ -93,6 +93,16 @@ pub fn cmd_launch(rest: &[String]) -> ExitCode {
     }
 }
 
+/// "unknown key" with the closest key when there is one.
+fn unknown_key(key: &str) -> String {
+    match config::closest_key(key) {
+        Some(guess) => {
+            format!("unknown key '{key}', did you mean '{guess}'? (see: oxidefox config keys)")
+        }
+        None => format!("unknown key '{key}' (see: oxidefox config keys)"),
+    }
+}
+
 /// `oxidefox config [show|path|keys|get <key>|set <key> <value>|export [file]|import <file>|reset] [--config <file>]`
 pub fn cmd_config(rest: &[String]) -> ExitCode {
     let (flags, positional) = match parse_flags(rest, &[]) {
@@ -133,7 +143,7 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                     println!("{value}");
                     ExitCode::SUCCESS
                 }
-                None => usage_error(&format!("unknown key '{key}' (see: oxidefox config keys)")),
+                None => usage_error(&unknown_key(key)),
             }
         }
         "set" => {
@@ -155,6 +165,7 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                     }
                     ExitCode::SUCCESS
                 }
+                Err(err) if err == "unknown key" => usage_error(&unknown_key(key)),
                 Err(err) => {
                     eprintln!("oxidefox config: {key}: {err}");
                     ExitCode::FAILURE

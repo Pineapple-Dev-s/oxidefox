@@ -28,14 +28,15 @@ export function releasePage(tag) {
 /**
  * The "About OxideFox" line of the settings: release, engine, HUD and API
  * versions, with what is unknown left out.
- * @param {{ info?: Record<string, any> | null, health?: Record<string, any> | null, hud?: string }} parts
+ * @param {{ info?: Record<string, any> | null, health?: Record<string, any> | null, hud?: string, ublock?: string }} parts
  * @returns {string}
  */
-export function aboutLine({ info = null, health = null, hud = "" } = {}) {
+export function aboutLine({ info = null, health = null, hud = "", ublock = "" } = {}) {
   const parts = [];
   if (info?.version) parts.push(`OxideFox ${info.version}`);
   if (info?.engineVersion) parts.push(`Gecko ${info.engineVersion}${info.bundled ? "" : " (Firefox)"}`);
   if (hud) parts.push(`HUD ${hud}`);
+  if (ublock) parts.push(`uBlock Origin ${ublock}`);
   if (health?.api_version) parts.push(`API ${health.api_version}`);
   parts.push("MPL-2.0");
   return parts.join(" · ");

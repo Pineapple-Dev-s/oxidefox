@@ -24,6 +24,10 @@
 //! - [`agent_log`] — the bounded log of AI-agent actions.
 //! - [`links`] — on-demand dead-bookmark and extension-update checks.
 
+// Unsafe code only where Windows APIs need it, each place allowed by name
+// (the DPAPI calls in `ai`).
+#![deny(unsafe_code)]
+
 pub mod agent_bridge;
 pub mod agent_log;
 pub mod ai;

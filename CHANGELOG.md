@@ -25,6 +25,22 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   3.1:1 on the background; it is 4.8:1 now, and a test checks every text
   colour on both surfaces in both themes. The sidebar's "offline" badge
   follows the theme.
+- **Command line:** `oxidefox <command> --help` (or `-h`) prints that
+  command's usage (it used to fail with "--help needs a value"); a
+  mistyped settings key gets a suggestion (`memmory` → did you mean
+  `memory`?); `https_exceptions` accepts `HTTP://Router.Home/` in capitals.
+  The profile files are written only when they change (every launch used
+  to rewrite them).
+- **Safety nets:** the protocol and daemon crates forbid unsafe code, the
+  CLI allows it only for the Windows DPAPI calls; every extension page is
+  checked for inline scripts and handlers (the CSP would block them), a
+  language, a title and alt text; Windows' "Animation effects" off now
+  stops every animation on every page; links to a `#section` of the
+  documentation are checked; the CI shows a summary table of the test
+  counts; Settings > About shows uBlock Origin's version.
+- **Why Gecko:** the README and the French guide explain why the engine is
+  Gecko rather than Chromium (full uBlock Origin) or Servo (not ready for
+  daily browsing).
 - **CI hardening:** every GitHub Action is pinned to a commit (Dependabot
   proposes updates), tokens are read-only by default (only the job that
   publishes a release can write), checkouts keep no credentials, and a new

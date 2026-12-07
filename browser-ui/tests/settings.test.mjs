@@ -257,6 +257,7 @@ test("the about line lists every known version", () => {
   );
   assert.equal(aboutLine({ info: { version: "0.7.0", engineVersion: "141.0", bundled: false } }), "OxideFox 0.7.0 · Gecko 141.0 (Firefox) · MPL-2.0");
   assert.equal(aboutLine(), "MPL-2.0");
+  assert.equal(aboutLine({ hud: "0.12.0", ublock: "1.77.4" }), "HUD 0.12.0 · uBlock Origin 1.77.4 · MPL-2.0");
 });
 
 test("memory line: browser total, processes and the daemon", () => {

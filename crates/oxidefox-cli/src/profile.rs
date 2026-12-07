@@ -270,7 +270,12 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
-        fs::write(&path, body).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        // Every launch rebuilds the profile: an unchanged file is left alone
+        // (no disk write, and its date still tells when it really changed).
+        if !matches!(fs::read_to_string(&path), Ok(old) if old == body) {
+            fs::write(&path, body)
+                .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        }
         written.push(path);
     }
     // Firefox caches the add-on registry; drop it so a moved or re-pointed
@@ -346,6 +351,20 @@ mod tests {
         }
         let user_js = fs::read_to_string(dir.join("user.js")).unwrap();
         assert!(user_js.contains("oxidefox.daemon.port"));
+        // A second build with the same settings writes nothing.
+        let when = fs::metadata(dir.join("user.js"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        build(&options).unwrap();
+        assert_eq!(
+            fs::metadata(dir.join("user.js"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            when
+        );
         let _ = fs::remove_dir_all(&root);
     }
 

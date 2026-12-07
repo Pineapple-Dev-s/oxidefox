@@ -1,8 +1,10 @@
 # Autocritique d'OxideFox — 0.11.0
 
-Revue critique de tout le navigateur, point par point. **Revue 0.9 : 517 points, dont 438 faits** (cochés) et **79 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **799 points, dont 720 faits**.
+Revue critique de tout le navigateur, point par point. **Revue 0.9 : 527 points, dont 446 faits** (cochés) et **81 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **809 points, dont 728 faits**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai dans le vrai moteur). Quand un point a été étudié et écarté après mesure, la raison est donnée dans le CHANGELOG. Les points ouverts forment la feuille de route : beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur Gecko, et il serait malhonnête de les présenter comme faits.
+
+**Depuis la 0.11 (section *Unreleased* du [CHANGELOG](../CHANGELOG.md)) :** audit de toutes les préférences moteur contre la source de Gecko (26 mortes, dont trois points cochés à tort ici et maintenant réellement faits), rollouts de Mozilla bloqués, réseau local protégé, passe mémoire en arrière-plan. Voir la section *Moteur Gecko audité*.
 
 **Depuis la 0.10 (section `0.11.0-preview.1` du [CHANGELOG](../CHANGELOG.md)) :** Recherche OxideFox (`!all` : sept sources fusionnées sans doublons, vérifiée dans le vrai navigateur en CI), 13 nouveaux bangs, look Windows 11 natif sur le cadre, les pages et le HUD, Gecko allégé (sans processus de rapport de plantage), protocoles Windows dangereux neutralisés, niveau Ultra-léger. Voir la section *Refonte 0.11*.
 
@@ -51,6 +53,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Recherche (fin) | 2 | 2 |
 | Mises à jour (fin) | 2 | 2 |
 | Refonte 0.11 : moteur, design, recherche, sécurité | 12 | 16 |
+| Moteur Gecko audité (après la 0.11) | 8 | 10 |
 | (Revue 0.6) Démarrage et installation Windows | 7 | 11 |
 | (Revue 0.6) Mises à jour | 3 | 6 |
 | (Revue 0.6) Mémoire et performances | 14 | 20 |
@@ -83,7 +86,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | (Revue 0.6) Communication et suivi | 4 | 5 |
 | (Revue 0.6) Vérifications de cette version | 2 | 3 |
 | (Revue 0.6) Détails d'ergonomie | 1 | 3 |
-| **Total revue 0.9** | **438** | **517** |
+| **Total revue 0.9** | **446** | **527** |
 
 
 ## Protection : extensions et fichiers
@@ -491,6 +494,19 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Atteindre la mémoire de Chrome à 20 onglets lourds (≈ 2 000 Mo contre ≈ 1 650 Mo en CI) sans décharger d'onglet
 - [ ] Recherche : sources supplémentaires (actualités, images) sans clé d'API ni pistage
 - [ ] Page de recherche vérifiée avec un vrai lecteur d'écran (NVDA)
+
+## Moteur Gecko audité (après la 0.11)
+
+- [x] Chaque préférence moteur vérifiée contre la source de Gecko (scripts/gecko-prefs.py, job CI bloquant) : 26 préférences mortes trouvées, corrigées ou retirées
+- [x] Barre de recherche séparée réellement affichée (le point « Barre de recherche séparée optionnelle » était coché à tort : la préférence n'existait plus) ; vérifié dans le vrai navigateur en CI
+- [x] Ultra-léger : animations réellement réduites (« animations de l'interface désactivées » était coché à tort : préférence retirée par Mozilla)
+- [x] Console du navigateur : messages des pages de nouveau visibles (préférence renommée par Mozilla)
+- [x] Fermer le dernier onglet garde la fenêtre (préférence mal orthographiée)
+- [x] « Rollouts » de Mozilla (changements à distance) bloqués par politique et préférence ; vérifié en CI
+- [x] Strict : les scripts de pistage n'atteignent plus le réseau local ; Paranoïaque : pages HTTP sans réseau local, XSLT coupé
+- [x] Passe mémoire quand OxideFox passe en arrière-plan (fenêtre simulée en CI, Linux et Windows)
+- [ ] Mesurer la passe en arrière-plan sur un vrai PC Windows (en CI la perte de focus est simulée)
+- [ ] 20 onglets lourds : 1 846 Mo après le nettoyage automatique contre 1 658 Mo pour Chrome (une mesure CI) : encore au-dessus
 
 ## (Revue 0.6) Démarrage et installation Windows
 

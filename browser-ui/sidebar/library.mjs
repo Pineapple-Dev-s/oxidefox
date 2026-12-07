@@ -87,7 +87,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
               "li",
               {},
               el("b", {}, s.name),
-              el("div", { class: "muted" }, `${s.tabs.length} tabs · ${new Date(s.saved).toLocaleString()}${s.startup ? " · opens at every start" : ""}`),
+              el("div", { class: "muted" }, `${s.tabs.length} ${s.tabs.length === 1 ? "tab" : "tabs"} · ${new Date(s.saved).toLocaleString()}${s.startup ? " · opens at every start" : ""}`),
               el(
                 "div",
                 { class: "row" },
@@ -154,7 +154,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
     }
     checkLinks.disabled = false;
     const dead = deadBookmarks(bookmarks, results);
-    bookmarkNote.textContent = dead.length ? `${dead.length} bookmarks no longer answer (404, 410 or no server).` : `All ${bookmarks.length} bookmarks answer.`;
+    bookmarkNote.textContent = dead.length ? (dead.length === 1 ? "1 bookmark no longer answers (404, 410 or no server)." : `${dead.length} bookmarks no longer answer (404, 410 or no server).`) : `All ${bookmarks.length} bookmarks answer.`;
     bookmarkOut.replaceChildren(
       ...dead.map((b) => {
         const li = el("li", {}, el("b", {}, b.title), el("div", { class: "muted" }, `${b.status ? `HTTP ${b.status}` : "no answer"} · ${b.url}`));

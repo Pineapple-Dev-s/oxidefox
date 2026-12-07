@@ -56,17 +56,21 @@ jobs:
         run: |
           log="$RUNNER_TEMP/verify.log"
           [ -f "$log" ] || exit 0
+          set +e +o pipefail
           js=$(grep -E '^# (pass|fail) ' "$log" | tr '\n' ' ')
-          rust=$(grep -E '^test result: ' "$log" | awk '{p+=$4; f+=$6} END {print p" passed, "f" failed"}')
+          rust=$(grep -E '^test result: ' "$log" | awk '{p+=$4; f+=$6} END {print p+0" passed, "f+0" failed"}')
           {
             echo "### Verify"
             echo "| Check | Result |"
             echo "|---|---|"
             echo "| JS / UI tests | ${js:-?} |"
             echo "| Rust tests | ${rust:-?} |"
-            grep -E '^(PARITY|hud-e2e|VERIFY):' "$log" | sed -E 's/^([^:]+): (.*)$/| \1 | \2 |/'
-            grep -E '^\s+✗' "$log" | sed -E 's/^\s+✗ (.*)$/| failed | \1 |/'
+            grep -E '^(PARITY|hud-e2e|VERIFY):' "$log" | sed -E 's/^([^:]+): (.*)$/| \1 | \2 |/'  || true
+            grep -E '^\s+✗' "$log" | sed -E 's/^\s+✗ (.*)$/| failed | \1 |/' || true
           } >> "$GITHUB_STEP_SUMMARY"
+          # The summary only reports (a grep that finds nothing is fine): the
+          # verdict is the Verify step's.
+          exit 0
 
       - name: Spelling of the English documentation (codespell, see .codespellrc)
         run: pipx run codespell README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine

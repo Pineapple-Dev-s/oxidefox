@@ -356,6 +356,7 @@ pub fn safe_mode_requested(env_var: &dyn Fn(&str) -> Option<String>) -> bool {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // Win32 FFI, documented at each `unsafe` block
 fn shift_held() -> bool {
     #[link(name = "user32")]
     extern "system" {

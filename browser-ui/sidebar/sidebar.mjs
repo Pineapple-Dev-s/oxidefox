@@ -20,6 +20,7 @@ import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-worksp
 import { mountAssistant } from "./assistant.mjs";
 import { mountLibrary } from "./library.mjs";
 import { mountVault } from "./vault.mjs";
+import { translateTree } from "../src/hud/sidebar-i18n.mjs";
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -28,11 +29,29 @@ const el = (tag, attrs, ...children) => h(document, tag, attrs, ...children);
 
 let lastOutput = null;
 
+/** The browser's interface language (the assistant, the protection pill
+ * and the French pass follow it). */
+const uiLanguage = browser?.i18n?.getUILanguage?.() ?? navigator.language;
+
 // --- AI assistant -------------------------------------------------------------
-const assistant = mountAssistant($("#panel-ai"), { send, lang: navigator.language });
+const assistant = mountAssistant($("#panel-ai"), { send, lang: uiLanguage });
 mountLibrary($("#panel-library"), { send, browser });
 mountVault($("#panel-vault"), { send, browser }).refresh();
 assistant.refresh();
+
+// --- French ---------------------------------------------------------------------
+// The panels build their text in English; in a French browser it is
+// translated now and again whenever a panel redraws.
+if (/^fr\b/i.test(uiLanguage)) {
+  document.documentElement.lang = "fr";
+  translateTree(document.body, uiLanguage);
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "childList") for (const node of record.addedNodes) translateTree(node, uiLanguage);
+      else translateTree(record.target, uiLanguage);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+}
 
 /**
  * Show a result in the output pane.
@@ -79,7 +98,7 @@ async function paintAgents() {
   const status = reply?.ok ? reply.status : null;
   const section = $("#panel-agents");
   const blocked = Array.isArray(status?.blocked) ? status.blocked : [];
-  const fr = /^fr/i.test(navigator.language);
+  const fr = /^fr/i.test(uiLanguage);
   if (!status?.available || (!blocked.length && !status.pending)) {
     section.hidden = true;
     return;
@@ -115,7 +134,7 @@ async function paintProtection() {
     return;
   }
   const config = reply.result?.config;
-  const lang = navigator.language;
+  const lang = uiLanguage;
   const lowered = weakenedKeys(config);
   pill.textContent = protectionLine(config, lang);
   pill.className = `pill ${lowered.length ? "lowered" : "full"}`;

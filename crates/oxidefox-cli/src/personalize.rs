@@ -921,6 +921,7 @@ pub fn regional_blocker_lists(language: &str) -> &'static [&'static str] {
 }
 
 /// The operating system's UI language (`fr-FR`…), when known.
+#[cfg_attr(windows, allow(unsafe_code))] // one Win32 call, see SAFETY below
 pub fn system_language() -> Option<String> {
     #[cfg(windows)]
     {

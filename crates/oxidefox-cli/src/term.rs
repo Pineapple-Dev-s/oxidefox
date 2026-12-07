@@ -67,6 +67,7 @@ pub fn paint_if(on: bool, text: &str, color: Color) -> String {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // Win32 FFI, documented at each `unsafe` block
 fn enable_ansi() -> bool {
     #[link(name = "kernel32")]
     extern "system" {

@@ -188,6 +188,7 @@ try {{
   defaults.setBoolPref("oxidefox.autoconfig", true);
   defaults.setIntPref("oxidefox.memory.trims", 0);
   defaults.setIntPref("oxidefox.memory.background_requests", 0);
+  defaults.setIntPref("oxidefox.memory.skipped_playing", 0);
   defaults.setIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
   defaults.setStringPref("oxidefox.memory.last_trim", "");
   defaults.setBoolPref("oxidefox.search_bar", false);
@@ -241,13 +242,22 @@ try {{
   if (settings.trim) {{
     const memory = Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
     let last = 0;
+    const windows = new Set();
+    // A pass collects garbage in every process: not while a tab plays sound
+    // (music, a call), where a pause could be heard.
+    const playing = () => [...windows].some((win) => win.gBrowser?.tabs?.some((tab) => tab.soundPlaying));
     const trim = (reason) => {{
       const now = Date.now();
-      if (now - last < {MIN_GAP_SECS} * 1000) return;
+      if (now - last < {MIN_GAP_SECS} * 1000) return false;
+      if (playing()) {{
+        defaults.setIntPref("oxidefox.memory.skipped_playing", defaults.getIntPref("oxidefox.memory.skipped_playing", 0) + 1);
+        return false;
+      }}
       last = now;
       memory.minimizeMemoryUsage(() => {{}});
       defaults.setIntPref("oxidefox.memory.trims", defaults.getIntPref("oxidefox.memory.trims", 0) + 1);
       defaults.setStringPref("oxidefox.memory.last_trim", reason);
+      return true;
     }};
     const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
     timer.initWithCallback({{ notify: () => trim("startup") }}, {STARTUP_SECS} * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
@@ -261,10 +271,16 @@ try {{
       notify() {{
         if (active > 0) return;
         defaults.setIntPref("oxidefox.memory.background_requests", defaults.getIntPref("oxidefox.memory.background_requests", 0) + 1);
-        trim("background");
+        // Sound still playing: try again after the same delay.
+        if (!trim("background") && playing()) arm();
       }},
     }};
+    const arm = () => {{
+      const secs = user.getIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
+      if (secs > 0) away.initWithCallback(awayDue, secs * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
+    }};
     onWindow.push((win) => {{
+      windows.add(win);
       let mine = win.document.hasFocus() ? 1 : 0;
       active += mine;
       win.addEventListener("activate", () => {{
@@ -276,10 +292,10 @@ try {{
         if (mine) active -= 1;
         mine = 0;
         if (active > 0) return;
-        const secs = user.getIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
-        if (secs > 0) away.initWithCallback(awayDue, secs * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
+        arm();
       }});
       win.addEventListener("unload", () => {{
+        windows.delete(win);
         active -= mine;
         mine = 0;
       }});

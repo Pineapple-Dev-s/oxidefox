@@ -366,6 +366,7 @@ fn double_click_launch() -> ExitCode {
 /// Whether this console program was started by a double-click (Windows
 /// created a console for this process alone) rather than from a terminal.
 #[cfg(windows)]
+#[allow(unsafe_code)] // Win32 FFI, documented at each `unsafe` block
 fn launched_from_explorer() -> bool {
     #[link(name = "kernel32")]
     extern "system" {

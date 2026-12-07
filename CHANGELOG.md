@@ -5,6 +5,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The sidebar speaks French:** on a French Firefox the Library, the
+  Vault, the slots, the tab rail and the daemon pill are now in French too
+  (they were the last English panels); page, bookmark and tab names are
+  left as they are. English counts say "1 tab" and "1 bookmark".
+- **No memory pass while a tab plays sound:** the background trim waits
+  until music or a call stops (`oxidefox.memory.skipped_playing` counts the
+  waits), so a hidden window playing audio is never interrupted.
+- **Windows build fixed** after `deny(unsafe_code)`: each Win32 call is
+  allowed one function at a time, and the CI summary step no longer fails
+  when a search finds nothing.
 - **Policies checked too, and a dead one found:** `gecko-prefs.py` now also
   checks every enterprise policy (and each of its settings) against
   Gecko's `Policies.sys.mjs`. `DisablePocket` and `FirefoxHome.Snippets` no

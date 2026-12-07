@@ -67,6 +67,7 @@ pub fn xdg_desktop(user_dirs: &str, home: &str) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // Win32 FFI, documented at each `unsafe` block
 fn known_desktop() -> Option<PathBuf> {
     use std::ffi::c_void;
     #[repr(C)]

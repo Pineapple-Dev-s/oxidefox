@@ -49,8 +49,6 @@ main > section,
 h2 {
   margin: 0 0 6px;
   font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ox-muted);
   display: flex;
   align-items: center;
@@ -147,14 +145,14 @@ button:focus-visible {
 .pill {
   font: 600 10.5px var(--ox-font-mono);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   background: var(--ox-hairline);
   white-space: nowrap;
 }
 
 .pill.online {
   background: rgb(16 185 129 / 0.2);
-  color: #34d399;
+  color: var(--ox-green);
 }
 
 .pill.offline {
@@ -164,7 +162,7 @@ button:focus-visible {
 
 .pill.connecting {
   background: rgb(255 176 0 / 0.2);
-  color: #fbbf24;
+  color: var(--ox-amber);
 }
 
 /* ---- Command list (m11) ---- */
@@ -370,10 +368,10 @@ button:focus-visible {
 
 /* Protection level pill (launcher settings). */
 .pill.full {
-  color: #34d399;
+  color: var(--ox-green);
 }
 .pill.lowered {
-  color: #fbbf24;
+  color: var(--ox-amber);
 }
 
 /* AI assistant */

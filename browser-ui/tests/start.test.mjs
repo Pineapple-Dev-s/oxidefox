@@ -224,7 +224,7 @@ test("start-page look: validation, photo fallback and CSS", () => {
   assert.equal(photo.background, "image");
   assert.equal(backgroundCss(photo), 'url("data:image/jpeg;base64,/9j/AA==") center / cover no-repeat fixed');
   assert.match(backgroundCss({ ...photo, dim: true }), /^linear-gradient\(/);
-  assert.equal(backgroundCss(normalizeLook({})), "", "accent keeps the stylesheet glow");
+  assert.equal(backgroundCss(normalizeLook({})), "", "accent keeps the stylesheet base colour");
   assert.equal(backgroundCss(normalizeLook({ background: "none" })), "none");
   for (const id of ["aurora", "sunset", "ocean", "forest", "ember"]) assert.match(BACKGROUNDS[id], /gradient/);
   assert.deepEqual(fitWithin(4000, 3000), { width: 1920, height: 1440 });

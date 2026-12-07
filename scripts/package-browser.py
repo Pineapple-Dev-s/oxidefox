@@ -179,8 +179,11 @@ def extract_engine(archive: Path, dest: Path) -> None:
 
 # Engine files OxideFox never runs: Mozilla's own updater and its service
 # (OxideFox updates itself; the policies turn Mozilla's off), the telemetry
-# helpers (the policies turn telemetry off) and the crash-dump analyzer
-# (crash reports are not sent). Removing them makes the archive smaller.
+# helpers (the policies turn telemetry off), the crash reporter window and
+# the crash-dump analyzer (the launcher starts Gecko with
+# MOZ_CRASHREPORTER_DISABLE=1, so no crash dialog or helper process runs),
+# the Start-menu private-browsing stub (OxideFox opens private windows
+# itself) and the update manifests. Removing them makes the archive smaller.
 UNUSED_ENGINE_FILES = (
     "updater",
     "updater.exe",
@@ -193,17 +196,36 @@ UNUSED_ENGINE_FILES = (
     "pingsender.exe",
     "minidump-analyzer",
     "minidump-analyzer.exe",
+    "crashreporter",
+    "crashreporter.exe",
+    "crashreporter.ini",
+    "crashreporter-override.ini",
+    "private_browsing.exe",
+    "precomplete",
+    "removed-files",
 )
+
+# Built-in system add-ons (browser/features/*.xpi) that only serve Mozilla:
+# the search-hijack detector reports to telemetry. Site interventions
+# (webcompat@mozilla.org), picture-in-picture and the rest stay: they keep
+# sites working.
+UNUSED_FEATURES = ("addons-search-detection@mozilla.com.xpi",)
 
 
 def trim_engine(gecko: Path) -> int:
-    """Delete UNUSED_ENGINE_FILES from the engine folder; return the bytes saved."""
+    """Delete UNUSED_ENGINE_FILES (and UNUSED_FEATURES) from the engine
+    folder; return the bytes saved."""
     saved = 0
-    for name in UNUSED_ENGINE_FILES:
-        path = gecko / name
+    paths = [gecko / name for name in UNUSED_ENGINE_FILES]
+    paths += [gecko / "browser" / "features" / name for name in UNUSED_FEATURES]
+    for path in paths:
         if path.is_file():
             saved += path.stat().st_size
             path.unlink()
+    features = gecko / "browser" / "features"
+    if features.is_dir():
+        kept = sorted(p.name for p in features.glob("*.xpi"))
+        log(f"trim: system add-ons kept: {', '.join(kept) or 'none'}")
     return saved
 
 

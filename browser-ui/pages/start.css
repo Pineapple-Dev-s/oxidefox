@@ -4,27 +4,6 @@
 :root {
   --ox-accent: var(--ox-rust);
   --ox-on-accent: #09090b;
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] {
-  --ox-obsidian: #f6f6f7;
-  --ox-carbon: #ffffff;
-  --ox-hairline: #e4e4e7;
-  --ox-titanium: #18181b;
-  --ox-muted: #52525b;
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-  :root[data-theme="system"] {
-    --ox-obsidian: #f6f6f7;
-    --ox-carbon: #ffffff;
-    --ox-hairline: #e4e4e7;
-    --ox-titanium: #18181b;
-    --ox-muted: #52525b;
-    color-scheme: light;
-  }
 }
 
 html,
@@ -37,9 +16,7 @@ body {
   accent-color: var(--ox-accent);
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(1200px 500px at 50% -200px, color-mix(in srgb, var(--ox-accent) 14%, transparent), transparent),
-    var(--ox-obsidian);
+  background: var(--ox-obsidian);
 }
 
 .top {
@@ -56,7 +33,7 @@ body {
   font-size: 12px;
   color: var(--ox-muted);
   border: 1px solid var(--ox-hairline);
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   padding: 3px 10px;
   background: var(--ox-carbon);
   text-decoration: none;
@@ -114,7 +91,7 @@ body {
   border: 1px solid var(--ox-hairline);
   border-radius: var(--ox-radius);
   background: var(--ox-carbon);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  box-shadow: var(--ox-flyout-shadow);
 }
 
 .profile-menu[hidden] {
@@ -145,7 +122,7 @@ body {
 .profile-menu button:focus-visible,
 .profile-menu a:hover,
 .profile-menu a:focus-visible {
-  background: rgb(127 127 127 / 0.15);
+  background: var(--ox-hover);
   color: var(--ox-text);
 }
 
@@ -181,12 +158,15 @@ main {
 }
 
 .logo {
-  filter: drop-shadow(0 8px 24px color-mix(in srgb, var(--ox-accent) 30%, transparent));
+  width: 48px;
+  height: 48px;
 }
 
 h1 {
   margin: 0;
+  font-family: var(--ox-font-display);
   font-size: 28px;
+  line-height: 36px;
   font-weight: 600;
   display: flex;
   align-items: baseline;
@@ -199,26 +179,28 @@ h1 {
   font-weight: 400;
 }
 
+/* A Windows 11 text box: a layer, a 1px stroke, an accent underline
+   while focused. */
 #search-form {
   width: 100%;
   display: flex;
+  align-items: center;
   border: 1px solid var(--ox-hairline);
-  border-radius: 14px;
+  border-radius: var(--ox-radius-sm);
   background: var(--ox-carbon);
-  overflow: hidden;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  box-shadow: inset 0 -1px 0 var(--ox-hairline);
 }
 
 #search-form:focus-within {
-  border-color: var(--ox-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+  box-shadow: inset 0 -2px 0 var(--ox-accent);
 }
 
 #search-form input {
   flex: 1;
+  min-width: 0;
   font: inherit;
-  font-size: 17px;
-  padding: 14px 18px;
+  font-size: 16px;
+  padding: 11px 14px;
   border: 0;
   outline: none;
   background: transparent;
@@ -227,11 +209,24 @@ h1 {
 
 #search-form button {
   border: 0;
-  padding: 0 18px;
-  font-size: 18px;
+  margin: 4px;
+  padding: 6px 12px;
+  border-radius: var(--ox-radius-sm);
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: var(--ox-muted);
+  cursor: pointer;
+}
+
+#search-form button:hover {
+  background: var(--ox-hover);
+  color: var(--ox-titanium);
+}
+
+#search-form button[type="submit"] {
   background: var(--ox-accent);
   color: var(--ox-on-accent);
-  cursor: pointer;
 }
 
 section {
@@ -239,10 +234,10 @@ section {
 }
 
 h2 {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ox-muted);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ox-titanium);
   margin: 0 0 var(--ox-space-2);
 }
 
@@ -266,10 +261,10 @@ h2 {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--ox-hairline);
-  border-radius: var(--ox-radius);
-  background: var(--ox-carbon);
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ox-radius-sm);
+  background: transparent;
   color: var(--ox-titanium);
   text-decoration: none;
   font: inherit;
@@ -278,10 +273,17 @@ h2 {
   min-width: 0;
 }
 
+.tools button {
+  justify-content: center;
+  text-align: center;
+  padding: 6px 12px;
+  border-color: var(--ox-hairline);
+  background: var(--ox-carbon);
+}
+
 .tiles .add button {
   width: 100%;
   height: 100%;
-  border-style: dashed;
   color: var(--ox-muted);
 }
 
@@ -345,7 +347,7 @@ h2 {
 }
 
 .tiles li.pinned a {
-  border-color: color-mix(in srgb, var(--ox-accent) 45%, var(--ox-hairline));
+  box-shadow: inset 2px 0 0 var(--ox-accent);
 }
 
 .tile-action {
@@ -380,11 +382,14 @@ h2 {
 
 .tiles a:hover,
 .tiles .add button:hover,
-.tools button:hover,
-.tiles a:focus-visible,
-.tools button:focus-visible {
-  border-color: var(--ox-accent);
-  outline: none;
+.tools button:hover {
+  background: var(--ox-hover);
+}
+
+.tiles a:active,
+.tools button:active {
+  background: var(--ox-pressed);
+  color: var(--ox-muted);
 }
 
 .tiles img,
@@ -392,15 +397,15 @@ h2 {
   width: 20px;
   height: 20px;
   flex: none;
-  border-radius: 5px;
+  border-radius: var(--ox-radius-sm);
 }
 
 .tiles .letter {
   display: grid;
   place-items: center;
-  background: var(--ox-accent);
-  color: var(--ox-on-accent);
-  font-weight: 700;
+  background: var(--ox-hairline);
+  color: var(--ox-titanium);
+  font-weight: 600;
   font-size: 12px;
 }
 
@@ -463,13 +468,6 @@ html:root.on-photo {
   color-scheme: dark;
 }
 
-:root.on-photo .tiles a,
-:root.on-photo .pill,
-:root.on-photo #search-form,
-:root.on-photo .tools button {
-  backdrop-filter: blur(12px);
-}
-
 :root.on-photo h1 {
   text-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
 }
@@ -478,36 +476,33 @@ html:root.on-photo {
   position: fixed;
   right: var(--ox-space-4);
   bottom: var(--ox-space-4);
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ox-radius-sm);
   border: 1px solid var(--ox-hairline);
   background: var(--ox-carbon);
   color: var(--ox-titanium);
-  font-size: 18px;
+  font-size: 16px;
   cursor: pointer;
-  backdrop-filter: blur(12px);
-  transition: transform 0.2s ease;
 }
 
 .customize:hover {
-  transform: rotate(45deg);
+  background: var(--ox-hover);
   border-color: var(--ox-accent);
 }
 
 .look {
   width: min(420px, calc(100vw - 32px));
   border: 1px solid var(--ox-hairline);
-  border-radius: 16px;
+  border-radius: var(--ox-radius);
   background: var(--ox-obsidian);
   color: var(--ox-titanium);
   padding: var(--ox-space-4);
-  box-shadow: 0 24px 80px rgb(0 0 0 / 0.5);
+  box-shadow: var(--ox-flyout-shadow);
 }
 
 .look::backdrop {
-  background: rgb(0 0 0 / 0.35);
-  backdrop-filter: blur(2px);
+  background: rgb(0 0 0 / 0.3);
 }
 
 .look h2 {
@@ -522,8 +517,6 @@ html:root.on-photo {
   margin: var(--ox-space-3) 0 8px;
   font-size: 12px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--ox-muted);
 }
 
@@ -536,7 +529,7 @@ html:root.on-photo {
 .swatch {
   position: relative;
   height: 56px;
-  border-radius: 10px;
+  border-radius: var(--ox-radius);
   border: 2px solid var(--ox-hairline);
   cursor: pointer;
   overflow: hidden;
@@ -552,11 +545,11 @@ html:root.on-photo {
   padding: 3px 6px;
   text-align: left;
   color: #fafafa;
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
+  background: rgb(0 0 0 / 0.45);
 }
 
 .swatch-accent {
-  background: radial-gradient(80px 40px at 50% 0, color-mix(in srgb, var(--ox-accent) 45%, transparent), transparent), var(--ox-obsidian);
+  background: color-mix(in srgb, var(--ox-accent) 18%, var(--ox-obsidian));
 }
 
 .swatch-none span,
@@ -578,7 +571,7 @@ html:root.on-photo {
 
 .swatch[aria-checked="true"] {
   border-color: var(--ox-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
 }
 
 .look-photo {
@@ -653,7 +646,7 @@ html:root.on-photo {
 }
 
 .look .error {
-  color: #f87171;
+  color: var(--ox-red);
 }
 
 .look footer {
@@ -843,7 +836,7 @@ html:root.on-photo {
   align-self: center;
   margin-right: 10px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   background: color-mix(in srgb, var(--ox-accent) 20%, transparent);
   color: var(--ox-titanium);
   font-size: 12px;
@@ -862,7 +855,7 @@ html:root.on-photo {
 
 .tiles li.drop-target > a {
   border-color: var(--ox-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ox-accent) 35%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
 }
 
 /* ---- Site tile sizes (Customize > Site size) ---- */

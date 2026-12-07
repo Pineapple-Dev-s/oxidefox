@@ -249,7 +249,8 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   less memory held by busy pages). For the battery, background tabs'
   timers are throttled after 10 s instead of 30 s (tabs playing sound or in
   a call are exempt) and a hidden tab's video stops being decoded after 5 s
-  (its sound keeps playing).
+  (its sound keeps playing). Firefox's hidden new-tab machinery (the
+  about:home cache, the story, discovery and weather feeds) stays off.
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
   no back/forward page cache, no background reader-mode parsing, no hover
@@ -288,7 +289,15 @@ The results are in the step's notice.
 The HUD itself costs almost nothing per tab: the background page registers a
 small loader (`content-loader.js`) that imports the HUD modules only on
 local dev servers or on first use (a shortcut, a menu, the Alt key), and in
-`extreme` only on local dev servers. The daemon is a single std-only process
+`extreme` only on local dev servers.
+
+At every level the launcher starts Gecko with `MOZ_CRASHREPORTER_DISABLE=1`:
+no crash-helper process runs beside the browser, and the release archive
+leaves out the crash window, the dump analyzer, Mozilla's updater and its
+service, the telemetry ping sender, the default-browser agent, the
+Start-menu private-browsing stub and the search-hijack telemetry add-on
+(`scripts/package-browser.py`, `UNUSED_ENGINE_FILES`; the packaging log
+lists the system add-ons it keeps). The daemon is a single std-only process
 whose threads use small stacks; `health.status` reports its resident memory.
 
 ## Protection

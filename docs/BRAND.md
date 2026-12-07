@@ -16,18 +16,26 @@ and contributions stay consistent. The values below are the ones in
 
 ## Colours
 
-| Role | Token | Value | Use |
-|---|---|---|---|
-| Accent (rust oxide) | `--ox-rust` | `#ff4f00` | the one accent: primary buttons, focus, the active tab, links in the HUD |
-| Background (obsidian) | `--ox-obsidian` | `#09090b` | dark pages and panels |
-| Surface (carbon) | `--ox-carbon` | `#121216` | cards, toasts, headers |
-| Border (hairline) | `--ox-hairline` | `#27272a` | separators, outlines (1 px) |
-| Text (titanium) | `--ox-titanium` | `#f4f4f6` | body text on dark |
-| Secondary text | `--ox-muted` | `#a1a1aa` | hints, counts, captions |
-| Warning · Success | `--ox-amber` · `--ox-green` | `#ffb000` · `#10b981` | states only, never decoration |
+The interface is **native Windows 11**: the pages and the browser frame use
+Fluent's Mica base colour, layers one step lighter and 1 px strokes, so
+they fade behind the sites you open. No gradients, no glows, no cards
+around everything; the accent marks only focus, the primary action and the
+current choice.
 
-Numbers use `tabular-nums`; corners are 8 px (6 px for small controls);
-spacing follows the 4 px scale (`--ox-space-*`).
+| Role | Token | Value (dark · light) | Use |
+|---|---|---|---|
+| Accent (rust oxide) | `--ox-rust` | `#ff4f00` | the default accent: primary buttons, focus, the current tab's marker |
+| Base (Mica) | `--ox-obsidian` | `#202020` · `#f3f3f3` | page and window background |
+| Layer | `--ox-carbon` | `#2b2b2b` · `#fbfbfb` | text boxes, menus, dialogs |
+| Stroke | `--ox-hairline` | `#3a3a3a` · `#e0e0e0` | separators, outlines (1 px) |
+| Text | `--ox-titanium` | `#ffffff` · `#1b1b1b` | body text |
+| Secondary text | `--ox-muted` | `#c5c5c5` · `#5d5d5d` | hints, counts, captions |
+| Caution · Success | `--ox-amber` · `--ox-green` | `#fce100` · `#6ccb5f` | states only, never decoration |
+
+The token names are historical (`obsidian`, `carbon`…); the values are
+Windows 11's. Numbers use `tabular-nums`; corners follow Windows 11: 4 px
+for controls (`--ox-radius-sm`), 8 px for surfaces and menus
+(`--ox-radius`); spacing follows the 4 px scale (`--ox-space-*`).
 
 The accent can be changed by the user (`accent`); everything OxideFox draws
 must read well with any accent, so text on the accent is always the
@@ -36,7 +44,7 @@ background colour, never white on a light accent. Contrast is at least
 
 ## Type
 
-- Interface: the system font (`system-ui`, Segoe UI on Windows), 13–16 px.
+- Interface: the system font (Segoe UI Variable on Windows 11, `system-ui` elsewhere), 14 px body, 28 px titles in its Display cut; never a downloaded web font.
 - Code, ports, selectors and slot ids: the system monospace (`ui-monospace`,
   Cascadia/Consolas on Windows).
 - No web fonts are downloaded: the browser makes no request for its own

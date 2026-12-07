@@ -14,18 +14,26 @@ main.settings {
 
 fieldset {
   border: 1px solid var(--ox-hairline);
-  border-radius: 12px;
+  border-radius: var(--ox-radius);
   background: var(--ox-carbon);
   margin: 0 0 var(--ox-space-4);
   padding: var(--ox-space-2) var(--ox-space-4);
 }
 
+/* Windows 11 Settings: the group title sits above its rows. */
+fieldset {
+  position: relative;
+  margin-top: 32px;
+}
+
 legend {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ox-muted);
-  padding: 0 6px;
+  position: absolute;
+  top: -28px;
+  left: 2px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ox-titanium);
 }
 
 .row {
@@ -64,10 +72,16 @@ textarea {
   font: inherit;
   font-size: 13px;
   color: var(--ox-titanium);
-  background: var(--ox-obsidian);
+  background: var(--ox-hover);
   border: 1px solid var(--ox-hairline);
   border-radius: var(--ox-radius-sm);
-  padding: 7px 9px;
+  box-shadow: inset 0 -1px 0 var(--ox-hairline);
+  padding: 6px 10px;
+}
+
+select option {
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
 }
 
 textarea {
@@ -79,7 +93,8 @@ select:focus,
 input:focus,
 textarea:focus {
   outline: none;
-  border-color: var(--ox-accent);
+  background: var(--ox-carbon);
+  box-shadow: inset 0 -2px 0 var(--ox-accent);
 }
 
 .colour {
@@ -96,52 +111,65 @@ textarea:focus {
   background: var(--ox-obsidian);
 }
 
+/* A Windows 11 toggle: a hollow 40 x 20 track with a small knob when off,
+   filled with the accent and a larger knob when on. */
 .switch {
   justify-self: end;
-  width: 42px;
-  height: 24px;
+  width: 40px;
+  height: 20px;
+  margin: 0;
   appearance: none;
-  border-radius: 999px;
-  background: var(--ox-hairline);
+  border-radius: 10px;
+  border: 1px solid var(--ox-muted);
+  background: transparent;
   position: relative;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.1s, border-color 0.1s;
+}
+
+.switch:hover {
+  background: var(--ox-hover);
 }
 
 .switch::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
+  top: 50%;
+  left: 4px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: var(--ox-titanium);
-  transition: transform 0.15s;
+  background: var(--ox-muted);
+  transition: transform 0.1s, width 0.1s, height 0.1s, margin 0.1s;
 }
 
 .switch:checked {
+  border-color: var(--ox-accent);
   background: var(--ox-accent);
 }
 
 .switch:checked::after {
-  transform: translateX(18px);
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  transform: translateX(19px);
   background: var(--ox-on-accent);
 }
 
 .row.invalid input,
 .row.invalid textarea {
-  border-color: #ef4444;
+  border-color: var(--ox-red);
 }
 
 .row small.problem {
-  color: #f87171;
+  color: var(--ox-red);
   font-weight: 600;
 }
 
 .badge {
   border: 1px solid var(--ox-accent);
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   color: var(--ox-accent);
   font-size: 12px;
   font-weight: 600;
@@ -212,7 +240,7 @@ textarea:focus {
 }
 
 .banner[data-kind="error"] {
-  border-color: #ef4444;
+  border-color: var(--ox-red);
 }
 
 .banner[data-kind="ok"] {
@@ -222,7 +250,7 @@ textarea:focus {
 /* The state is never told by colour alone (colour-blind users). */
 .banner[data-kind="error"]::before {
   content: "✕ ";
-  color: #ef4444;
+  color: var(--ox-red);
   font-weight: 700;
 }
 
@@ -334,7 +362,7 @@ button.inline:disabled {
   font: inherit;
   font-size: 13px;
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   border: 1px solid var(--ox-hairline);
   background: var(--ox-carbon);
   color: var(--ox-titanium);
@@ -343,7 +371,7 @@ button.inline:disabled {
 #filter:focus {
   outline: none;
   border-color: var(--ox-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
 }
 
 /* While filtering, the last visible row of a section has no separator. */
@@ -410,7 +438,6 @@ button.inline:disabled {
   padding: 10px 0;
   margin: 8px 0 12px;
   background: color-mix(in srgb, var(--ox-obsidian) 88%, transparent);
-  backdrop-filter: blur(8px);
 }
 
 .jump:empty {
@@ -420,7 +447,7 @@ button.inline:disabled {
 .jump a {
   font-size: 12px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   border: 1px solid var(--ox-hairline);
   color: var(--ox-muted);
   text-decoration: none;
@@ -482,12 +509,12 @@ fieldset[id] {
 
 /* A protection below the recommended level (said in words too). */
 .row small.weakened {
-  color: #fbbf24;
+  color: var(--ox-amber);
   font-weight: 600;
 }
 
 .row.is-weakened {
-  box-shadow: inset 3px 0 0 #fbbf24;
+  box-shadow: inset 3px 0 0 var(--ox-amber);
 }
 
 /* The AI-agent log entries. */
@@ -541,8 +568,8 @@ button.link:focus-visible {
 }
 
 .ask .primary.danger {
-  border-color: #dc2626;
-  background: #dc2626;
+  border-color: #c42b1c;
+  background: #c42b1c;
   color: #fff;
 }
 
@@ -569,11 +596,11 @@ button.link:focus-visible {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line, rgba(127, 127, 127, 0.3));
-  border-left: 4px solid #2e9e5b;
-  border-radius: 10px;
+  border-left: 4px solid var(--ox-green);
+  border-radius: var(--ox-radius);
 }
 .protection.lowered {
-  border-left-color: #fbbf24;
+  border-left-color: var(--ox-amber);
 }
 .protection h2 {
   margin: 0 0 0.5rem;
@@ -592,7 +619,7 @@ button.link:focus-visible {
   margin: 0;
 }
 .protection dd.lowered {
-  color: #fbbf24;
+  color: var(--ox-amber);
   cursor: pointer;
   font-weight: 600;
 }

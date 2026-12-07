@@ -88,7 +88,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `auto_update` | download a new release in the background (3 minutes after the start, Windows and Linux releases); it installs at the next start | `false` |
 | `download_dir` · `dblclick_close` · `search_bar` | downloads folder (empty: system Downloads) · close a tab by double-click · separate search box | `""` · `false` · `false` |
 | `ui_text_scale` · `sleep_exceptions` | interface text size 100–200 % · hosts whose tabs never sleep (`mail.example.org, music.example`) | `100` · `""` |
-| `federated_search` | the search shortcuts `!all <words>` opens in background tabs besides your engine (start page and `oxidefox search … !all`), at most 5 | `"w, gh, so, mdn, yt"` |
+| `federated_search` | the search shortcuts opened in background tabs besides your engine by `oxidefox search … !all` and by *Open in tabs* on the OxideFox Search page (on the start page and in the address bar, `!all <words>` opens OxideFox Search: several sources at once, one merged list without duplicates), at most 5 | `"w, gh, so, mdn, yt"` |
 | `backup_every` · `backup_keep` · `update_channel` | days between automatic backups (1–90) · backups kept (1–30) · `preview` or `stable` (no pre-releases) | `7` · `5` · `preview` |
 | `backup_dir` | where backups go, e.g. an external drive (each profile gets its own `OxideFox backups - <name>` folder there; empty: `backups` in the data folder) | `""` |
 | `reduce_motion` | no interface animations; sites are asked for reduced motion | `false` |

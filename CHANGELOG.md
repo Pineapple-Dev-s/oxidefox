@@ -5,6 +5,33 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **OxideFox Search** (`pages/search.html`): `!all <words>` on the start
+  page or in the address bar asks DuckDuckGo, Wikipedia, MDN, Stack
+  Overflow, GitHub, Hacker News and npm at once, straight from the browser
+  (no cookies, no referrer), and merges the answers by reciprocal-rank
+  fusion into one list without duplicates (tracking parameters, `www.`,
+  fragments ignored); a page several sources agree on ranks first. Your
+  matching tabs, bookmarks and history are shown above. Filters (Web, Docs,
+  Code, Discussions, Yours), per-source timing, and links to nine other
+  engines. 13 new bangs: `!b`, `!br`, `!sp`, `!q`, `!eco`, `!moj`, `!img`,
+  `!news`, `!maps`, `!wikt`, `!tr`, `!r`, `!imdb`.
+- **Native Windows 11 look**: the browser frame and every OxideFox page now
+  use Fluent's Mica palette (`#202020` / `#f3f3f3`), Segoe UI Variable,
+  4 px control and 8 px surface corners. The current tab is a quiet layer
+  merging into the toolbar instead of a rust block; the address bar is a
+  Windows text box with an accent underline; toggles are Windows toggles;
+  the glows, gradients, uppercase labels and bordered cards are gone. With
+  `mica: true` the tab strip is left transparent so real Mica shows.
+- **Lighter engine**: Gecko starts with the crash reporter off
+  (`MOZ_CRASHREPORTER_DISABLE=1`: no crash-helper process); the release
+  leaves out the crash window, the private-browsing stub, the update
+  manifests and the search-hijack telemetry add-on as well; `saver` turns
+  off the about:home cache and the hidden new-tab feeds.
+- **Hardening**: the `ms-msdt:`, `search-ms:`, `search:` and `ms-officecmd:`
+  protocols do nothing from a page (Follina-style attacks), Mozilla's list
+  of pre-approved sites is empty, insecure TLS renegotiation shows a broken
+  padlock.
+
 ## 0.10.0-preview.1
 
 - **New logo and README:** a geometric fox head (rust and amber facets, green eyes) on an obsidian tile, picked from generated concepts and redrawn as vectors by `scripts/brand.py`, which writes every icon (SVG, 16–1024 px PNG, `.ico`, `.icns`, the HUD icon, the wallpaper) and the README banner; `verify.sh` fails if a logo file drifts from it. The README is rewritten as a short tour with screenshots and CI measurements; every setting and command moved to the new [docs/USAGE.md](docs/USAGE.md). CI's real-browser screenshots are now published at 1280 px.

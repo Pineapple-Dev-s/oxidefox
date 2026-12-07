@@ -115,6 +115,19 @@ export const BANGS = Object.freeze({
   osv: { name: "OSV", url: "https://osv.dev/list?q={q}" },
   learn: { name: "Microsoft Learn", url: "https://learn.microsoft.com/search/?terms={q}" },
   winget: { name: "winget (winstall)", url: "https://winstall.app/search?q={q}" },
+  b: { name: "Bing", url: "https://www.bing.com/search?q={q}" },
+  br: { name: "Brave Search", url: "https://search.brave.com/search?q={q}" },
+  sp: { name: "Startpage", url: "https://www.startpage.com/do/search?query={q}" },
+  q: { name: "Qwant", url: "https://www.qwant.com/?q={q}" },
+  eco: { name: "Ecosia", url: "https://www.ecosia.org/search?q={q}" },
+  moj: { name: "Mojeek", url: "https://www.mojeek.com/search?q={q}" },
+  img: { name: "DuckDuckGo Images", url: "https://duckduckgo.com/?ia=images&iax=images&q={q}" },
+  news: { name: "DuckDuckGo News", url: "https://duckduckgo.com/?ia=news&iar=news&q={q}" },
+  maps: { name: "Google Maps", url: "https://www.google.com/maps/search/{q}" },
+  wikt: { name: "Wiktionnaire", url: "https://fr.wiktionary.org/w/index.php?search={q}" },
+  tr: { name: "DeepL", url: "https://www.deepl.com/translator#auto/fr/{q}" },
+  r: { name: "Reddit", url: "https://www.reddit.com/search/?q={q}" },
+  imdb: { name: "IMDb", url: "https://www.imdb.com/find/?q={q}" },
 });
 
 /**
@@ -321,7 +334,7 @@ export const STRINGS = Object.freeze({
     manageProfiles: "Gérer les profils…",
     guestSession: "Session invité (rien n'est gardé)",
     bangOn: (site) => `Recherche sur ${site}`,
-    federatedOn: (n) => `Recherche sur ${n} moteurs à la fois (!all)`,
+    federatedOn: (n) => `Recherche OxideFox : ${n} sources à la fois, résultats fusionnés (!all)`,
     keySheet: "Raccourcis clavier",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : vos préférences avancées (prefs, user-overrides.js) sont mises de côté pour cette session.",
     restartPending: "Des réglages enregistrés seront appliqués au prochain redémarrage.",
@@ -368,7 +381,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "Image illisible ou trop grande (20 Mo maximum).",
     done: "Terminé",
     resetLook: "Par défaut",
-    backgrounds: { accent: "Accent", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", image: "Photo" },
+    backgrounds: { accent: "Mica", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", image: "Photo" },
     pin: "Épingler",
     unpin: "Retirer",
     askUrl: "Adresse du site à épingler :",
@@ -415,7 +428,7 @@ export const STRINGS = Object.freeze({
     manageProfiles: "Manage profiles…",
     guestSession: "Guest session (nothing is kept)",
     bangOn: (site) => `Searching ${site}`,
-    federatedOn: (n) => `Searching ${n} engines at once (!all)`,
+    federatedOn: (n) => `OxideFox Search: ${n} sources at once, one merged list (!all)`,
     keySheet: "Keyboard shortcuts",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): your advanced prefs (prefs, user-overrides.js) are left out for this session.",
     restartPending: "Saved settings will apply at the next restart.",
@@ -462,7 +475,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "The image is unreadable or too large (20 MB max).",
     done: "Done",
     resetLook: "Defaults",
-    backgrounds: { accent: "Accent", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", image: "Photo" },
+    backgrounds: { accent: "Mica", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", image: "Photo" },
     pin: "Pin",
     unpin: "Remove",
     askUrl: "Address of the site to pin:",
@@ -762,6 +775,9 @@ export const KEY_SHEET = Object.freeze({
         ["!wb · !ia · !marg · !onion", "Archives du web, petit web, index des sites .onion"],
         ["!caniuse · !osv · !learn · !winget", "Compatibilité web, failles des paquets, Microsoft Learn, winget"],
         ["!we · !g · !ddg · !rs", "Wikipedia (anglais), Google, DuckDuckGo, docs.rs"],
+        ["!b · !br · !sp · !q · !eco · !moj", "Bing, Brave Search, Startpage, Qwant, Ecosia, Mojeek"],
+        ["!img · !news · !maps · !wikt · !tr · !r · !imdb", "Images, actualités, Google Maps, Wiktionnaire, traduction DeepL, Reddit, films"],
+        ["!all", "Recherche OxideFox : web, Wikipédia, MDN, Stack Overflow, GitHub, Hacker News et npm à la fois, en une liste sans doublons (aussi dans la barre d'adresse)"],
         ["@gh, @mdn, @std, @osv… (barre d'adresse et ici)", "36 moteurs par mot-clé — liste complète dans l'aide"],
       ],
     },
@@ -820,6 +836,9 @@ export const KEY_SHEET = Object.freeze({
         ["!wb · !ia · !marg · !onion", "Web archives, the small web, the .onion index"],
         ["!caniuse · !osv · !learn · !winget", "Web compatibility, package vulnerabilities, Microsoft Learn, winget"],
         ["!w · !g · !ddg · !rs", "Wikipedia (French), Google, DuckDuckGo, docs.rs"],
+        ["!b · !br · !sp · !q · !eco · !moj", "Bing, Brave Search, Startpage, Qwant, Ecosia, Mojeek"],
+        ["!img · !news · !maps · !wikt · !tr · !r · !imdb", "Images, news, Google Maps, Wiktionary (French), DeepL translation, Reddit, films"],
+        ["!all", "OxideFox Search: the web, Wikipedia, MDN, Stack Overflow, GitHub, Hacker News and npm at once, in one list without duplicates (in the address bar too)"],
         ["@gh, @mdn, @std, @osv… (address bar and here)", "36 keyword engines — full list in the help"],
       ],
     },
@@ -1118,7 +1137,8 @@ export function movePin(pins, url, to) {
 }
 
 /**
- * Start-page backgrounds. `accent` is the default glow in the accent colour;
+ * Start-page backgrounds. `accent` (shown as "Mica") is the default: the
+ * plain Windows 11 base colour of the theme, no glow;
  * `image` is the user's own photo (a data URL kept in storage.local).
  */
 export const BACKGROUNDS = Object.freeze({

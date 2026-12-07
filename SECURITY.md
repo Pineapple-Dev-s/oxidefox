@@ -125,6 +125,18 @@ What OxideFox defends against, and what it does not:
   prediction. Safe Browsing stays on (local hash lists, no remote verdict
   on downloads); see [docs/PRIVACY.md](docs/PRIVACY.md) for every
   connection that remains.
+- Every level closes Windows-specific doors pages have been used to open:
+  `\\server` links (they would send your Windows credentials), the
+  `ms-msdt:`, `search-ms:` and `ms-officecmd:` protocols (used by the
+  Follina exploit and by phishing pages that open a remote folder), and
+  Mozilla's built-in list of pre-approved sites (add-on installs from
+  addons.mozilla.org ask like any other site).
+- The release leaves out the parts of Gecko OxideFox never runs (Mozilla's
+  updater and maintenance service, the crash window and dump analyzer, the
+  telemetry ping sender, the default-browser agent): less code on disk to
+  attack or to replace, and the launcher starts Gecko with the crash
+  reporter off (`MOZ_CRASHREPORTER_DISABLE=1`), so Gecko writes no crash
+  dump (a copy of a page's memory) of its own.
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 

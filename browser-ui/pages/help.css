@@ -17,7 +17,7 @@
   margin-left: auto;
   white-space: nowrap;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   border: 1px solid var(--ox-accent);
   color: inherit;
   text-decoration: none;
@@ -67,7 +67,7 @@
   color: var(--ox-titanium);
   text-decoration: none;
   border: 1px solid var(--ox-hairline);
-  border-radius: 999px;
+  border-radius: var(--ox-radius-sm);
   padding: 4px 12px;
   font-size: 13px;
 }

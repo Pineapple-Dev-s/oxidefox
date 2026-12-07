@@ -8,8 +8,9 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
+import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, federatedTargets, searchSuggestions } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -436,12 +437,11 @@ async function main() {
   $("search-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const query = $("search").value;
-    // `!all <words>`: the default engine here, the chosen shortcuts in
-    // background tabs (at most six in all).
-    const many = federatedTargets(query, settings.searchUrl, settings.federated);
-    const target = many?.[0] ?? resolveInput(query, settings.searchUrl);
+    // `!all <words>`: OxideFox Search, every source at once in one list
+    // (its "Open in tabs" button still opens the engines of `federated`).
+    const all = searchPageQuery(query);
+    const target = all ? `${api.runtime.getURL("pages/search.html")}?q=${encodeURIComponent(all)}` : resolveInput(query, settings.searchUrl);
     if (!target) return;
-    for (const url of many?.slice(1) ?? []) await api.tabs?.create({ url, active: false }).catch(() => {});
     if (rememberSearches) {
       const list = rememberSearch(await readStore(START_KEYS.searches, []), query);
       await api.storage.local.set({ [START_KEYS.searches]: list }).catch(() => {});
@@ -469,10 +469,10 @@ async function main() {
     const value = $("search").value;
     clearTimeout(suggestTimer);
     suggestTimer = setTimeout(() => suggest(value).catch(() => {}), 120);
-    const many = federatedTargets(value, settings.searchUrl, settings.federated);
+    const many = searchPageQuery(value);
     const site = bangTarget(value);
     $("bang-hint").hidden = !site && !many;
-    $("bang-hint").textContent = many ? s.federatedOn(many.length) : site ? s.bangOn(site) : "";
+    $("bang-hint").textContent = many ? s.federatedOn(SOURCES.length) : site ? s.bangOn(site) : "";
   });
   $("sites-title").textContent = s.shortcuts;
   $("tools-title").textContent = s.tools;

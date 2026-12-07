@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>OxideFox Search</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="search.css" />
+    <script type="module" src="search.mjs"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="home" href="start.html" aria-label="OxideFox"><img src="../icons/icon.svg" alt="" width="24" height="24" /></a>
+      <form id="form" role="search">
+        <input id="q" type="search" autocomplete="off" spellcheck="false" autofocus />
+        <button type="submit" id="go" aria-label="Search">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 1a5.5 5.5 0 0 1 4.38 8.82l3.65 3.65a.75.75 0 0 1-1.06 1.06l-3.65-3.65A5.5 5.5 0 1 1 6.5 1Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" fill="currentColor" /></svg>
+        </button>
+      </form>
+    </header>
+    <nav id="filters" class="pivot" role="tablist"></nav>
+    <div class="layout">
+      <main>
+        <p id="summary" class="summary" role="status" aria-live="polite"></p>
+        <ol id="mine" class="results mine" hidden></ol>
+        <ol id="results" class="results"></ol>
+        <p id="empty" class="empty" hidden></p>
+      </main>
+      <aside>
+        <section>
+          <h2 id="sources-title"></h2>
+          <ul id="sources" class="sources"></ul>
+          <p id="privacy" class="note"></p>
+        </section>
+        <section>
+          <h2 id="engines-title"></h2>
+          <ul id="engines" class="engines"></ul>
+          <button type="button" id="open-tabs" class="button"></button>
+        </section>
+      </aside>
+    </div>
+  </body>
+</html>

@@ -1,25 +1,39 @@
-/* OxideFox design system — industrial Obsidian + Rust Oxide tokens.
-   tabular-nums, hairline borders, zero slop. */
+/* OxideFox design system — native Windows 11 (Fluent) surfaces.
+
+   The pages sit quietly behind the content: the Mica base colour, layers
+   one step lighter, 1px strokes, Segoe UI Variable, 4px control and 8px
+   surface corners. No gradients, no glows. The accent (the user's colour,
+   rust by default) marks only focus, the primary action and the current
+   choice. The variable names are historical: `obsidian` is the base,
+   `carbon` a layer, `hairline` a stroke, `titanium` the text. */
 
 :root {
-  /* Palette */
-  --ox-obsidian: #09090b;
-  --ox-carbon: #121216;
-  --ox-hairline: #27272a;
-  --ox-titanium: #f4f4f6;
-  --ox-muted: #a1a1aa;
+  /* Palette — dark (Windows 11 dark Mica) */
+  --ox-obsidian: #202020;
+  --ox-carbon: #2b2b2b;
+  --ox-hairline: #3a3a3a;
+  --ox-titanium: #ffffff;
+  --ox-muted: #c5c5c5;
+  --ox-faint: #9a9a9a;
+  --ox-hover: rgb(255 255 255 / 0.06);
+  --ox-pressed: rgb(255 255 255 / 0.04);
   --ox-rust: #ff4f00;
-  --ox-amber: #ffb000;
-  --ox-green: #10b981;
+  --ox-amber: #fce100;
+  --ox-green: #6ccb5f;
+  --ox-red: #ff99a4;
+  --ox-text: var(--ox-titanium);
+  --ox-flyout-shadow: 0 8px 16px rgb(0 0 0 / 0.26);
+  color-scheme: dark;
 
-  /* Typography */
-  /* The system interface font: no web font is ever downloaded. */
-  --ox-font-sans: system-ui, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
-  --ox-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Typography: the system font, never downloaded. Segoe UI Variable on
+     Windows 11, the platform's own elsewhere. */
+  --ox-font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, Ubuntu, Cantarell, sans-serif;
+  --ox-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, Ubuntu, Cantarell, sans-serif;
+  --ox-font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Radii & elevation */
+  /* Corners & elevation (Windows 11: controls 4px, surfaces 8px) */
   --ox-radius: 8px;
-  --ox-radius-sm: 6px;
+  --ox-radius-sm: 4px;
   --ox-shadow: 0 1px 0 var(--ox-hairline);
 
   /* Spacing scale */
@@ -28,6 +42,42 @@
   --ox-space-3: 12px;
   --ox-space-4: 16px;
   --ox-space-6: 24px;
+}
+
+/* Palette — light (Windows 11 light Mica). `data-theme` comes from the
+   settings; `system` follows Windows. */
+:root[data-theme="light"] {
+  --ox-obsidian: #f3f3f3;
+  --ox-carbon: #fbfbfb;
+  --ox-hairline: #e0e0e0;
+  --ox-titanium: #1b1b1b;
+  --ox-muted: #5d5d5d;
+  --ox-faint: #8a8a8a;
+  --ox-hover: rgb(0 0 0 / 0.04);
+  --ox-pressed: rgb(0 0 0 / 0.02);
+  --ox-amber: #9d5d00;
+  --ox-green: #0f7b0f;
+  --ox-red: #c42b1c;
+  --ox-flyout-shadow: 0 8px 16px rgb(0 0 0 / 0.14);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --ox-obsidian: #f3f3f3;
+    --ox-carbon: #fbfbfb;
+    --ox-hairline: #e0e0e0;
+    --ox-titanium: #1b1b1b;
+    --ox-muted: #5d5d5d;
+    --ox-faint: #8a8a8a;
+    --ox-hover: rgb(0 0 0 / 0.04);
+    --ox-pressed: rgb(0 0 0 / 0.02);
+    --ox-amber: #9d5d00;
+    --ox-green: #0f7b0f;
+    --ox-red: #c42b1c;
+    --ox-flyout-shadow: 0 8px 16px rgb(0 0 0 / 0.14);
+    color-scheme: light;
+  }
 }
 
 * {
@@ -39,8 +89,15 @@ body {
   background: var(--ox-obsidian);
   color: var(--ox-titanium);
   font-family: var(--ox-font-sans);
+  font-size: 14px;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--ox-accent, var(--ox-rust));
+  color: var(--ox-on-accent, #000);
 }
 
 /* Keyboard focus is always visible (pages may restyle it, never hide it
@@ -79,8 +136,7 @@ body {
 }
 
 .ox-btn:hover {
-  border-color: var(--ox-rust);
-  color: var(--ox-rust);
+  background: var(--ox-hover);
 }
 
 .ox-btn--primary {
@@ -96,9 +152,8 @@ body {
   gap: var(--ox-space-1);
   padding: 2px var(--ox-space-2);
   border: 1px solid var(--ox-hairline);
-  border-radius: 999px;
-  font-family: var(--ox-font-mono);
-  font-size: 11px;
+  border-radius: var(--ox-radius-sm);
+  font-size: 12px;
   color: var(--ox-muted);
 }
 

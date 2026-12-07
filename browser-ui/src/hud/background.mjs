@@ -18,6 +18,7 @@ import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, i
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
+import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
@@ -1110,6 +1111,38 @@ export function createBackground(browser, deps = {}) {
     return true;
   }
 
+  /**
+   * `!all` typed in the address bar: the default engine's search for it is
+   * turned into the OxideFox Search page before anything is sent.
+   * @returns {Promise<boolean>} whether the redirect is in place
+   */
+  async function applySearchRedirect() {
+    if (!browser.webRequest?.onBeforeRequest) return false;
+    let searchUrl = "";
+    try {
+      searchUrl = String((await browser.storage.managed?.get("searchUrl"))?.searchUrl ?? "");
+    } catch {
+      searchUrl = "";
+    }
+    searchUrl ||= "https://duckduckgo.com/?q={q}";
+    let host;
+    try {
+      host = new URL(searchUrl.replace("{q}", "x")).hostname;
+    } catch {
+      return false;
+    }
+    const page = browser.runtime.getURL("pages/search.html");
+    browser.webRequest.onBeforeRequest.addListener(
+      (details) => {
+        const redirectUrl = searchPageRedirect(details.url, searchUrl, page);
+        return redirectUrl ? { redirectUrl } : {};
+      },
+      { urls: [`*://${host}/*`], types: ["main_frame"] },
+      ["blocking"],
+    );
+    return true;
+  }
+
   let uaScript = null;
   /**
    * Give Chrome's identity to the `ua_compat` sites only.
@@ -1256,6 +1289,7 @@ export function createBackground(browser, deps = {}) {
     if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
     const site = await siteSettings();
     await applyUaCompat(site.uaCompat).catch(() => []);
+    await applySearchRedirect().catch(() => false);
     limitDownloads(site.maxDownloads);
     if (site.historyDays > 0) {
       pruneHistory(site.historyDays).catch(() => false);
@@ -1270,7 +1304,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
 }
 
 // Auto-start inside the extension's background page only.

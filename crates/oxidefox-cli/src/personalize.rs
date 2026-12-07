@@ -183,6 +183,29 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         ("dom.timeout.throttling_delay", Pref::Int(10_000)),
         ("media.suspend-background-video.enabled", Pref::Bool(true)),
         ("media.suspend-background-video.delay-ms", Pref::Int(5_000)),
+        // The hidden Firefox new-tab machinery OxideFox never shows (its
+        // start page replaces it): no about:home cache written at exit, no
+        // story, discovery or weather feeds loaded in the main process.
+        (
+            "browser.startup.homepage.abouthome_cache.enabled",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.newtabpage.activity-stream.feeds.system.topstories",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.newtabpage.activity-stream.feeds.discoverystreamfeed",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.newtabpage.activity-stream.feeds.weatherfeed",
+            Pref::Bool(false),
+        ),
+        (
+            "browser.newtabpage.activity-stream.showWeather",
+            Pref::Bool(false),
+        ),
     ];
     if extreme {
         out.extend([
@@ -261,6 +284,34 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("network.auth.subresource-http-auth-allow", Pref::Int(1)),
         // Pages may not move or resize the window.
         ("dom.disable_window_move_resize", Pref::Bool(true)),
+        // Windows protocols abused by phishing pages to run tools or open
+        // a remote search folder (Follina `ms-msdt:`, `search-ms:`,
+        // `ms-officecmd:`): a link to them does nothing.
+        (
+            "network.protocol-handler.external.ms-msdt",
+            Pref::Bool(false),
+        ),
+        (
+            "network.protocol-handler.external.search-ms",
+            Pref::Bool(false),
+        ),
+        (
+            "network.protocol-handler.external.search",
+            Pref::Bool(false),
+        ),
+        (
+            "network.protocol-handler.external.ms-officecmd",
+            Pref::Bool(false),
+        ),
+        // No site is pre-approved by Mozilla's built-in permission list
+        // (add-on installs from addons.mozilla.org ask like any other).
+        ("permissions.manager.defaultsUrl", Pref::Str(String::new())),
+        // A site that still allows insecure TLS renegotiation shows a broken
+        // padlock.
+        (
+            "security.ssl.treat_unsafe_negotiation_as_broken",
+            Pref::Bool(true),
+        ),
         // A single word typed in the address bar is searched, not resolved.
         (
             "browser.urlbar.dnsResolveSingleWordsAfterSearch",
@@ -723,6 +774,19 @@ const BANG_URLS: &[(&str, &str)] = &[
     ("osv", "https://osv.dev/list?q={q}"),
     ("learn", "https://learn.microsoft.com/search/?terms={q}"),
     ("winget", "https://winstall.app/search?q={q}"),
+    ("b", "https://www.bing.com/search?q={q}"),
+    ("br", "https://search.brave.com/search?q={q}"),
+    ("sp", "https://www.startpage.com/do/search?query={q}"),
+    ("q", "https://www.qwant.com/?q={q}"),
+    ("eco", "https://www.ecosia.org/search?q={q}"),
+    ("moj", "https://www.mojeek.com/search?q={q}"),
+    ("img", "https://duckduckgo.com/?ia=images&iax=images&q={q}"),
+    ("news", "https://duckduckgo.com/?ia=news&iar=news&q={q}"),
+    ("maps", "https://www.google.com/maps/search/{q}"),
+    ("wikt", "https://fr.wiktionary.org/w/index.php?search={q}"),
+    ("tr", "https://www.deepl.com/translator#auto/fr/{q}"),
+    ("r", "https://www.reddit.com/search/?q={q}"),
+    ("imdb", "https://www.imdb.com/find/?q={q}"),
 ];
 
 /// At most this many addresses for one `!all` search.
@@ -1279,8 +1343,10 @@ pub fn on_accent(accent: &str) -> &'static str {
     }
 }
 
-const DARK_PALETTE: &str = "--ox-obsidian: #09090b;\n    --ox-carbon: #121216;\n    --ox-hairline: #27272a;\n    --ox-titanium: #f4f4f6;\n    --ox-muted: #a1a1aa;";
-const LIGHT_PALETTE: &str = "--ox-obsidian: #f6f6f7;\n    --ox-carbon: #ffffff;\n    --ox-hairline: #e4e4e7;\n    --ox-titanium: #18181b;\n    --ox-muted: #52525b;";
+/// Windows 11's Mica palettes (base, layer, stroke, text, secondary text,
+/// hover fill), the same values as `browser-ui/src/design/tokens.css`.
+const DARK_PALETTE: &str = "--ox-obsidian: #202020;\n    --ox-carbon: #2b2b2b;\n    --ox-hairline: #3a3a3a;\n    --ox-titanium: #ffffff;\n    --ox-muted: #c5c5c5;\n    --ox-hover: rgb(255 255 255 / 0.06);";
+const LIGHT_PALETTE: &str = "--ox-obsidian: #f3f3f3;\n    --ox-carbon: #fbfbfb;\n    --ox-hairline: #e0e0e0;\n    --ox-titanium: #1b1b1b;\n    --ox-muted: #5d5d5d;\n    --ox-hover: rgb(0 0 0 / 0.04);";
 
 /// Firefox's own about: pages (crashed tab, network and certificate
 /// errors, preferences, add-ons, passwords…) in OxideFox's theme and accent,
@@ -1304,8 +1370,8 @@ pub fn content_palette_css(config: &Config) -> String {
          --button-text-color-primary: {on} !important;\n    --in-content-primary-button-text-color: {on} !important;\n    \
          --link-color: {accent} !important;\n    --focus-outline-color: {accent} !important;\n"
     );
-    let dark = vars("#09090b", "#121216", "#27272a", "#f4f4f6", "#a1a1aa");
-    let light = vars("#f6f6f7", "#ffffff", "#e4e4e7", "#18181b", "#52525b");
+    let dark = vars("#202020", "#2b2b2b", "#3a3a3a", "#ffffff", "#c5c5c5");
+    let light = vars("#f3f3f3", "#fbfbfb", "#e0e0e0", "#1b1b1b", "#5d5d5d");
     let body = match config.theme {
         Theme::Dark => format!("  :root {{\n{dark}{accents}  }}\n"),
         Theme::Light => format!("  :root {{\n{light}{accents}  }}\n"),
@@ -1356,7 +1422,6 @@ pub fn palette_css(config: &Config) -> String {
     };
     format!(
         "\n/* ==== Personalisation — generated from config.json (theme: {}, accent: {accent}) ==== */\n{palette}\
-         .tabbrowser-tab[selected=\"true\"],\n.tabbrowser-tab[selected=\"true\"] .tab-label {{\n  color: var(--ox-on-accent) !important;\n}}\n\
          :root {{\n  --focus-outline-color: var(--ox-accent) !important;\n  accent-color: var(--ox-accent);\n}}\n",
         config::theme_name(config.theme)
     )
@@ -1929,6 +1994,17 @@ mod tests {
             pref(&p, "browser.cache.memory.capacity"),
             Some(&Pref::Int(16_384))
         );
+        for scheme in ["ms-msdt", "search-ms", "ms-officecmd"] {
+            let key = format!("network.protocol-handler.external.{scheme}");
+            assert!(
+                p.iter().any(|(k, v)| *k == key && *v == Pref::Bool(false)),
+                "{scheme}: links cannot start Windows tools"
+            );
+        }
+        assert_eq!(
+            pref(&p, "browser.startup.homepage.abouthome_cache.enabled"),
+            Some(&Pref::Bool(false))
+        );
         let mut ram_only = Config::default();
         ram_only.privacy = Privacy::Paranoid;
         assert!(pref(&prefs(&ram_only), "browser.cache.memory.capacity").is_none());
@@ -2085,15 +2161,33 @@ mod tests {
         c.accent = "#1e3a8a".into();
         let css = content_palette_css(&c);
         assert!(css.contains("@-moz-document url-prefix(\"about:\")"));
-        assert!(css.contains("--background-color-canvas: #f6f6f7"));
-        assert!(css.contains("--in-content-page-background: #f6f6f7"));
+        assert!(css.contains("--background-color-canvas: #f3f3f3"));
+        assert!(css.contains("--in-content-page-background: #f3f3f3"));
         assert!(css.contains("--color-accent-primary: #1e3a8a"));
         assert!(css.contains("--button-text-color-primary: #ffffff"));
         assert_eq!(css.matches('{').count(), css.matches('}').count());
         c.theme = Theme::System;
         let css = content_palette_css(&c);
-        assert!(css.contains("prefers-color-scheme: light") && css.contains("#09090b"));
+        assert!(css.contains("prefers-color-scheme: light") && css.contains("#202020"));
         assert_eq!(css.matches('{').count(), css.matches('}').count());
+    }
+
+    #[test]
+    fn chrome_and_pages_share_the_windows_11_palette() {
+        let tokens = include_str!("../../../browser-ui/src/design/tokens.css");
+        for palette in [DARK_PALETTE, LIGHT_PALETTE] {
+            for decl in palette.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+                assert!(
+                    tokens.contains(&format!("{decl};")),
+                    "tokens.css lacks {decl}"
+                );
+            }
+        }
+        let css = palette_css(&Config::default());
+        assert!(
+            !css.contains("selected"),
+            "the current tab is a quiet layer, not filled with the accent"
+        );
     }
 
     #[test]

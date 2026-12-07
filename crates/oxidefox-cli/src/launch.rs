@@ -489,6 +489,14 @@ pub fn needs_rdp(mode: AddonMode, engine: &Engine) -> bool {
     }
 }
 
+/// The environment Gecko starts with. `MOZ_CRASHREPORTER_DISABLE` turns the
+/// crash reporter off entirely: no crash-helper process at start-up (one
+/// process and a few MB less), no dump written, and no crash window (the
+/// packager removes it; crash reports are never sent anyway).
+pub fn gecko_env() -> Vec<(&'static str, &'static str)> {
+    vec![("MOZ_CRASHREPORTER_DISABLE", "1")]
+}
+
 /// Gecko's command line.
 pub fn gecko_args(profile_dir: &Path, rdp_port: Option<u16>, extra: &[String]) -> Vec<String> {
     let mut args = Vec::new();
@@ -944,6 +952,7 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         args.extend(options.gecko_args.iter().cloned());
         let status = Command::new(&engine.path)
             .args(&args)
+            .envs(gecko_env())
             .status()
             .map_err(|err| format!("could not start {}: {err}", engine.path.display()))?;
         return Ok(status.code().unwrap_or(0));
@@ -1351,6 +1360,7 @@ fn run_engine_once(
     let args = gecko_args(profile_dir, rdp, gecko_extra);
     let mut child: Child = Command::new(&engine.path)
         .args(&args)
+        .envs(gecko_env())
         .spawn()
         .map_err(|err| format!("could not start {}: {err}", engine.path.display()))?;
     log(&format!("browser: started (pid {})", child.id()));
@@ -1735,6 +1745,11 @@ mod tests {
         };
         assert!(needs_rdp(AddonMode::Auto, &engine));
         assert!(!needs_rdp(AddonMode::Profile, &engine));
+    }
+
+    #[test]
+    fn gecko_starts_without_the_crash_reporter() {
+        assert!(gecko_env().contains(&("MOZ_CRASHREPORTER_DISABLE", "1")));
     }
 
     #[test]

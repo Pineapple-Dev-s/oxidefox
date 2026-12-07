@@ -426,11 +426,24 @@ async function tour(port, daemon = null) {
       console.log(`browser-e2e: what's new page lists ${news} items`);
       if (news > 0) results.panels.push("whatsNew");
       await shot("08-whats-new");
+      // OxideFox Search: every source asked from the real engine (the
+      // runner's network), one merged list; then `!all` typed as an engine
+      // search must land on the same page.
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/search.html?q=rust%20async%20runtime") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 8000));
+      const search = await run('return { results: document.querySelectorAll("#results .result").length, mine: document.querySelectorAll("#mine .result").length, sources: Object.fromEntries([...document.querySelectorAll(".state")].map((s) => [s.dataset.source, s.dataset.state + " " + s.textContent])), agree: document.querySelectorAll("#results .from.agree").length };');
+      console.log(`browser-e2e: search page ${JSON.stringify(search)}`);
+      if (search?.results > 0) results.panels.push("search");
+      await shot("09-search");
+      await m.send("WebDriver:Navigate", { url: "https://duckduckgo.com/?q=rust+async+%21all" }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 2500));
+      const landed = await run("return location.href;");
+      console.log(`browser-e2e: "!all" in the address bar lands on ${String(landed).replace(/^moz-extension:\/\/[^/]+/, "moz-extension://…")}`);
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 1500));
       // Accessibility audit of every OxideFox page in the real engine.
       results.a11y = {};
-      for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "sidebar/sidebar.html"]) {
+      for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "pages/search.html?q=a11y", "sidebar/sidebar.html"]) {
         await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, page) }).catch(() => {});
         await new Promise((r) => setTimeout(r, 1200));
         const problems = await run(A11Y_AUDIT);

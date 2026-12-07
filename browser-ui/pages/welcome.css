@@ -7,10 +7,6 @@
   text-align: center;
 }
 
-.welcome .logo {
-  filter: drop-shadow(0 8px 30px color-mix(in srgb, var(--ox-accent) 45%, transparent));
-}
-
 .welcome h1 {
   justify-content: center;
   font-size: 30px;
@@ -29,7 +25,7 @@
   width: 100%;
   text-align: left;
   border: 1px solid var(--ox-hairline);
-  border-radius: 16px;
+  border-radius: var(--ox-radius);
   background: var(--ox-carbon);
   padding: var(--ox-space-3) var(--ox-space-4) var(--ox-space-4);
   margin: 0 0 var(--ox-space-3);
@@ -42,8 +38,6 @@
 .card h3 {
   font-size: 12px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--ox-muted);
   margin: 16px 0 8px;
 }
@@ -59,7 +53,7 @@
   font-size: 14px;
   text-align: left;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--ox-radius);
   border: 2px solid var(--ox-hairline);
   background: var(--ox-obsidian);
   color: var(--ox-titanium);
@@ -74,7 +68,7 @@
 .choice[aria-checked="true"],
 .accent[aria-checked="true"] {
   border-color: var(--ox-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-accent) 25%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
 }
 
 .choice:disabled {
@@ -89,23 +83,23 @@
 }
 
 .theme-dark {
-  background: linear-gradient(135deg, #18181b, #09090b) !important;
+  background: #202020 !important;
   color: #fafafa !important;
 }
 
 .theme-light {
-  background: linear-gradient(135deg, #ffffff, #e4e4e7) !important;
-  color: #18181b !important;
+  background: #f3f3f3 !important;
+  color: #1b1b1b !important;
 }
 
 .theme-system {
-  background: linear-gradient(135deg, #18181b 50%, #f4f4f5 50%) !important;
+  background: linear-gradient(90deg, #202020 50%, #f3f3f3 50%) !important;
   color: #fafafa !important;
 }
 
 .theme-system span {
   background: rgb(0 0 0 / 0.55);
-  border-radius: 6px;
+  border-radius: var(--ox-radius-sm);
   padding: 2px 6px;
 }
 
@@ -154,13 +148,12 @@
   font: inherit;
   font-size: 15px;
   font-weight: 600;
-  padding: 12px 28px;
-  border-radius: 12px;
+  padding: 8px 24px;
+  border-radius: var(--ox-radius-sm);
   border: 0;
   background: var(--ox-accent);
   color: var(--ox-on-accent);
   cursor: pointer;
-  box-shadow: 0 8px 30px color-mix(in srgb, var(--ox-accent) 35%, transparent);
 }
 
 .welcome-actions .primary:disabled {

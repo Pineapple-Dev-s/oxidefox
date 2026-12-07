@@ -391,6 +391,7 @@ mod tests {
         "DisableFirefoxAccounts",
         "DisableFirefoxStudies",
         "DisablePocket",
+        "DisableRemoteImprovements",
         "DisableTelemetry",
         "DontCheckDefaultBrowser",
         "EncryptedMediaExtensions",
@@ -419,6 +420,7 @@ mod tests {
         for name in [
             "DisableTelemetry",
             "DisableFirefoxStudies",
+            "DisableRemoteImprovements",
             "DisableFeedbackCommands",
             "DisableDefaultBrowserAgent",
             "DisableAppUpdate",

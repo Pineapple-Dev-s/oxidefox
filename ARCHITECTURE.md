@@ -256,18 +256,37 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   no back/forward page cache, no background reader-mode parsing, no hover
   thumbnails, decoded images capped at 256 MB, Gecko's accessibility engine
   off even when a Windows tool asks for it (screen-reader users should pick
-  `saver`) and no interface animations.
+  `saver`) and reduced motion (`ui.prefersReducedMotion`: the interface
+  and the sites that honour it skip their animations).
 
 With `saver` and `extreme`, a bundled engine also gets the **memory
 trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig
 script the launcher writes next to the engine, which runs Gecko's *Minimize
 memory usage* 120 s after the start (uBlock Origin's lists are compiled by
-then) and after 5 minutes of inactivity, at most every 10 minutes. CI
+then), after 5 minutes of inactivity, and once OxideFox has been in the
+background for a minute (every window minimised or another program in
+front: Gecko's idle timer only counts time without keyboard or mouse
+anywhere, so working in another program never triggered it), at most every
+10 minutes. CI
 measured what such a pass gives back with every tab loaded: 20 mixed tabs
 from 2,439 MB to 1,964 MB (Linux PSS), and the automatic pass, measured
 in the real browser, from 2,414 MB to 2,034 MB. No tab is unloaded. At idle
 (start page only, 10 s) the whole browser used 1.5% and 6.4% of one core
 in two CI runs. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
+
+The same script places Firefox's separate search box for `search_bar`
+(through the toolbar API, since Firefox no longer has a pref for it) and
+takes Firefox View's button off the tab strip once.
+
+**Prefs that still exist.** Gecko ignores a pref it does not know, without
+an error. `scripts/gecko-prefs.py` checks every pref OxideFox sets against
+the source of Mozilla's release branch (the engine the packager bundles);
+CI's *Gecko prefs still exist* job fails on an unknown one. Its first run
+found 26 that had quietly stopped working (renamed or removed by Mozilla
+since they were written, one a typo): among them the separate search bar,
+the reduced-motion part of `extreme`, the browser console's page messages
+and keeping the window open when its last tab closes; the rest were
+telemetry and promotion switches for features Mozilla had already removed.
 
 `tab_sleep` (`off` by default, `10m`, `30m`, `1h`, `4h`) makes the HUD
 discard background tabs that have not been used for that long — never the

@@ -4,6 +4,7 @@
     "DisableDefaultBrowserAgent": true,
     "DisableFeedbackCommands": true,
     "DisableFirefoxStudies": true,
+    "DisableRemoteImprovements": true,
     "DisableFirefoxAccounts": true,
     "DisablePocket": true,
     "DisableTelemetry": true,

@@ -18,10 +18,26 @@
 //! - one pass [`STARTUP_SECS`] after the start (uBlock's lists are compiled
 //!   by then),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
+//! - one pass when OxideFox has been in the background for
+//!   [`BACKGROUND_SECS`] (every window minimised or another program in
+//!   front, while the user works elsewhere: Gecko's idle timer only counts
+//!   time without keyboard or mouse anywhere); the delay is the pref
+//!   `oxidefox.memory.background_secs`, and the default-branch pref
+//!   `oxidefox.memory.background_requests` counts the times it was due,
 //! - never two passes less than [`MIN_GAP_SECS`] apart.
 //!
 //! It counts its passes in the default-branch pref `oxidefox.memory.trims`
-//! (never saved) and sets `oxidefox.autoconfig` so tests can see it ran.
+//! (never saved), names the last one in `oxidefox.memory.last_trim`
+//! (`startup`, `idle` or `background`) and sets `oxidefox.autoconfig` so
+//! tests can see it ran.
+//!
+//! **Separate search bar** (`search_bar`). Firefox dropped the pref that
+//! used to show it (`browser.search.widget.inNavBar` is now only written
+//! by the toolbar code); the launcher writes `oxidefox.search_bar` instead
+//! and the script puts Firefox's search box right of the address bar with
+//! the toolbar API (CustomizableUI), at start-up and as soon as the pref
+//! changes. It only removes a search box it placed itself
+//! (`oxidefox.search_bar.placed`), never one the user put there.
 //!
 //! **HTTPS-Only exceptions** (`https_exceptions`): the listed sites get
 //! Gecko's "load insecurely" permission (the one the HTTPS-Only error page's
@@ -52,6 +68,8 @@ pub const STARTUP_SECS: u32 = 120;
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
 pub const MIN_GAP_SECS: u32 = 600;
+/// A pass once OxideFox has been in the background this many seconds.
+pub const BACKGROUND_SECS: u32 = 60;
 
 /// Seconds before a password copied from about:logins leaves the clipboard.
 pub const CLIPBOARD_SECS: u32 = 30;
@@ -153,8 +171,10 @@ pub fn settings_json(config: &crate::config::Config) -> String {
 pub fn cfg_file() -> String {
     format!(
         r#"// OxideFox engine script, written by the launcher. Reads {SETTINGS_FILE} in the profile.
-// Memory trimmer: Gecko's "Minimize memory usage" {STARTUP_SECS} s after the start and after
-// {IDLE_SECS} s of inactivity, at most once every {MIN_GAP_SECS} s, with every tab still loaded.
+// Memory trimmer: Gecko's "Minimize memory usage" {STARTUP_SECS} s after the start, after
+// {IDLE_SECS} s of inactivity and after {BACKGROUND_SECS} s in the background
+// (oxidefox.memory.background_secs), at most once every {MIN_GAP_SECS} s, with every tab still loaded.
+// Search bar: Firefox's search box next to the address bar when oxidefox.search_bar is true.
 // HTTPS-Only exceptions: the sites the user listed in https_exceptions, and no other.
 // Clipboard guard: a login detail copied from about:logins leaves the clipboard after
 // {CLIPBOARD_SECS} s (oxidefox.clipboard.clear_secs) if the clipboard still holds it.
@@ -167,6 +187,10 @@ try {{
   const user = prefs.getBranch("");
   defaults.setBoolPref("oxidefox.autoconfig", true);
   defaults.setIntPref("oxidefox.memory.trims", 0);
+  defaults.setIntPref("oxidefox.memory.background_requests", 0);
+  defaults.setIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
+  defaults.setStringPref("oxidefox.memory.last_trim", "");
+  defaults.setBoolPref("oxidefox.search_bar", false);
   defaults.setIntPref("oxidefox.clipboard.clear_secs", {CLIPBOARD_SECS});
   defaults.setIntPref("oxidefox.clipboard.clears", 0);
   try {{
@@ -211,29 +235,122 @@ try {{
     Components.utils.reportError("OxideFox: {SETTINGS_FILE} unreadable: " + error);
   }}
   const keep = {{}};
+  const observers = Cc["@mozilla.org/observer-service;1"].getService(Ci.nsIObserverService);
+  // Called with each browser window once it has finished starting.
+  const onWindow = [];
   if (settings.trim) {{
     const memory = Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
     let last = 0;
-    const trim = () => {{
+    const trim = (reason) => {{
       const now = Date.now();
       if (now - last < {MIN_GAP_SECS} * 1000) return;
       last = now;
       memory.minimizeMemoryUsage(() => {{}});
       defaults.setIntPref("oxidefox.memory.trims", defaults.getIntPref("oxidefox.memory.trims", 0) + 1);
+      defaults.setStringPref("oxidefox.memory.last_trim", reason);
     }};
     const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
-    timer.initWithCallback({{ notify: trim }}, {STARTUP_SECS} * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
-    const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim() }};
+    timer.initWithCallback({{ notify: () => trim("startup") }}, {STARTUP_SECS} * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
+    const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim("idle") }};
     Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).addIdleObserver(idleObserver, {IDLE_SECS});
+    // In the background: no OxideFox window active (all minimised, or
+    // another program in front) for background_secs.
+    let active = 0;
+    const away = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    const awayDue = {{
+      notify() {{
+        if (active > 0) return;
+        defaults.setIntPref("oxidefox.memory.background_requests", defaults.getIntPref("oxidefox.memory.background_requests", 0) + 1);
+        trim("background");
+      }},
+    }};
+    onWindow.push((win) => {{
+      let mine = win.document.hasFocus() ? 1 : 0;
+      active += mine;
+      win.addEventListener("activate", () => {{
+        if (!mine) active += 1;
+        mine = 1;
+        away.cancel();
+      }});
+      win.addEventListener("deactivate", () => {{
+        if (mine) active -= 1;
+        mine = 0;
+        if (active > 0) return;
+        const secs = user.getIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
+        if (secs > 0) away.initWithCallback(awayDue, secs * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
+      }});
+      win.addEventListener("unload", () => {{
+        active -= mine;
+        mine = 0;
+      }});
+    }});
     keep.timer = timer;
     keep.idleObserver = idleObserver;
+    keep.away = away;
   }}
+  // Firefox's toolbar API (CustomizableUI).
+  const toolbarApi = () => {{
+    for (const url of ["moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs", "resource:///modules/CustomizableUI.sys.mjs"]) {{
+      try {{
+        return ChromeUtils.importESModule(url).CustomizableUI;
+      }} catch {{
+        // Older or newer engines keep the module elsewhere.
+      }}
+    }}
+    return null;
+  }};
+  // The separate search bar, from oxidefox.search_bar.
+  const placeSearchBar = () => {{
+    const toolbar = toolbarApi();
+    if (!toolbar) return;
+    const want = user.getBoolPref("oxidefox.search_bar", false);
+    const placed = toolbar.getPlacementOfWidget("search-container");
+    if (want && !placed) {{
+      const urlbar = toolbar.getPlacementOfWidget("urlbar-container");
+      const position = urlbar && urlbar.area === toolbar.AREA_NAVBAR ? urlbar.position + 1 : undefined;
+      toolbar.addWidgetToArea("search-container", toolbar.AREA_NAVBAR, position);
+      user.setBoolPref("oxidefox.search_bar.placed", true);
+    }} else if (!want && placed && user.getBoolPref("oxidefox.search_bar.placed", false)) {{
+      toolbar.removeWidgetFromArea("search-container");
+      user.setBoolPref("oxidefox.search_bar.placed", false);
+    }}
+  }};
+  let searchBarReady = false;
+  onWindow.push(() => {{
+    if (searchBarReady) return;
+    searchBarReady = true;
+    placeSearchBar();
+    // Firefox View's button leaves the tab strip once (the pref that hid it
+    // is gone); a user who puts it back keeps it.
+    if (!user.getBoolPref("oxidefox.firefox_view.removed", false)) {{
+      const toolbar = toolbarApi();
+      if (toolbar?.getPlacementOfWidget("firefox-view-button")) toolbar.removeWidgetFromArea("firefox-view-button");
+      if (toolbar) user.setBoolPref("oxidefox.firefox_view.removed", true);
+    }}
+    // Observing "oxidefox.search_bar" also reports ".placed": skip that one.
+    const searchBarPref = {{ observe: (_branch, _topic, name) => name === "oxidefox.search_bar" && placeSearchBar() }};
+    user.addObserver("oxidefox.search_bar", searchBarPref);
+    keep.searchBarPref = searchBarPref;
+  }});
+  const windowStarted = {{
+    observe(win) {{
+      for (const run of onWindow) {{
+        try {{
+          run(win);
+        }} catch (error) {{
+          Components.utils.reportError("OxideFox engine script (window): " + error);
+        }}
+      }}
+    }},
+  }};
+  observers.addObserver(windowStarted, "browser-delayed-startup-finished");
+  keep.windowStarted = windowStarted;
   const wanted = (settings.httpsExceptions || []).filter((h) => /^[a-z0-9.-]+$/.test(h));
   const previous = user.getStringPref("oxidefox.https_exceptions", "").split(",").filter(Boolean);
   if (wanted.length || previous.length) {{
     const applyExceptions = {{
       observe() {{
-        Cc["@mozilla.org/observer-service;1"].getService(Ci.nsIObserverService).removeObserver(applyExceptions, "final-ui-startup");
+        observers.removeObserver(applyExceptions, "final-ui-startup");
         const perms = Cc["@mozilla.org/permissionmanager;1"].getService(Ci.nsIPermissionManager);
         const security = Cc["@mozilla.org/scriptsecuritymanager;1"].getService(Ci.nsIScriptSecurityManager);
         const io = Cc["@mozilla.org/network/io-service;1"].getService(Ci.nsIIOService);
@@ -247,7 +364,7 @@ try {{
         user.setStringPref("oxidefox.https_exceptions", wanted.join(","));
       }},
     }};
-    Cc["@mozilla.org/observer-service;1"].getService(Ci.nsIObserverService).addObserver(applyExceptions, "final-ui-startup");
+    observers.addObserver(applyExceptions, "final-ui-startup");
     keep.applyExceptions = applyExceptions;
   }}
   // Keep the timer and observers alive for the whole session.
@@ -384,5 +501,36 @@ mod tests {
         assert!(cfg.contains(&format!("{STARTUP_SECS} * 1000")));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));
+        assert!(cfg.contains(&format!(
+            "\"oxidefox.memory.background_secs\", {BACKGROUND_SECS})"
+        )));
+    }
+
+    #[test]
+    fn background_trim_waits_until_no_window_is_active() {
+        let cfg = cfg_file();
+        assert!(cfg.contains("win.addEventListener(\"deactivate\""));
+        assert!(cfg.contains("win.addEventListener(\"activate\""));
+        assert!(cfg.contains("if (active > 0) return;"));
+        assert!(cfg.contains("trim(\"background\")"));
+        assert!(cfg.contains("\"browser-delayed-startup-finished\""));
+        // Every pass still goes through the same gap check.
+        assert_eq!(cfg.matches("memory.minimizeMemoryUsage(").count(), 1);
+    }
+
+    #[test]
+    fn the_search_bar_is_placed_by_the_toolbar_api_and_only_removed_if_ours() {
+        let cfg = cfg_file();
+        assert!(cfg.contains("addWidgetToArea(\"search-container\", toolbar.AREA_NAVBAR"));
+        assert!(cfg.contains("user.addObserver(\"oxidefox.search_bar\""));
+        assert!(cfg.contains(
+            "!want && placed && user.getBoolPref(\"oxidefox.search_bar.placed\", false)"
+        ));
+        assert!(!cfg.contains("browser.search.widget.inNavBar"));
+        assert!(cfg.contains("removeWidgetFromArea(\"firefox-view-button\")"));
+        assert!(
+            cfg.contains("getBoolPref(\"oxidefox.firefox_view.removed\", false)"),
+            "only once: a user who puts it back keeps it"
+        );
     }
 }

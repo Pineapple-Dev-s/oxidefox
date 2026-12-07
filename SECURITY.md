@@ -121,7 +121,8 @@ What OxideFox defends against, and what it does not:
   written to `audit.log` with the time and the outcome, never their
   parameters (`oxidefox logs --audit`). Whoever can write that file can
   edit it: it is a record for the user, not tamper-proof evidence.
-- `policies.json` disables engine updates, telemetry, studies and network
+- `policies.json` disables engine updates, telemetry, studies, remote
+  "rollouts" (Mozilla changing features or settings from afar) and network
   prediction. Safe Browsing stays on (local hash lists, no remote verdict
   on downloads); see [docs/PRIVACY.md](docs/PRIVACY.md) for every
   connection that remains.

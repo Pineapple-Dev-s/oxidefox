@@ -26,9 +26,6 @@ user_pref("toolkit.telemetry.shutdownPingSender.enabled", false);
 user_pref("toolkit.telemetry.updatePing.enabled", false);
 user_pref("toolkit.telemetry.bhrPing.enabled", false);
 user_pref("toolkit.telemetry.firstShutdownPing.enabled", false);
-user_pref("toolkit.telemetry.coverage.opt-out", true);
-user_pref("toolkit.coverage.opt-out", true);
-user_pref("toolkit.coverage.endpoint.base", "");
 user_pref("app.shield.optoutstudies.enabled", false);
 user_pref("app.normandy.enabled", false);
 user_pref("app.normandy.api_url", "");
@@ -60,7 +57,6 @@ user_pref("browser.newtabpage.activity-stream.showSponsored", false);
 user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
 user_pref("browser.newtabpage.activity-stream.feeds.topsites", false);
-user_pref("extensions.pocket.enabled", false);
 user_pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
 user_pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false);
 user_pref("browser.urlbar.trending.featureGate", false);
@@ -68,7 +64,6 @@ user_pref("browser.discovery.enabled", false);
 user_pref("browser.uitour.enabled", false);
 user_pref("extensions.getAddons.showPane", false);
 user_pref("extensions.htmlaboutaddons.recommendations.enabled", false);
-user_pref("browser.messaging-system.whatsNewPanel.enabled", false);
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 user_pref("app.update.auto", false);
@@ -109,7 +104,7 @@ user_pref("devtools.debugger.prompt-connection", false);
 user_pref("devtools.debugger.remote-port", 9478);
 user_pref("devtools.theme", "dark");
 user_pref("devtools.toolbox.host", "bottom");
-user_pref("devtools.toolbox.splitconsoleEnabled", true);
+user_pref("devtools.toolbox.splitconsole.enabled", true);
 user_pref("devtools.cache.disabled", false);
 
 /* =============================================================================
@@ -122,7 +117,6 @@ user_pref("network.cookie.cookieBehavior", 5);
 user_pref("privacy.userContext.enabled", true);
 user_pref("privacy.userContext.ui.enabled", true);
 user_pref("network.dns.echconfig.enabled", true);
-user_pref("network.predictor.enabled", false);
 user_pref("network.prefetch-next", false);
 user_pref("network.dns.disablePrefetch", true);
 user_pref("network.http.speculative-parallel-limit", 0);
@@ -156,7 +150,7 @@ user_pref("sidebar.revamp", true);
 user_pref("sidebar.verticalTabs", true);
 user_pref("sidebar.visibility", "expand-on-hover");
 user_pref("browser.tabs.warnOnClose", false);
-user_pref("browser.tabs.closeWindowAfterLastTab", false);
+user_pref("browser.tabs.closeWindowWithLastTab", false);
 user_pref("browser.tabs.insertAfterCurrent", true);
 user_pref("ui.key.menuAccessKeyFocuses", false);
 // Middle-click autoscroll on every system (Linux defaults to off).
@@ -177,18 +171,16 @@ user_pref("accessibility.typeaheadfind.enablesound", false);
 // Per-site zoom is remembered; hardware media keys control playback.
 user_pref("browser.zoom.siteSpecific", true);
 user_pref("media.hardwaremediakeys.enabled", true);
-// PDF viewer: highlight, draw, text, image and signature tools.
-user_pref("pdfjs.enableHighlightEditor", true);
+// PDF viewer: the signature tool (highlight, draw, text and image are on by default).
 user_pref("pdfjs.enableSignatureEditor", true);
 // Reader view with read-aloud (narration happens on the computer).
 user_pref("reader.parse-on-load.enabled", true);
 user_pref("narrate.enabled", true);
 // Full-page screenshots (Ctrl+Shift+S).
 user_pref("screenshots.browser.component.enabled", true);
-// Windows antivirus scan of finished downloads; warn before quitting with
-// downloads in progress.
-user_pref("browser.download.manager.scanWhenDone", true);
-user_pref("browser.download.warnOnQuit", true);
+// (Gecko always warns before quitting with downloads in progress, and marks
+// every download as coming from the Internet on Windows, so SmartScreen and
+// the antivirus check it when it is opened: nothing to set.)
 // Keep an HTML copy of the bookmarks (bookmarks.html in the profile) on exit:
 // readable by any browser, and part of every profile backup.
 user_pref("browser.bookmarks.autoExportHTML", true);

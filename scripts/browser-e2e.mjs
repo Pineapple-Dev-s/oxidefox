@@ -569,6 +569,63 @@ async function clipboardGuardCheck(m, chrome) {
   return { installed, secret, copied: before === secret, after, cleared: after !== secret, clears };
 }
 
+/** Chrome script: the engine script's toolbar work and the remote-change locks. */
+const ENGINE_SCRIPT_CHECK = `
+const done = arguments[arguments.length - 1];
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const d = Services.prefs.getDefaultBranch("");
+  const out = {
+    rolloutsAllowedByPolicy: Services.policies.isAllowed("NimbusRollouts"),
+    rolloutsPref: Services.prefs.getBoolPref("nimbus.rollouts.enabled", true),
+    lnaBlockTrackers: Services.prefs.getBoolPref("network.lna.block_trackers", false),
+    firefoxView: CustomizableUI.getPlacementOfWidget("firefox-view-button"),
+  };
+  // Separate search bar: oxidefox.search_bar on, then off again.
+  out.searchBefore = CustomizableUI.getPlacementOfWidget("search-container");
+  Services.prefs.setBoolPref("oxidefox.search_bar", true);
+  await sleep(400);
+  out.searchShown = CustomizableUI.getPlacementOfWidget("search-container");
+  out.urlbar = CustomizableUI.getPlacementOfWidget("urlbar-container");
+  Services.prefs.setBoolPref("oxidefox.search_bar", false);
+  await sleep(400);
+  out.searchAfter = CustomizableUI.getPlacementOfWidget("search-container");
+  Services.prefs.clearUserPref("oxidefox.search_bar");
+  // Background trim: the window loses focus (as when another program comes
+  // to the front), background_secs is 1 s here.
+  out.trimsBefore = d.getIntPref("oxidefox.memory.trims", -1);
+  out.requestsBefore = d.getIntPref("oxidefox.memory.background_requests", -1);
+  Services.prefs.setIntPref("oxidefox.memory.background_secs", 1);
+  window.dispatchEvent(new Event("deactivate"));
+  await sleep(2500);
+  out.requestsAfter = d.getIntPref("oxidefox.memory.background_requests", -1);
+  out.trimsAfter = d.getIntPref("oxidefox.memory.trims", -1);
+  out.lastTrim = d.getStringPref("oxidefox.memory.last_trim", "");
+  window.dispatchEvent(new Event("activate"));
+  Services.prefs.clearUserPref("oxidefox.memory.background_secs");
+  return out;
+})().then(done, (e) => done({ error: String(e) }));
+`;
+
+/**
+ * What {@link ENGINE_SCRIPT_CHECK} found wrong.
+ * @param {Record<string, any> | null | undefined} r
+ * @returns {string[]}
+ */
+function engineScriptProblems(r) {
+  if (!r || r.error) return [`engine script check failed: ${r?.error ?? "no answer"}`];
+  const problems = [];
+  if (r.rolloutsAllowedByPolicy !== false) problems.push("Mozilla's remote rollouts are not blocked by policy (DisableRemoteImprovements)");
+  if (r.rolloutsPref !== false) problems.push("nimbus.rollouts.enabled is not false");
+  if (r.lnaBlockTrackers !== true) problems.push("trackers may reach the local network (network.lna.block_trackers is not true)");
+  if (r.searchShown?.area !== "nav-bar") problems.push(`oxidefox.search_bar did not put the search box in the toolbar (${JSON.stringify(r.searchShown)})`);
+  else if (r.urlbar?.area === "nav-bar" && r.searchShown.position !== r.urlbar.position + 1) problems.push("the search box is not right of the address bar");
+  if (r.searchAfter) problems.push("the search box stayed after oxidefox.search_bar was turned off");
+  if (r.requestsAfter !== r.requestsBefore + 1) problems.push(`no background trim was due after the window lost focus (${r.requestsBefore} -> ${r.requestsAfter})`);
+  else if (r.trimsBefore === 0 && (r.trimsAfter !== 1 || r.lastTrim !== "background")) problems.push(`the background trim did not run (${r.trimsAfter} passes, last ${r.lastTrim})`);
+  return problems;
+}
+
 /**
  * Load a site with an expired certificate and an unknown host; report the
  * error pages Gecko shows and their wording in English and French.
@@ -672,6 +729,14 @@ async function runEngineChecks(port, daemon, pid) {
     const guard = await clipboardGuardCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: clipboard guard ${JSON.stringify(guard)}`);
     if (guard?.installed && guard.after === guard.secret) failures.push("a password copied from about:logins was still in the clipboard after the guard's delay");
+    // Engine script: the separate search bar placed and removed live, a
+    // memory pass when OxideFox goes to the background, Mozilla's remote
+    // rollouts and trackers' local-network access blocked.
+    if (facts?.prefs?.["oxidefox.autoconfig"] === true) {
+      const engineScript = await chrome(ENGINE_SCRIPT_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));
+      console.log(`browser-e2e: engine script ${JSON.stringify(engineScript)}`);
+      failures.push(...engineScriptProblems(engineScript));
+    }
     if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
     if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);
     if (facts?.prefs?.["taskbar.grouping.useprofile"] !== true) failures.push("taskbar.grouping.useprofile is not on");

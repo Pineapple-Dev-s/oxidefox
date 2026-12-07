@@ -5,6 +5,36 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Every engine pref checked against Gecko's source:** Gecko ignores a pref
+  it does not know, without an error. The new `scripts/gecko-prefs.py`
+  looks up each of the ~290 prefs OxideFox sets in the source of Mozilla's
+  release branch (the engine the packager bundles), and a new CI job fails
+  on an unknown one. It found 26 that had quietly stopped working. The ones
+  that mattered are fixed: the **separate search bar** (`search_bar`) now
+  really appears (the engine script places it with Firefox's toolbar API,
+  at once when the setting changes, and only removes a box it placed
+  itself); **Ultra-light** really reduces motion (`ui.prefersReducedMotion`);
+  the browser console shows page messages again
+  (`devtools.browsertoolbox.scope`); closing the last tab keeps the window
+  (`browser.tabs.closeWindowWithLastTab`, was misspelt); Firefox View's
+  button leaves the tab strip once. The rest were switches for features
+  Mozilla had already removed (Pocket, coverage pings, the what's-new panel,
+  ad attribution…) and are gone.
+- **No remote changes from Mozilla:** Firefox's "rollouts" (features and
+  settings Mozilla turns on remotely) are separate from studies and stayed
+  on with studies off; the `DisableRemoteImprovements` policy and
+  `nimbus.rollouts.enabled` now stop them.
+- **Local network:** at Strict, scripts known as trackers can no longer
+  reach your router, printer or dev servers (`network.lna.block_trackers`);
+  at Paranoid, HTTP pages cannot reach the local network at all and XSLT is
+  off.
+- **Background memory pass:** with `saver` or `extreme`, Gecko's *Minimize
+  memory usage* also runs once OxideFox has been in the background for a
+  minute (every window minimised or another program in front;
+  `oxidefox.memory.background_secs`), still at most every 10 minutes and
+  with every tab loaded. Gecko's idle timer only counts time without any
+  keyboard or mouse, so working in another program never triggered a pass.
+
 ## 0.11.0-preview.1
 
 - **OxideFox Search** (`pages/search.html`): `!all <words>` on the start

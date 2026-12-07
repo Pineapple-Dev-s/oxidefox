@@ -36,13 +36,17 @@ shows them).
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage
-ping, studies and Nimbus experiments, crash-report uploads, Pocket, Firefox
+ping, studies, Nimbus experiments and Nimbus "rollouts" (features and
+settings Mozilla switches on remotely, which Firefox keeps on even with
+studies off: the `DisableRemoteImprovements` policy and
+`nimbus.rollouts.enabled` stop them), crash-report uploads, Pocket, Firefox
 Suggest and its weather and Yelp results, sponsored tiles (Contile), the
 region lookup, the captive-portal check, push notifications, network
 prediction and prefetching, link pre-connections, Firefox accounts and
 Sync (unless you turn `sync` on), the default-browser agent (a scheduled task that reports to Mozilla
-on Windows), the Mozilla VPN and Focus promotions, the privacy-preserving
-attribution of ads (PPA) and hyperlink auditing (`ping=`).
+on Windows), the Mozilla VPN promotion and hyperlink auditing (`ping=`).
+(Firefox's privacy-preserving attribution of ads no longer exists in the
+bundled Gecko.)
 
 The paranoid level also turns off the connectivity checks and WebRTC.
 

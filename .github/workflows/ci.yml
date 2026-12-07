@@ -71,6 +71,28 @@ jobs:
           fi
           cat "$RUNNER_TEMP/clippy.log"
 
+  gecko-prefs:
+    # Gecko ignores a pref it does not know, without any error: this checks
+    # every pref OxideFox sets against the source of the engine it bundles
+    # (Mozilla's release branch), so a renamed or removed pref fails here
+    # instead of silently doing nothing.
+    name: Gecko prefs still exist (release source)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Gecko source (release branch, code files only)
+        run: |
+          mkdir -p /tmp/gecko
+          curl -sSfL --retry 3 https://codeload.github.com/mozilla-firefox/firefox/tar.gz/refs/heads/release \
+            | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
+                --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
+                '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
+
+      - name: Check the prefs
+        run: OXIDEFOX_PREFS_REPORT=1 python3 scripts/gecko-prefs.py /tmp/gecko
+
   coverage:
     name: Code coverage (Rust and JS, informational)
     runs-on: ubuntu-latest

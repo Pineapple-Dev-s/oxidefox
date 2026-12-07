@@ -61,18 +61,18 @@ fn s(v: &str) -> Pref {
 /// `saver` removes memory that buys little: the spare pre-launched content
 /// process, the preloaded new tab, tab warming, page thumbnails, the local
 /// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
-/// undo lists, processes kept alive for closed sites, link prefetching and
+/// undo lists, link prefetching and
 /// speculative connections, and the refresh driver follows the display
 /// instead of a fixed 120 Hz, decoded images are capped at 512 MB and the
 /// JavaScript heap grows 1.2x between collections. With `unload_tabs` (`tab_sleep` is not
 /// `off`), tabs also unload early when the system runs low; without it,
 /// no tab is ever unloaded.
 ///
-/// `extreme` adds: two shared content processes (none kept alive idle),
+/// `extreme` adds: two shared content processes,
 /// site isolation only for
 /// high-value sites (those with logins), no back/forward page cache, no
 /// background reader-mode parsing, no tab hover thumbnails and a 256 MB
-/// image cache cap.
+/// image cache cap, and reduced motion (interface and sites).
 pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)> {
     if level == "standard" {
         if unload_tabs {
@@ -113,12 +113,6 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             Pref::Int(if extreme { 5 } else { 10 }),
         ),
         ("browser.sessionstore.max_windows_undo", Pref::Int(1)),
-        // Closed sites give their process back instead of keeping it as a
-        // cache for the next visit.
-        (
-            "dom.ipc.keepProcessesAlive.webIsolated.perOrigin",
-            Pref::Int(0),
-        ),
         // No pages fetched in the background "in case" (link prefetch and
         // speculative connections cost memory, data and battery).
         ("network.prefetch-next", Pref::Bool(false)),
@@ -210,7 +204,6 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
     if extreme {
         out.extend([
             ("dom.ipc.processCount", Pref::Int(2)),
-            ("dom.ipc.keepProcessesAlive.web", Pref::Int(0)),
             ("fission.webContentIsolationStrategy", Pref::Int(2)),
             ("reader.parse-on-load.enabled", Pref::Bool(false)),
             (
@@ -221,7 +214,10 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             // tool asks for it (it can cost hundreds of MB); screen-reader
             // users should not pick this level.
             ("accessibility.force_disabled", Pref::Int(1)),
-            ("toolkit.cosmeticAnimations.enabled", Pref::Bool(false)),
+            // Reduced motion: the interface and the sites that honour
+            // `prefers-reduced-motion` skip their animations (less work for
+            // every frame; sites can read this one setting).
+            ("ui.prefersReducedMotion", Pref::Int(1)),
         ]);
     }
     out
@@ -254,7 +250,6 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         // "settings"… (or ">" for the list) to run them.
         ("browser.urlbar.quickactions.enabled", Pref::Bool(true)),
         ("browser.urlbar.suggest.quickactions", Pref::Bool(true)),
-        ("browser.urlbar.shortcuts.quickactions", Pref::Bool(true)),
         // Windows: `\\server\share` links would send the Windows (NTLM)
         // credentials to that server.
         ("network.file.disable_unc_paths", Pref::Bool(true)),
@@ -364,24 +359,12 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("accessibility.typeaheadfind.enablesound", Pref::Bool(false)),
         // Telemetry and experiments that `oxidefox-hardened.js` predates.
         ("datareporting.usage.uploadEnabled", Pref::Bool(false)),
-        (
-            "messaging-system.rsexperimentloader.enabled",
-            Pref::Bool(false),
-        ),
-        (
-            "network.trr.confirmation_telemetry_enabled",
-            Pref::Bool(false),
-        ),
-        (
-            "security.certerrors.recordEventTelemetry",
-            Pref::Bool(false),
-        ),
-        (
-            "security.protectionspopup.recordEventTelemetry",
-            Pref::Bool(false),
-        ),
-        ("security.app_menu.recordEventTelemetry", Pref::Bool(false)),
-        ("extensions.webcompat-reporter.enabled", Pref::Bool(false)),
+        // No remote changes from Mozilla: "rollouts" (features and settings
+        // switched on remotely) are separate from studies since Firefox 13x
+        // and stay on when studies are off; the DisableRemoteImprovements
+        // policy blocks them too.
+        ("nimbus.rollouts.enabled", Pref::Bool(false)),
+        ("ui.new-webcompat-reporter.enabled", Pref::Bool(false)),
         (
             "browser.search.serpEventTelemetryCategorization.enabled",
             Pref::Bool(false),
@@ -396,10 +379,6 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ),
         ("browser.places.interactions.enabled", Pref::Bool(false)),
         (
-            "dom.private-attribution.submission.enabled",
-            Pref::Bool(false),
-        ),
-        (
             "browser.safebrowsing.provider.google4.dataSharing.enabled",
             Pref::Bool(false),
         ),
@@ -408,12 +387,11 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("browser.urlbar.weather.featureGate", Pref::Bool(false)),
         ("browser.urlbar.yelp.featureGate", Pref::Bool(false)),
         ("browser.topsites.contile.enabled", Pref::Bool(false)),
-        // Promotions, Firefox View, restart by Windows after a reboot.
+        // Promotions, restart by Windows after a reboot. (Firefox View's
+        // button is taken off the tab strip once by the engine script.)
         ("browser.vpn_promo.enabled", Pref::Bool(false)),
-        ("browser.promo.focus.enabled", Pref::Bool(false)),
         ("browser.promo.pin.enabled", Pref::Bool(false)),
         ("browser.preferences.moreFromMozilla", Pref::Bool(false)),
-        ("browser.tabs.firefox-view", Pref::Bool(false)),
         ("toolkit.winRegisterApplicationRestart", Pref::Bool(false)),
         // Developer comfort: logs kept across navigations, timestamps,
         // page messages in the browser console, rulers, measure and
@@ -423,7 +401,10 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
         ("devtools.webconsole.persistlog", Pref::Bool(true)),
         ("devtools.netmonitor.persistlog", Pref::Bool(true)),
         ("devtools.webconsole.timestampMessages", Pref::Bool(true)),
-        ("devtools.browserconsole.contentMessages", Pref::Bool(true)),
+        (
+            "devtools.browsertoolbox.scope",
+            Pref::Str("everything".into()),
+        ),
         ("devtools.command-button-rulers.enabled", Pref::Bool(true)),
         ("devtools.command-button-measure.enabled", Pref::Bool(true)),
         (
@@ -467,6 +448,12 @@ pub fn paranoid_prefs() -> Vec<(&'static str, Pref)> {
         // Sites cannot ask for notifications or location.
         ("permissions.default.desktop-notification", Pref::Int(2)),
         ("permissions.default.geo", Pref::Int(2)),
+        // An HTTP page cannot reach the local network or this PC at all
+        // (Gecko otherwise asks first; HTTPS pages still ask).
+        ("network.lna.block_insecure_contexts", Pref::Bool(true)),
+        // No XSLT (an old XML transformation engine, rarely used, a
+        // recurring source of vulnerabilities; Chrome is removing it).
+        ("dom.xslt.enabled", Pref::Bool(false)),
     ]
 }
 
@@ -509,7 +496,6 @@ fn strict_prefs() -> Vec<(&'static str, Pref)> {
         ),
         // No DNS or TCP preconnection to links the page merely shows.
         ("network.dns.disablePrefetch", Pref::Bool(true)),
-        ("network.predictor.enabled", Pref::Bool(false)),
         (
             "browser.urlbar.speculativeConnect.enabled",
             Pref::Bool(false),
@@ -520,6 +506,9 @@ fn strict_prefs() -> Vec<(&'static str, Pref)> {
         ),
         // Insecure downloads on HTTPS pages are blocked.
         ("dom.block_download_insecure", Pref::Bool(true)),
+        // Scripts known as trackers cannot reach the local network or this
+        // PC (routers, printers, dev servers): blocked without asking.
+        ("network.lna.block_trackers", Pref::Bool(true)),
         // No silent exceptions: Firefox's tracking-protection allow-list
         // (trackers unblocked to fix breakage) stays off; a broken site is
         // fixed only when the user turns its shield off.
@@ -1173,12 +1162,6 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("network.cookie.cookieBehavior", Pref::Int(5)));
     // Sites are told not to sell or share data (Global Privacy Control).
     out.push(("privacy.globalprivacycontrol.enabled", Pref::Bool(true)));
-    // Exposes `navigator.globalPrivacyControl` to pages (the header alone
-    // depends on the pref above).
-    out.push((
-        "privacy.globalprivacycontrol.functionality.enabled",
-        Pref::Bool(true),
-    ));
     out.extend(base_prefs());
     if strict {
         out.extend(strict_prefs());
@@ -1221,17 +1204,15 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
         "browser.tabs.closeTabByDblclick",
         Pref::Bool(config.dblclick_close),
     ));
-    out.push((
-        "browser.search.widget.inNavBar",
-        Pref::Bool(config.search_bar),
-    ));
+    // Read by the engine script, which places Firefox's search box with
+    // the toolbar API (no pref of Firefox's own shows it any more).
+    out.push(("oxidefox.search_bar", Pref::Bool(config.search_bar)));
     out.push((
         "ui.textScaleFactor",
         Pref::Int(i64::from(config.ui_text_scale)),
     ));
     if config.reduce_motion {
         out.push(("ui.prefersReducedMotion", Pref::Int(1)));
-        out.push(("toolkit.cosmeticAnimations.enabled", Pref::Bool(false)));
     }
     out.push(("browser.urlbar.trimHttps", Pref::Bool(!config.full_urls)));
 
@@ -2247,10 +2228,7 @@ mod tests {
                     Pref::Int(0),
                 ),
                 ("privacy.bounceTrackingProtection.mode", Pref::Int(1)),
-                (
-                    "dom.private-attribution.submission.enabled",
-                    Pref::Bool(false),
-                ),
+                ("nimbus.rollouts.enabled", Pref::Bool(false)),
                 ("datareporting.usage.uploadEnabled", Pref::Bool(false)),
                 ("network.proxy.socks_remote_dns", Pref::Bool(true)),
                 ("devtools.netmonitor.persistlog", Pref::Bool(true)),

@@ -108,6 +108,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 ```bash
 oxidefox config show                     # every value; `keys` documents them
 oxidefox config set theme light          # validated; "restart OxideFox to apply"
+                                         # (a mistyped key: "did you mean 'memory'?")
 oxidefox config set search "https://kagi.com/search?q={q}"
 oxidefox config export settings.json      # portable copy (no ports, shortcuts or backup folder)
 oxidefox config import settings.json      # on the other computer; bad values are skipped
@@ -157,7 +158,7 @@ The engine script (an AutoConfig file the launcher writes next to Gecko) keeps i
 | `oxidefox capabilities` · `oxidefox call <method> [json]` · `oxidefox exec <id> [json]` · `oxidefox serve` | for developers and agents: list the 15 HUD capabilities, call a daemon method, run a capability offline, or start a standalone daemon |
 | `oxidefox profile-build <dir>` · `oxidefox install-addon [dir]` | write a hardened Gecko profile without launching · install the HUD into a running Firefox over the debugging protocol |
 | `oxidefox policies [admx <folder>]` | settings an administrator imposes (Group Policy under `Software\Policies\OxideFox`, or `/etc/oxidefox/policies.json`), each one locked; `admx` writes the `OxideFox.admx` / `.adml` template for the Group Policy editor |
-| `oxidefox help <command>` · `oxidefox completions <bash \| powershell>` | usage of one command (typos get a "did you mean") · tab completion for your shell |
+| `oxidefox help <command>` (or `oxidefox <command> --help`) · `oxidefox completions <bash \| powershell>` | usage of one command (typos get a "did you mean") · tab completion for your shell |
 | `oxidefox update [--check]` | self-update: downloads the newest release for this platform, checks it against the release's `SHA256SUMS.txt` and installs it (at the next start when OxideFox is running; a failed install rolls back). The start page and the settings page offer the same in one click |
 | `oxidefox update --previous` | goes back to the release just before this one (same checks; settings > Updates > *Go back to the previous version* does the same); automatic updates then skip the version you left |
 | `oxidefox repair` | downloads this very version again, checks it against `SHA256SUMS.txt` and reinstalls it over the release folder (files an antivirus removed, an interrupted extraction); profiles and settings are untouched |

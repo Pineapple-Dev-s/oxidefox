@@ -50,6 +50,37 @@ bundled Gecko.)
 
 The paranoid level also turns off the connectivity checks and WebRTC.
 
+## What pages can read
+
+- **The clipboard:** a page can read it only right after you click or type
+  in it, and Firefox then shows a *Paste* button you must press (Gecko's
+  rule; OxideFox does not loosen it). Copying *to* the clipboard is not
+  restricted.
+- **Notifications:** a page can only ask after you clicked in it (a request
+  without a click is refused silently by Gecko). Background push messages
+  are off, so a site you closed cannot notify you. Set `notifications` to
+  `block` to stop the questions; Paranoid blocks them.
+- **Motion and orientation sensors:** off in Strict and Paranoid (a
+  laptop's or tablet's accelerometer can identify the device). The battery
+  level is never available to pages: Gecko reserves that API to the
+  browser.
+- **Private windows** keep no history, cookies or form data after they
+  close. They hide nothing from the network: your internet provider, your
+  employer's network, the DNS resolver and the sites themselves still see
+  the visits. For that, use a VPN or Tor Browser (see the threat model in
+  [SECURITY.md](../SECURITY.md)).
+
+## Firefox Sync, when you turn it on
+
+`sync` is off by default (`mozilla` or the address of your own sync server
+turns it on). Bookmarks, history, passwords, open tabs, add-ons and
+settings are then encrypted on this PC, with a key derived from your Mozilla
+account password, before they are sent: the sync server (Mozilla's or
+yours) stores data it cannot read. Mozilla still sees your account's email
+address, the list of your devices and when they sync. Resetting a forgotten
+password erases the server's copy unless you saved an account recovery
+key; what is on your devices stays.
+
 ## Behind a VPN
 
 Encrypted DNS goes to Quad9 even when a VPN is connected, bypassing the

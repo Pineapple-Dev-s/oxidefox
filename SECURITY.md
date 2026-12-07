@@ -48,7 +48,8 @@ What OxideFox defends against, and what it does not:
 | Tracking by IP | not handled by OxideFox | Tor Browser (a separate program) through the hand-off |
 | The AI provider key stolen | stored in `ai-key.bin` encrypted with DPAPI (Windows; the user's own file elsewhere), never returned by any RPC method, passed to `curl` on its standard input, used only after the user allows it for a session (60 minutes), `browser.ai.*` refused to content scripts by the HUD hub | a program running as the same user can ask DPAPI too; a page sent to the provider is read by that provider |
 | A damaged engine | the engine's executables and libraries are listed with size and SHA-256; sizes checked at each start, hashes by `oxidefox doctor` | detects damage (extraction, disk, antivirus quarantine), not someone who rewrites the list too; the archives are not signed yet |
-| Malware downloads | Safe Browsing lists, a warning before opening programs | no antivirus inside the browser |
+| Malware downloads | Safe Browsing lists, a warning before opening programs, a second download without a click is stopped (the Downloads panel offers Allow) | no antivirus inside the browser |
+| Sensor fingerprinting | Strict and Paranoid give pages no motion or orientation readings; the battery API is reserved to the browser by Gecko | the screen size, fonts and GPU still differ between PCs (Paranoid's fingerprinting resistance reduces that) |
 
 ## Hardening posture
 

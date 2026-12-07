@@ -137,6 +137,17 @@ else
   echo; echo "    - rustfmt not installed; skipping format check (bash scripts/bootstrap-rust.sh --fmt)"
 fi
 
+# --- Spelling (optional locally) ---------------------------------------------
+# The same files as CI's codespell step, so a typo fails here first. Uses
+# `codespell` from PATH or $CODESPELL (e.g. a virtualenv's).
+CODESPELL="${CODESPELL:-$(command -v codespell || true)}"
+if [[ -n "$CODESPELL" && -x "$CODESPELL" ]]; then
+  step "spell  codespell (English documentation)"
+  if "$CODESPELL" README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine; then pass "codespell clean"; else fail "codespell found misspellings (see above)"; fi
+else
+  echo; echo "    - codespell not installed; skipping the spelling check (pipx install codespell)"
+fi
+
 echo
 if [[ "$FAILED" -eq 0 ]]; then
   echo "VERIFY: PASS — all checks green."

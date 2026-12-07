@@ -291,6 +291,15 @@ fn read_frame<R: Read>(r: &mut R) -> io::Result<(bool, u8, Vec<u8>)> {
             "frame too large",
         ));
     }
+    // RFC 6455 §5.5: control frames (close, ping, pong) carry at most 125
+    // bytes and are never fragmented, so a 16 MB "ping" is refused before
+    // its payload is read.
+    if opcode >= 0x8 && (len > 125 || !fin) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "oversized or fragmented control frame",
+        ));
+    }
     let mask = read_exact_vec(r, 4)?;
     let mut payload = read_exact_vec(r, len as usize)?;
     for (i, byte) in payload.iter_mut().enumerate() {
@@ -388,6 +397,51 @@ pub fn encode_client_frame(opcode: u8, fin: bool, payload: &[u8], mask: [u8; 4])
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A masked client frame header (mask 0) for `len` payload bytes.
+    fn header(fin: bool, opcode: u8, len: u64) -> Vec<u8> {
+        let mut out = vec![if fin { 0x80 } else { 0 } | opcode];
+        if len < 126 {
+            out.push(0x80 | len as u8);
+        } else if len <= u16::MAX as u64 {
+            out.push(0x80 | 126);
+            out.extend_from_slice(&(len as u16).to_be_bytes());
+        } else {
+            out.push(0x80 | 127);
+            out.extend_from_slice(&len.to_be_bytes());
+        }
+        out.extend_from_slice(&[0, 0, 0, 0]);
+        out
+    }
+
+    #[test]
+    fn oversized_frames_are_refused_before_their_payload_is_read() {
+        // Only the header is there: a reader that trusted the length would
+        // try to allocate and read 16 MB + 1 (or 2^63) and fail differently.
+        for len in [MAX_MESSAGE as u64 + 1, u64::MAX >> 1] {
+            let err = read_message(&mut &header(true, 0x2, len)[..]).unwrap_err();
+            assert_eq!(err.to_string(), "frame too large", "{len}");
+        }
+        // Fragments that each fit but add up to more than the limit.
+        let half = MAX_MESSAGE / 2 + 1;
+        let mut stream = header(false, 0x2, half as u64);
+        stream.extend(std::iter::repeat(0u8).take(half));
+        stream.extend(header(true, 0x0, half as u64));
+        stream.extend(std::iter::repeat(0u8).take(half));
+        let err = read_message(&mut &stream[..]).unwrap_err();
+        assert_eq!(err.to_string(), "message too large");
+    }
+
+    #[test]
+    fn control_frames_are_small_and_whole() {
+        let mut ping = header(true, 0x9, 4);
+        ping.extend_from_slice(b"ping");
+        assert!(matches!(read_message(&mut &ping[..]), Ok(Message::Ping(p)) if p == b"ping"));
+        let err = read_message(&mut &header(true, 0x9, 126)[..]).unwrap_err();
+        assert_eq!(err.to_string(), "oversized or fragmented control frame");
+        let err = read_message(&mut &header(false, 0x8, 0)[..]).unwrap_err();
+        assert_eq!(err.to_string(), "oversized or fragmented control frame");
+    }
 
     #[test]
     fn fuzz_frames_and_request_heads_never_panic() {

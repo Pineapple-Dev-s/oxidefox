@@ -12,6 +12,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **No memory pass while a tab plays sound:** the background trim waits
   until music or a call stops (`oxidefox.memory.skipped_playing` counts the
   waits), so a hidden window playing audio is never interrupted.
+- **Downloads and sensors:** a page that starts a second download without
+  a click is stopped (Firefox's spam protection, off in release Firefox;
+  the Downloads panel offers Allow), and Strict and Paranoid give pages no
+  motion or orientation sensor readings. PRIVACY.md now says what pages
+  can read (clipboard, notifications, sensors, battery), what a private
+  window does not hide, and what Firefox Sync encrypts.
+- **Daemon WebSocket:** a control frame (ping, pong, close) larger than
+  125 bytes or fragmented is refused before its payload is read (RFC 6455
+  §5.5); tests cover oversized frames and messages.
 - **Windows build fixed** after `deny(unsafe_code)`: each Win32 call is
   allowed one function at a time, and the CI summary step no longer fails
   when a search finds nothing.
@@ -37,7 +46,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   follows the theme.
 - **Command line:** `oxidefox <command> --help` (or `-h`) prints that
   command's usage (it used to fail with "--help needs a value"); a
-  mistyped settings key gets a suggestion (`memmory` → did you mean
+  mistyped settings key gets a suggestion (`memry` → did you mean
   `memory`?); `https_exceptions` accepts `HTTP://Router.Home/` in capitals.
   The profile files are written only when they change (every launch used
   to rewrite them).

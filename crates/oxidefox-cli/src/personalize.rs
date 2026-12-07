@@ -275,6 +275,10 @@ pub fn base_prefs() -> Vec<(&'static str, Pref)> {
             "browser.download.always_ask_before_handling_new_types",
             Pref::Bool(true),
         ),
+        // A page that starts a second download without a click is stopped
+        // (Firefox's own spam protection, off in release builds): the
+        // Downloads panel shows the blocked file with an Allow button.
+        ("browser.download.enable_spam_prevention", Pref::Bool(true)),
         // A third-party subresource may not show a login prompt (phishing).
         ("network.auth.subresource-http-auth-allow", Pref::Int(1)),
         // Pages may not move or resize the window.
@@ -519,6 +523,11 @@ fn strict_prefs() -> Vec<(&'static str, Pref)> {
         ),
         // Insecure downloads on HTTPS pages are blocked.
         ("dom.block_download_insecure", Pref::Bool(true)),
+        // Pages get no motion or orientation sensor readings (a tablet's
+        // accelerometer can identify the device and leak typing). The
+        // battery API is already reserved to the browser itself in Gecko.
+        ("device.sensors.motion.enabled", Pref::Bool(false)),
+        ("device.sensors.orientation.enabled", Pref::Bool(false)),
         // Scripts known as trackers cannot reach the local network or this
         // PC (routers, printers, dev servers): blocked without asking.
         ("network.lna.block_trackers", Pref::Bool(true)),
@@ -1986,6 +1995,11 @@ mod tests {
             "a new file type asks before it is opened"
         );
         assert_eq!(
+            pref(&p, "browser.download.enable_spam_prevention"),
+            Some(&Pref::Bool(true)),
+            "a burst of downloads without a click is stopped"
+        );
+        assert_eq!(
             pref(&p, "browser.cache.memory.capacity"),
             Some(&Pref::Int(16_384))
         );
@@ -2091,6 +2105,11 @@ mod tests {
         assert_eq!(
             pref(&p, "network.http.referer.XOriginTrimmingPolicy"),
             Some(&Pref::Int(2))
+        );
+        assert_eq!(
+            pref(&p, "device.sensors.motion.enabled"),
+            Some(&Pref::Bool(false)),
+            "no sensor readings for pages in strict"
         );
         assert_eq!(
             pref(&p, "browser.cache.disk.enable"),

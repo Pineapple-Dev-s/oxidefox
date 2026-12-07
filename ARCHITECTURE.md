@@ -29,7 +29,8 @@ isolated capability slots** that both humans and AI agents can drive.
 ## Layer 1 — Hardened Gecko Runtime (`engine/`)
 
 - `engine/prefs/oxidefox-hardened.js` applies documented preferences: zero
-  telemetry/studies/Pocket/ads, WebRender pinned to 120 Hz, WebGPU enabled,
+  telemetry/studies/Pocket/ads, WebRender pinned to 120 Hz, WebGPU enabled (the
+  launcher's Paranoid level turns it off),
   `userChrome.css` enabled, the Remote Debugging Protocol enabled without a
   prompt (it only listens when launched with `--start-debugger-server`, on
   loopback; Strict brings the prompt back when the launcher does not use

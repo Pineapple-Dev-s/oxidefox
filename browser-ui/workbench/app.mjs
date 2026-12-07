@@ -25,7 +25,7 @@ const REPO = "https://github.com/Pineapple-Dev-s/oxidefox";
 /** Every release (previews included; the GitHub "latest" link skips pre-releases). */
 const RELEASES = `${REPO}/releases`;
 /** The newest published release; a test keeps it equal to the scoop manifest's version. */
-const RELEASED = "v0.10.0-preview.1";
+const RELEASED = "v0.11.0-preview.1";
 /** Direct downloads of that release, by system. */
 const DOWNLOADS = [
   { os: "windows", label: "Windows 10/11 (x64, .zip)", file: `OxideFox-${RELEASED}-windows-x64.zip` },

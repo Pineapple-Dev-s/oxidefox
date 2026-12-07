@@ -304,9 +304,15 @@ export function mergeResults(bySource, weights = Object.fromEntries(SOURCES.map(
   const merged = new Map();
   for (const [source, results] of Object.entries(bySource ?? {})) {
     const weight = weights[source] ?? 0.5;
+    // A page a source lists twice (the same article posted twice on Hacker
+    // News) counts once, at its best rank: only agreement between sources
+    // lifts a result.
+    const counted = new Set();
     (results ?? []).forEach((r, rank) => {
       if (!r?.url) return;
       const key = canonicalUrl(r.url);
+      if (counted.has(key)) return;
+      counted.add(key);
       const score = weight / (k + rank + 1);
       const seen = merged.get(key);
       if (!seen) {

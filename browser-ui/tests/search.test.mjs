@@ -86,6 +86,16 @@ test("search: the same page from two sources is one result, ranked higher", () =
   assert.deepEqual(filterResults(merged, "code").map((r) => r.title), ["Tokio"]);
   assert.equal(filterResults(merged, "all").length, 2);
   assert.deepEqual(mergeResults({}), []);
+  const twice = mergeResults({
+    web: [{ title: "Top", url: "https://top.example/" }],
+    hackernews: [
+      { title: "Posted", url: "https://posted.example/" },
+      { title: "Posted again", url: "https://posted.example/" },
+      { title: "And again", url: "https://posted.example/" },
+    ],
+  });
+  assert.equal(twice[0].title, "Top", "one source repeating a page does not outrank the web's first result");
+  assert.equal(twice.length, 2);
 });
 
 test("search: sources, queries, highlights and crumbs", () => {

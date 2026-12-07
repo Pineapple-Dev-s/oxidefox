@@ -62,12 +62,12 @@ after asking you. Everything stays on your computer.
 
 <table>
   <tr>
+    <td width="50%"><img src="assets/screenshots/search.jpg" alt="OxideFox Search: results from seven sources merged into one list, with filters and per-source timing"/></td>
     <td width="50%"><img src="assets/screenshots/start.png" alt="The start page: search box, shortcuts, recent downloads and OxideFox tools"/></td>
-    <td width="50%"><img src="assets/screenshots/command-bar.png" alt="The command bar (Alt+K) over the workbench"/></td>
   </tr>
   <tr>
+    <td align="center"><sub><b>OxideFox Search</b> (<code>!all</code>) — seven sources, one list without duplicates, captured by CI</sub></td>
     <td align="center"><sub><b>Start page</b> — search, shortcuts in folders, recent downloads</sub></td>
-    <td align="center"><sub><b>Command bar</b> (<kbd>Alt</kbd>+<kbd>K</kbd>) — every tool, search engines, your tabs</sub></td>
   </tr>
   <tr>
     <td><img src="assets/screenshots/settings.png" alt="Settings: the protection summary and the appearance section"/></td>
@@ -158,6 +158,12 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 
 ### Everyday comfort
 
+- **OxideFox Search**: add `!all` to your words and DuckDuckGo, Wikipedia,
+  MDN, Stack Overflow, GitHub, Hacker News and npm answer at once, merged
+  into one list without duplicates (pages several sources agree on first),
+  straight from your browser; 36 `!bangs` (`!w`, `!gh`, `!yt`, `!maps`…) for the rest.
+- A **native Windows 11 look**: Mica palette, Segoe UI Variable, Windows
+  corners, light or dark with the system.
 - A **start page** with search suggestions, shortcuts in folders (keyboard
   friendly), recent downloads and closed tabs, and a layout you can export.
 - **Profiles** (Perso, Travail…), a guest window, **backups** every week with

@@ -110,7 +110,7 @@ Ouvrez les Réglages (Ctrl+,). Chaque réglage indique sa valeur par défaut
 et un bouton « Rétablir ».
 
 - **Mémoire et performances :** *Économe* (recommandé) retire ce qui consomme
-  sans servir ; *Extrême* pour les petites machines. Par défaut, aucun onglet
+  sans servir ; *Ultra-léger* pour les petites machines. Par défaut, aucun onglet
   n'est jamais déchargé ; si vous activez la mise en veille, ajoutez vos
   sites à garder chargés (messagerie, musique) dans *Sites jamais mis en
   veille*.
@@ -164,7 +164,7 @@ faibles sont marquées), puis `oxidefox-cli config preset daily` ou le bouton
 *Réinitialiser* d'un réglage dans la page des réglages.
 
 **Mémoire avec 20 onglets, sans jamais en décharger :** gardez le niveau
-*Économe* (ou *Extrême* si vous n'utilisez pas de lecteur d'écran) ; fermez
+*Économe* (ou *Ultra-léger* si vous n'utilisez pas de lecteur d'écran) ; fermez
 les onglets que vous n'utilisez plus plutôt que de les laisser dormir ;
 Maj+Échap montre ce qui consomme le plus (souvent une vidéo, une carte ou
 un outil web lourd) ; `oxidefox-cli memory --watch` mesure toutes les

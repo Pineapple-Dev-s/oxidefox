@@ -1,8 +1,10 @@
-# Autocritique d'OxideFox — 0.10.0
+# Autocritique d'OxideFox — 0.11.0
 
-Revue critique de tout le navigateur, point par point. **Revue 0.9 : 501 points, dont 426 faits** (cochés) et **75 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **783 points, dont 708 faits**.
+Revue critique de tout le navigateur, point par point. **Revue 0.9 : 517 points, dont 438 faits** (cochés) et **79 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **799 points, dont 720 faits**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai dans le vrai moteur). Quand un point a été étudié et écarté après mesure, la raison est donnée dans le CHANGELOG. Les points ouverts forment la feuille de route : beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur Gecko, et il serait malhonnête de les présenter comme faits.
+
+**Depuis la 0.10 (section `0.11.0-preview.1` du [CHANGELOG](../CHANGELOG.md)) :** Recherche OxideFox (`!all` : sept sources fusionnées sans doublons, vérifiée dans le vrai navigateur en CI), 13 nouveaux bangs, look Windows 11 natif sur le cadre, les pages et le HUD, Gecko allégé (sans processus de rapport de plantage), protocoles Windows dangereux neutralisés, niveau Ultra-léger. Voir la section *Refonte 0.11*.
 
 **Depuis la 0.9 (section `0.10.0-preview.1` du [CHANGELOG](../CHANGELOG.md)) :** presse-papiers protégé, `backup export`/`import` et profil entier, interface et modules de langue en français au nom d'OxideFox, pages d'erreur vérifiées dans le vrai moteur, zéro avertissement clippy bloquant, raccourcis `.lnk` lus par Windows, comparaison mémoire avec Chrome, nouveau logo et README avec captures.
 
@@ -48,6 +50,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | Agents (suite) | 3 | 3 |
 | Recherche (fin) | 2 | 2 |
 | Mises à jour (fin) | 2 | 2 |
+| Refonte 0.11 : moteur, design, recherche, sécurité | 12 | 16 |
 | (Revue 0.6) Démarrage et installation Windows | 7 | 11 |
 | (Revue 0.6) Mises à jour | 3 | 6 |
 | (Revue 0.6) Mémoire et performances | 14 | 20 |
@@ -80,7 +83,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 | (Revue 0.6) Communication et suivi | 4 | 5 |
 | (Revue 0.6) Vérifications de cette version | 2 | 3 |
 | (Revue 0.6) Détails d'ergonomie | 1 | 3 |
-| **Total revue 0.9** | **426** | **501** |
+| **Total revue 0.9** | **438** | **517** |
 
 
 ## Protection : extensions et fichiers
@@ -469,6 +472,25 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Avant de télécharger une mise à jour, afficher ses nouveautés (notes de la release)
 - [x] Mise à jour disponible : la notification dit si elle corrige une faille de sécurité du moteur
+
+## Refonte 0.11 : moteur, design, recherche, sécurité
+
+- [x] Recherche multi-sources (!all) : 7 sources sans clé, fusion par rang réciproque, doublons retirés (vérifié en CI Linux et Windows, 7/7 sources)
+- [x] !all depuis la barre d'adresse redirigé vers la page de recherche OxideFox (vérifié en CI)
+- [x] Une source qui répète une page ne la fait pas monter seule (test)
+- [x] 13 nouveaux bangs, miroirs dans la CLI (BANG_URLS)
+- [x] Page de recherche accessible (audit a11y CI sans problème)
+- [x] Palette Windows 11 (Mica, Segoe UI Variable, coins 4/8 px) sur le cadre, les pages et le HUD
+- [x] Onglet actif discret, barre d'adresse soulignée, plus de dégradés ni de lueurs
+- [x] Gecko démarré sans processus de rapport de plantage (MOZ_CRASHREPORTER_DISABLE)
+- [x] Archive allégée : fenêtre de plantage, lanceur privé, manifestes de mise à jour et télémétrie de recherche retirés
+- [x] Protocoles Windows dangereux (ms-msdt:, search-ms:, search:, ms-officecmd:) neutralisés depuis une page
+- [x] Révocation des certificats imposée par CRLite ; choix des réglages laissés par défaut documentés (SECURITY.md)
+- [x] Niveau mémoire « Extrême » renommé « Ultra-léger »
+- [ ] Vérifier le look Windows 11 et la vraie transparence Mica sur une vraie machine Windows 11 (seules des captures CI Linux/Windows Server existent)
+- [ ] Atteindre la mémoire de Chrome à 20 onglets lourds (≈ 2 000 Mo contre ≈ 1 650 Mo en CI) sans décharger d'onglet
+- [ ] Recherche : sources supplémentaires (actualités, images) sans clé d'API ni pistage
+- [ ] Page de recherche vérifiée avec un vrai lecteur d'écran (NVDA)
 
 ## (Revue 0.6) Démarrage et installation Windows
 

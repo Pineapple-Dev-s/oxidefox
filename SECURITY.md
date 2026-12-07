@@ -137,6 +137,13 @@ What OxideFox defends against, and what it does not:
   attack or to replace, and the launcher starts Gecko with the crash
   reporter off (`MOZ_CRASHREPORTER_DISABLE=1`), so Gecko writes no crash
   dump (a copy of a page's memory) of its own.
+- Left at Gecko's default on purpose: TLS 1.2 minimum and pop-up blocking
+  are already Gecko's defaults; revocation is checked with CRLite rather
+  than by making OCSP mandatory (a hard OCSP failure blocks sites whenever
+  a certificate authority's responder is slow); WebAssembly stays on
+  (Google Meet, Figma and many web apps need it). Turning these into
+  stricter values would break the Google sign-in and site compatibility
+  OxideFox keeps.
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 

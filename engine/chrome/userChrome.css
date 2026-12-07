@@ -46,6 +46,22 @@
   --button-primary-bgcolor: var(--ox-accent, var(--ox-rust)) !important;
   --button-primary-color: var(--ox-on-accent, #000000) !important;
   --focus-outline-color: var(--ox-accent, var(--ox-rust)) !important;
+  --sidebar-background-color: var(--ox-obsidian) !important;
+  --sidebar-text-color: var(--ox-titanium) !important;
+}
+
+/* ---- Vertical tabs and the sidebar ----
+   The tab rail on the base colour like the tab strip, the current tab on
+   the layer colour. */
+#sidebar-main,
+#sidebar-box,
+#vertical-tabs {
+  background-color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium) !important;
+}
+
+#sidebar-main {
+  border-inline-end: 1px solid var(--ox-hairline) !important;
 }
 
 /* ---- Base shell ---- */

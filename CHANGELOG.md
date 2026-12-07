@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.11.0-preview.1
+
 - **OxideFox Search** (`pages/search.html`): `!all <words>` on the start
   page or in the address bar asks DuckDuckGo, Wikipedia, MDN, Stack
   Overflow, GitHub, Hacker News and npm at once, straight from the browser
@@ -30,7 +32,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Hardening**: the `ms-msdt:`, `search-ms:`, `search:` and `ms-officecmd:`
   protocols do nothing from a page (Follina-style attacks), Mozilla's list
   of pre-approved sites is empty, insecure TLS renegotiation shows a broken
-  padlock.
+  padlock. Revocation is enforced with CRLite; the defaults that would
+  break sites (mandatory OCSP, no WebAssembly) are left alone, see
+  SECURITY.md.
+- **HUD panels** (agent prompts, command bar, toasts) follow the same
+  Windows 11 palette, with a selection bar instead of an orange block; the
+  vertical tab rail sits on the base colour with a hairline.
+- **Ultra-light**: the `extreme` memory level is labelled *Ultra-léger* /
+  *Ultra-light* in Settings (same value in `config.toml`).
+- **Search ranking**: a page one source lists several times counts once,
+  so only agreement between different sources lifts a result.
 
 ## 0.10.0-preview.1
 

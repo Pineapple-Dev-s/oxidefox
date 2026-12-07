@@ -23,7 +23,7 @@
    |---|---|
    | Groupes d'onglets | onglets verticaux (barre latérale) et conteneurs (Travail, Perso…) ; profils séparés pour tout isoler |
    | Ctrl+Maj+A (chercher un onglet) | `%` puis des mots dans la barre d'adresse, ou Alt+K puis `#mots` (onglets, favoris, historique) |
-   | Économiseur de mémoire | niveaux *Économe* et *Extrême* : la mémoire est réduite **sans jamais décharger d'onglet** |
+   | Économiseur de mémoire | niveaux *Économe* et *Ultra-léger* : la mémoire est réduite **sans jamais décharger d'onglet** |
    | Liste de lecture | barre latérale > Bibliothèque > *À lire plus tard* (Alt+K → *Read Later*) |
    | Chrome Sync | rien n'est synchronisé par défaut ; `sync` = `mozilla` (chiffré de bout en bout) ou votre propre serveur |
    | Profils Chrome | Réglages > Système > Profils, ou `oxidefox users new Travail` ; chacun a ses réglages, favoris, mots de passe, sa couleur et son raccourci, et ses fenêtres sont regroupées à part dans la barre des tâches |

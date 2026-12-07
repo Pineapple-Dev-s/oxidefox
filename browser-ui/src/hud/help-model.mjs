@@ -183,7 +183,7 @@ export const HELP = Object.freeze({
         body: [
           "OxideFox ne ferme ni ne décharge jamais un onglet de lui-même. Pour garder la mémoire basse :",
           [
-            "Réglages > Mémoire : « Économe » (par défaut) réduit les caches sans effet visible ; « Extrême » réduit encore (moins de processus, isolation des sites limitée aux sites sensibles, moteur d'accessibilité coupé : à éviter avec un lecteur d'écran).",
+            "Réglages > Mémoire : « Économe » (par défaut) réduit les caches sans effet visible ; « Ultra-léger » (memory: extreme) réduit encore (moins de processus, isolation des sites limitée aux sites sensibles, moteur d'accessibilité coupé : à éviter avec un lecteur d'écran).",
             "Au démarrage, seuls les onglets affichés se chargent ; les autres attendent d'être ouverts, sans rien perdre.",
             "Maj+Échap (gestionnaire de tâches) montre l'onglet gourmand ; « oxidefox-cli memory » donne le total.",
             "Les sites WebGL, les éditeurs en ligne et les vidéos pèsent le plus : regroupez-les dans une fenêtre que vous fermez quand vous avez fini.",
@@ -432,7 +432,7 @@ export const HELP = Object.freeze({
         body: [
           "OxideFox never closes or unloads a tab on its own. To keep memory low:",
           [
-            "Settings > Memory: \"Saver\" (the default) trims caches with no visible effect; \"Extreme\" trims more (fewer processes, site isolation for sensitive sites only, accessibility engine off: avoid it with a screen reader).",
+            "Settings > Memory: \"Saver\" (the default) trims caches with no visible effect; \"Ultra-light\" (memory: extreme) trims more (fewer processes, site isolation for sensitive sites only, accessibility engine off: avoid it with a screen reader).",
             "At start-up only the tabs on screen load; the others wait until opened, losing nothing.",
             "Shift+Esc (task manager) shows the greedy tab; \"oxidefox-cli memory\" gives the total.",
             "WebGL sites, online editors and video weigh the most: keep them in a window you close when done.",

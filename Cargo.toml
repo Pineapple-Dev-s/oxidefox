@@ -10,7 +10,7 @@ members = [
 # standard library so that `cargo test --workspace --offline` compiles in
 # under a second and never touches crates.io — even on air-gapped machines.
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 rust-version = "1.70"
 license = "MPL-2.0"

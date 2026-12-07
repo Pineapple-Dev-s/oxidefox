@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.11",
+    fr: [
+      "Recherche OxideFox : tapez « !all » après vos mots (page de démarrage ou barre d'adresse) et sept sources répondent en même temps — DuckDuckGo, Wikipédia, MDN, Stack Overflow, GitHub, Hacker News, npm — fusionnées en une seule liste sans doublons ; vos onglets, favoris et historique correspondants en tête.",
+      "13 nouveaux raccourcis de recherche : !b (Bing), !br (Brave), !sp (Startpage), !q (Qwant), !eco (Ecosia), !img, !news, !maps, !tr, !r (Reddit), !imdb, !wikt, !moj.",
+      "Un look Windows 11 natif : palette Mica, Segoe UI Variable, coins Windows, onglet actif discret, barre d'adresse soulignée de la couleur d'accent ; plus de dégradés ni de lueurs.",
+      "Moteur allégé : pas de processus de rapport de plantage, des parties inutiles de Gecko retirées ; le niveau mémoire « Extrême » s'appelle désormais « Ultra-léger ».",
+      "Sécurité : les protocoles Windows utilisés par les attaques de type Follina (ms-msdt:, search-ms:, ms-officecmd:) ne font plus rien depuis une page.",
+    ],
+    en: [
+      "OxideFox Search: type “!all” after your words (start page or address bar) and seven sources answer at once — DuckDuckGo, Wikipedia, MDN, Stack Overflow, GitHub, Hacker News, npm — merged into one list without duplicates; your matching tabs, bookmarks and history first.",
+      "13 new search shortcuts: !b (Bing), !br (Brave), !sp (Startpage), !q (Qwant), !eco (Ecosia), !img, !news, !maps, !tr, !r (Reddit), !imdb, !wikt, !moj.",
+      "A native Windows 11 look: Mica palette, Segoe UI Variable, Windows corners, a quiet current tab, an address bar underlined in the accent colour; no more gradients or glows.",
+      "A lighter engine: no crash-reporter process, unused parts of Gecko left out; the “Extreme” memory level is now called “Ultra-light”.",
+      "Security: the Windows protocols used by Follina-style attacks (ms-msdt:, search-ms:, ms-officecmd:) do nothing from a page any more.",
+    ],
+  },
+  {
     version: "0.10",
     fr: [
       "Nouveau logo : un renard géométrique, net de la barre des tâches au Dock, sur toutes les icônes d'OxideFox.",

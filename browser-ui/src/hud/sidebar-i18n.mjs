@@ -10,6 +10,23 @@
  * whole, exact strings (or the patterns below) are replaced.
  */
 
+/** What a risky extension permission allows, in French (see library-model.mjs). */
+const RISKS_FR = Object.freeze({
+  "reads and changes every site": "lire et modifier tous les sites",
+  "talks to programs on this PC": "parler à des programmes de ce PC",
+  "routes your traffic": "faire passer votre trafic par ailleurs",
+  "debugs pages": "déboguer les pages",
+  "manages other extensions": "gérer les autres extensions",
+  "changes requests as they happen": "modifier les requêtes au vol",
+  "reads cookies": "lire les cookies",
+  "reads your history": "lire votre historique",
+  "erases browsing data": "effacer des données de navigation",
+  "reads the clipboard": "lire le presse-papiers",
+  "changes privacy settings": "changer les réglages de vie privée",
+  "downloads files": "télécharger des fichiers",
+  "opens downloaded files": "ouvrir des fichiers téléchargés",
+});
+
 /** Exact English → French strings. */
 export const SIDEBAR_FR = Object.freeze({
   // Fixed HTML.
@@ -140,6 +157,7 @@ const PATTERNS = [
   [/^(\d+) bookmarks? no longer answers? \(404, 410 or no server\)\.$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "favori ne répond" : "favoris ne répondent"} plus (404, 410 ou serveur absent).`],
   [/^(\d+) addresses are bookmarked more than once\.$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "adresse est" : "adresses sont"} en favori plusieurs fois.`],
   [/^(\d+) without an update for over a year, (\d+) not from addons\.mozilla\.org\.$/, (m) => `${m[1]} sans mise à jour depuis plus d'un an, ${m[2]} hors d'addons.mozilla.org.`],
+  [/^Can: (.+)$/, (m) => `Peut : ${m[1].split(", ").map((x) => RISKS_FR[x] ?? x).join(", ")}`],
   [/^(.*) · also in (.*)$/, (m) => `${m[1]} · aussi dans ${m[2]}`],
   [/^no answer · (.+)$/, (m) => `pas de réponse · ${m[1]}`],
   [

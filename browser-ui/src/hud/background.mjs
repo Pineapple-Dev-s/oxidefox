@@ -20,6 +20,8 @@ import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
+import { lookalikeOf, PHISHED } from "./guard-model.mjs";
+import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction } from "./tools-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -32,6 +34,10 @@ export const KEYS = Object.freeze({
   panel: "oxidefox:panel",
   restore: "oxidefox:restore-windows",
   welcomed: "oxidefox:welcomed",
+  /** "Remind me tomorrow": `{ url, title, due }` (ms), oldest first. */
+  reminders: "oxidefox:reminders",
+  /** Watched pages: `{ url, title, fingerprint, checked, changed }`. */
+  watches: "oxidefox:watches",
   /** Sites (host names) where the HUD only loads on an explicit action. */
   hudOff: "oxidefox:hud:off",
   /** `true` while presentation mode hides the HUD on every page. */
@@ -160,8 +166,11 @@ export function createBackground(browser, deps = {}) {
   let previousWindowState = "normal";
   /** The Zen mode's focus timer (Pomodoro): pending timeout ids. */
   let focusTimers = [];
+  /** Until when distracting sites are blocked (ms; 0: not in a focus run). */
+  let focusUntil = 0;
   /** Stop the focus timer. */
   function stopFocus() {
+    focusUntil = 0;
     const timers = deps.timers ?? globalThis;
     for (const id of focusTimers) timers.clearTimeout?.(id);
     focusTimers = [];
@@ -172,6 +181,7 @@ export function createBackground(browser, deps = {}) {
    */
   function startFocus() {
     stopFocus();
+    focusUntil = (deps.now ?? Date.now)() + FOCUS_MINUTES * 60_000;
     const timers = deps.timers ?? globalThis;
     const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
     const notify = (message) =>
@@ -523,6 +533,65 @@ export function createBackground(browser, deps = {}) {
           // Only allowed from a user gesture; the sidebar shows it next time.
         }
         return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+      }
+      case "forget-site": {
+        const target = forgetTargets(tab?.url ?? "");
+        if (!target) return fail("Forget this site works on web pages (http or https).");
+        await browser.browsingData.remove({ hostnames: target.hostnames, since: 0 }, { cookies: true, localStorage: true, indexedDB: true, serviceWorkers: true, cache: true });
+        const visits = (await browser.history?.search?.({ text: target.host, startTime: 0, maxResults: 10000 })?.catch?.(() => [])) ?? [];
+        const gone = visits.filter((v) => onHosts(v.url, target.hostnames));
+        for (const v of gone) await browser.history.deleteUrl({ url: v.url }).catch(() => {});
+        if (tab?.id != null) await browser.tabs.reload(tab.id).catch(() => {});
+        return ok({ command: id, host: target.host, history: gone.length, hint: `${target.host} forgotten: cookies, site storage, cache and ${gone.length} history ${gone.length === 1 ? "entry" : "entries"}.` });
+      }
+      case "page-to-csv": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page with a table.");
+        const [found] = (await browser.tabs.executeScript(tab.id, { code: TABLE_PROBE }).catch(() => [null])) ?? [null];
+        if (!found?.rows?.length) return fail("This page has no table.");
+        // A byte-order mark so that Excel reads the accents right.
+        const url = URL.createObjectURL(new Blob(["\ufeff", tableToCsv(found.rows)], { type: "text/csv;charset=utf-8" }));
+        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(found.caption || tab.title, "csv"), saveAs: false });
+        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
+        return ok({ command: id, rows: found.rows.length, tables: found.tables, downloadId, hint: `${found.rows.length} rows saved as CSV.` });
+      }
+      case "page-vitals": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to measure it.");
+        const [vitals] = (await browser.tabs.executeScript(tab.id, { code: VITALS_PROBE }).catch(() => [null])) ?? [null];
+        if (!vitals) return fail("This page could not be measured.");
+        const verdict = vitalsVerdict(vitals, browser.i18n?.getUILanguage?.() ?? "en");
+        return ok({ command: id, vitals, ratings: verdict.ratings, hint: verdict.line });
+      }
+      case "screenshot-full": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to capture it whole.");
+        const [size] = (await browser.tabs.executeScript(tab.id, { code: PAGE_SIZE_PROBE }).catch(() => [null])) ?? [null];
+        const plan = fullPagePlan(size, (await browser.tabs.executeScript(tab.id, { code: "devicePixelRatio" }).catch(() => [1]))?.[0] ?? 1);
+        if (!plan) return fail("This page could not be measured.");
+        const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png", rect: plan.rect, scale: plan.scale });
+        const url = blobUrlOf(dataUrl);
+        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(`${tab.title || "page"} full`, "png"), saveAs: false });
+        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
+        return ok({ command: id, downloadId, width: plan.rect.width, height: plan.rect.height, scale: plan.scale });
+      }
+      case "remind-tomorrow": {
+        if (!savableUrl(tab?.url)) return fail("Only web pages and files can come back tomorrow.");
+        const due = tomorrowAt((deps.now ?? Date.now)());
+        const list = (await browser.storage.local.get(KEYS.reminders))?.[KEYS.reminders] ?? [];
+        const next = [...list.filter((r) => r.url !== tab.url), { url: tab.url, title: tab.title ?? "", due }].slice(-MAX_REMINDERS);
+        await browser.storage.local.set({ [KEYS.reminders]: next });
+        await browser.tabs.remove(tab.id).catch(() => {});
+        return ok({ command: id, due, hint: `Closed; it opens again tomorrow at 9:00 (${tab.title || tab.url}).` });
+      }
+      case "watch-page": {
+        if (!/^https?:/.test(tab?.url ?? "")) return fail("Only web pages can be watched.");
+        const list = (await browser.storage.local.get(KEYS.watches))?.[KEYS.watches] ?? [];
+        if (list.some((w) => w.url === tab.url)) {
+          await browser.storage.local.set({ [KEYS.watches]: list.filter((w) => w.url !== tab.url) });
+          return ok({ command: id, watching: false, hint: "No longer watched." });
+        }
+        if (list.length >= WATCH_LIMITS.pages) return fail(`At most ${WATCH_LIMITS.pages} pages are watched; run it on a watched page to stop watching it.`);
+        const fingerprint = await fetchFingerprint(tab.url);
+        await browser.storage.local.set({ [KEYS.watches]: [...list, { url: tab.url, title: tab.title ?? "", fingerprint, checked: (deps.now ?? Date.now)(), changed: 0 }] });
+        return ok({ command: id, watching: true, hint: "Watched: a notification tells you when this page changes (checked every 6 hours, without your cookies)." });
       }
       case "read-later": {
         if (!savableUrl(tab?.url)) return fail("only web pages and files go to the reading list");
@@ -1313,6 +1382,7 @@ export function createBackground(browser, deps = {}) {
     browser.tabs?.onCreated?.addListener(() => countTabs(true).catch(() => {}));
     browser.tabs?.onUpdated?.addListener((tabId, change) => {
       if (change?.url) handleOnion(tabId, change).catch(() => false);
+      if (change?.url) guardLookalike(change.url).catch(() => null);
     });
     browser.tabs?.onRemoved?.addListener(() => countTabs(false).catch(() => {}));
     const s = await settings().catch(() => ({ daemonPort: DEFAULT_DAEMON_PORT }));
@@ -1348,6 +1418,131 @@ export function createBackground(browser, deps = {}) {
       pruneHistory(site.historyDays).catch(() => false);
       timers.setInterval?.(() => pruneHistory(site.historyDays).catch(() => false), HISTORY_PRUNE_EVERY_MS);
     }
+    // Reminders and page watches: a light check every 10 minutes.
+    checkReminders().catch(() => 0);
+    timers.setInterval?.(() => {
+      checkReminders().catch(() => 0);
+      checkWatches().catch(() => []);
+    }, 10 * 60_000);
+    browser.webRequest?.onBeforeRequest?.addListener(focusGuard, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
+  }
+
+  /**
+   * The fingerprint of a page as fetched without cookies (what changed for
+   * everyone, not what changed in your account), or "" when it fails.
+   * @param {string} url
+   * @returns {Promise<string>}
+   */
+  async function fetchFingerprint(url) {
+    try {
+      const response = await fetchImpl(url, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+      return response.ok ? pageFingerprint(await response.text()) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  /**
+   * Reopen the tabs whose reminder is due, with a notification.
+   * @returns {Promise<number>} how many came back
+   */
+  async function checkReminders() {
+    const list = (await browser.storage.local.get(KEYS.reminders))?.[KEYS.reminders] ?? [];
+    const { due, waiting } = splitDue(list, (deps.now ?? Date.now)());
+    if (!due.length) return 0;
+    await browser.storage.local.set({ [KEYS.reminders]: waiting });
+    for (const r of due) await browser.tabs.create({ url: r.url, active: false }).catch(() => {});
+    browser.notifications?.create?.(`remind:${Date.now()}`, { type: "basic", title: "OxideFox", message: due.length === 1 ? `Back as promised: ${due[0].title || due[0].url}` : `${due.length} tabs are back as promised.`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
+    return due.length;
+  }
+
+  /**
+   * Fetch the watched pages not checked for {@link WATCH_LIMITS}.everyMs
+   * and say which ones changed.
+   * @returns {Promise<string[]>} the addresses that changed
+   */
+  async function checkWatches() {
+    const list = (await browser.storage.local.get(KEYS.watches))?.[KEYS.watches] ?? [];
+    const now = (deps.now ?? Date.now)();
+    const changed = [];
+    const next = [];
+    for (const w of list) {
+      if (now - (w.checked ?? 0) < WATCH_LIMITS.everyMs) {
+        next.push(w);
+        continue;
+      }
+      const fingerprint = await fetchFingerprint(w.url);
+      // A failed fetch is not a change.
+      if (fingerprint && w.fingerprint && fingerprint !== w.fingerprint) changed.push(w.url);
+      next.push({ ...w, fingerprint: fingerprint || w.fingerprint, checked: now, changed: fingerprint && fingerprint !== w.fingerprint ? now : w.changed });
+    }
+    if (list.length) await browser.storage.local.set({ [KEYS.watches]: next });
+    for (const url of changed) {
+      const w = list.find((x) => x.url === url);
+      browser.notifications?.create?.(`watch:${url}`, { type: "basic", title: "OxideFox", message: `This page changed: ${w?.title || url}`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
+    }
+    return changed;
+  }
+
+  /**
+   * While a Zen focus run lasts, distracting sites do not open (the tab
+   * stays where it was and a notification says why).
+   * @param {{ url: string, type?: string }} details
+   * @returns {{ cancel: boolean } | undefined}
+   */
+  function focusGuard(details) {
+    const now = (deps.now ?? Date.now)();
+    if (!focusUntil || now > focusUntil || !isDistraction(details.url)) return undefined;
+    const left = Math.max(1, Math.round((focusUntil - now) / 60_000));
+    browser.notifications?.create?.("focus:blocked", { type: "basic", title: "OxideFox Zen", message: `Focus time: ${new URL(details.url).hostname} waits ${left} more min.`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
+    return { cancel: true };
+  }
+
+  /** Sites already warned about in this session (one warning per site). */
+  const warnedLookalikes = new Set();
+  /** The user's frequent sites, refreshed at most hourly. */
+  let frequentSites = { at: 0, domains: [] };
+
+  /**
+   * Warn once when a tab opens a site that imitates one the user visits
+   * often or a brand phishing kits copy (see guard-model.mjs).
+   * @param {string} url
+   * @returns {Promise<string | null>} the imitated site, or null
+   */
+  async function guardLookalike(url) {
+    let host = "";
+    try {
+      const u = new URL(url);
+      if (!/^https?:$/.test(u.protocol)) return null;
+      host = u.hostname;
+    } catch {
+      return null;
+    }
+    if (warnedLookalikes.has(host)) return null;
+    const now = (deps.now ?? Date.now)();
+    if (now - frequentSites.at > 3600_000) {
+      const top = (await browser.topSites?.get?.({ limit: 40 })?.catch?.(() => [])) ?? [];
+      const domains = [];
+      for (const t of top) {
+        try {
+          domains.push(new URL(t.url).hostname);
+        } catch {
+          // Not an address: skipped.
+        }
+      }
+      frequentSites = { at: now, domains };
+    }
+    const like = lookalikeOf(host, [...frequentSites.domains, ...PHISHED]);
+    if (!like) return null;
+    warnedLookalikes.add(host);
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    browser.notifications?.create?.(`lookalike:${host}`, {
+      type: "basic",
+      title: fr ? "OxideFox : adresse à vérifier" : "OxideFox: check this address",
+      message: fr ? `${host} ressemble à ${like}, mais ce n'est pas ce site. Ne tapez ni mot de passe ni carte bancaire sans vérifier.` : `${host} looks like ${like}, but it is not that site. Do not type a password or card number before checking.`,
+      iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
+    })?.catch?.(() => {});
+    return like;
   }
 
   /** Whether an OxideFox window has the focus (true when unknown). */
@@ -1357,7 +1552,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike };
 }
 
 // Auto-start inside the extension's background page only.

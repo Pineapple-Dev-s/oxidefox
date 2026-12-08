@@ -129,3 +129,13 @@ test("a session can open at every start, without doubling restored tabs", async 
   assert.equal(await bg.openStartupSession(), 2);
   assert.deepEqual(created.map((c) => [c.url, c.pinned]), [["https://mail.example/", true], ["https://agenda.example/", false]]);
 });
+
+test("the extension check names the risky permissions, in French too", async () => {
+  const { extensionRisks, extensionReport, RISKY_PERMISSIONS } = await import("../src/hud/library-model.mjs");
+  const { translateText } = await import("../src/hud/sidebar-i18n.mjs");
+  assert.deepEqual(extensionRisks({ permissions: ["storage", "nativeMessaging", "cookies"], hostPermissions: ["*://*/*"] }), ["<all_urls>", "nativeMessaging", "cookies"]);
+  assert.deepEqual(extensionRisks({ permissions: ["storage", "tabs"], hostPermissions: ["https://example.org/*"] }), []);
+  const [row] = extensionReport([{ id: "a@b", name: "A", type: "extension", permissions: ["proxy"], hostPermissions: [] }], [], Date.now());
+  assert.deepEqual(row.risks, ["proxy"]);
+  assert.equal(translateText(`Can: ${RISKY_PERMISSIONS.proxy}, ${RISKY_PERMISSIONS.cookies}`, "fr"), "Peut : faire passer votre trafic par ailleurs, lire les cookies");
+});

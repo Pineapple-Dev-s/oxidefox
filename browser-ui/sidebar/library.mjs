@@ -16,6 +16,7 @@ import {
   deadBookmarks,
   duplicateBookmarks,
   extensionReport,
+  RISKY_PERMISSIONS,
   flattenBookmarks,
   removeFromReadingList,
   saveSession,
@@ -184,6 +185,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
               { "data-state": x.state },
               el("b", {}, x.name),
               el("div", { class: "muted" }, `${STATE[x.state]}${x.lastUpdated ? ` · last update ${x.lastUpdated.slice(0, 10)}` : ""}${x.installType !== "normal" ? ` · ${x.installType}` : ""}`),
+              ...(x.risks.length ? [el("div", { class: "muted" }, `Can: ${x.risks.map((p) => RISKY_PERMISSIONS[p]).join(", ")}`)] : []),
               el("div", { class: "row" }, toggle),
             );
           })),

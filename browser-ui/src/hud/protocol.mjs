@@ -140,6 +140,12 @@ export const PLAN = Object.freeze({
   "copy-page-markdown": { where: WHERE.BACKGROUND, slot: "m10" },
   "read-later": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-library": { where: WHERE.BACKGROUND, slot: "m15" },
+  "forget-site": { where: WHERE.BACKGROUND, slot: "m11" },
+  "page-to-csv": { where: WHERE.BACKGROUND, slot: "m11" },
+  "page-vitals": { where: WHERE.BACKGROUND, slot: "m11" },
+  "screenshot-full": { where: WHERE.BACKGROUND, slot: "m11" },
+  "remind-tomorrow": { where: WHERE.BACKGROUND, slot: "m11" },
+  "watch-page": { where: WHERE.BACKGROUND, slot: "m11" },
   // A local search result picked in the command bar (not listed itself).
   "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },

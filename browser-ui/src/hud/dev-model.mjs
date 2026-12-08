@@ -31,6 +31,12 @@ export const HUD_COMMANDS = Object.freeze(
     ["copy-page-markdown", "Copy Page as Markdown", "browser"],
     ["read-later", "Read Later (add this tab to the reading list)", "browser"],
     ["open-library", "Open Library (reading list, sessions, bookmarks, extensions)", "browser"],
+    ["forget-site", "Forget This Site (cookies, storage, cache, history)", "browser"],
+    ["page-to-csv", "Table to CSV (the selected or biggest table)", "browser"],
+    ["page-vitals", "Page Speed (LCP, CLS, FCP, TTFB)", "power"],
+    ["screenshot-full", "Full-Page Screenshot", "browser"],
+    ["remind-tomorrow", "Remind Me Tomorrow (close now, reopen at 9:00)", "browser"],
+    ["watch-page", "Watch This Page (notify when it changes)", "browser"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 

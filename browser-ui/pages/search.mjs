@@ -165,6 +165,7 @@ async function ask(id, lang, gen, done) {
     if (!state || gen !== generation) return;
     state.dataset.state = name;
     state.textContent = text;
+    state.setAttribute("aria-label", `${state.dataset.label}: ${text.trim() || "…"}`);
     // A source that did not answer can be asked again with a click.
     state.disabled = name !== "error";
   };
@@ -240,6 +241,7 @@ async function run(lang, enabled) {
   for (const el of document.querySelectorAll(".state")) {
     el.dataset.state = "";
     el.textContent = "";
+    el.setAttribute("aria-label", `${el.dataset.label ?? el.dataset.source}: …`);
     el.disabled = true;
   }
   paint(s);
@@ -337,6 +339,9 @@ async function main() {
       state.type = "button";
       state.className = "state";
       state.dataset.source = source.id;
+      // A source not asked yet has no text: its name keeps the button named.
+      state.dataset.label = label.textContent;
+      state.setAttribute("aria-label", `${label.textContent}: ${lang.startsWith("fr") ? "pas interrogée" : "not asked"}`);
       state.disabled = true;
       state.addEventListener("click", () => {
         if (state.dataset.state !== "error" || !query) return;

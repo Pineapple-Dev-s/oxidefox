@@ -13,6 +13,17 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   - loaded tabs are found by the text on the page (sleeping tabs are not woken), and a typo still finds a tab or a bookmark;
   - merged links lose their tracking parameters, and highlights no longer mark "en" inside "comprehensive";
   - a reference bench checks that the merged ranking beats the best single source (nDCG@10 0.84 against 0.72).
+- **Everyday tools in the command bar (Alt+K):** *Forget This Site*,
+  *Table to CSV* (formula-safe), *Page Speed* (Core Web Vitals),
+  *Full-Page Screenshot*, *Remind Me Tomorrow* and *Watch This Page*
+  (fetched without cookies every 6 hours, notified when its text changes).
+  Zen's 25-minute focus timer now keeps distracting sites closed.
+- **Lookalike sites are flagged:** an address that imitates a site you visit
+  often or a much-phished brand (`paypa1.com`, `ameli-remboursement.fr`)
+  brings a warning, once per site.
+- **`oxidefox doctor --security`:** a score out of 100, each lowered
+  protection with its cost and the command that restores it (exit status 1
+  under 100). The Library's extension check also names risky permissions.
 - **The sidebar speaks French:** on a French Firefox the Library, the
   Vault, the slots, the tab rail and the daemon pill are now in French too
   (they were the last English panels); page, bookmark and tab names are

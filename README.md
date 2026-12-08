@@ -62,11 +62,11 @@ after asking you. Everything stays on your computer.
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/screenshots/search.jpg" alt="OxideFox Search: results from seven sources merged into one list, with filters and per-source timing"/></td>
+    <td width="50%"><img src="assets/screenshots/search.jpg" alt="OxideFox Search: results from seven sources (ten with the optional ones) merged into one list, with filters and per-source timing"/></td>
     <td width="50%"><img src="assets/screenshots/start.png" alt="The start page: search box, shortcuts, recent downloads and OxideFox tools"/></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>OxideFox Search</b> (<code>!all</code>) — seven sources, one list without duplicates, captured by CI</sub></td>
+    <td align="center"><sub><b>OxideFox Search</b> (<code>!all</code>) — seven sources (plus crates.io, arXiv and OpenStreetMap on request), instant answers, lenses and <code>site:</code> / <code>type:</code> / <code>after:</code> operators, one list without duplicates, captured by CI</sub></td>
     <td align="center"><sub><b>Start page</b> — search, shortcuts in folders, recent downloads</sub></td>
   </tr>
   <tr>

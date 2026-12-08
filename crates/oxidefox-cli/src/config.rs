@@ -1951,6 +1951,34 @@ pub fn weakened(config: &Config) -> Vec<(&'static str, &'static str)> {
     out
 }
 
+/// The security score of `config` out of 100 and, for each lowered
+/// protection (see [`weakened`]), `(key, what it costs, points lost, the
+/// command that restores it)`. Every protection at its default scores 100.
+pub fn security_report(
+    config: &Config,
+) -> (u8, Vec<(&'static str, &'static str, u8, &'static str)>) {
+    let mut lost = 0u8;
+    let items: Vec<_> = weakened(config)
+        .into_iter()
+        .map(|(key, cost)| {
+            let (points, fix) = match key {
+                "adblock" => (25, "oxidefox config set adblock true"),
+                "safe_browsing" => (20, "oxidefox config set safe_browsing true"),
+                "https_only" => (15, "oxidefox config set https_only true"),
+                "privacy" => (10, "oxidefox config set privacy strict"),
+                "doh" => (10, "oxidefox config set doh quad9"),
+                "blocker" => (5, "oxidefox config set blocker max"),
+                "sync" => (5, "oxidefox config set sync off"),
+                "https_exceptions" => (5, "oxidefox config set https_exceptions \"\""),
+                _ => (5, "oxidefox config set prefs \"{}\""),
+            };
+            lost = lost.saturating_add(points);
+            (key, cost, points, fix)
+        })
+        .collect();
+    (100u8.saturating_sub(lost), items)
+}
+
 /// The keys `after` weakens compared with `before`.
 pub fn newly_weakened(before: &Config, after: &Config) -> Vec<(&'static str, &'static str)> {
     let old: Vec<&str> = weakened(before).into_iter().map(|(k, _)| k).collect();
@@ -2159,6 +2187,45 @@ mod tests {
         assert_eq!(c.tab_sleep, "off", "no tab is unloaded by default");
         assert!(c.adblock && c.https_only && c.safe_browsing);
         assert!(weakened(&c).is_empty());
+    }
+
+    #[test]
+    fn the_security_score_counts_each_lowered_protection_once() {
+        let (score, items) = security_report(&Config::default());
+        assert_eq!((score, items.len()), (100, 0), "the defaults score 100");
+        let mut c = Config::default();
+        c.https_only = false;
+        c.safe_browsing = false;
+        c.doh = "off".into();
+        let (score, items) = security_report(&c);
+        assert_eq!(score, 55);
+        let keys: Vec<&str> = items.iter().map(|i| i.0).collect();
+        assert_eq!(keys, ["https_only", "safe_browsing", "doh"]);
+        // Every fix is a command that the config accepts and that restores
+        // the protection.
+        for (key, _, _, fix) in &items {
+            // As the shell would hand it over: the quotes removed.
+            let raw = fix.rsplit(' ').next().unwrap().trim_matches('"');
+            let mut fixed = c.clone();
+            apply(&mut fixed, key, &value_from_cli(key, raw)).unwrap();
+            assert!(!weakened(&fixed).iter().any(|(k, _)| k == key), "{fix}");
+        }
+        let mut worst = Config::default();
+        worst.adblock = false;
+        worst.https_only = false;
+        worst.safe_browsing = false;
+        worst.privacy = Privacy::Balanced;
+        worst.doh = "off".into();
+        worst.sync = "mozilla".into();
+        worst.https_exceptions = "router.home".into();
+        worst.prefs.insert("a.b".into(), Json::Bool(true));
+        for (key, _, _, fix) in security_report(&worst).1 {
+            let raw = fix.rsplit(' ').next().unwrap().trim_matches('"');
+            let mut fixed = worst.clone();
+            apply(&mut fixed, key, &value_from_cli(key, raw)).unwrap();
+            assert!(!weakened(&fixed).iter().any(|(k, _)| *k == key), "{fix}");
+        }
+        assert!(security_report(&worst).0 <= 15);
     }
 
     #[test]

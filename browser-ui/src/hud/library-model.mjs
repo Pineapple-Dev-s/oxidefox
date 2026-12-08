@@ -172,6 +172,39 @@ export function startupTabs(sessions, openTabs) {
   return sessionTabs(session).filter((t) => !open.has(bookmarkKey(t.url)));
 }
 
+/** Permissions worth a second look, with what they allow. */
+export const RISKY_PERMISSIONS = Object.freeze({
+  "<all_urls>": "reads and changes every site",
+  nativeMessaging: "talks to programs on this PC",
+  proxy: "routes your traffic",
+  debugger: "debugs pages",
+  management: "manages other extensions",
+  webRequestBlocking: "changes requests as they happen",
+  cookies: "reads cookies",
+  history: "reads your history",
+  browsingData: "erases browsing data",
+  clipboardRead: "reads the clipboard",
+  privacy: "changes privacy settings",
+  downloads: "downloads files",
+  "downloads.open": "opens downloaded files",
+});
+
+/**
+ * The risky permissions of one extension (see {@link RISKY_PERMISSIONS}),
+ * "every site" folded from any all-hosts pattern.
+ * @param {{ permissions?: string[], hostPermissions?: string[] }} addon
+ * @returns {string[]}
+ */
+export function extensionRisks(addon) {
+  const all = [...(addon?.permissions ?? []), ...(addon?.hostPermissions ?? [])];
+  const out = new Set();
+  for (const p of all) {
+    if (p === "<all_urls>" || /^(\*|https?):\/\/\*\/\*$/.test(p)) out.add("<all_urls>");
+    else if (Object.prototype.hasOwnProperty.call(RISKY_PERMISSIONS, p)) out.add(p);
+  }
+  return Object.keys(RISKY_PERMISSIONS).filter((p) => out.has(p));
+}
+
 /**
  * Each extension with what to tell the user: `stale` (no update on AMO for
  * `days`), `unlisted` (not on addons.mozilla.org: installed by hand or by
@@ -180,7 +213,7 @@ export function startupTabs(sessions, openTabs) {
  * @param {{ id: string, listed: boolean, lastUpdated: string | null }[]} info from browser.extensions.info
  * @param {number} now
  * @param {number} [days]
- * @returns {{ id: string, name: string, enabled: boolean, state: "stale" | "unlisted" | "ok" | "unknown", lastUpdated: string | null, installType: string }[]}
+ * @returns {{ id: string, name: string, enabled: boolean, state: "stale" | "unlisted" | "ok" | "unknown", lastUpdated: string | null, installType: string, risks: string[] }[]}
  */
 export function extensionReport(addons, info, now, days = STALE_DAYS) {
   const byId = new Map((info ?? []).map((i) => [i.id, i]));
@@ -194,7 +227,7 @@ export function extensionReport(addons, info, now, days = STALE_DAYS) {
         const age = (now - Date.parse(found.lastUpdated)) / 86400000;
         state = Number.isFinite(age) && age > days ? "stale" : "ok";
       }
-      return { id: a.id, name: String(a.name ?? a.id), enabled: a.enabled !== false, state, lastUpdated: found?.lastUpdated ?? null, installType: String(a.installType ?? "normal") };
+      return { id: a.id, name: String(a.name ?? a.id), enabled: a.enabled !== false, state, lastUpdated: found?.lastUpdated ?? null, installType: String(a.installType ?? "normal"), risks: extensionRisks(a) };
     })
     .sort((x, y) => ["stale", "unlisted", "unknown", "ok"].indexOf(x.state) - ["stale", "unlisted", "unknown", "ok"].indexOf(y.state) || x.name.localeCompare(y.name));
 }

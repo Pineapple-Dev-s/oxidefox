@@ -295,12 +295,15 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
 /// `oxidefox doctor` — check everything a launch depends on and explain
 /// what to do about each problem.
 pub fn cmd_doctor(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--fix", "--json"]) {
+    let (flags, _) = match parse_flags(rest, &["--fix", "--json", "--security"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
     let fix = flag(&flags, "--fix").is_some();
     let mut doc = Doctor::new(flag(&flags, "--json").is_some());
+    if flag(&flags, "--security").is_some() {
+        return doctor_security(doc);
+    }
     if !doc.json {
         println!("OxideFox {} — doctor\n", personalize::release_version());
     }
@@ -754,6 +757,45 @@ fn other_data_folder(active: &Path, standard: &Path) -> Option<String> {
 
 /// The checks of `oxidefox doctor`, printed as they run (or kept for
 /// `--json`).
+/// `oxidefox doctor --security`: a score out of 100 and, for each
+/// protection the config lowers, what it costs and the command that puts it
+/// back. A score under 100 is a problem (exit status 1), so a script can
+/// gate on it.
+fn doctor_security(mut doc: Doctor) -> ExitCode {
+    let data = launch::data_dir(&env_var);
+    let loaded = config::load(&config::config_path(&data));
+    let (score, items) = config::security_report(&loaded.config);
+    if !doc.json {
+        println!(
+            "OxideFox {} — security check\n",
+            personalize::release_version()
+        );
+    }
+    doc.report(
+        score == 100,
+        "score",
+        format!(
+            "{score}/100{}",
+            if score == 100 {
+                ": every protection at its recommended level"
+            } else {
+                ""
+            }
+        ),
+    );
+    for (key, cost, points, fix) in items {
+        doc.warn(key, format!("-{points}: {cost} → {fix}"));
+    }
+    doc.info(
+        "always on",
+        "Total Cookie Protection (cookieBehavior 5), telemetry and studies off by policy; \
+         Gecko's content sandbox and site isolation stay at Firefox's defaults \
+         (oxidefox audit lists every pref and policy)"
+            .into(),
+    );
+    doc.finish(false)
+}
+
 struct Doctor {
     json: bool,
     problems: usize,
@@ -803,6 +845,11 @@ impl Doctor {
     /// Worth knowing, but not a failure.
     fn warn(&mut self, label: &str, detail: String) {
         self.line("!", "warning", label, detail);
+    }
+
+    /// A fact, neither passed nor failed.
+    fn info(&mut self, label: &str, detail: String) {
+        self.line("·", "info", label, detail);
     }
 
     /// Something `--fix` repaired.

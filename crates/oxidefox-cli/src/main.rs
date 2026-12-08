@@ -428,6 +428,7 @@ const USAGE: &[&str] = &[
     "  oxidefox config [show | path | keys | get <key> | set <key> <value> | diff | preset [daily|dev|paranoid]",
     "                  | export [file] | import <file> | reset]   diff: what differs from the defaults",
     "  oxidefox doctor [--fix] [--json]     check the engine, HUD, config, ports (--fix repairs what it can)",
+    "  oxidefox doctor --security           security score out of 100, each lowered protection and its fix",
     "  oxidefox open <url>...               open pages (in the running window if any)",
     "  oxidefox tor [<url>] [--status [--json]] [--install]  open the official Tor Browser (installed separately), e.g. for .onion sites; --install uses winget",
     "  oxidefox agent-log [--limit N] [--json] [--clear]  what AI agents did through OxideFox (local log), newest first",

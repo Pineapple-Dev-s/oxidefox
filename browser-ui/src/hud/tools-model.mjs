@@ -1,0 +1,244 @@
+/**
+ * tools-model.mjs — pure rules behind the HUD's everyday tools (command
+ * bar, Alt+K): forget a site, a page table as CSV, the page's speed
+ * figures, a full-page capture, "remind me tomorrow", page watches and the
+ * Zen mode's distraction block. The background page runs them with the
+ * WebExtension APIs; everything here is unit-tested in Node.
+ */
+
+/**
+ * The host names to clear when forgetting the site of `url`: its host and
+ * the `www.` twin (Firefox clears site data host by host). Null for
+ * anything but a web page.
+ * @param {string} url
+ * @returns {{ host: string, hostnames: string[] } | null}
+ */
+export function forgetTargets(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol) || !u.hostname) return null;
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const bare = host.replace(/^www\./, "");
+  const hostnames = [...new Set([host, bare, /^[\d.]+$|:/.test(bare) ? bare : `www.${bare}`])];
+  return { host: bare, hostnames };
+}
+
+/**
+ * Whether a history entry belongs to one of `hostnames`.
+ * @param {string} url
+ * @param {string[]} hostnames
+ * @returns {boolean}
+ */
+export function onHosts(url, hostnames) {
+  try {
+    return hostnames.includes(new URL(url).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Rows and columns read from a page table at most. */
+export const TABLE_LIMITS = Object.freeze({ rows: 5000, cols: 100 });
+
+/**
+ * Code run in the page: the cells of the table holding the selection, else
+ * of the biggest table, as text (`null` when the page has no table).
+ */
+export const TABLE_PROBE = `(() => {
+  const tables = [...document.querySelectorAll("table")];
+  if (!tables.length) return null;
+  const sel = getSelection();
+  const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+  const picked = (node && node.closest && node.closest("table")) || tables.reduce((a, b) => (b.rows.length * (b.rows[0] ? b.rows[0].cells.length : 0) > a.rows.length * (a.rows[0] ? a.rows[0].cells.length : 0) ? b : a));
+  const caption = picked.caption ? picked.caption.innerText.trim() : "";
+  const rows = [...picked.rows].slice(0, ${TABLE_LIMITS.rows}).map((r) => [...r.cells].slice(0, ${TABLE_LIMITS.cols}).map((c) => c.innerText.replace(/\\s+/g, " ").trim()));
+  return { caption, rows, tables: tables.length };
+})()`;
+
+/**
+ * Rows as CSV (RFC 4180: quotes doubled, fields with commas, quotes or
+ * line breaks quoted, CRLF between rows). A cell that a spreadsheet would
+ * run as a formula (`=`, `+`, `-`, `@`, tab, CR) gets a leading `'`, so a
+ * page cannot plant a formula in the file.
+ * @param {unknown[][]} rows
+ * @returns {string}
+ */
+export function tableToCsv(rows) {
+  const field = (value) => {
+    let text = String(value ?? "");
+    if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(?:[.,]\d+)?$/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return (Array.isArray(rows) ? rows : []).map((row) => (Array.isArray(row) ? row : []).map(field).join(",")).join("\r\n");
+}
+
+/**
+ * A file name for a download from a page title: letters, digits, spaces
+ * and dashes only, at most 60 characters.
+ * @param {string} title
+ * @param {string} ext
+ * @returns {string}
+ */
+export function fileNameFor(title, ext) {
+  const base =
+    String(title ?? "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\w\s-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60)
+      .trim() || "oxidefox";
+  return `${base}.${ext}`;
+}
+
+/**
+ * Code run in the page: the speed figures the browser already measured
+ * (time to first byte, first and largest contentful paint, layout shift),
+ * read from the performance timeline. Resolves within half a second.
+ */
+export const VITALS_PROBE = `new Promise((resolve) => {
+  const out = { lcp: null, cls: 0, fcp: null, ttfb: null };
+  const nav = performance.getEntriesByType("navigation")[0];
+  if (nav) out.ttfb = Math.round(nav.responseStart - nav.startTime);
+  const fcp = performance.getEntriesByName("first-contentful-paint")[0];
+  if (fcp) out.fcp = Math.round(fcp.startTime);
+  const watch = (type, f) => {
+    try {
+      new PerformanceObserver((list) => list.getEntries().forEach(f)).observe({ type, buffered: true });
+    } catch (e) {}
+  };
+  watch("largest-contentful-paint", (e) => (out.lcp = Math.round(e.startTime)));
+  watch("layout-shift", (e) => {
+    if (!e.hadRecentInput) out.cls += e.value;
+  });
+  setTimeout(() => resolve({ ...out, cls: Math.round(out.cls * 1000) / 1000 }), 500);
+})`;
+
+/** Google's thresholds: [good up to, poor above]. */
+export const VITALS_LIMITS = Object.freeze({ lcp: [2500, 4000], cls: [0.1, 0.25], fcp: [1800, 3000], ttfb: [800, 1800] });
+
+/**
+ * Each figure rated `good`, `needs-work` or `poor` (null: not measured),
+ * and a one-line summary.
+ * @param {{ lcp?: number | null, cls?: number | null, fcp?: number | null, ttfb?: number | null }} v
+ * @param {string} [lang]
+ * @returns {{ ratings: Record<string, string | null>, line: string }}
+ */
+export function vitalsVerdict(v, lang = "en") {
+  const fr = /^fr\b/i.test(String(lang));
+  const ratings = {};
+  const parts = [];
+  const words = fr ? { good: "bon", "needs-work": "à améliorer", poor: "mauvais" } : { good: "good", "needs-work": "needs work", poor: "poor" };
+  for (const [key, [good, poor]] of Object.entries(VITALS_LIMITS)) {
+    const value = v?.[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      ratings[key] = null;
+      continue;
+    }
+    ratings[key] = value <= good ? "good" : value > poor ? "poor" : "needs-work";
+    const shown = key === "cls" ? String(value) : `${(value / 1000).toFixed(2)} s`;
+    parts.push(`${key.toUpperCase()} ${shown} (${words[ratings[key]]})`);
+  }
+  return { ratings, line: parts.length ? parts.join(" · ") : fr ? "Rien de mesuré sur cette page." : "Nothing measured on this page." };
+}
+
+/** Code run in the page: its full size in CSS pixels. */
+export const PAGE_SIZE_PROBE = `({ width: Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0), height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) })`;
+
+/** The tallest full-page capture (Gecko's canvas limit is 32767 px). */
+export const MAX_CAPTURE = 16384;
+
+/**
+ * The rectangle and scale for a full-page capture: the whole page, scaled
+ * down when it is taller than {@link MAX_CAPTURE} device pixels.
+ * @param {{ width?: number, height?: number }} size CSS pixels
+ * @param {number} [dpr]
+ * @returns {{ rect: { x: number, y: number, width: number, height: number }, scale: number } | null}
+ */
+export function fullPagePlan(size, dpr = 1) {
+  const width = Math.round(Number(size?.width) || 0);
+  const height = Math.round(Number(size?.height) || 0);
+  if (width <= 0 || height <= 0) return null;
+  const ratio = Number(dpr) > 0 ? Number(dpr) : 1;
+  const scale = Math.min(ratio, MAX_CAPTURE / height, MAX_CAPTURE / width);
+  return { rect: { x: 0, y: 0, width, height }, scale: Math.floor(scale * 1000) / 1000 };
+}
+
+/**
+ * Tomorrow at `hour` o'clock, local time (a reminder for "tomorrow").
+ * @param {number} now ms
+ * @param {number} [hour]
+ * @returns {number} ms
+ */
+export function tomorrowAt(now, hour = 9) {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Reminders kept at most. */
+export const MAX_REMINDERS = 100;
+
+/**
+ * Reminders split into those due now and those still waiting.
+ * @template {{ due: number }} T
+ * @param {T[]} list
+ * @param {number} now
+ * @returns {{ due: T[], waiting: T[] }}
+ */
+export function splitDue(list, now) {
+  const items = Array.isArray(list) ? list.filter((r) => r && Number.isFinite(r.due)) : [];
+  return { due: items.filter((r) => r.due <= now), waiting: items.filter((r) => r.due > now) };
+}
+
+/** Pages watched at most, and how often they are fetched again. */
+export const WATCH_LIMITS = Object.freeze({ pages: 20, everyMs: 6 * 60 * 60 * 1000 });
+
+/**
+ * A fingerprint of a page's visible text (scripts, styles, tags, and
+ * numbers that change on every load such as times removed), to tell
+ * whether the page changed since the last look. FNV-1a, 32 bits.
+ * @param {string} html
+ * @returns {string}
+ */
+export function pageFingerprint(html) {
+  const text = String(html ?? "")
+    .replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${hash.toString(16).padStart(8, "0")}:${text.length}`;
+}
+
+/** Sites blocked while the Zen mode's focus timer runs (by default). */
+export const DISTRACTIONS = Object.freeze(["youtube.com", "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com", "reddit.com", "twitch.tv", "netflix.com"]);
+
+/**
+ * Whether `url` is on a distracting site (the site or a subdomain).
+ * @param {string} url
+ * @param {readonly string[]} [sites]
+ * @returns {boolean}
+ */
+export function isDistraction(url, sites = DISTRACTIONS) {
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return sites.some((s) => host === s || host.endsWith(`.${s}`));
+}

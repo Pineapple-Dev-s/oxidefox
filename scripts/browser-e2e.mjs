@@ -435,6 +435,12 @@ async function tour(port, daemon = null) {
       console.log(`browser-e2e: search page ${JSON.stringify(search)}`);
       if (search?.results > 0) results.panels.push("search");
       await shot("09-search");
+      // An instant answer, computed in the page (nothing sent for it).
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/search.html?q=10%20km%20in%20mi") }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
+      const instant = await run('const el = document.getElementById("instant"); return el && !el.hidden ? document.getElementById("instant-text").textContent : null;');
+      console.log(`browser-e2e: instant answer ${JSON.stringify(instant)}`);
+      if (/6[.,]213712/.test(String(instant))) results.panels.push("instant");
       await m.send("WebDriver:Navigate", { url: "https://duckduckgo.com/?q=rust+async+%21all" }).catch(() => {});
       await new Promise((r) => setTimeout(r, 2500));
       const landed = await run("return location.href;");
@@ -1422,6 +1428,7 @@ try {
         if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+        if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
         const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
         for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
@@ -1430,7 +1437,7 @@ try {
         const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

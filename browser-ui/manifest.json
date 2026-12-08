@@ -103,5 +103,5 @@
     "webRequest",
     "webRequestBlocking"
   ],
-  "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.github.com https://html.duckduckgo.com https://*.wikipedia.org https://developer.mozilla.org https://api.stackexchange.com https://hn.algolia.com https://registry.npmjs.org ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
+  "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.github.com https://html.duckduckgo.com https://*.wikipedia.org https://developer.mozilla.org https://api.stackexchange.com https://hn.algolia.com https://registry.npmjs.org https://crates.io https://export.arxiv.org https://nominatim.openstreetmap.org ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
 }

@@ -1049,7 +1049,60 @@ export function createBackground(browser, deps = {}) {
       browser.bookmarks?.search?.(text)?.catch?.(() => []) ?? [],
       browser.history?.search?.({ text, maxResults: 40, startTime: 0 })?.catch?.(() => []) ?? [],
     ]);
-    return rankLocal(text, { tabs, bookmarks, history });
+    if (text.length >= 3) await withTabText(tabs);
+    let found = rankLocal(text, { tabs, bookmarks, history });
+    // Nothing found, maybe a typo ("tokoi"): the bookmarks are searched with
+    // tolerance (Firefox's own search needs the exact letters).
+    if (found.length === 0 && /\S{4,}/.test(text)) {
+      const all = (await browser.bookmarks?.search?.({})?.catch?.(() => [])) ?? [];
+      found = rankLocal(text, { tabs, bookmarks: all.slice(0, 5000), history });
+    }
+    return found;
+  }
+
+  /** Visible text of loaded tabs, by tab id, for finding a tab by its content. */
+  const tabText = new Map();
+  /** Characters kept in `tabText` at most (about 3 MB), oldest dropped first. */
+  const TAB_TEXT_BUDGET = 1_500_000;
+  /** Characters read from one page at most. */
+  const TAB_TEXT_MAX = 100_000;
+  browser.tabs?.onRemoved?.addListener((id) => tabText.delete(id));
+  browser.tabs?.onUpdated?.addListener((id, change) => {
+    if (change.url || change.status === "loading" || change.discarded) tabText.delete(id);
+  });
+
+  /**
+   * Give each loaded web tab its visible text (`tab.text`), read once and
+   * kept until the page changes. A sleeping (discarded) tab is never woken
+   * for this, and the text never leaves the browser.
+   * @param {object[]} tabs
+   */
+  async function withTabText(tabs) {
+    const readable = tabs.filter((t) => !t.discarded && t.status === "complete" && /^https?:/.test(t.url ?? "")).slice(0, 40);
+    await Promise.all(
+      readable.map(async (tab) => {
+        const known = tabText.get(tab.id);
+        if (known && known.url === tab.url) {
+          tab.text = known.text;
+          return;
+        }
+        const read = browser.tabs.executeScript(tab.id, { code: `(document.body ? document.body.innerText : "").slice(0, ${TAB_TEXT_MAX})`, runAt: "document_idle" });
+        const timeout = new Promise((resolve) => (deps.timers ?? globalThis).setTimeout(() => resolve(null), 800));
+        const result = await Promise.race([read, timeout]).catch(() => null);
+        const value = Array.isArray(result) && typeof result[0] === "string" ? result[0] : null;
+        if (value === null) return;
+        tab.text = value;
+        tabText.delete(tab.id);
+        tabText.set(tab.id, { url: tab.url, text: value });
+      }),
+    );
+    let total = 0;
+    for (const entry of tabText.values()) total += entry.text.length;
+    for (const [id, entry] of tabText) {
+      if (total <= TAB_TEXT_BUDGET) break;
+      total -= entry.text.length;
+      tabText.delete(id);
+    }
   }
 
   /**

@@ -59,3 +59,59 @@ test("the background gathers local results and opens only safe ones", async () =
   assert.equal(refused.ok, false);
   assert.equal(created.length, 1);
 });
+
+test("a loaded tab is found by its text, with an excerpt; sleeping tabs are never woken", async () => {
+  const { createBackground } = await import("../src/hud/background.mjs");
+  const { textExcerpt } = await import("../src/hud/local-search.mjs");
+  assert.equal(textExcerpt(["borrow", "checker"], "Intro.   The borrow checker   rejects this."), "Intro. The borrow checker rejects this.");
+  assert.equal(textExcerpt(["borrow", "missing"], "The borrow checker"), null, "every word must be there");
+  assert.match(textExcerpt(["needle"], `${"a ".repeat(200)}needle ${"b ".repeat(200)}`), /^….*needle.*…$/);
+  const read = [];
+  const browser = {
+    runtime: { id: "x", onMessage: { addListener() {} }, onInstalled: { addListener() {} }, getManifest: () => ({ version: "0.12.0" }) },
+    storage: { local: { get: async () => ({}), set: async () => {} }, managed: { get: async () => ({}) } },
+    tabs: {
+      onRemoved: { addListener() {} },
+      onUpdated: { addListener() {} },
+      query: async () => [
+        { id: 1, url: "https://doc.rust-lang.org/book/ch04", title: "Understanding Ownership", status: "complete", windowId: 1 },
+        { id: 2, url: "https://example.org/", title: "Sleeping", status: "complete", discarded: true, windowId: 1 },
+        { id: 3, url: "about:config", title: "Config", status: "complete", windowId: 1 },
+      ],
+      executeScript: async (id, { code }) => {
+        assert.match(code, /innerText/);
+        read.push(id);
+        return [id === 1 ? "References and borrowing: the borrow checker makes sure references are valid." : "borrow checker"];
+      },
+    },
+    bookmarks: { search: async () => [] },
+    history: { search: async () => [] },
+  };
+  const bg = createBackground(browser, { timers: { setInterval() {}, setTimeout: () => 0, clearTimeout() {} }, WebSocketImpl: class { close() {} } });
+  const results = await bg.localSearch("borrow checker");
+  assert.deepEqual(read, [1], "only loaded web tabs are read");
+  assert.equal(results.length, 1);
+  assert.equal(results[0].tabId, 1);
+  assert.match(results[0].snippet, /the borrow checker makes sure/);
+  await bg.localSearch("references valid");
+  assert.deepEqual(read, [1], "the text is kept until the page changes");
+  read.length = 0;
+  await bg.localSearch("zz");
+  assert.deepEqual(read, [], "short queries do not read pages");
+});
+
+test("one typo still finds a tab or a bookmark (two in long words), never in short words", async () => {
+  const { editDistance, fuzzyIn, rankLocal } = await import("../src/hud/local-search.mjs");
+  assert.equal(editDistance("tokio", "tokoi"), 1, "a swap is one edit");
+  assert.equal(editDistance("kitten", "sitting", 3), 3);
+  assert.equal(editDistance("abc", "abcdefgh"), 3, "stops past the limit");
+  assert.ok(fuzzyIn("tokoi", "tokio runtime"));
+  assert.ok(fuzzyIn("documetation", "rust documentation"));
+  assert.ok(fuzzyIn("rsut", "rust"), "a swap");
+  assert.ok(!fuzzyIn("rxyt", "rust"), "four letters with two edits");
+  assert.ok(!fuzzyIn("cat", "car"), "short words match exactly");
+  const rows = rankLocal("tokoi", { bookmarks: [{ title: "Tokio runtime", url: "https://tokio.rs/" }, { title: "Other", url: "https://other.example/" }] });
+  assert.deepEqual(rows.map((r) => r.url), ["https://tokio.rs/"]);
+  const exact = rankLocal("tokio", { bookmarks: [{ title: "Tokoi typo page", url: "https://a.example/" }, { title: "Tokio", url: "https://tokio.rs/" }] });
+  assert.equal(exact[0].url, "https://tokio.rs/", "an exact match ranks first");
+});

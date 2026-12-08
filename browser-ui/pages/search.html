@@ -24,7 +24,17 @@
     <div class="layout">
       <main>
         <div id="panel" role="tabpanel">
+          <section id="instant" class="card instant" aria-live="polite" hidden>
+            <p class="card-kind" id="instant-kind"></p>
+            <p class="instant-value" id="instant-text"></p>
+            <p class="card-note" id="instant-note"></p>
+          </section>
           <p id="summary" class="summary" role="status" aria-live="polite"></p>
+          <section id="lead" class="card lead" hidden>
+            <p class="card-kind" id="lead-kind"></p>
+            <h2><a id="lead-title" rel="noreferrer noopener"></a></h2>
+            <p id="lead-text"></p>
+          </section>
           <ol id="mine" class="results mine" hidden></ol>
           <ol id="results" class="results"></ol>
           <p id="empty" class="empty" hidden></p>
@@ -33,6 +43,7 @@
       <aside>
         <section>
           <h2 id="sources-title"></h2>
+          <div id="lenses" class="lenses" role="group"></div>
           <ul id="sources" class="sources"></ul>
           <p id="privacy" class="note"></p>
         </section>

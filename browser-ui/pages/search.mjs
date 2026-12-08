@@ -9,7 +9,8 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets } from "../src/hud/start-model.mjs";
-import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer } from "../src/hud/search-model.mjs";
+import { instantAnswer } from "../src/hud/instant-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -25,8 +26,8 @@ let filter = "all";
 let query = "";
 let started = 0;
 let generation = 0;
-/** @type {{ words: string, exclude: string[], site: string }} */
-let ops = { words: "", exclude: [], site: "" };
+/** @type {ReturnType<typeof parseOperators>} */
+let ops = parseOperators("");
 /** Merges and repaints after an answer (set by `run`, used by a retry). */
 let refresh = () => {};
 
@@ -123,6 +124,15 @@ function paint(s) {
   $("mine").hidden = !(filter === "all" || filter === "mine") || mine.length === 0;
   $("mine").replaceChildren(...mine.slice(0, filter === "mine" ? 40 : 4).map((r) => row(r, s)));
   $("panel").setAttribute("aria-labelledby", `tab-${filter}`);
+  // "In short": the encyclopedia or MDN page that is the query itself.
+  const lead = query && filter === "all" ? leadAnswer(bySource, ops.words || query) : null;
+  $("lead").hidden = !lead;
+  if (lead) {
+    $("lead-kind").textContent = `${s.lead} · ${sourceLabel(lead.source, document.documentElement.lang)}`;
+    $("lead-title").textContent = lead.title;
+    $("lead-title").href = lead.url;
+    $("lead-text").textContent = lead.text;
+  }
   const pending = Object.values(bySource).filter((v) => v === null).length;
   const total = shown.length + (filter === "mine" ? mine.length : 0);
   $("summary").textContent = !query ? "" : pending ? s.loading : s.results(merged.length, Date.now() - started);
@@ -158,7 +168,8 @@ async function ask(id, lang, gen, done) {
     // A source that did not answer can be asked again with a click.
     state.disabled = name !== "error";
   };
-  const url = sourceUrl(id, sourceQuery(id, query), lang);
+  const url = sourceUrl(id, sourceQuery(id, query), ops.lang || lang, ops);
+  const format = SOURCES.find((x) => x.id === id)?.format ?? (id === "web" ? "text" : "json");
   if (!url) {
     // Nothing left to ask this source (a query of operators only).
     bySource[id] = [];
@@ -171,11 +182,11 @@ async function ask(id, lang, gen, done) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SOURCE_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: controller.signal, credentials: "omit", referrerPolicy: "no-referrer", headers: { Accept: id === "web" ? "text/html" : "application/json" } });
+    const response = await fetch(url, { signal: controller.signal, credentials: "omit", referrerPolicy: "no-referrer", headers: { Accept: format === "text" ? "text/html, application/atom+xml" : "application/json" } });
     if (!response.ok) throw new Error(String(response.status));
-    const body = id === "web" ? await response.text() : await response.json();
+    const body = format === "text" ? await response.text() : await response.json();
     if (gen !== generation) return;
-    bySource[id] = parseSource(id, body, lang);
+    bySource[id] = parseSource(id, body, ops.lang || lang);
     set("ok", `${bySource[id].length} · ${Date.now() - t0} ms`);
   } catch {
     if (gen !== generation) return;
@@ -185,6 +196,21 @@ async function ask(id, lang, gen, done) {
     clearTimeout(timer);
     if (gen === generation) done();
   }
+}
+
+/**
+ * The instant answer (a calculation, a conversion, the time in a city),
+ * computed here: nothing is sent for it.
+ * @param {Record<string, any>} s strings
+ * @param {string} lang
+ */
+function paintInstant(s, lang) {
+  const answer = query ? instantAnswer(query, { lang }) : null;
+  $("instant").hidden = !answer;
+  if (!answer) return;
+  $("instant-kind").textContent = s.instant[answer.kind];
+  $("instant-text").textContent = answer.text;
+  $("instant-note").textContent = s.offline;
 }
 
 /**
@@ -206,6 +232,7 @@ async function run(lang, enabled) {
   }
   ops = parseOperators(query);
   document.title = query ? `${query} — ${s.title}` : s.title;
+  paintInstant(s, lang);
   bySource = Object.fromEntries(enabled.map((id) => [id, null]));
   merged = [];
   mine = [];
@@ -328,6 +355,32 @@ async function main() {
       return li;
     }),
   );
+
+  // Lenses: one click ticks a ready-made set of sources.
+  const paintLenses = () => {
+    const on = currentLens(enabled);
+    for (const b of $("lenses").children) b.setAttribute("aria-pressed", String(b.dataset.lens === on));
+  };
+  $("lenses").setAttribute("aria-label", s.lens);
+  $("lenses").replaceChildren(
+    ...Object.keys(LENSES).map((id) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "lens";
+      b.dataset.lens = id;
+      b.textContent = s.lenses[id];
+      b.addEventListener("click", async () => {
+        enabled = lensSources(id);
+        for (const source of SOURCES) document.getElementById(`src-${source.id}`).checked = enabled.includes(source.id);
+        await api?.storage?.local?.set({ [SOURCES_KEY]: enabled }).catch(() => {});
+        paintLenses();
+        run(lang, enabled);
+      });
+      return b;
+    }),
+  );
+  paintLenses();
+  $("sources").addEventListener("change", paintLenses);
 
   const paintEngines = () => {
     const q = encodeURIComponent(query);

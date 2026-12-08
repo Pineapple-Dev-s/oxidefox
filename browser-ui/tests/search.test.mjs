@@ -109,9 +109,12 @@ test("search: the same page from two sources is one result, ranked higher", () =
 });
 
 test("search: sources, queries, highlights and crumbs", () => {
-  assert.deepEqual(enabledSources(null), SOURCES.map((s) => s.id));
+  const defaults = SOURCES.filter((s) => !s.optional).map((s) => s.id);
+  assert.deepEqual(enabledSources(null), defaults, "the optional sources stay off until ticked");
+  assert.deepEqual(defaults, ["web", "wikipedia", "mdn", "stackoverflow", "github", "hackernews", "npm"]);
+  assert.deepEqual(enabledSources(["crates", "osm"]), ["crates", "osm"]);
   assert.deepEqual(enabledSources(["github", "nope", "github"]), ["github"]);
-  assert.deepEqual(enabledSources([]), SOURCES.map((s) => s.id), "never zero sources");
+  assert.deepEqual(enabledSources([]), defaults, "never zero sources");
   assert.equal(queryOf("!all  rust async "), "rust async");
   assert.equal(queryOf("rust async !all"), "rust async");
   assert.equal(queryOf("plain words"), "plain words");
@@ -161,7 +164,7 @@ test("search: the page is registered and documented", async () => {
 
 test("operators: -word and site: filter the merged list, the web source gets them raw", () => {
   const ops = parseOperators("rust -async site:docs.rs traits");
-  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs" });
+  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs", type: "", after: "", lang: "" });
   assert.equal(sourceQuery("web", "rust -async site:docs.rs"), "rust -async site:docs.rs");
   assert.equal(sourceQuery("github", "rust -async site:docs.rs"), "rust");
   assert.equal(sourceQuery("npm", "site:docs.rs"), "docs.rs");
@@ -210,4 +213,64 @@ test("result counts are singular for one result", () => {
   assert.match(SEARCH_STRINGS.en.results(2, 5), /^2 results ·/);
   assert.match(SEARCH_STRINGS.fr.results(1, 5), /^1 résultat ·/);
   assert.match(SEARCH_STRINGS.fr.results(3, 5), /^3 résultats ·/);
+});
+
+test("optional sources: crates.io, arXiv and OpenStreetMap are read", async () => {
+  const { parseArxiv } = await import("../src/hud/search-model.mjs");
+  const crates = parseSource("crates", { crates: [{ name: "tokio", description: "An event-driven runtime", max_stable_version: "1.48.0", downloads: 1234 }] }, "en");
+  assert.deepEqual(crates[0], { title: "tokio", url: "https://crates.io/crates/tokio", snippet: "An event-driven runtime", meta: "v1.48.0 · 1,234 downloads" });
+  const atom = `<feed><entry><id>http://arxiv.org/abs/1706.03762v7</id><published>2017-06-12T17:57:34Z</published><title>Attention Is All
+    You Need</title><summary>The dominant sequence transduction models &amp; more.</summary><author><name>Ashish Vaswani</name></author><author><name>Noam Shazeer</name></author></entry>
+    <entry><id>https://evil.example/x</id><title>x</title></entry></feed>`;
+  const papers = parseArxiv(atom);
+  assert.equal(papers.length, 1, "only arxiv.org abstracts are kept");
+  assert.deepEqual(papers[0], { title: "Attention Is All You Need", url: "https://arxiv.org/abs/1706.03762v7", snippet: "The dominant sequence transduction models & more.", meta: "2017 · Ashish Vaswani, Noam Shazeer" });
+  assert.equal(parseSource("arxiv", atom)[0].url, papers[0].url);
+  const places = parseSource("osm", [{ osm_type: "node", osm_id: 42, display_name: "Pointe-à-Pitre, Guadeloupe, France", category: "place", type: "town" }, { display_name: "no id" }], "fr");
+  assert.deepEqual(places, [{ title: "Pointe-à-Pitre", url: "https://www.openstreetmap.org/node/42", snippet: "Pointe-à-Pitre, Guadeloupe, France", meta: "place · town" }]);
+  assert.match(sourceUrl("osm", "x", "fr"), /accept-language=fr/);
+});
+
+test("operators: type:, after: and lang: reach the sources that understand them", () => {
+  const ops = parseOperators("rust type:pdf after:2024 lang:fr traits");
+  assert.deepEqual(ops, { words: "rust traits", exclude: [], site: "", type: "pdf", after: "2024", lang: "fr" });
+  assert.equal(sourceQuery("web", "rust type:pdf after:2024 -async"), "rust -async filetype:pdf", "DuckDuckGo gets filetype:, not after:");
+  assert.equal(sourceQuery("github", "rust after:2024"), "rust");
+  assert.match(sourceUrl("stackoverflow", "rust", "en", ops), /&fromdate=1704067200$/);
+  assert.match(sourceUrl("github", "rust", "en", ops), /\+pushed:%3E%3D2024-01-01$/);
+  assert.match(sourceUrl("hackernews", "rust", "en", ops), /numericFilters=created_at_i%3E%3D1704067200$/);
+  assert.doesNotMatch(sourceUrl("stackoverflow", "rust", "en", {}), /fromdate/);
+  assert.equal(parseOperators("after:yesterday").after, "", "a date that cannot be read stays a word");
+  const rows = [{ url: "https://a.example/paper.PDF", title: "a" }, { url: "https://a.example/page", title: "b" }];
+  assert.deepEqual(applyOperators(rows, parseOperators("x type:pdf")).map((r) => r.title), ["a"]);
+});
+
+test("lenses pick known sources, and the current one is recognised", async () => {
+  const { LENSES, lensSources, currentLens } = await import("../src/hud/search-model.mjs");
+  const known = new Set(SOURCES.map((s) => s.id));
+  for (const [id, list] of Object.entries(LENSES)) {
+    for (const s of list) assert.ok(known.has(s), `${id}: ${s}`);
+    for (const lang of ["fr", "en"]) assert.ok(SEARCH_STRINGS[lang].lenses[id], `${lang}: ${id}`);
+    assert.equal(currentLens([...lensSources(id)].reverse()), id);
+  }
+  assert.equal(lensSources("nope"), null);
+  assert.equal(currentLens(["web"]), "");
+});
+
+test("in short: only a page whose title is the query itself", async () => {
+  const { leadAnswer } = await import("../src/hud/search-model.mjs");
+  const text = "Rust est un langage de programmation compilé multi-paradigme conçu par Mozilla.";
+  const by = { web: [], wikipedia: [{ title: "Rust (langage)", url: "https://fr.wikipedia.org/wiki/Rust_(langage)", snippet: text }] };
+  assert.deepEqual(leadAnswer(by, "rust"), { title: "Rust (langage)", url: "https://fr.wikipedia.org/wiki/Rust_(langage)", text, source: "wikipedia" });
+  assert.equal(leadAnswer(by, "rust async runtime"), null, "a lookalike title is not an answer");
+  assert.equal(leadAnswer({ wikipedia: null }, "rust"), null, "a source still loading");
+  assert.equal(leadAnswer({ mdn: [{ title: "Array.prototype.map()", url: "https://developer.mozilla.org/x", snippet: "The map() method of Array instances creates a new array populated with results." }] }, "array prototype map").source, "mdn");
+});
+
+test("highlights start a word; a two-letter word must be whole", () => {
+  const hits = (text, q) => highlight(text, q).filter((p) => p.hit).map((p) => p.text);
+  assert.deepEqual(hits("This comprehensive guide, en bref", "100 km/h en mph"), ["en"]);
+  assert.deepEqual(hits("asynchronous, Rust and rusty", "rust async"), ["async", "Rust", "rust"]);
+  assert.deepEqual(hits("trust me", "rust"), [], "not inside a word");
+  assert.deepEqual(hits("Électricité", "élec"), ["Élec"]);
 });

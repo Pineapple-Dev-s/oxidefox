@@ -5,6 +5,14 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **OxideFox Search answers and finds more:**
+  - calculations, unit conversions and the time in a city are answered on the computer, without sending anything;
+  - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;
+  - three optional sources (crates.io, arXiv, OpenStreetMap) and four lenses (Everyday, Developer, Knowledge, Places);
+  - `type:pdf`, `after:2024` and `lang:fr` join `-word` and `site:`;
+  - loaded tabs are found by the text on the page (sleeping tabs are not woken), and a typo still finds a tab or a bookmark;
+  - merged links lose their tracking parameters, and highlights no longer mark "en" inside "comprehensive";
+  - a reference bench checks that the merged ranking beats the best single source (nDCG@10 0.84 against 0.72).
 - **The sidebar speaks French:** on a French Firefox the Library, the
   Vault, the slots, the tab rail and the daemon pill are now in French too
   (they were the last English panels); page, bookmark and tab names are

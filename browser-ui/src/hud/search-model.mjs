@@ -21,7 +21,9 @@ export const SOURCE_TIMEOUT_MS = 6000;
  * The sources, in display order. `kind` groups them in the filter chips;
  * `weight` scales their rank in the merged list (general web results lead,
  * a specialised source wins when several agree on a page).
- * @type {readonly { id: string, label: string, kind: "web" | "code" | "docs" | "talk", weight: number, host: string, dev: boolean }[]}
+ * `optional` sources stay off until the user ticks them; `format: "text"`
+ * marks an answer that is not JSON.
+ * @type {readonly { id: string, label: string, kind: "web" | "code" | "docs" | "talk", weight: number, host: string, dev: boolean, optional?: boolean, format?: string }[]}
  */
 export const SOURCES = Object.freeze([
   { id: "web", label: "DuckDuckGo", kind: "web", weight: 1.0, host: "html.duckduckgo.com", dev: false },
@@ -31,7 +33,42 @@ export const SOURCES = Object.freeze([
   { id: "github", label: "GitHub", kind: "code", weight: 0.8, host: "api.github.com", dev: true },
   { id: "hackernews", label: "Hacker News", kind: "talk", weight: 0.6, host: "hn.algolia.com", dev: false },
   { id: "npm", label: "npm", kind: "code", weight: 0.6, host: "registry.npmjs.org", dev: true },
+  // Off until ticked (the query goes to fewer hosts by default).
+  { id: "crates", label: "crates.io", kind: "code", weight: 0.6, host: "crates.io", dev: true, optional: true },
+  { id: "arxiv", label: "arXiv", kind: "docs", weight: 0.6, host: "export.arxiv.org", dev: false, optional: true, format: "text" },
+  { id: "osm", label: "OpenStreetMap", kind: "web", weight: 0.5, host: "nominatim.openstreetmap.org", dev: false, optional: true },
 ]);
+
+/**
+ * Lenses: ready-made sets of sources, one click away on the search page.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const LENSES = Object.freeze({
+  everyday: Object.freeze(["web", "wikipedia", "hackernews"]),
+  dev: Object.freeze(["web", "mdn", "stackoverflow", "github", "npm", "crates"]),
+  knowledge: Object.freeze(["web", "wikipedia", "arxiv"]),
+  places: Object.freeze(["web", "wikipedia", "osm"]),
+});
+
+/**
+ * The sources of a lens (only known ones), or null.
+ * @param {string} id
+ * @returns {string[] | null}
+ */
+export function lensSources(id) {
+  const known = new Set(SOURCES.map((s) => s.id));
+  return Object.prototype.hasOwnProperty.call(LENSES, id) ? LENSES[id].filter((s) => known.has(s)) : null;
+}
+
+/**
+ * The lens whose sources are exactly `enabled`, or "" (a custom choice).
+ * @param {string[]} enabled
+ * @returns {string}
+ */
+export function currentLens(enabled) {
+  const set = [...new Set(enabled)].sort().join(",");
+  return Object.keys(LENSES).find((id) => [...lensSources(id)].sort().join(",") === set) ?? "";
+}
 
 /** The filter chips: `all`, then one per kind, then the local results. */
 export const FILTERS = Object.freeze(["all", "web", "docs", "code", "talk", "mine"]);
@@ -61,6 +98,11 @@ export const SEARCH_STRINGS = Object.freeze({
     alsoIn: "also in",
     yours: "Open tab · bookmark · history",
     kinds: { tab: "Tab", bookmark: "Bookmark", history: "History" },
+    lens: "Lens",
+    lenses: { everyday: "Everyday", dev: "Developer", knowledge: "Knowledge", places: "Places" },
+    instant: { calc: "Calculator", convert: "Conversion", time: "Time" },
+    offline: "Computed here, nothing was sent.",
+    lead: "In short",
   },
   fr: {
     title: "Recherche OxideFox",
@@ -85,6 +127,11 @@ export const SEARCH_STRINGS = Object.freeze({
     alsoIn: "aussi dans",
     yours: "Onglet ouvert · favori · historique",
     kinds: { tab: "Onglet", bookmark: "Favori", history: "Historique" },
+    lens: "Lentille",
+    lenses: { everyday: "Quotidien", dev: "Développeur", knowledge: "Savoir", places: "Lieux" },
+    instant: { calc: "Calculatrice", convert: "Conversion", time: "Heure" },
+    offline: "Calculé ici, rien n'a été envoyé.",
+    lead: "En bref",
   },
 });
 
@@ -93,12 +140,16 @@ export const SEARCH_STRINGS = Object.freeze({
  * @param {string} id one of `SOURCES`
  * @param {string} query
  * @param {string} [lang] the interface language (`fr`, `en`…)
+ * @param {{ after?: string }} [ops] the query's operators (see {@link parseOperators})
  * @returns {string | null}
  */
-export function sourceUrl(id, query, lang = "en") {
+export function sourceUrl(id, query, lang = "en", ops = {}) {
   const q = encodeURIComponent(String(query ?? "").trim().slice(0, 300));
   if (!q) return null;
   const fr = /^fr\b/i.test(String(lang));
+  // `after:2024`: the sources that can filter by date get it.
+  const since = ops?.after ? Math.floor(Date.parse(ops.after) / 1000) : 0;
+  const date = since ? new Date(since * 1000).toISOString().slice(0, 10) : "";
   switch (id) {
     case "web":
       return `https://html.duckduckgo.com/html/?q=${q}&kl=${fr ? "fr-fr" : "wt-wt"}`;
@@ -107,13 +158,19 @@ export function sourceUrl(id, query, lang = "en") {
     case "mdn":
       return `https://developer.mozilla.org/api/v1/search?q=${q}&locale=${fr ? "fr" : "en-US"}&size=${PER_SOURCE}`;
     case "stackoverflow":
-      return `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=${PER_SOURCE}&q=${q}`;
+      return `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=${PER_SOURCE}&q=${q}${since ? `&fromdate=${since}` : ""}`;
     case "github":
-      return `https://api.github.com/search/repositories?per_page=${PER_SOURCE}&q=${q}`;
+      return `https://api.github.com/search/repositories?per_page=${PER_SOURCE}&q=${q}${date ? `+pushed:%3E%3D${date}` : ""}`;
     case "hackernews":
-      return `https://hn.algolia.com/api/v1/search?hitsPerPage=${PER_SOURCE}&query=${q}`;
+      return `https://hn.algolia.com/api/v1/search?hitsPerPage=${PER_SOURCE}&query=${q}${since ? `&numericFilters=created_at_i%3E%3D${since}` : ""}`;
     case "npm":
       return `https://registry.npmjs.org/-/v1/search?size=${PER_SOURCE}&text=${q}`;
+    case "crates":
+      return `https://crates.io/api/v1/crates?per_page=${PER_SOURCE}&q=${q}`;
+    case "arxiv":
+      return `https://export.arxiv.org/api/query?max_results=${PER_SOURCE}&search_query=all:${q}`;
+    case "osm":
+      return `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${PER_SOURCE}&accept-language=${fr ? "fr" : "en"}&q=${q}`;
     default:
       return null;
   }
@@ -139,7 +196,7 @@ export function sourceLabel(id, lang = "en") {
  * @returns {string[]}
  */
 export function sourceOrigins() {
-  return ["https://html.duckduckgo.com", "https://*.wikipedia.org", "https://developer.mozilla.org", "https://api.stackexchange.com", "https://api.github.com", "https://hn.algolia.com", "https://registry.npmjs.org"];
+  return ["https://html.duckduckgo.com", "https://*.wikipedia.org", "https://developer.mozilla.org", "https://api.stackexchange.com", "https://api.github.com", "https://hn.algolia.com", "https://registry.npmjs.org", "https://crates.io", "https://export.arxiv.org", "https://nominatim.openstreetmap.org"];
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'", "#x27": "'", hellip: "…", mdash: "—", ndash: "–" };
@@ -180,6 +237,33 @@ export function safeUrl(url) {
 
 /** Query parameters that only track the click, removed before comparing. */
 const TRACKING = /^(utm_|fbclid$|gclid$|msclkid$|mc_|ref$|ref_src$|igshid$|si$)/i;
+
+/**
+ * Parameters that only track who clicked where; removing them never
+ * changes the page. (`ref` is not here: GitHub and others use it for a
+ * branch or a page.)
+ */
+const CLEAN_TRACKING = /^(utm_[a-z_]+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_hsenc|_hsmi|mkt_tok|oly_anon_id|oly_enc_id|vero_id|wickedid|srsltid|_ga|_gl|spm|ref_src|ref_url)$/i;
+
+/**
+ * An address without its tracking parameters (and YouTube's share `si`),
+ * everything else kept in order; an address that cannot be read comes
+ * back unchanged.
+ * @param {string} url
+ * @returns {string}
+ */
+export function cleanUrl(url) {
+  try {
+    const u = new URL(url);
+    const youtube = /(^|\.)(youtube\.com|youtu\.be)$/i.test(u.hostname);
+    const drop = [...u.searchParams.keys()].filter((k) => CLEAN_TRACKING.test(k) || (youtube && k === "si"));
+    if (!drop.length) return String(url);
+    for (const k of new Set(drop)) u.searchParams.delete(k);
+    return u.href.replace(/\?(#|$)/, "$1");
+  } catch {
+    return String(url ?? "");
+  }
+}
 
 /**
  * The key two results share when they are the same page: no scheme, no
@@ -230,6 +314,25 @@ export function parseDuckDuckGo(html) {
     if (!url || /duckduckgo\.com\/y\.js/.test(url)) continue;
     const snippet = /class="[^"]*\bresult__snippet\b[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/.exec(block);
     out.push({ title: plainText(link[2]), url, snippet: snippet ? plainText(snippet[1]) : "" });
+    if (out.length >= PER_SOURCE) break;
+  }
+  return out;
+}
+
+/**
+ * arXiv's Atom feed as results: one per `<entry>`, the year in `meta`.
+ * @param {string} xml
+ * @returns {{ title: string, url: string, snippet: string, meta: string }[]}
+ */
+export function parseArxiv(xml) {
+  const out = [];
+  for (const [, entry] of String(xml ?? "").matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const pick = (name) => new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`).exec(entry)?.[1] ?? "";
+    const id = plainText(pick("id"));
+    const url = safeUrl(id.replace(/^http:\/\//, "https://"));
+    if (!url || !/^https:\/\/arxiv\.org\/abs\//.test(url)) continue;
+    const authors = [...entry.matchAll(/<name>([\s\S]*?)<\/name>/g)].map((m) => plainText(m[1])).slice(0, 3);
+    out.push({ title: plainText(pick("title")), url, snippet: plainText(pick("summary")), meta: [pick("published").slice(0, 4), authors.join(", ")].filter(Boolean).join(" · ") });
     if (out.length >= PER_SOURCE) break;
   }
   return out;
@@ -305,6 +408,28 @@ export function parseSource(id, body, lang = "en") {
           meta: o?.package?.version ? `v${o.package.version}` : "",
         })),
       );
+    case "crates":
+      return keep(
+        list(body?.crates).map((c) => ({
+          title: c?.name,
+          url: `https://crates.io/crates/${encodeURIComponent(String(c?.name ?? ""))}`,
+          snippet: c?.description ?? "",
+          meta: [c?.max_stable_version || c?.max_version ? `v${c.max_stable_version || c.max_version}` : null, c?.downloads !== undefined ? `${Number(c.downloads).toLocaleString(fr ? "fr-FR" : "en-US")} ${fr ? "téléchargements" : "downloads"}` : null].filter(Boolean).join(" · "),
+        })),
+      );
+    case "arxiv":
+      return keep(parseArxiv(typeof body === "string" ? body : ""));
+    case "osm":
+      return keep(
+        list(body)
+          .filter((p) => p?.osm_type && p?.osm_id)
+          .map((p) => ({
+            title: String(p?.display_name ?? "").split(",")[0],
+            url: `https://www.openstreetmap.org/${encodeURIComponent(String(p.osm_type))}/${encodeURIComponent(String(p.osm_id))}`,
+            snippet: p?.display_name ?? "",
+            meta: [p?.category, p?.type].filter((x) => x && x !== "yes").join(" · "),
+          })),
+      );
     default:
       return [];
   }
@@ -336,7 +461,7 @@ export function mergeResults(bySource, weights = Object.fromEntries(SOURCES.map(
       const score = weight / (k + rank + 1);
       const seen = merged.get(key);
       if (!seen) {
-        merged.set(key, { title: r.title, url: r.url, snippet: r.snippet ?? "", meta: r.meta ?? "", sources: [source], score, ...(r.thumb ? { thumb: r.thumb } : {}) });
+        merged.set(key, { title: r.title, url: cleanUrl(r.url), snippet: r.snippet ?? "", meta: r.meta ?? "", sources: [source], score, ...(r.thumb ? { thumb: r.thumb } : {}) });
         return;
       }
       seen.score += score;
@@ -370,7 +495,7 @@ export function filterResults(results, filter) {
 export function enabledSources(saved) {
   const known = new Set(SOURCES.map((s) => s.id));
   const list = Array.isArray(saved) ? saved.filter((id) => known.has(id)) : null;
-  return list && list.length ? [...new Set(list)] : SOURCES.map((s) => s.id);
+  return list && list.length ? [...new Set(list)] : SOURCES.filter((s) => !s.optional).map((s) => s.id);
 }
 
 /**
@@ -396,7 +521,10 @@ export function highlight(text, query) {
   const words = [...new Set(String(query ?? "").toLowerCase().split(/\s+/).filter((w) => w.length >= 2))].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const value = String(text ?? "");
   if (!words.length || !value) return [{ text: value, hit: false }];
-  const re = new RegExp(`(${words.join("|")})`, "gi");
+  // A hit starts a word ("async" in "asynchronous", not "en" inside
+  // "comprehensive"); a two-letter word must be the whole word.
+  const edge = "(?<![\\p{L}\\p{N}])";
+  const re = new RegExp(`(${words.map((w) => (w.length <= 2 ? `${edge}${w}(?![\\p{L}\\p{N}])` : `${edge}${w}`)).join("|")})`, "giu");
   return value
     .split(re)
     .filter((part) => part !== "")
@@ -461,47 +589,63 @@ export function searchPageRedirect(url, searchUrl, pageUrl) {
 
 /**
  * The operators of a query: `-word` leaves out the results that mention a
- * word, `site:host` keeps one site. DuckDuckGo understands them itself; the
- * other sources get the plain words and the merged list is filtered here.
+ * word, `site:host` keeps one site, `type:pdf` (or `filetype:`) keeps one
+ * kind of file, `after:2024` (or `after:2024-06-01`) asks the sources that
+ * can filter by date for newer pages only (Stack Overflow, GitHub, Hacker
+ * News), and `lang:fr` picks the language of Wikipedia, MDN and the web.
+ * DuckDuckGo gets `-word`, `site:` and `filetype:` itself; the merged list
+ * is filtered here.
  * @param {string} query
- * @returns {{ words: string, exclude: string[], site: string }}
+ * @returns {{ words: string, exclude: string[], site: string, type: string, after: string, lang: string }}
  */
 export function parseOperators(query) {
   const exclude = [];
   let site = "";
+  let type = "";
+  let after = "";
+  let lang = "";
   const words = [];
   for (const token of String(query ?? "").split(/\s+/).filter(Boolean)) {
     const minus = /^-([^\s"-][^\s"]*)$/.exec(token);
     const host = /^site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
+    const file = /^(?:file)?type:([a-z0-9]{2,5})$/i.exec(token);
+    const since = /^after:(\d{4}(?:-\d{2}(?:-\d{2})?)?)$/i.exec(token);
+    const language = /^lang:([a-z]{2})$/i.exec(token);
     if (minus) exclude.push(minus[1].toLowerCase());
     else if (host && !site) site = host[1].toLowerCase().replace(/^www\./, "");
+    else if (file && !type) type = file[1].toLowerCase();
+    else if (since && !after && !Number.isNaN(Date.parse(since[1]))) after = since[1];
+    else if (language && !lang) lang = language[1].toLowerCase();
     else words.push(token);
   }
-  return { words: words.join(" "), exclude, site };
+  return { words: words.join(" "), exclude, site, type, after, lang };
 }
 
 /**
- * The words sent to source `id`: the whole query to the web source (which
- * knows the operators), the words alone to the others.
+ * The words sent to source `id`: to the web source the query with the
+ * operators it knows (`-word`, `site:`, `filetype:`), the words alone to
+ * the others.
  * @param {string} id
  * @param {string} query
  * @returns {string}
  */
 export function sourceQuery(id, query) {
-  if (id === "web") return String(query ?? "").trim();
-  const { words, site } = parseOperators(query);
-  return words || site;
+  const ops = parseOperators(query);
+  if (id === "web") {
+    return [ops.words, ...ops.exclude.map((w) => `-${w}`), ops.site && `site:${ops.site}`, ops.type && `filetype:${ops.type}`].filter(Boolean).join(" ");
+  }
+  return ops.words || ops.site;
 }
 
 /**
  * Results with the operators applied (see {@link parseOperators}).
  * @template {{ url: string, title?: string, snippet?: string }} T
  * @param {T[]} results
- * @param {{ exclude: string[], site: string }} ops
+ * @param {{ exclude: string[], site: string, type?: string }} ops
  * @returns {T[]}
  */
 export function applyOperators(results, ops) {
-  if (!ops.exclude.length && !ops.site) return results;
+  if (!ops.exclude.length && !ops.site && !ops.type) return results;
   return results.filter((r) => {
     let host = "";
     try {
@@ -510,6 +654,7 @@ export function applyOperators(results, ops) {
       return false;
     }
     if (ops.site && host !== ops.site && !host.endsWith(`.${ops.site}`)) return false;
+    if (ops.type && !new URL(r.url).pathname.toLowerCase().endsWith(`.${ops.type}`)) return false;
     const text = `${r.title ?? ""} ${r.snippet ?? ""} ${r.url}`.toLowerCase();
     return !ops.exclude.some((w) => text.includes(w));
   });
@@ -559,4 +704,40 @@ export function stepFocus(current, count, delta) {
 export function filterForKey(key) {
   const n = /^[1-9]$/.test(key) ? Number(key) : 0;
   return FILTERS[n - 1] ?? null;
+}
+
+/**
+ * A word folded for comparison: lower case, no accents, no punctuation.
+ * @param {string} s
+ * @returns {string}
+ */
+function foldWords(s) {
+  return String(s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * The short answer shown above the results ("In short"): the Wikipedia or
+ * MDN page whose title is the query itself, with its summary. Null when no
+ * source has such a page (a lookalike title is not an answer).
+ * @param {Record<string, { title: string, url: string, snippet: string }[] | null>} bySource
+ * @param {string} query the words of the query
+ * @returns {{ title: string, url: string, text: string, source: string } | null}
+ */
+export function leadAnswer(bySource, query) {
+  const q = foldWords(query);
+  if (!q || q.split(" ").length > 6) return null;
+  for (const source of ["wikipedia", "mdn"]) {
+    const list = Array.isArray(bySource?.[source]) ? bySource[source] : [];
+    const hit = list.slice(0, 3).find((r) => {
+      const title = foldWords(r.title.replace(/\s*\([^)]*\)\s*$/, ""));
+      return title === q || foldWords(r.title) === q;
+    });
+    if (hit && hit.snippet && hit.snippet.length >= 40) return { title: hit.title, url: hit.url, text: hit.snippet, source };
+  }
+  return null;
 }

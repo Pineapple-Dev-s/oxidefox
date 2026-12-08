@@ -18,6 +18,17 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   motion or orientation sensor readings. PRIVACY.md now says what pages
   can read (clipboard, notifications, sensors, battery), what a private
   window does not hide, and what Firefox Sync encrypts.
+- **Firefox's AI features blocked by default** (`AIControls` policy, new in
+  Firefox 149): the sidebar chatbot, link-preview summaries, smart tab
+  groups, PDF alt text, the smart window and custom widgets, which download
+  models and hold memory. Local page translation stays available; nothing
+  is locked. Checked in the real browser in CI, and the policy audit now
+  understands policies that read their settings from a feature table.
+- **Self-critique of 500 points** (`docs/AUTOCRITIQUE.md`): 25 domains of
+  20, each ticked point with its proof (a test, a CI job, a Gecko source
+  file); the open ones are the roadmap. The real-browser CI run now also
+  checks that the Firefox View button is gone, and the Gecko audit puts
+  its one-line result on the CI run's page.
 - **Faster starts:** the launcher no longer deletes Firefox's add-on
   registry (`extensions.json`) at every start, which made Gecko rebuild it
   each time; it is dropped only when the HUD moved or its manifest changed
@@ -26,7 +37,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   sources, one merged list), like `!all` in the address bar; `--tabs` keeps
   the old one-tab-per-engine behaviour.
 - **Regional French** (fr-CA, fr-BE, fr-CH) gets French numbers and
-  plurals on the search page, tested. A *Regression or broken site* issue
+  plurals on the search page, tested; the search page says "Wikipédia" in
+  French. A *Regression or broken site* issue
   form asks for `oxidefox version --json`, the levels, and whether a
   private window or pausing uBlock Origin changes anything.
 - **Daemon WebSocket:** a control frame (ping, pong, close) larger than

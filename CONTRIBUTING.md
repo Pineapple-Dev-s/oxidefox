@@ -101,6 +101,24 @@ new value can lower a protection, add it to `config::weakened()`.
 `node scripts/openrpc.mjs` to refresh `docs/openrpc.json`; the docs test
 fails while a routed method is undocumented or the OpenRPC file is stale.
 
+**A Gecko preference or enterprise policy.** Gecko ignores a name it does
+not know without any error, so every pref in `personalize.rs`, `profile.rs`
+and `engine/prefs/`, and every policy (and each of its settings) in
+`engine/policies/policies.json`, is checked against Gecko's source by the
+*Gecko prefs and policies* CI job. Run it locally before opening the PR:
+
+```bash
+mkdir -p /tmp/gecko
+curl -sSfL https://codeload.github.com/mozilla-firefox/firefox/tar.gz/refs/heads/release \
+  | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
+      --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
+      '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
+python3 scripts/gecko-prefs.py /tmp/gecko    # "0 unknown" twice, or the names to fix
+```
+
+Quote in the PR the Gecko file and line that reads the pref, and what it
+costs (memory, a site that breaks).
+
 ## Commit & PR guidelines
 
 - Commits are concise and describe *what changed and why*.

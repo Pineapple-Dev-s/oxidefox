@@ -10,6 +10,10 @@
     "DontCheckDefaultBrowser": true,
     "SkipTermsOfUse": true,
     "VisualSearchEnabled": false,
+    "AIControls": {
+      "Default": { "Value": "blocked", "Locked": false },
+      "Translations": { "Value": "available", "Locked": false }
+    },
     "NetworkPrediction": false,
     "CaptivePortal": false,
     "OverrideFirstRunPage": "",

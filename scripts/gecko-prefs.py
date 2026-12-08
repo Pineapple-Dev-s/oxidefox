@@ -125,7 +125,9 @@ def unknown_policies(gecko: Path) -> tuple[int, list[str]]:
             bad.append(name)
         elif isinstance(value, dict) and name not in KEYED_BY_ID:
             # A sub-setting the handler never reads is ignored just as quietly.
-            bad += [f"{name}.{key}" for key in value if not re.search(rf"param\.{key}\b|\"{key}\" in param", blocks[name])]
+            # Read as `param.Key`, `"Key" in param`, or from a feature table
+            # (`["Translations", [prefs], …]`, AIControls and GenerativeAI).
+            bad += [f"{name}.{key}" for key in value if not re.search(rf"param\.{key}\b|\"{key}\" in param|\"{key}\",", blocks[name])]
     return len(ours), sorted(bad)
 
 
@@ -161,6 +163,12 @@ def main() -> int:
     print(f"gecko-prefs: {count} policies checked, {len(bad_policies)} unknown")
     for name in bad_policies:
         print(f"  unknown policy: {name}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # One line on the run's page, without opening the log.
+        level = "error" if unknown or bad_policies else "notice"
+        missing = ", ".join(unknown + bad_policies)[:900]
+        print(f"::{level} title=Gecko prefs::Gecko {version}: {len(names)} prefs and {count} policies checked, "
+              f"{len(unknown) + len(bad_policies)} unknown{': ' + missing if missing else ''}")
     return 1 if unknown or bad_policies else 0
 
 

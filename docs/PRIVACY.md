@@ -48,6 +48,17 @@ on Windows), the Mozilla VPN promotion and hyperlink auditing (`ping=`).
 (Firefox's privacy-preserving attribution of ads no longer exists in the
 bundled Gecko.)
 
+Firefox's own AI features are blocked by the `AIControls` policy: the
+sidebar chatbot (which sends pages to a third-party provider), AI
+summaries in link previews, smart tab groups, PDF alt-text generation, the
+smart window, on-device speech recognition and custom widgets (Google Lens
+in the context menu is off by its own policy, `VisualSearchEnabled`). Several of them
+download machine-learning models and keep them in memory. Page translation
+stays available (it runs on this PC; its language models are downloaded
+from Mozilla the first time you translate into a language). None of this is
+locked: Firefox's own settings (`about:preferences`) can turn a feature
+back on. OxideFox's assistant is separate and off until you give it a key.
+
 The paranoid level also turns off the connectivity checks and WebRTC.
 
 ## What pages can read

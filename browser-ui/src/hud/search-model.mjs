@@ -119,6 +119,20 @@ export function sourceUrl(id, query, lang = "en") {
   }
 }
 
+/** Source names that read differently in French. */
+const SOURCE_LABELS_FR = { wikipedia: "Wikipédia" };
+
+/**
+ * The name of a source as the interface shows it.
+ * @param {string} id
+ * @param {string} [lang]
+ * @returns {string}
+ */
+export function sourceLabel(id, lang = "en") {
+  if (/^fr\b/i.test(String(lang)) && SOURCE_LABELS_FR[id]) return SOURCE_LABELS_FR[id];
+  return SOURCES.find((s) => s.id === id)?.label ?? String(id);
+}
+
 /**
  * The `connect-src` hosts the search page needs (the manifest's CSP lists
  * them; a test keeps both in step).

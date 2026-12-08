@@ -580,6 +580,11 @@ const done = arguments[arguments.length - 1];
     rolloutsPref: Services.prefs.getBoolPref("nimbus.rollouts.enabled", true),
     lnaBlockTrackers: Services.prefs.getBoolPref("network.lna.block_trackers", false),
     firefoxView: CustomizableUI.getPlacementOfWidget("firefox-view-button"),
+    // Firefox's own AI features (AIControls policy): blocked, translations kept.
+    aiDefault: d.getStringPref("browser.ai.control.default", ""),
+    aiChatbot: d.getStringPref("browser.ai.control.sidebarChatbot", ""),
+    aiChatEnabled: d.getBoolPref("browser.ml.chat.enabled", true),
+    aiTranslations: d.getStringPref("browser.ai.control.translations", ""),
   };
   // Separate search bar: oxidefox.search_bar on, then off again.
   out.searchBefore = CustomizableUI.getPlacementOfWidget("search-container");
@@ -617,6 +622,9 @@ function engineScriptProblems(r) {
   const problems = [];
   if (r.rolloutsAllowedByPolicy !== false) problems.push("Mozilla's remote rollouts are not blocked by policy (DisableRemoteImprovements)");
   if (r.rolloutsPref !== false) problems.push("nimbus.rollouts.enabled is not false");
+  if (r.aiDefault !== "blocked" || r.aiChatbot !== "blocked" || r.aiChatEnabled !== false) problems.push(`Firefox's AI features are not blocked by the AIControls policy (default ${r.aiDefault}, chatbot ${r.aiChatbot}, chat ${r.aiChatEnabled})`);
+  if (r.firefoxView) problems.push(`the Firefox View button is still in the toolbar (${JSON.stringify(r.firefoxView)})`);
+  if (r.aiTranslations !== "available") problems.push(`local page translation should stay available (${r.aiTranslations})`);
   if (r.lnaBlockTrackers !== true) problems.push("trackers may reach the local network (network.lna.block_trackers is not true)");
   if (r.searchShown?.area !== "nav-bar") problems.push(`oxidefox.search_bar did not put the search box in the toolbar (${JSON.stringify(r.searchShown)})`);
   else if (r.urlbar?.area === "nav-bar" && r.searchShown.position !== r.urlbar.position + 1) problems.push("the search box is not right of the address bar");

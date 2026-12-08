@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets } from "../src/hud/start-model.mjs";
-import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel } from "../src/hud/search-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -101,7 +101,7 @@ function row(r, s) {
     meta.className = "meta";
     const from = document.createElement("span");
     from.className = r.sources.length > 1 ? "from agree" : "from";
-    from.textContent = r.sources.map((id) => SOURCES.find((x) => x.id === id)?.label ?? id).join(" · ");
+    from.textContent = r.sources.map((id) => sourceLabel(id, document.documentElement.lang)).join(" · ");
     meta.append(from);
     if (r.meta) {
       const extra = document.createElement("span");
@@ -305,7 +305,7 @@ async function main() {
       box.checked = enabled.includes(source.id);
       const label = document.createElement("label");
       label.htmlFor = box.id;
-      label.textContent = source.label;
+      label.textContent = sourceLabel(source.id, lang);
       const state = document.createElement("button");
       state.type = "button";
       state.className = "state";

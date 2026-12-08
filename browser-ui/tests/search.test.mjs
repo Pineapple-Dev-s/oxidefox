@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel } from "../src/hud/search-model.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 
@@ -61,6 +61,10 @@ test("search: each JSON source is parsed, malformed items skipped", () => {
   assert.match(ghFr[0].meta, /^Rust · ★ 28\s000$/u);
   const soFr = parseSource("stackoverflow", { items: [{ title: "Q", link: "https://stackoverflow.com/q/2", answer_count: 1, score: 2, is_answered: false }] }, "fr-BE");
   assert.equal(soFr[0].meta, "1 réponse · 2 votes");
+  assert.equal(sourceLabel("wikipedia", "fr-FR"), "Wikipédia");
+  assert.equal(sourceLabel("wikipedia", "en"), "Wikipedia");
+  assert.equal(sourceLabel("github", "fr"), "GitHub");
+  assert.equal(sourceLabel("unknown", "fr"), "unknown");
   const hn = parseSource("hackernews", { hits: [{ title: "Show HN", url: "", objectID: "42", points: 1, num_comments: 0 }, { story_title: null }] });
   assert.equal(hn.length, 1);
   assert.equal(hn[0].url, "https://news.ycombinator.com/item?id=42");

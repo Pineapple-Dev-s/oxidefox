@@ -1,5 +1,616 @@
 # Autocritique d'OxideFox — 0.11.0
 
+**Revue après la 0.11 : 500 points, dont 109 faits** (cochés) et **391 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+
+Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
+
+| Domaine (revue 500) | Faits | Total |
+|---|---|---|
+| Moteur : préférences et politiques | 13 | 20 |
+| Moteur : script AutoConfig | 6 | 20 |
+| Mémoire | 0 | 20 |
+| Démarrage et performances | 1 | 20 |
+| Sécurité réseau et TLS | 5 | 20 |
+| Vie privée | 5 | 20 |
+| Bloqueur et anti-pistage | 1 | 20 |
+| Recherche OxideFox | 10 | 20 |
+| Page de démarrage | 0 | 20 |
+| Réglages | 4 | 20 |
+| HUD et outils m01–m15 | 6 | 20 |
+| Agents IA | 1 | 20 |
+| Interface Windows 11 (chrome du navigateur) | 2 | 20 |
+| Accessibilité | 8 | 20 |
+| Langues | 7 | 20 |
+| Profils, sauvegardes, import | 1 | 20 |
+| Téléchargements, PDF, fichiers | 0 | 20 |
+| Ligne de commande | 5 | 20 |
+| Démon et API | 1 | 20 |
+| Qualité du code Rust | 5 | 20 |
+| Qualité du code JavaScript | 7 | 20 |
+| Tests et CI | 11 | 20 |
+| Chaîne d'approvisionnement et publication | 0 | 20 |
+| Documentation | 7 | 20 |
+| Honnêteté, mesures et suivi | 3 | 20 |
+| **Total** | **109** | **500** |
+
+
+## Moteur : préférences et politiques
+
+- [x] **P01** Recherche visuelle (Google Lens dans le clic droit) coupée : elle envoie l'image à un service tiers — *préférence `browser.search.visualSearch.featureGate` + politique, audit Gecko en CI*
+- [x] **P02** Mise en cache quotidienne des métadonnées d'extensions auprès d'addons.mozilla.org coupée (liste des extensions envoyée) — *`extensions.getAddons.cache.enabled` coupée, test personalize.rs*
+- [x] **P03** Gestionnaire de profils de Firefox masqué : il crée des profils hors d'OxideFox, en concurrence avec `oxidefox users` — *`browser.profiles.enabled` coupée, test personalize.rs*
+- [x] **P04** Historique « sémantique » (modèle d'IA local téléchargé, mémoire) coupé en mode économe — *déjà coupé hors Nightly dans Gecko 162 (`firefox.js`), rien à ajouter*
+- [x] **P05** Politique `VisualSearchEnabled: false` en plus de la préférence (verrouillée) — *politique `VisualSearchEnabled` verrouillée, audit des politiques en CI*
+- [x] **P06** Test : la liste des politiques connues vient de la source de Gecko et non d'une liste écrite à la main — *test `policies_file_uses_only_known_policies…` + audit contre `Policies.sys.mjs`*
+- [x] **P07** Paranoïaque : WebGPU coupé (surface d'attaque du processus GPU) — *`dom.webgpu.enabled` coupé dans `paranoid_prefs()`, test*
+- [x] **P08** Audit des préférences étendu aux politiques : chaque politique de `policies.json` existe dans `Policies.sys.mjs` — *`scripts/gecko-prefs.py`, job CI « Gecko prefs and policies »*
+- [ ] **P09** Audit : signaler les préférences qu'OxideFox fixe à la valeur par défaut de Gecko (inutiles)
+- [ ] **P10** Audit : vérifier les préférences écrites par le CLI hors de `personalize.rs` (thème, langue)
+- [x] **P11** Version du moteur affichée par l'audit (version.txt extrait en CI) — *ligne « gecko-prefs: Gecko <version> » du job CI*
+- [x] **P12** Préférence `browser.urlbar.suggest.quickactions` : vérifier qu'elle n'est pas morte au prochain moteur — *préférence auditée à chaque CI contre la source de Gecko*
+- [ ] **P13** Liste des préférences « dynamiques » (préfixes) documentée dans le script d'audit
+- [ ] **P14** Garder `extensions.quarantinedDomains` (protection de Mozilla) explicitement documenté
+- [ ] **P15** `browser.backup.*` (sauvegarde de Firefox) : décider avec les sauvegardes d'OxideFox, éviter deux systèmes
+- [ ] **P16** `security.certerrors.mitm.priming` : documenter la connexion qu'il fait
+- [ ] **P17** Préférences de l'ancien moteur ESR 128/140 : les branches de repli du packager vérifiées par l'audit
+- [x] **P18** Politique `DisableRemoteImprovements` vérifiée dans le vrai navigateur (fait en CI) — *vérifiée dans le vrai navigateur par `browser-e2e.mjs` (NimbusRollouts refusé)*
+- [x] **P19** Préférences d'IA de Firefox 162 (`browser.ai.control.*`) : choisir et documenter une valeur — *`AIControls` : IA de Firefox bloquée par défaut, traduction gardée ; vérifié dans le vrai navigateur en CI*
+- [x] **P20** Politique `GenerativeAI` : décider (assistant d'OxideFox d'un côté, IA de Firefox de l'autre) — *même politique (`AIControls`, qui remplace `GenerativeAI`), documentée dans PRIVACY.md*
+
+## Moteur : script AutoConfig
+
+- [x] **E01** Le script vérifié par `node --check` dans les tests Rust (syntaxe JavaScript valide) — *`node --check` sur le script dans les tests de autoconfig.rs*
+- [ ] **E02** Le nombre de passes mémoire en arrière-plan affiché dans Réglages > Mémoire
+- [ ] **E03** Délai d'arrière-plan réglable depuis les Réglages (aujourd'hui about:config)
+- [x] **E04** Ne pas lancer la passe en arrière-plan pendant une lecture audio ou un appel — *passe sautée tant qu'un onglet joue du son (`oxidefox.memory.skipped_playing`), test autoconfig.rs*
+- [ ] **E05** Ne pas lancer de passe pendant un téléchargement actif (ralentissement disque)
+- [ ] **E06** Journal : chaque passe et sa raison dans `launch.log` (aujourd'hui des préférences invisibles)
+- [ ] **E07** Mesurer en CI le gain de la passe en arrière-plan sur 20 onglets
+- [x] **E08** Le script réécrit seulement s'il a changé (vérifié par un test) — *test « an unchanged script is not written again »*
+- [ ] **E09** Erreurs du script visibles dans `oxidefox doctor` (aujourd'hui la console du navigateur)
+- [x] **E10** Le bouton Firefox View retiré une seule fois : test dans le vrai navigateur — *`browser-e2e.mjs` vérifie que le bouton n'est plus dans la barre*
+- [ ] **E11** Barre de recherche : se souvenir de sa largeur
+- [ ] **E12** Script : refuser un fichier de réglages trop gros ou mal formé sans bloquer le démarrage
+- [x] **E13** Exceptions HTTPS : ignorer les doublons et les majuscules — *`want_hosts` : minuscules et doublons retirés, test config.rs*
+- [ ] **E14** Garde du presse-papiers : aussi pour les identifiants copiés depuis le menu de saisie automatique
+- [ ] **E15** Script : un seul minuteur pour toutes les passes (moins de réveils)
+- [ ] **E16** Tester le script avec un moteur sans CustomizableUI (repli silencieux)
+- [x] **E17** Documenter chaque préférence `oxidefox.*` dans docs/USAGE.md — *tableau des préférences `oxidefox.*` dans docs/USAGE.md*
+- [ ] **E18** Passe mémoire au moment où Windows signale une mémoire basse, sans décharger d'onglet
+- [ ] **E19** Passe mémoire après la fermeture de nombreux onglets d'un coup
+- [ ] **E20** Interrompre une passe si l'utilisateur revient pendant qu'elle tourne
+
+## Mémoire
+
+- [ ] **M01** Atteindre la mémoire de Chrome sur 20 onglets lourds sans décharger d'onglet
+- [ ] **M02** Mesurer la mémoire sous Windows en CI (aujourd'hui Linux seulement)
+- [ ] **M03** Mesurer la consommation d'uBlock seul (processus d'extension) et la publier
+- [ ] **M04** Comparer « Économe » et « Ultra-léger » sur la même machine dans le même passage
+- [ ] **M05** Publier la variance : trois passages, pas une seule mesure
+- [ ] **M06** Mode Ultra-léger : mesurer l'effet des animations réduites sur le processeur
+- [ ] **M07** Économiseur : ne pas précharger les polices système inutilisées
+- [ ] **M08** Cache d'images décodées : réduire l'expiration en mode économe, mesurer
+- [ ] **M09** Cache disque : taille réglable dans les Réglages
+- [ ] **M10** Onglets en veille (tab_sleep) : afficher la mémoire gagnée
+- [ ] **M11** Panneau mémoire : mémoire par site (processus Fission) dans le HUD
+- [ ] **M12** Alerte quand un onglet dépasse 1 Go
+- [ ] **M13** Bouton « Libérer la mémoire » dans le panneau latéral
+- [ ] **M14** Mesurer le coût du HUD lui-même (extension) et le réduire
+- [ ] **M15** Charger les outils m01–m15 à la demande (m11/m13 déjà) : les autres aussi
+- [ ] **M16** Profil : nettoyer les caches de démarrage obsolètes après une mise à jour du moteur
+- [ ] **M17** Historique : expiration plus courte en mode Ultra-léger
+- [ ] **M18** Session : limiter la taille de sessionstore.jsonlz4 (formulaires lourds)
+- [ ] **M19** Indiquer dans les Réglages la mémoire totale actuelle du navigateur
+- [ ] **M20** Comparaison honnête avec Brave réparée (aujourd'hui invalide : 10 processus comptés)
+
+## Démarrage et performances
+
+- [ ] **D01** Temps jusqu'à la première fenêtre mesuré sous Windows en CI
+- [ ] **D02** Démarrage à froid et à chaud distingués dans le banc
+- [ ] **D03** Lancement : ne pas vérifier l'intégrité complète (SHA-256) à chaque démarrage, seulement les tailles (fait), documenter le coût
+- [ ] **D04** Précompiler les feuilles de style de la page de démarrage (moins de travail au premier affichage)
+- [ ] **D05** Page de démarrage : afficher l'heure sans attendre les réglages
+- [ ] **D06** Page de recherche : afficher les résultats de chaque source dès qu'ils arrivent (fait) et mesurer le temps jusqu'au premier résultat
+- [ ] **D07** HUD : retarder le chargement des modules lourds après le premier affichage
+- [ ] **D08** Démon : démarrage mesuré (aujourd'hui inconnu)
+- [ ] **D09** Profil neuf : temps de compilation des listes d'uBlock affiché pendant l'attente
+- [x] **D10** Éviter d'écrire `user.js` quand rien n'a changé (moins d'écritures disque) — *`profile::build` n'écrit que les fichiers changés, test (date de user.js inchangée)*
+- [ ] **D11** Moins de fichiers lus au démarrage du lanceur — *en partie : Firefox ne reconstruit plus son registre d'extensions à chaque lancement (à mesurer)*
+- [ ] **D12** Benchmarks JavaScript (Speedometer) publiés à côté de Chrome
+- [ ] **D13** Mode Paranoïaque : mesurer le coût du JIT coupé sur un site réel
+- [ ] **D14** Sortie : temps de fermeture mesuré
+- [ ] **D15** Mises à jour : téléchargement en arrière-plan à faible priorité
+- [ ] **D16** Démarrage : pas de réseau avant la première fenêtre
+- [ ] **D17** Images de la page de démarrage en AVIF en plus du WebP
+- [ ] **D18** Polices : Segoe UI Variable chargée seulement sous Windows
+- [ ] **D19** Animations CSS des pages limitées à `transform`/`opacity`
+- [ ] **D20** Mesurer le processeur au repos sous Windows
+
+## Sécurité réseau et TLS
+
+- [ ] **S01** Strict : ECH obligatoire quand le site le propose, sans repli silencieux
+- [ ] **S02** DNS chiffré : second fournisseur de secours (si Quad9 est bloqué)
+- [ ] **S03** Avertir quand un proxy système intercepte HTTPS (certificat racine ajouté)
+- [ ] **S04** Lister les certificats racine ajoutés par l'utilisateur ou un antivirus dans `doctor`
+- [ ] **S05** HTTP/3 : documenter et mesurer
+- [ ] **S06** Avertissement avant d'ouvrir un `.exe`, `.msi`, `.bat`, `.ps1` téléchargé (vérifier sous Windows)
+- [x] **S07** Bloquer les téléchargements automatiques multiples sans geste de l'utilisateur — *`browser.download.enable_spam_prevention` (lue par nsExternalHelperAppService.cpp), test ; pas encore essayé à la main dans le navigateur*
+- [x] **S08** Paranoïaque : WebRTC coupé (fait), WebGPU coupé — *voir P07*
+- [ ] **S09** Vérifier la révocation CRLite dans le vrai navigateur (site révoqué de test)
+- [ ] **S10** Pages d'erreur TLS : expliquer en français la cause probable (antivirus, horloge)
+- [ ] **S11** Horloge du PC décalée : détecter et l'expliquer
+- [x] **S12** Strict : `network.lna.block_trackers` vérifié en CI (fait) — *vérifié dans le vrai navigateur par `browser-e2e.mjs`*
+- [ ] **S13** Pare-feu Windows : le démon n'ouvre aucun port vers l'extérieur (vérifié en CI)
+- [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen
+- [ ] **S15** Empreintes SHA-256 des archives vérifiées automatiquement par la mise à jour (déjà) et affichées dans les Réglages
+- [ ] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière)
+- [ ] **S17** Le démon refuse les requêtes sans en-tête Origin attendu (vérifier tous les points d'entrée)
+- [x] **S18** Limiter la taille des messages WebSocket du démon — *16 Mo par message et trames de contrôle ≤ 125 octets non fragmentées, tests ws.rs*
+- [ ] **S19** Audit des permissions de l'extension : retirer celles qui ne servent plus
+- [x] **S20** Content-Security-Policy des pages internes vérifiée par un test (pas de script en ligne) — *tests/pages.test.mjs (aucun script en ligne, CSP de chaque page)*
+
+## Vie privée
+
+- [ ] **V01** Page « Ce qu'OxideFox envoie » dans les Réglages, à partir de docs/PRIVACY.md
+- [ ] **V02** Effacer les données d'un site en un clic depuis la barre d'adresse
+- [ ] **V03** Conteneurs : un conteneur « Google » prêt à l'emploi pour isoler la connexion
+- [ ] **V04** Recherche OxideFox : aucune requête vers une source décochée (test)
+- [ ] **V05** Recherche OxideFox : pas de cookies ni de référent (vérifié en CI)
+- [ ] **V06** Paramètres de pistage retirés des liens copiés (déjà « Copier le lien propre ») : aussi pour les liens partagés
+- [ ] **V07** Bannières de cookies : refuser automatiquement (liste d'uBlock) vérifié sur 5 sites
+- [ ] **V08** Empreinte : tester OxideFox sur une page d'empreinte connue et publier le résultat
+- [ ] **V09** Historique : effacement automatique au-delà de N jours, réglable
+- [x] **V10** Navigation privée : rappeler qu'elle ne cache rien au réseau — *section « What pages can read » de docs/PRIVACY.md*
+- [ ] **V11** Géolocalisation : refusée par défaut en Paranoïaque (fait), demandée ailleurs
+- [ ] **V12** Notifications : refusées par défaut en Strict ?
+- [x] **V13** Presse-papiers : les pages ne lisent pas le presse-papiers sans geste — *règle de Gecko vérifiée dans `Clipboard.cpp` (geste + bouton Coller), documentée*
+- [x] **V14** Capteurs, batterie : API désactivées (vérifier) — *capteurs coupés en Strict (test) ; batterie réservée au navigateur par Gecko (`Navigator.webidl`)*
+- [ ] **V15** Polices locales limitées (Strict) vérifié sur une page de test
+- [ ] **V16** Référent : vérifier en CI qu'un lien inter-sites n'envoie que l'origine
+- [ ] **V17** Télémétrie : vérifier en CI qu'aucune connexion vers incoming.telemetry.mozilla.org n'a lieu
+- [ ] **V18** Liste des connexions au démarrage enregistrée en CI et comparée à PRIVACY.md
+- [x] **V19** Rollouts de Mozilla bloqués (fait, vérifié en CI) — *vérifié dans le vrai navigateur en CI*
+- [x] **V20** Sync de Firefox : expliquer ce qui est chiffré — *section « Firefox Sync, when you turn it on » de docs/PRIVACY.md*
+
+## Bloqueur et anti-pistage
+
+- [ ] **B01** Bouclier par site : afficher le nombre de requêtes bloquées
+- [ ] **B02** Liste française d'uBlock activée selon la langue (fait) : aussi les autres langues livrées
+- [ ] **B03** Mises à jour des listes : fréquence documentée
+- [ ] **B04** Bloqueur : désactiver pour un site depuis le HUD en un clic
+- [ ] **B05** Anti-pistage strict : liste des exceptions de Mozilla vide (fait), vérifié en CI
+- [ ] **B06** Mesurer en CI 5 serveurs publicitaires (fait) : élargir à 20
+- [ ] **B07** Bloqueur sans uBlock (si l'utilisateur le retire) : avertir
+- [ ] **B08** Bannières de cookies : mesurer
+- [ ] **B09** Pistage par rebond : protection active vérifiée
+- [ ] **B10** Paramètres de requête retirés : liste vérifiée sur 10 liens réels
+- [ ] **B11** Filtres personnels exportables avec les réglages
+- [x] **B12** uBlock : version affichée dans les Réglages — *ligne « À propos » des Réglages (`aboutLine`), test settings*
+- [ ] **B13** uBlock mis à jour même si le moteur ne l'est pas
+- [ ] **B14** Page bloquée : explication en français
+- [ ] **B15** Bloquer les mineurs de cryptomonnaie (liste) vérifié
+- [ ] **B16** Empreinte : scripts de fingerprinting bloqués vérifiés
+- [ ] **B17** Widgets sociaux remplacés par un bouton (SmartBlock) vérifié
+- [ ] **B18** Rapport mensuel local « bloqué ce mois-ci » sans envoi
+- [ ] **B19** Exceptions du bloqueur listées dans les Réglages
+- [ ] **B20** Mode développeur : bloqueur coupé sur localhost
+
+## Recherche OxideFox
+
+- [x] **R01** Un raccourci `!gh`, `!w`… tapé dans la page de recherche ouvre directement ce moteur — *`bangUrl`, test search*
+- [x] **R02** Navigation au clavier dans les résultats (j/k ou flèches, Entrée) — *`stepFocus`, test search*
+- [ ] **R03** Retour arrière : la recherche précédente revient (historique de la page)
+- [x] **R04** Opérateur `site:` appliqué à toutes les sources — *`parseOperators`/`applyOperators`, test search*
+- [x] **R05** Cliquer sur une source en échec la relance — *une source en échec se relance d'un clic*
+- [x] **R06** Touches 1 à 6 pour changer de filtre — *`filterForKey`, test search*
+- [x] **R07** Filtre gardé dans l'adresse (`&f=code`), partageable — *`filterFromParam` (`&f=`), test search*
+- [ ] **R08** Copier les résultats en Markdown (liens) pour un ticket ou une note
+- [x] **R09** Opérateur `-mot` (exclure un mot) appliqué aux résultats fusionnés — *`applyOperators`, test search*
+- [ ] **R10** Opérateur `"phrase exacte"` respecté par le filtrage
+- [x] **R11** Source MDN dans la langue de l'interface — *MDN avec `locale=fr` en français*
+- [ ] **R12** Source docs.rs pour les crates Rust
+- [ ] **R13** Source crates.io
+- [ ] **R14** Source PyPI
+- [x] **R15** Source Wikipédia : extraits sans balises — *`plainText`, test search*
+- [ ] **R16** Résultats d'images (sans pistage) : étudier une source sans clé
+- [ ] **R17** Actualités : étudier une source sans clé ni pistage
+- [ ] **R18** Recherche dans les favoris et l'historique : scores affichés
+- [ ] **R19** Délai par source réglable
+- [x] **R20** Page de recherche : thème clair vérifié en capture (fait localement) — *capture locale du thème clair*
+
+## Page de démarrage
+
+- [ ] **H01** Couleurs codées en dur restantes (`color-mix`) remplacées par les jetons Windows 11
+- [ ] **H02** Raccourcis : glisser-déposer au clavier (déjà) annoncé au lecteur d'écran
+- [ ] **H03** Fond : photo du jour hors ligne (pas de requête)
+- [ ] **H04** Météo locale sans pistage : étudier
+- [ ] **H05** Recherche : suggestion des `!bangs` pendant la saisie
+- [ ] **H06** Raccourci `!all` mis en avant dans l'astuce du jour
+- [ ] **H07** Lien vers la Recherche OxideFox à côté du champ
+- [ ] **H08** Liste des onglets récemment fermés : aussi ceux d'autres fenêtres
+- [ ] **H09** Notes rapides sur la page de démarrage (stockage local)
+- [ ] **H10** Horloge : format 12/24 h selon la langue (déjà) réglable
+- [ ] **H11** Densité compacte pour petits écrans
+- [ ] **H12** Disposition exportable (fait) : aussi importable depuis un fichier glissé
+- [ ] **H13** Raccourcis : icônes des sites sans requête au site (lettre)
+- [ ] **H14** Page de démarrage : temps d'affichage mesuré en CI
+- [ ] **H15** Mode « focus » sans raccourcis
+- [ ] **H16** Lien « Ce qui est nouveau » discret après une mise à jour
+- [ ] **H17** Message d'espace disque faible (fait) : aussi mémoire basse
+- [ ] **H18** Le bouton de personnalisation : libellé accessible vérifié
+- [ ] **H19** Astuces : rotation sans répétition
+- [ ] **H20** Version claire et sombre capturées en CI
+
+## Réglages
+
+- [ ] **G01** Recherche dans les réglages : tolérer les fautes de frappe
+- [ ] **G02** Chaque réglage : lien vers sa ligne dans l'aide
+- [ ] **G03** Réglages modifiés : badge « modifié » et bouton « par défaut » par ligne
+- [x] **G04** Ultra-léger : libellé clair (fait) — *libellé « Ultra-léger » dans les Réglages*
+- [x] **G05** Barre de recherche séparée : s'applique sans redémarrage (fait par le script moteur) — *vérifié dans le vrai navigateur en CI (barre posée puis retirée)*
+- [x] **G06** Afficher la version du moteur et d'uBlock dans Système — *`aboutLine` : version de Gecko et d'uBlock, test settings*
+- [ ] **G07** Réglages exportés : chiffrés en option
+- [ ] **G08** Réglages : historique des changements (journal d'audit) consultable
+- [ ] **G09** Réglages : annuler le dernier changement
+- [ ] **G10** Réglages : mode « débutant » qui masque les options avancées
+- [ ] **G11** Protection : expliquer chaque niveau avec un tableau comparatif
+- [ ] **G12** Réglages : raccourci clavier pour ouvrir (Alt+,)
+- [ ] **G13** Réglages : chaque section a une ancre partageable
+- [x] **G14** Réglages hors ligne : message clair quand le lanceur ne répond pas (fait) — *message hors ligne des Réglages*
+- [ ] **G15** Réglages : avertir avant un redémarrage si des téléchargements sont en cours
+- [ ] **G16** Réglages : valider les couleurs d'accent (contraste) avant d'appliquer
+- [ ] **G17** Thème : suivre le thème de Windows automatiquement
+- [ ] **G18** Mica : libellé et effet vérifiés sur Windows 11
+- [ ] **G19** Réglages : capture en CI en français et en anglais
+- [ ] **G20** Réglages : tableau des raccourcis imprimable
+
+## HUD et outils m01–m15
+
+- [x] **U01** Couleurs du panneau HUD alignées sur Windows 11 (fait) — *jetons Windows 11 du panneau HUD*
+- [x] **U02** Échappements inutiles dans les textes de l'aide nettoyés — *lint ESLint `no-useless-escape` propre*
+- [x] **U03** Expression régulière de m01 simplifiée (échappement inutile) — *lint ESLint propre*
+- [x] **U04** m10 : caractères invisibles détectés sans classe de caractères trompeuse — *lint ESLint `no-misleading-character-class` propre*
+- [x] **U05** m12 : espaces ASCII sans caractères de contrôle dans l'expression — *lint ESLint `no-control-regex` propre*
+- [x] **U06** Variables inutilisées retirées (local-search, start-model) — *lint ESLint `no-unused-vars` propre*
+- [ ] **U07** Barre de commandes : recherche floue sur les noms français et anglais
+- [ ] **U08** Barre de commandes : derniers outils utilisés en tête
+- [ ] **U09** m01 : copier un élément en composant Svelte
+- [ ] **U10** m03 : comparaison de mise en page entre deux largeurs
+- [ ] **U11** m05 : export des mesures en CSV
+- [ ] **U12** m07 : contraste APCA en plus de WCAG 2
+- [ ] **U13** m09 : synchronisation des invites par fichier
+- [ ] **U14** m11 : actions personnalisées (script utilisateur)
+- [ ] **U15** m13 : capture d'écran annotée
+- [ ] **U16** m14 : réseau, filtre par domaine tiers
+- [ ] **U17** m15 : onglets verticaux, groupes colorés
+- [ ] **U18** Chaque outil : test dans le vrai navigateur
+- [ ] **U19** Aide : chaque outil a une capture
+- [ ] **U20** HUD : thème clair capturé en CI
+
+## Agents IA
+
+- [ ] **A01** Journal des actions de l'agent exportable
+- [ ] **A02** Agent : limite d'actions réglable par site
+- [ ] **A03** Agent : mode lecture seule
+- [ ] **A04** Agent : refuser les pages de paiement par défaut (déjà confirmation) documenté
+- [ ] **A05** Agent : détection d'injection d'invite testée sur 10 pages piégées
+- [ ] **A06** Assistant : choix du modèle local (Ollama) vérifié
+- [ ] **A07** Assistant : historique des conversations local, effaçable
+- [ ] **A08** Assistant : résumé de la page sans envoyer les formulaires
+- [ ] **A09** Assistant : coût estimé avant l'envoi
+- [ ] **A10** Agent : bouton « tout arrêter » visible pendant l'action
+- [ ] **A11** Agent : capture de l'état avant/après chaque clic
+- [ ] **A12** Agent : quotas journaliers
+- [ ] **A13** Agent : liste blanche de sites
+- [ ] **A14** Agent : refus après trois tentatives (fait) réglable
+- [ ] **A15** Agent : notifications Windows natives
+- [x] **A16** Agent : vérifié sous Windows dans le vrai navigateur (fait en CI) — *job CI « Real browser · windows-x64 »*
+- [ ] **A17** Assistant : clé chiffrée DPAPI vérifiée sur un vrai Windows
+- [ ] **A18** Assistant : appel réel à un fournisseur vérifié
+- [ ] **A19** Agent : protocole documenté pour Claude Code et Codex
+- [ ] **A20** Agent : exemple Python et Node à jour
+
+## Interface Windows 11 (chrome du navigateur)
+
+- [ ] **W01** Couleurs codées en dur restantes de la page d'accueil (`#fafafa !important`) remplacées — *écarté : ce sont les échantillons des thèmes de la page d'accueil, leurs couleurs sont fixes par nature*
+- [x] **W02** Couleur orange codée en dur du panneau latéral (`#ff8a4c`) remplacée par un jeton — *couleur remplacée par `var(--ox-red)`, test de contraste*
+- [ ] **W03** Mica réel vérifié sur Windows 11
+- [ ] **W04** Coins arrondis de la fenêtre sous Windows 11 vérifiés
+- [ ] **W05** Barre de titre : boutons Windows natifs (vérifier l'alignement)
+- [ ] **W06** Mode contraste élevé : capture et vérification
+- [ ] **W07** Mise à l'échelle 125 %, 150 %, 200 % vérifiée
+- [ ] **W08** Menus contextuels : style Windows 11 (coins, ombre)
+- [ ] **W09** Infobulles : style Windows 11
+- [ ] **W10** Barre d'adresse : soulignement d'accent vérifié au clavier
+- [ ] **W11** Onglets verticaux : survol et réduction vérifiés
+- [ ] **W12** Thème clair du cadre capturé en CI
+- [ ] **W13** Icônes de la barre d'outils : épaisseur Fluent
+- [x] **W14** Animations du cadre limitées en mode Ultra-léger (fait) — *animations réduites en Ultra-léger*
+- [ ] **W15** Panneau des téléchargements : style Windows 11
+- [ ] **W16** Page about:preferences : jetons appliqués
+- [ ] **W17** Couleur d'accent de Windows suivie automatiquement
+- [ ] **W18** Mode compact vérifié
+- [ ] **W19** Écran tactile : cibles de 40 px en densité tactile
+- [ ] **W20** Capture du cadre dans le README régénérée par la CI
+
+## Accessibilité
+
+- [x] **X01** Page de recherche : navigation clavier dans les résultats (voir R02) — *`stepFocus` (j/k, flèches), test search*
+- [x] **X02** Page de recherche : annonce du nombre de résultats (fait : rôle status) — *zone `role="status"` du résumé*
+- [ ] **X03** NVDA : vérification réelle de la page de recherche
+- [ ] **X04** NVDA : vérification réelle des réglages
+- [x] **X05** Contraste des textes discrets vérifié (4,5:1) en clair et en sombre — *tests/contrast.test.mjs (4,5:1, clair et sombre)*
+- [ ] **X06** Taille du texte 200 % sans perte de contenu
+- [ ] **X07** Ordre de tabulation logique sur chaque page (test)
+- [ ] **X08** Raccourcis clavier : aucun conflit avec les lecteurs d'écran
+- [ ] **X09** Focus visible partout (fait), aussi dans le HUD
+- [x] **X10** Animations réduites respectées par toutes les pages (test) — *règle globale de tokens.css + tests/pages.test.mjs*
+- [x] **X11** Libellés des boutons icônes vérifiés par l'audit CI (fait) — *audit des boutons icônes dans tests/pages.test.mjs*
+- [x] **X12** Filtres de la recherche : rôle tab avec flèches gauche/droite — *`role="tablist"`, flèches gauche/droite, Début/Fin*
+- [ ] **X13** Panneau latéral : titres hiérarchiques corrects
+- [x] **X14** Images décoratives avec alt vide (audit) — *audit `alt` dans tests/pages.test.mjs*
+- [x] **X15** Langue de chaque page déclarée (fait) — *audit `lang` dans tests/pages.test.mjs*
+- [ ] **X16** Formulaires : erreurs annoncées
+- [ ] **X17** Zoom 400 % sur la page de démarrage
+- [ ] **X18** Daltonisme : états non signalés que par la couleur (sources de la recherche)
+- [ ] **X19** Lecteur d'écran : l'agent annonce ses actions
+- [ ] **X20** Guide d'accessibilité dans la documentation
+
+## Langues
+
+- [ ] **L01** Allemand, espagnol, italien : interface du HUD traduite (aujourd'hui français et anglais)
+- [ ] **L02** Page de recherche : traduite dans les 8 langues des modules
+- [x] **L03** Dates et nombres au format de la langue partout (vérifier la recherche : « 1,985 » en français) — *nombres au format français (espace fine), test search avec fr-CA*
+- [ ] **L04** Aide : versions françaises des captures
+- [ ] **L05** Messages du CLI en français selon la langue du système
+- [ ] **L06** Messages d'erreur du lanceur en français
+- [ ] **L07** Test : aucune chaîne anglaise dans l'interface française — *en partie : chaque texte fixe du panneau latéral a sa traduction (test), pas encore toute l'interface*
+- [ ] **L08** Traductions relues par un locuteur natif
+- [x] **L09** Pluriels corrects (1 résultat / 2 résultats) — *pluriels de la recherche et du panneau latéral (« 1 onglet », « 1 favori »), tests*
+- [x] **L10** Noms des sources traduits quand il le faut (Wikipédia) — *« Wikipédia » en français (`sourceLabel`), test*
+- [ ] **L11** Clavier AZERTY : raccourcis accessibles (Alt+K, /)
+- [ ] **L12** Documentation française complète (GUIDE.fr.md) à jour avec la 0.11
+- [ ] **L13** Notes de version en français à jour
+- [x] **L14** Langue de l'assistant IA suit l'interface — *le panneau latéral passe la langue de l'interface à l'assistant*
+- [ ] **L15** Correcteur orthographique français installé par défaut
+- [x] **L16** Page de démarrage : salutation selon l'heure locale (fait) — *salutation selon l'heure*
+- [ ] **L17** Traduction de pages : français par défaut
+- [ ] **L18** Langue du moteur et du HUD alignées automatiquement
+- [x] **L19** Codes de langue régionaux (fr-CA, fr-BE) — *fr-CA, fr-BE, fr-CH traités comme le français, tests*
+- [x] **L20** Chaînes de la page de recherche testées dans les deux langues (fait) — *tests/search.test.mjs (deux langues)*
+
+## Profils, sauvegardes, import
+
+- [ ] **F01** Sauvegardes chiffrées (mot de passe)
+- [ ] **F02** Sauvegarde vers OneDrive automatique (dossier)
+- [ ] **F03** Import depuis Brave et Opera
+- [ ] **F04** Import des mots de passe Chrome vérifié sur Windows
+- [ ] **F05** Profils : couleur par profil dans la barre des tâches
+- [ ] **F06** Profils : supprimer un profil depuis les Réglages
+- [ ] **F07** Sauvegarde avant chaque mise à jour du moteur
+- [ ] **F08** Restauration testée dans le vrai navigateur en CI
+- [ ] **F09** Sauvegardes : rotation configurable (nombre gardé)
+- [ ] **F10** Export complet : taille estimée avant
+- [ ] **F11** Import : rapport de ce qui a été importé
+- [ ] **F12** Profil invité : vérifié vide à la fermeture
+- [ ] **F13** Profils : raccourci bureau par profil vérifié sous Windows
+- [ ] **F14** Sauvegardes : vérifier l'intégrité automatiquement chaque semaine
+- [ ] **F15** Restaurer seulement les mots de passe
+- [x] **F16** Gestionnaire de profils de Firefox masqué pour éviter la confusion (voir P03) — *voir P03*
+- [ ] **F17** Profils : verrou si un profil est déjà ouvert, message clair
+- [ ] **F18** Migration depuis Firefox : extensions proposées
+- [ ] **F19** Synchronisation par fichier : conflits expliqués
+- [ ] **F20** Sauvegardes : documentation avec captures
+
+## Téléchargements, PDF, fichiers
+
+- [ ] **T01** Téléchargements : dossier par type (option)
+- [ ] **T02** PDF : signature vérifiée
+- [ ] **T03** PDF : formulaires remplis gardés
+- [ ] **T04** Fichiers dangereux : explication en français
+- [ ] **T05** Téléchargements : reprise après coupure vérifiée
+- [ ] **T06** Téléchargements récents sur la page de démarrage (fait) : ouvrir le dossier au clavier
+- [ ] **T07** Limite de téléchargements simultanés (fait) documentée
+- [ ] **T08** PDF : mode sombre
+- [ ] **T09** PDF : recherche dans plusieurs PDF ouverts
+- [ ] **T10** Téléchargements : somme SHA-256 affichée pour les exécutables
+- [ ] **T11** Glisser un fichier dans OxideFox : ouvert en lecture seule
+- [ ] **T12** Fichiers locaux : liens file:// limités (fait) documenté
+- [ ] **T13** Téléchargements : notification Windows à la fin
+- [ ] **T14** Images : enregistrer en PNG/JPEG au choix
+- [ ] **T15** Capture d'écran : dossier choisi
+- [ ] **T16** Téléchargements : historique effaçable par type
+- [ ] **T17** PDF : impression vérifiée
+- [ ] **T18** Téléchargements : temps restant fiable
+- [ ] **T19** Fichiers : association `.html` et `.pdf` vérifiée sous Windows
+- [ ] **T20** Téléchargements : mode « toujours demander où enregistrer »
+
+## Ligne de commande
+
+- [x] **C01** `oxidefox search "mots"` ouvre la Recherche OxideFox (aujourd'hui des onglets) — *`oxidefox search … !all` ouvre la page OxideFox Search (`--tabs` garde les onglets), tests Rust et JS*
+- [ ] **C02** Complétion PowerShell vérifiée
+- [x] **C03** `oxidefox doctor --json` pour les scripts — *`oxidefox doctor --json`*
+- [ ] **C04** `oxidefox memory` : comparaison avec la mesure précédente
+- [ ] **C05** Codes de sortie documentés pour chaque commande (fait) testés
+- [x] **C06** `oxidefox config set` : suggestion si la clé est mal orthographiée — *« did you mean 'memory'? », tests config.rs et tests/cli_help.rs*
+- [ ] **C07** `oxidefox logs --follow`
+- [ ] **C08** `oxidefox prefs-audit` : lancer l'audit des préférences localement
+- [ ] **C09** Aide en français
+- [ ] **C10** `oxidefox update --channel`
+- [x] **C11** Couleurs dans le terminal désactivables (NO_COLOR) — *`NO_COLOR` respecté (term.rs)*
+- [ ] **C12** `oxidefox open <url> --profile`
+- [ ] **C13** `oxidefox tabs` : lister les onglets ouverts
+- [ ] **C14** `oxidefox bookmarks export`
+- [ ] **C15** `oxidefox backup list --json`
+- [ ] **C16** Messages d'erreur avec la commande à taper ensuite
+- [x] **C17** `oxidefox version --json` — *`oxidefox version --json`*
+- [ ] **C18** Complétion bash vérifiée en CI
+- [ ] **C19** `oxidefox config diff` : sortie colorée
+- [ ] **C20** Pages de manuel (man) générées
+
+## Démon et API
+
+- [ ] **N01** Limite de débit par client
+- [ ] **N02** Taille maximale des requêtes HTTP documentée
+- [ ] **N03** OpenRPC : exemples pour chaque méthode
+- [ ] **N04** Événements WebSocket : reprise après coupure
+- [ ] **N05** Jeton du démon : rotation
+- [ ] **N06** API : versionnement des méthodes
+- [ ] **N07** Démon : arrêt propre vérifié
+- [ ] **N08** Démon : journal des requêtes refusées
+- [ ] **N09** Client Python publié
+- [ ] **N10** Client Node publié
+- [ ] **N11** Démon : métriques mémoire exposées
+- [ ] **N12** Démon : test de charge
+- [ ] **N13** API : erreurs avec codes stables documentés
+- [ ] **N14** Démon : écoute IPv6 loopback
+- [ ] **N15** API : méthode pour la Recherche OxideFox (agents)
+- [ ] **N16** Démon : redémarrage automatique s'il plante
+- [ ] **N17** API : pagination des listes longues
+- [ ] **N18** Démon : temps de réponse mesuré en CI
+- [ ] **N19** API : schéma JSON validé en CI
+- [x] **N20** Démon : fuzzing du parseur JSON — *test `fuzz_the_parser_never_panics_on_garbage` (oxidefox-protocol)*
+
+## Qualité du code Rust
+
+- [x] **Q01** Import inutilisé retiré de package-browser.py — *pyflakes propre en CI*
+- [ ] **Q02** `unwrap()` hors tests remplacés par des erreurs explicites (audit)
+- [ ] **Q03** Clippy pedantic : passer une première fois
+- [ ] **Q04** Fonctions de plus de 150 lignes découpées (personalize.rs)
+- [ ] **Q05** Modules documentés (`//!`) partout
+- [ ] **Q06** Tests de propriétés sur le parseur JSON
+- [ ] **Q07** MSRV vérifiée en CI (1.70)
+- [ ] **Q08** Compilation sans avertissement sur macOS vérifiée
+- [ ] **Q09** Temps de compilation mesuré
+- [ ] **Q10** Code mort détecté (cargo-udeps impossible hors ligne : manuel)
+- [ ] **Q11** Erreurs : types dédiés plutôt que String
+- [ ] **Q12** Journalisation : niveaux cohérents
+- [ ] **Q13** Chemins Windows longs (\\?\) gérés
+- [ ] **Q14** Encodage des chemins non UTF-8 géré
+- [x] **Q15** Tests sous Windows : tous ceux de Linux passent (fait en CI) — *job CI « Windows (Rust tests…) »*
+- [ ] **Q16** Couverture Rust publiée (informative) : objectif fixé
+- [x] **Q17** `unsafe` : aucun, vérifié par un test — *`forbid(unsafe_code)` (protocole, démon), `deny` ailleurs, `allow` fonction par fonction pour Win32 : le compilateur vérifie*
+- [x] **Q18** Dépendances : zéro (fait), vérifié en CI — *aucune dépendance externe dans Cargo.lock, construction `--offline` en CI*
+- [x] **Q19** Formatage vérifié (fait) — *`cargo fmt --check` dans verify.sh*
+- [ ] **Q20** Doc-tests exécutés
+
+## Qualité du code JavaScript
+
+- [x] **J01** Lint ESLint recommandé passé sur tout browser-ui et les scripts — *job CI « Lint (ESLint…) »*
+- [x] **J02** Expression régulière de test avec espaces comptés — *lint ESLint propre*
+- [x] **J03** Variable inutilisée retirée de check-slot-boundaries.mjs — *lint ESLint propre*
+- [ ] **J04** Types JSDoc vérifiés par TypeScript (checkJs) sur les modèles
+- [ ] **J05** Fonctions de plus de 100 lignes découpées (start.mjs, settings.mjs)
+- [ ] **J06** Modules sans effet de bord au chargement
+- [x] **J07** Gestion d'erreurs : jamais de `catch {}` muet sur une action utilisateur — *erreurs des sources affichées (bouton Réessayer)*
+- [ ] **J08** Code dupliqué entre start.mjs et search.mjs (réglages gérés) factorisé
+- [ ] **J09** Tests des pages avec un DOM simulé
+- [ ] **J10** Taille du HUD mesurée et limitée en CI
+- [x] **J11** Pas de `innerHTML` (fait, vérifié par lint-js) — *`scripts/lint-js.mjs`*
+- [ ] **J12** Messages entre HUD et pages typés (protocol.mjs) testés
+- [ ] **J13** Couverture JS publiée : objectif fixé
+- [ ] **J14** Chaînes de l'interface hors du code (fait pour la plupart)
+- [x] **J15** Pas de dépendance npm (fait), vérifié — *aucun package.json dans le dépôt*
+- [ ] **J16** Modules chargés à la demande quand possible
+- [ ] **J17** Noms de fichiers cohérents (-model.mjs)
+- [ ] **J18** Formatage automatique vérifié (Prettier ou équivalent)
+- [x] **J19** Imports inutilisés détectés en CI — *ESLint `no-unused-vars` en CI*
+- [ ] **J20** Scripts de CI (browser-e2e.mjs) découpés en modules
+
+## Tests et CI
+
+- [x] **K01** Permissions minimales du workflow CI (lecture seule par défaut) — *`permissions: contents: read` par défaut*
+- [x] **K02** Actions GitHub épinglées par empreinte de commit (chaîne d'approvisionnement) — *actions épinglées par SHA dans les 4 workflows*
+- [x] **K03** Dependabot pour les actions GitHub — *.github/dependabot.yml*
+- [x] **K04** `persist-credentials: false` sur les extractions qui ne poussent rien — *`persist-credentials: false` partout*
+- [x] **K05** Versions des actions unifiées (checkout v5, setup-node v5) — *checkout v5, setup-node v5*
+- [x] **K06** Audit des préférences Gecko en CI (fait) — *job CI « Gecko prefs and policies »*
+- [x] **K07** Lint ESLint en CI sans dépendance installée dans le dépôt — *ESLint installé à la volée en CI, rien dans le dépôt*
+- [ ] **K08** Tests du navigateur réel sous macOS
+- [ ] **K09** Tests du navigateur réel sous Windows ARM64
+- [ ] **K10** CI : durée totale réduite (cache du moteur)
+- [x] **K11** CI : rapport de résultats lisible en un coup d'œil (résumé) — *étape « Summary » du job Verify (tolère une recherche vide)*
+- [ ] **K12** Tests de régression visuelle (comparaison de captures)
+- [ ] **K13** Tests de mise à jour réelle d'une version à la suivante
+- [ ] **K14** Tests d'installation par winget/scoop/choco
+- [x] **K15** Lint Python (pyflakes) en CI — *pyflakes dans le job Lint*
+- [x] **K16** ShellCheck en CI — *ShellCheck dans le job Lint*
+- [x] **K17** Vérification des liens de la documentation en CI — *tests/docs.test.mjs (liens relatifs et ancres)*
+- [ ] **K18** Tests instables détectés (relance automatique comptée)
+- [ ] **K19** CI hebdomadaire contre le moteur bêta
+- [ ] **K20** Matrice CI : Ubuntu LTS et la dernière
+
+## Chaîne d'approvisionnement et publication
+
+- [ ] **Z01** Archives signées (certificat de code)
+- [ ] **Z02** Attestation de provenance (SLSA) des archives
+- [ ] **Z03** SBOM publié avec chaque version
+- [ ] **Z04** Empreintes publiées (fait) aussi dans les notes de version
+- [ ] **Z05** Construction reproductible du lanceur
+- [ ] **Z06** Moteur : vérifier la signature de Mozilla de l'archive téléchargée
+- [ ] **Z07** uBlock : vérifier sa signature (fait par Gecko) documenté
+- [ ] **Z08** Paquets winget/scoop/choco soumis aux dépôts officiels
+- [ ] **Z09** Notes de version générées depuis le CHANGELOG
+- [ ] **Z10** Version bêta séparée
+- [ ] **Z11** Retour à la version précédente (fait) testé en CI
+- [ ] **Z12** Taille des archives réduite (moteur allégé : mesurer)
+- [ ] **Z13** Archives ARM64 Windows
+- [ ] **Z14** Installateur MSI
+- [ ] **Z15** Mises à jour delta
+- [ ] **Z16** Clé de publication documentée
+- [ ] **Z17** Politique de sécurité : délai de correction annoncé
+- [ ] **Z18** Avis de sécurité GitHub activés
+- [ ] **Z19** Dépendances du moteur listées (Gecko, uBlock) avec versions
+- [ ] **Z20** Notes de version : section « vérifié / non vérifié »
+
+## Documentation
+
+- [x] **O01** Vérification automatique des liens relatifs de la documentation — *tests/docs.test.mjs*
+- [x] **O02** Liens cassés corrigés — *tests/docs.test.mjs passe (aucun lien relatif cassé)*
+- [ ] **O03** ARCHITECTURE.md : schéma des processus à jour
+- [x] **O04** USAGE.md : préférences `oxidefox.*` documentées — *docs/USAGE.md*
+- [ ] **O05** README : mesures à jour avec la dernière CI
+- [ ] **O06** GUIDE.fr.md : Recherche OxideFox décrite
+- [ ] **O07** SECURITY.md : modèle de menace à jour avec la 0.11 — *en partie : lignes « téléchargements » et « capteurs » ajoutées au modèle de menace*
+- [x] **O08** PRIVACY.md : connexions de la Recherche OxideFox (fait) — *docs/PRIVACY.md*
+- [x] **O09** CONTRIBUTING : comment lancer l'audit des préférences — *section « A Gecko preference or enterprise policy » de CONTRIBUTING.md*
+- [x] **O10** FAQ : « Pourquoi Gecko et pas Chromium ? » — *README et GUIDE.fr : « Why Gecko, and not Chromium or Servo? »*
+- [x] **O11** FAQ : « Pourquoi pas Servo ? » — *même section*
+- [ ] **O12** Documentation des `!bangs` complète (36)
+- [ ] **O13** Captures de la documentation régénérées
+- [ ] **O14** Glossaire (HUD, slot, Fission…)
+- [ ] **O15** Docs : temps de lecture et sommaire
+- [ ] **O16** Docs : page « Dépannage Windows »
+- [ ] **O17** Docs : page « Mesures » avec méthode
+- [ ] **O18** Docs : exemples d'API testés
+- [ ] **O19** Docs : version anglaise du guide
+- [ ] **O20** Docs : orthographe française vérifiée
+
+## Honnêteté, mesures et suivi
+
+- [ ] **Y01** Autocritique : chaque point coché renvoie à sa preuve (test, CI)
+- [x] **Y02** Autocritique : points cochés à tort recherchés automatiquement (audit des préférences : fait) — *audit des préférences et des politiques en CI*
+- [ ] **Y03** Mesures mémoire : intervalle de confiance publié
+- [ ] **Y04** Comparaison avec Chrome : mêmes sites, même machine (fait), répétée
+- [x] **Y05** Liste « non vérifié » dans chaque rapport (fait) — *chaque rapport liste ce qui n'est pas vérifié*
+- [ ] **Y06** README : aucune promesse non mesurée
+- [ ] **Y07** Suivi des régressions mémoire entre versions
+- [ ] **Y08** Tableau de bord CI public
+- [ ] **Y09** Revue externe du code de sécurité
+- [x] **Y10** Retours des utilisateurs : modèle d'issue « régression » — *formulaire .github/ISSUE_TEMPLATE/regression.yml*
+- [ ] **Y11** Feuille de route publique
+- [ ] **Y12** Points ouverts classés par priorité
+- [ ] **Y13** Chaque version : durée de vérification annoncée
+- [ ] **Y14** Bugs connus listés dans les notes
+- [ ] **Y15** Audit d'accessibilité externe
+- [ ] **Y16** Statistiques de plantage locales (sans envoi)
+- [ ] **Y17** Temps de réponse aux issues
+- [ ] **Y18** Mesures publiées avec la commande pour les reproduire
+- [ ] **Y19** Honnêteté : « Mica réel non vérifié » rappelé
+- [ ] **Y20** Autocritique : nouvelle revue à chaque version majeure
+
+# Revue 0.9 et précédentes
+
 Revue critique de tout le navigateur, point par point. **Revue 0.9 : 527 points, dont 446 faits** (cochés) et **81 encore ouverts**. S'y ajoutent les **282 points faits des revues précédentes** (0.6 et 0.7), listés à la fin : en tout **809 points, dont 728 faits**.
 
 Un point n'est coché que s'il est réellement en place dans le code et vérifié (tests, CI ou essai dans le vrai moteur). Quand un point a été étudié et écarté après mesure, la raison est donnée dans le CHANGELOG. Les points ouverts forment la feuille de route : beaucoup demandent une vraie machine Windows, un certificat de signature, un serveur, ou des semaines de travail sur le moteur Gecko, et il serait malhonnête de les présenter comme faits.

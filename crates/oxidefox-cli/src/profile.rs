@@ -421,6 +421,7 @@ mod tests {
     /// Policy names Firefox knows (Mozilla's policy-templates). A typo would
     /// be ignored by Firefox without any error, so the file is checked here.
     const KNOWN_POLICIES: &[&str] = &[
+        "AIControls",
         "CaptivePortal",
         "DNSOverHTTPS",
         "DisableAppUpdate",

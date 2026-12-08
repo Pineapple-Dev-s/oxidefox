@@ -84,29 +84,65 @@ function sharing(tab) {
 export function sleepCandidates(tabs, { now, minutes, exceptions = [] }) {
   if (!(minutes > 0)) return [];
   const before = now - minutes * 60 * 1000;
-  const keep = (url) => {
-    let host = "";
-    try {
-      host = new URL(String(url)).hostname.toLowerCase();
-    } catch {
-      return false;
-    }
-    return exceptions.some((e) => typeof e === "string" && e && (host === e || host.endsWith(`.${e}`)));
-  };
-  return (tabs ?? [])
-    .filter(
-      (t) =>
-        typeof t?.id === "number" &&
-        /^(https?|file):/.test(String(t.url ?? "")) &&
-        !t.active &&
-        !t.pinned &&
-        !t.audible &&
-        !t.discarded &&
-        t.status !== "loading" &&
-        !sharing(t) &&
-        typeof t.lastAccessed === "number" &&
-        t.lastAccessed <= before &&
-        !keep(t.url),
-    )
+  return (tabs ?? []).filter((t) => canSleep(t, exceptions) && t.lastAccessed <= before).map((t) => t.id);
+}
+
+/**
+ * Whether a tab may be put to sleep at all: a web page in the background,
+ * not pinned, playing, sharing, loading or already asleep, nor on a site
+ * listed in `exceptions`.
+ * @param {{ id?: number, url?: string, active?: boolean, pinned?: boolean, audible?: boolean, discarded?: boolean, status?: string, lastAccessed?: number, sharingState?: object }} t
+ * @param {string[]} exceptions
+ * @returns {boolean}
+ */
+function canSleep(t, exceptions) {
+  let host = "";
+  try {
+    host = new URL(String(t?.url ?? "")).hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  const kept = host !== "" && exceptions.some((e) => typeof e === "string" && e && (host === e || host.endsWith(`.${e}`)));
+  return (
+    typeof t?.id === "number" &&
+    /^(https?|file):/.test(String(t.url ?? "")) &&
+    !t.active &&
+    !t.pinned &&
+    !t.audible &&
+    !t.discarded &&
+    t.status !== "loading" &&
+    !sharing(t) &&
+    typeof t.lastAccessed === "number" &&
+    !kept
+  );
+}
+
+/**
+ * The memory budget (`awake_tabs`): when more than `limit` web pages are
+ * loaded, the least recently used tabs that may sleep, oldest first, enough
+ * to come back under the limit (fewer when the others must stay awake).
+ * @param {Array<object>} tabs every tab (awake or not)
+ * @param {{ limit: number, exceptions?: string[] }} options
+ * @returns {number[]} tab ids
+ */
+export function overBudget(tabs, { limit, exceptions = [] }) {
+  if (!(limit > 0)) return [];
+  const awake = (tabs ?? []).filter((t) => typeof t?.id === "number" && !t.discarded && /^(https?|file):/.test(String(t.url ?? "")));
+  const extra = awake.length - limit;
+  if (extra <= 0) return [];
+  return awake
+    .filter((t) => canSleep(t, exceptions))
+    .sort((a, b) => a.lastAccessed - b.lastAccessed)
+    .slice(0, extra)
     .map((t) => t.id);
+}
+
+/**
+ * The tab budget from the managed setting.
+ * @param {unknown} value  `awakeTabs` (0 or absent: no limit)
+ * @returns {number}
+ */
+export function awakeLimit(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 2 ? Math.min(Math.round(n), 500) : 0;
 }

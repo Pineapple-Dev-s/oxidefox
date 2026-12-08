@@ -296,6 +296,12 @@ screen. They reload on click. With `off`, `browser.tabs.unloadOnLowMemory` is
 off too: no tab is ever unloaded behind the user's back, the memory savings
 come from the prefs above instead.
 
+`awake_tabs` (`off` by default, `5`, `10`, `20`) is a memory budget counted
+in loaded tabs, since a WebExtension cannot read the memory of one tab:
+past the limit, the least recently used background tabs sleep first, with
+the same exclusions, checked when a tab opens and every minute. *Free Memory
+Now* (command bar) sleeps every eligible tab at once.
+
 **Measuring.** CI's *Memory with six real sites* step runs
 `scripts/browser-e2e.mjs --memory-bench` once per level (proportional set
 size of the whole process tree, Linux) and once with the reference scenario,
@@ -304,7 +310,10 @@ crates.io, npm, Stack Overflow, Docker Hub…) and everyday sites (news,
 YouTube, OpenStreetMap, a Google sign-in page), all kept loaded, at `saver`
 with uBlock Origin. The goal for that scenario is under 1 GB; it is a
 target, not a promise, because a single heavy site can exceed it alone.
-The results are in the step's notice.
+The results are in the step's notice. The next step,
+`scripts/memory-gate.mjs`, fails the commit when a configuration goes over
+its budget (about 30 % above the figures CI measured in December 2026, so that daily changes in the
+sites do not trip it) and writes the table to the job summary.
 
 The HUD itself costs almost nothing per tab: the background page registers a
 small loader (`content-loader.js`) that imports the HUD modules only on

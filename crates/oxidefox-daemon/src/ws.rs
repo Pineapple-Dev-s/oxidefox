@@ -144,15 +144,26 @@ pub fn is_http_request_line(line: &str) -> bool {
         && version.starts_with("HTTP/1.")
 }
 
+/// Headers that must appear at most once: two `Host` lines are a 400 in
+/// HTTP/1.1 (RFC 9112 §3.2), and two `Origin`, `Content-Length` or
+/// `Sec-WebSocket-Key` lines leave the guard and the reader disagreeing on
+/// which one counts (the shape of request smuggling).
+pub const SINGLE_HEADERS: [&str; 4] = ["host", "origin", "content-length", "sec-websocket-key"];
+
 /// Parse a request line plus header lines (without the blank terminator).
+/// A repeated [`SINGLE_HEADERS`] entry makes the whole request invalid.
 pub fn parse_head(request_line: &str, header_lines: &[String]) -> Option<RequestHead> {
     let mut parts = request_line.trim_end().split(' ');
     let method = parts.next()?.to_string();
     let path = parts.next()?.to_string();
-    let mut headers = Vec::new();
+    let mut headers: Vec<(String, String)> = Vec::new();
     for line in header_lines {
         let (k, v) = line.split_once(':')?;
-        headers.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
+        let name = k.trim().to_ascii_lowercase();
+        if SINGLE_HEADERS.contains(&name.as_str()) && headers.iter().any(|(n, _)| *n == name) {
+            return None;
+        }
+        headers.push((name, v.trim().to_string()));
     }
     Some(RequestHead {
         method,
@@ -399,6 +410,37 @@ mod tests {
     use super::*;
 
     /// A masked client frame header (mask 0) for `len` payload bytes.
+    #[test]
+    fn repeated_host_or_origin_headers_invalidate_the_request() {
+        let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let ok = parse_head(
+            "GET / HTTP/1.1",
+            &lines(&["Host: 127.0.0.1", "Origin: moz-extension://x"]),
+        );
+        assert!(ok.is_some());
+        for dup in [
+            ["Origin: moz-extension://x", "Origin: https://evil.example"],
+            ["Host: 127.0.0.1", "host: evil.example"],
+            ["Content-Length: 5", "Content-Length: 500"],
+        ] {
+            let mut all = vec!["Host: localhost"];
+            if dup[0].starts_with("Host") {
+                all.clear();
+            }
+            all.extend(dup);
+            assert!(
+                parse_head("GET / HTTP/1.1", &lines(&all)).is_none(),
+                "{all:?}"
+            );
+        }
+        // Other headers may repeat.
+        assert!(parse_head(
+            "GET / HTTP/1.1",
+            &lines(&["Host: localhost", "Accept: a", "Accept: b"])
+        )
+        .is_some());
+    }
+
     fn header(fin: bool, opcode: u8, len: u64) -> Vec<u8> {
         let mut out = vec![if fin { 0x80 } else { 0 } | opcode];
         if len < 126 {

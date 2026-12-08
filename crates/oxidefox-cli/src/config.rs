@@ -105,6 +105,9 @@ pub struct Config {
     /// Put tabs to sleep (unload them, they reload on click) after this long
     /// in the background: `"off"`, `"10m"`, `"30m"`, `"1h"` or `"4h"`.
     pub tab_sleep: String,
+    /// The most tabs kept awake at once (`"off"`, `"5"`, `"10"`, `"20"`):
+    /// past it, the least recently used background tabs sleep first.
+    pub awake_tabs: String,
     /// Ask where to save each download instead of using the Downloads
     /// folder.
     pub downloads_ask: bool,
@@ -257,6 +260,7 @@ impl Default for Config {
             autoplay: "block_audio".into(),
             memory: "saver".into(),
             tab_sleep: "off".into(),
+            awake_tabs: "off".into(),
             downloads_ask: false,
             pip_button: true,
             containers: true,
@@ -384,6 +388,17 @@ pub fn tab_sleep_minutes(config: &Config) -> u32 {
         .iter()
         .find(|(name, _)| *name == config.tab_sleep)
         .map_or(30, |(_, minutes)| *minutes)
+}
+
+/// Accepted `awake_tabs` values, with the tab count (0: no limit).
+pub const AWAKE_TABS: &[(&str, u32)] = &[("off", 0), ("5", 5), ("10", 10), ("20", 20)];
+
+/// The most tabs kept awake at once (0: no limit).
+pub fn awake_tabs_limit(config: &Config) -> u32 {
+    AWAKE_TABS
+        .iter()
+        .find(|(name, _)| *name == config.awake_tabs)
+        .map_or(0, |(_, n)| *n)
 }
 
 /// Accepted `autoplay` values.
@@ -783,6 +798,11 @@ pub const KEYS: &[KeyDoc] = &[
         key: "tab_sleep",
         values: "off | 10m | 30m | 1h | 4h",
         help: "unload background tabs after this long; they reload when clicked (default off: tabs are never unloaded)",
+    },
+    KeyDoc {
+        key: "awake_tabs",
+        values: "off | 5 | 10 | 20",
+        help: "a memory budget: the most tabs kept loaded at once; past it the least recently used background tabs sleep first (never pinned, playing, sharing or holding unsent text; default off)",
     },
     KeyDoc {
         key: "autoplay",
@@ -1286,6 +1306,15 @@ pub fn apply(config: &mut Config, key: &str, value: &Json) -> Result<(), String>
             let names: Vec<&str> = TAB_SLEEP.iter().map(|(name, _)| *name).collect();
             config.tab_sleep = want_choice(value, &names)?;
         }
+        "awake_tabs" => {
+            let raw = match value {
+                Json::Number(n) => format!("{n}"),
+                Json::Bool(false) => "off".into(),
+                other => want_str(other)?,
+            };
+            let names: Vec<&str> = AWAKE_TABS.iter().map(|(name, _)| *name).collect();
+            config.awake_tabs = want_choice(&Json::String(raw), &names)?;
+        }
         "downloads_ask" => config.downloads_ask = want_bool(value)?,
         "pip_button" => config.pip_button = want_bool(value)?,
         "containers" => config.containers = want_bool(value)?,
@@ -1461,6 +1490,7 @@ pub fn value_from_cli(key: &str, raw: &str) -> Json {
                         | "autoplay"
                         | "memory"
                         | "tab_sleep"
+                        | "awake_tabs"
                         | "bookmarks_bar"
                         | "notifications"
                         | "download_dir"
@@ -1530,6 +1560,7 @@ pub fn get(config: &Config, key: &str) -> Option<Json> {
         "autoplay" => Json::String(config.autoplay.clone()),
         "memory" => Json::String(config.memory.clone()),
         "tab_sleep" => Json::String(config.tab_sleep.clone()),
+        "awake_tabs" => Json::String(config.awake_tabs.clone()),
         "downloads_ask" => Json::Bool(config.downloads_ask),
         "pip_button" => Json::Bool(config.pip_button),
         "containers" => Json::Bool(config.containers),
@@ -2486,6 +2517,17 @@ mod tests {
         assert!(apply(&mut c, "blocker", &Json::String("off".into())).is_err());
         apply(&mut c, "memory", &value_from_cli("memory", "extreme")).unwrap();
         apply(&mut c, "tab_sleep", &value_from_cli("tab_sleep", "10m")).unwrap();
+        assert_eq!(awake_tabs_limit(&c), 0, "no budget by default");
+        for (raw, n) in [("10", 10), ("20", 20), ("off", 0), ("5", 5)] {
+            apply(&mut c, "awake_tabs", &value_from_cli("awake_tabs", raw)).unwrap();
+            assert_eq!(awake_tabs_limit(&c), n, "{raw}");
+        }
+        // A hand-written number or false in config.json is understood too.
+        apply(&mut c, "awake_tabs", &Json::Number(10.0)).unwrap();
+        assert_eq!(awake_tabs_limit(&c), 10);
+        apply(&mut c, "awake_tabs", &Json::Bool(false)).unwrap();
+        assert_eq!(awake_tabs_limit(&c), 0);
+        assert!(apply(&mut c, "awake_tabs", &Json::String("3".into())).is_err());
         assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("extreme", 10));
         assert!(apply(&mut c, "memory", &Json::String("huge".into())).is_err());
         assert!(apply(&mut c, "tab_sleep", &Json::String("5m".into())).is_err());

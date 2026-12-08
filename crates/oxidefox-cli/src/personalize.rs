@@ -1476,6 +1476,10 @@ pub fn managed_storage(config: &Config, daemon_port: u16) -> Json {
         "tabSleepMinutes".into(),
         Json::Number(f64::from(config::tab_sleep_minutes(config))),
     );
+    map.insert(
+        "awakeTabs".into(),
+        Json::Number(f64::from(config::awake_tabs_limit(config))),
+    );
     map.insert("releasesApi".into(), Json::String(RELEASES_API.into()));
     map.insert(
         "federatedEngines".into(),
@@ -2018,6 +2022,7 @@ mod tests {
         assert!(pref(&prefs(&c), "browser.newtab.preload").is_none());
         let managed = managed_storage(&Config::default(), 9477);
         assert_eq!(managed["tabSleepMinutes"], Json::Number(0.0));
+        assert_eq!(managed["awakeTabs"], Json::Number(0.0));
         assert_eq!(managed["memory"], Json::String("saver".into()));
     }
 

@@ -164,7 +164,7 @@ test("search: the page is registered and documented", async () => {
 
 test("operators: -word and site: filter the merged list, the web source gets them raw", () => {
   const ops = parseOperators("rust -async site:docs.rs traits");
-  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs", type: "", after: "", lang: "" });
+  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs", notSites: [], type: "", after: "", lang: "" });
   assert.equal(sourceQuery("web", "rust -async site:docs.rs"), "rust -async site:docs.rs");
   assert.equal(sourceQuery("github", "rust -async site:docs.rs"), "rust");
   assert.equal(sourceQuery("npm", "site:docs.rs"), "docs.rs");
@@ -233,7 +233,7 @@ test("optional sources: crates.io, arXiv and OpenStreetMap are read", async () =
 
 test("operators: type:, after: and lang: reach the sources that understand them", () => {
   const ops = parseOperators("rust type:pdf after:2024 lang:fr traits");
-  assert.deepEqual(ops, { words: "rust traits", exclude: [], site: "", type: "pdf", after: "2024", lang: "fr" });
+  assert.deepEqual(ops, { words: "rust traits", exclude: [], site: "", notSites: [], type: "pdf", after: "2024", lang: "fr" });
   assert.equal(sourceQuery("web", "rust type:pdf after:2024 -async"), "rust -async filetype:pdf", "DuckDuckGo gets filetype:, not after:");
   assert.equal(sourceQuery("github", "rust after:2024"), "rust");
   assert.match(sourceUrl("stackoverflow", "rust", "en", ops), /&fromdate=1704067200$/);
@@ -273,4 +273,13 @@ test("highlights start a word; a two-letter word must be whole", () => {
   assert.deepEqual(hits("asynchronous, Rust and rusty", "rust async"), ["async", "Rust", "rust"]);
   assert.deepEqual(hits("trust me", "rust"), [], "not inside a word");
   assert.deepEqual(hits("Électricité", "élec"), ["Élec"]);
+});
+
+test("operators: -site: leaves sites (and their subdomains) out", () => {
+  const ops = parseOperators("recette crêpes -site:pinterest.com -site:www.Marmiton.org -sucre");
+  assert.deepEqual([ops.words, ops.notSites, ops.exclude], ["recette crêpes", ["pinterest.com", "marmiton.org"], ["sucre"]]);
+  assert.equal(sourceQuery("web", "crêpes -site:pinterest.com"), "crêpes -site:pinterest.com", "DuckDuckGo gets it raw");
+  assert.equal(sourceQuery("wikipedia", "crêpes -site:pinterest.com"), "crêpes");
+  const rows = [{ url: "https://fr.pinterest.com/pin/1" }, { url: "https://www.marmiton.org/r" }, { url: "https://cuisine.example/crepes" }, { url: "https://notpinterest.com/" }];
+  assert.deepEqual(applyOperators(rows, ops).map((r) => r.url), ["https://cuisine.example/crepes", "https://notpinterest.com/"]);
 });

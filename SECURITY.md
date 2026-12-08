@@ -149,6 +149,41 @@ What OxideFox defends against, and what it does not:
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 
+## Supply chain
+
+How to check that a download is the code in this repository, and what CI
+checks on every push:
+
+- **Checksums:** every release has a `SHA256SUMS.txt`; `oxidefox update`
+  refuses a download whose SHA-256 does not match it.
+- **Build provenance (Sigstore):** the release workflow attests every
+  archive, the `.xpi` and the SBOM with GitHub's build provenance, signed
+  through Sigstore. Check a download with
+  `gh attestation verify OxideFox-<version>-windows-x64.zip -R Pineapple-Dev-s/oxidefox`:
+  it proves the file was built by this repository's release workflow from
+  the tagged commit. `oxidefox update` itself checks the checksums only, not
+  the attestation.
+- **SBOM:** `oxidefox-<version>.cdx.json` (CycloneDX 1.5) lists what a
+  release contains: the Rust crates from `Cargo.lock` (none from third
+  parties today), the HUD, the Gecko engine and uBlock Origin with their
+  versions and licences. `node scripts/sbom.mjs` writes it for a checkout.
+- **Advisories:** CI runs `cargo audit --deny warnings` against the RustSec
+  database (vulnerable, unmaintained or yanked crates).
+- **Reproducible build:** `bash scripts/repro-check.sh` builds the launcher
+  twice, from two copies of the tree in different folders, and fails unless
+  the bytes are identical; CI runs it on Linux. A release build carries no
+  build path (`--remap-path-prefix`, no checkout lookup when
+  `OXIDEFOX_RELEASE` is set). Windows and macOS builds use the same
+  settings but are not compared twice in CI yet.
+- **Fuzzing:** `crates/oxidefox-daemon/tests/fuzz.rs` mutates real requests
+  (every daemon method and capability) and checks that nothing panics, that
+  every reply is one well-formed JSON-RPC response, that JSON round-trips,
+  that WebSocket frames announcing huge payloads are refused before
+  allocation, and that a repeated `Host`, `Origin`, `Content-Length` or
+  `Sec-WebSocket-Key` header invalidates the request. CI runs 200 000 cases
+  per target; its first run found that `1e999` was printed as `inf`
+  (invalid JSON), now `null`.
+
 ## Extension permissions
 
 The built-in OxideFox extension (`browser-ui/manifest.json`) asks for what

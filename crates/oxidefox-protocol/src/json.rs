@@ -25,9 +25,16 @@ impl Json {
             Json::Null => out.push_str("null"),
             Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Json::Number(n) => {
-                if n.fract() == 0.0 && n.is_finite() {
+                if !n.is_finite() {
+                    // JSON has no infinity or NaN: `null`, like JSON.stringify
+                    // (`1e999` parses to infinity; printing `inf` would make
+                    // the reply unreadable).
+                    out.push_str("null");
+                } else if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
                     out.push_str(&format!("{}", *n as i64));
                 } else {
+                    // Rust prints every finite f64 as a valid JSON number
+                    // (`1e300` as its digits, never saturated to i64::MAX).
                     out.push_str(&format!("{}", n));
                 }
             }
@@ -403,6 +410,22 @@ impl std::ops::IndexMut<&str> for Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_print_as_valid_json_whatever_their_size() {
+        // 1e999 parses to infinity: printed as null, never as `inf`.
+        assert_eq!(Json::parse("1e999").unwrap().to_string(), "null");
+        assert_eq!(Json::Number(f64::NAN).to_string(), "null");
+        // Large integers keep their value instead of saturating to i64::MAX.
+        let big = Json::parse("1e300").unwrap().to_string();
+        assert_eq!(Json::parse(&big).unwrap(), Json::Number(1e300));
+        assert_eq!(
+            Json::Number(9_007_199_254_740_991.0).to_string(),
+            "9007199254740991"
+        );
+        assert_eq!(Json::Number(-3.0).to_string(), "-3");
+        assert_eq!(Json::Number(2.5).to_string(), "2.5");
+    }
 
     /// Deterministic xorshift generator: property tests without a crate.
     struct Rng(u64);

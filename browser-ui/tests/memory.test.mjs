@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { LOCAL_MATCHES, pageScriptMatches, sleepCandidates, sleepMinutes, UNSENT_INPUT_PROBE } from "../src/hud/memory-model.mjs";
+import { LOCAL_MATCHES, pageScriptMatches, sleepCandidates, sleepMinutes, UNSENT_INPUT_PROBE, overBudget, awakeLimit } from "../src/hud/memory-model.mjs";
 import { createBackground } from "../src/hud/background.mjs";
 
 const MIN = 60 * 1000;
@@ -48,7 +48,7 @@ test("only idle background web tabs go to sleep", () => {
   assert.deepEqual(sleepCandidates(mail, { now, minutes: 30, exceptions: ["mail.example.org"] }), [22], "exceptions and their subdomains stay awake");
 });
 
-function fake(managed, unsent = []) {
+function fake(managed, unsent = [], extraTabs = []) {
   const registered = [];
   const discarded = [];
   const intervals = [];
@@ -63,6 +63,7 @@ function fake(managed, unsent = []) {
       query: async () => [
         { id: 1, url: "https://a.example/", lastAccessed: now - 60 * MIN },
         { id: 2, url: "https://b.example/", lastAccessed: now - MIN },
+        ...extraTabs,
       ],
       discard: async (ids) => discarded.push(...ids),
       executeScript: async (id, { code }) => {
@@ -79,7 +80,7 @@ function fake(managed, unsent = []) {
 
 test("the background registers the loader and puts idle tabs to sleep", async () => {
   const { bg, registered, discarded } = fake({ memory: "extreme", tabSleepMinutes: 30, sleepExceptions: [] });
-  assert.deepEqual(await bg.memorySettings(), { memory: "extreme", tabSleepMinutes: 30, sleepExceptions: [] });
+  assert.deepEqual(await bg.memorySettings(), { memory: "extreme", tabSleepMinutes: 30, sleepExceptions: [], awakeTabs: 0 });
   await bg.registerPageScript("extreme");
   assert.deepEqual(registered[0].matches, [...LOCAL_MATCHES]);
   assert.equal(registered[0].js[0].file, "/src/hud/content-loader.js");
@@ -112,7 +113,7 @@ test("the unsent-text probe reads typed fields and ignores autofill", () => {
 
 test("without managed settings the defaults are saver and tabs never sleep", async () => {
   const { bg } = fake(undefined);
-  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [] });
+  assert.deepEqual(await bg.memorySettings(), { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 0 });
 });
 
 test("m04 references: any http(s) URL is captured through a background tab", async () => {
@@ -209,4 +210,36 @@ test("a .onion tab without history closes, and a missing Tor Browser is explaine
     assert.equal(opened.length, 1, "the download page opens");
     assert.match(opened[0], /torproject\.org/);
   }
+});
+
+test("the memory budget sleeps the least recently used tabs, only past the limit", () => {
+  const t = (id, ago, extra = {}) => ({ id, url: `https://s${id}.example/`, lastAccessed: now - ago * MIN, ...extra });
+  const tabs = [t(1, 50), t(2, 5), t(3, 90, { pinned: true }), t(4, 70, { audible: true }), t(5, 30), t(6, 0, { active: true }), t(7, 200, { discarded: true }), { id: 8, url: "about:preferences", lastAccessed: 0 }, t(9, 60, { url: "https://mail.example.org/" })];
+  // 7 web pages awake (1–6, 9); limit 4 → 3 to sleep, oldest eligible first.
+  assert.deepEqual(overBudget(tabs, { limit: 4 }), [9, 1, 5]);
+  assert.deepEqual(overBudget(tabs, { limit: 4, exceptions: ["mail.example.org"] }), [1, 5, 2]);
+  assert.deepEqual(overBudget(tabs, { limit: 7 }), [], "at the limit: nothing");
+  assert.deepEqual(overBudget(tabs, { limit: 1 }), [9, 1, 5, 2], "pinned, playing and active stay awake even over the limit");
+  assert.deepEqual(overBudget(tabs, { limit: 0 }), []);
+  assert.deepEqual([awakeLimit(10), awakeLimit(0), awakeLimit(1), awakeLimit("x"), awakeLimit(9999)], [10, 0, 0, 0, 500]);
+});
+
+test("the background applies the budget without a sleep delay", async () => {
+  const { bg } = fake({ memory: "saver", tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 1 });
+  assert.equal((await bg.memorySettings()).awakeTabs, 0, "1 is below the minimum budget of 2");
+  assert.deepEqual(await bg.sleepTabs(), [], "nothing set yet");
+  bg.setAwakeBudget(2);
+  assert.deepEqual(await bg.sleepTabs(), [], "two tabs, budget two");
+  const three = fake({}, [], [{ id: 3, url: "https://c.example/", lastAccessed: now - 2 * MIN, active: true }]);
+  three.bg.setAwakeBudget(2);
+  assert.deepEqual(await three.bg.sleepTabs(), [1], "three tabs, budget two: the oldest background tab sleeps");
+  assert.deepEqual(three.discarded, [1]);
+});
+
+test("Free Memory Now sleeps every background tab that may sleep, at once", async () => {
+  const { bg, discarded } = fake({}, [2], [{ id: 3, url: "https://c.example/", lastAccessed: now, active: true }, { id: 4, url: "https://d.example/", lastAccessed: now - MIN, pinned: true }]);
+  const reply = await bg.runCommand("free-memory", {});
+  assert.equal(reply.ok, true, JSON.stringify(reply));
+  assert.deepEqual(discarded, [1], "tab 2 holds unsent text; the active and pinned tabs stay");
+  assert.match(JSON.stringify(reply), /1 tab put to sleep; 3 still loaded/);
 });

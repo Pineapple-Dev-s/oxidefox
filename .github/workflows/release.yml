@@ -93,9 +93,12 @@ jobs:
         run: cargo test --workspace --offline
 
       - name: Build
+        shell: bash
         run: cargo build --release --offline -p oxidefox-cli
         env:
           OXIDEFOX_RELEASE: ${{ github.ref_name }}
+          # Reproducible: no build folder in the binary (scripts/repro-check.sh).
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build
 
       - name: Smoke test
         shell: bash
@@ -157,6 +160,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -167,8 +172,24 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: SBOM (CycloneDX, engine and uBlock Origin from the Windows package)
+        run: |
+          unzip -p dist/OxideFox-*-windows-x64.zip '*/gecko/oxidefox-engine.json' > "$RUNNER_TEMP/engine.json" || true
+          engine=()
+          if [ -s "$RUNNER_TEMP/engine.json" ]; then engine=(--engine "$RUNNER_TEMP/engine.json"); fi
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node scripts/sbom.mjs "${engine[@]}" --out "dist/oxidefox-$GITHUB_REF_NAME.cdx.json"
+
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Build provenance (Sigstore, verifiable with gh attestation verify)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.xpi
+            dist/*.cdx.json
 
       - name: Memory measured by the CI run of this commit
         continue-on-error: true

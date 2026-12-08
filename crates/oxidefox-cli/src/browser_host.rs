@@ -1213,6 +1213,12 @@ fn options(key: &str) -> Option<Json> {
             ("1h".into(), "After 1 hour".into()),
             ("4h".into(), "After 4 hours".into()),
         ],
+        "awake_tabs" => vec![
+            ("off".into(), "No limit".into()),
+            ("5".into(), "5 tabs".into()),
+            ("10".into(), "10 tabs".into()),
+            ("20".into(), "20 tabs".into()),
+        ],
         "autoplay" => vec![
             ("allow".into(), "Allow".into()),
             ("block_audio".into(), "Silent until clicked".into()),

@@ -9,7 +9,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   - calculations, unit conversions and the time in a city are answered on the computer, without sending anything;
   - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;
   - three optional sources (crates.io, arXiv, OpenStreetMap) and four lenses (Everyday, Developer, Knowledge, Places);
-  - `type:pdf`, `after:2024` and `lang:fr` join `-word` and `site:`;
+  - `type:pdf`, `after:2024`, `lang:fr` and `-site:` join `-word` and `site:`;
   - loaded tabs are found by the text on the page (sleeping tabs are not woken), and a typo still finds a tab or a bookmark;
   - merged links lose their tracking parameters, and highlights no longer mark "en" inside "comprehensive";
   - a reference bench checks that the merged ranking beats the best single source (nDCG@10 0.84 against 0.72).
@@ -24,6 +24,17 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **`oxidefox doctor --security`:** a score out of 100, each lowered
   protection with its cost and the command that restores it (exit status 1
   under 100). The Library's extension check also names risky permissions.
+- **Memory budget:** the new `awake_tabs` setting (off, 5, 10 or 20) keeps
+  at most that many tabs loaded, putting the least recently used background
+  tabs to sleep first (never pinned, playing, sharing or holding unsent
+  text); *Free Memory Now* in the command bar sleeps them all at once. CI
+  now fails a commit whose memory on six real sites goes over budget.
+- **Supply chain:** releases carry a CycloneDX SBOM and Sigstore build
+  provenance (`gh attestation verify`); CI checks that two builds of the
+  launcher are byte-for-byte identical, audits crates against RustSec and
+  fuzzes the daemon's inputs (200 000 cases per target). The fuzzer found
+  that a huge number (`1e999`) was printed as `inf`, which is not JSON: it
+  is now `null`. A request with two `Host` or `Origin` headers is refused.
 - **The sidebar speaks French:** on a French Firefox the Library, the
   Vault, the slots, the tab rail and the daemon pill are now in French too
   (they were the last English panels); page, bookmark and tab names are

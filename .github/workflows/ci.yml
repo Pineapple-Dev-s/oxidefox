@@ -156,6 +156,41 @@ jobs:
           "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
           "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
 
+  supply-chain:
+    name: Supply chain (reproducible build · fuzzing · SBOM · advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Reproducible build (two folders, identical bytes)
+        run: bash scripts/repro-check.sh
+
+      - name: Fuzz the daemon's inputs (JSON, JSON-RPC, WebSocket, HTTP heads; 200 000 cases each)
+        env:
+          OXIDEFOX_FUZZ_ITERS: "200000"
+        run: cargo test --release --offline -p oxidefox-daemon --test fuzz
+
+      - name: SBOM (CycloneDX)
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node scripts/sbom.mjs --out "$RUNNER_TEMP/oxidefox.cdx.json"
+          node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(b.bomFormat!=="CycloneDX"||!b.components.length) process.exit(1); console.log(b.components.map(c=>c.purl||c.name).join("\n"))' "$RUNNER_TEMP/oxidefox.cdx.json"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-audit
+
+      - name: RustSec advisories (vulnerable, unmaintained or yanked crates)
+        run: cargo audit --deny warnings
+
   coverage:
     name: Code coverage (Rust and JS, informational)
     runs-on: ubuntu-latest
@@ -473,6 +508,10 @@ jobs:
             echo "::notice title=memory-bench ${{ matrix.target }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
           done
           grep -E "memory-bench" bench.log > memory-bench.txt || true
+
+      - name: Memory budget (fails on a regression, see scripts/memory-gate.mjs)
+        if: matrix.target == 'linux-x64'
+        run: node scripts/memory-gate.mjs bench.log --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the memory measurements (published with the release)
         if: matrix.target == 'linux-x64'

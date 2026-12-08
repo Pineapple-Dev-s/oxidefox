@@ -589,36 +589,40 @@ export function searchPageRedirect(url, searchUrl, pageUrl) {
 
 /**
  * The operators of a query: `-word` leaves out the results that mention a
- * word, `site:host` keeps one site, `type:pdf` (or `filetype:`) keeps one
+ * word, `site:host` keeps one site and `-site:host` leaves sites out (their
+ * subdomains too), `type:pdf` (or `filetype:`) keeps one
  * kind of file, `after:2024` (or `after:2024-06-01`) asks the sources that
  * can filter by date for newer pages only (Stack Overflow, GitHub, Hacker
  * News), and `lang:fr` picks the language of Wikipedia, MDN and the web.
- * DuckDuckGo gets `-word`, `site:` and `filetype:` itself; the merged list
- * is filtered here.
+ * DuckDuckGo gets `-word`, `site:`, `-site:` and `filetype:` itself; the
+ * merged list is filtered here.
  * @param {string} query
- * @returns {{ words: string, exclude: string[], site: string, type: string, after: string, lang: string }}
+ * @returns {{ words: string, exclude: string[], site: string, notSites: string[], type: string, after: string, lang: string }}
  */
 export function parseOperators(query) {
   const exclude = [];
+  const notSites = [];
   let site = "";
   let type = "";
   let after = "";
   let lang = "";
   const words = [];
   for (const token of String(query ?? "").split(/\s+/).filter(Boolean)) {
+    const notSite = /^-site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
     const minus = /^-([^\s"-][^\s"]*)$/.exec(token);
     const host = /^site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
     const file = /^(?:file)?type:([a-z0-9]{2,5})$/i.exec(token);
     const since = /^after:(\d{4}(?:-\d{2}(?:-\d{2})?)?)$/i.exec(token);
     const language = /^lang:([a-z]{2})$/i.exec(token);
-    if (minus) exclude.push(minus[1].toLowerCase());
+    if (notSite) notSites.push(notSite[1].toLowerCase().replace(/^www\./, ""));
+    else if (minus) exclude.push(minus[1].toLowerCase());
     else if (host && !site) site = host[1].toLowerCase().replace(/^www\./, "");
     else if (file && !type) type = file[1].toLowerCase();
     else if (since && !after && !Number.isNaN(Date.parse(since[1]))) after = since[1];
     else if (language && !lang) lang = language[1].toLowerCase();
     else words.push(token);
   }
-  return { words: words.join(" "), exclude, site, type, after, lang };
+  return { words: words.join(" "), exclude, site, notSites, type, after, lang };
 }
 
 /**
@@ -632,7 +636,7 @@ export function parseOperators(query) {
 export function sourceQuery(id, query) {
   const ops = parseOperators(query);
   if (id === "web") {
-    return [ops.words, ...ops.exclude.map((w) => `-${w}`), ops.site && `site:${ops.site}`, ops.type && `filetype:${ops.type}`].filter(Boolean).join(" ");
+    return [ops.words, ...ops.exclude.map((w) => `-${w}`), ops.site && `site:${ops.site}`, ...(ops.notSites ?? []).map((h) => `-site:${h}`), ops.type && `filetype:${ops.type}`].filter(Boolean).join(" ");
   }
   return ops.words || ops.site;
 }
@@ -641,11 +645,12 @@ export function sourceQuery(id, query) {
  * Results with the operators applied (see {@link parseOperators}).
  * @template {{ url: string, title?: string, snippet?: string }} T
  * @param {T[]} results
- * @param {{ exclude: string[], site: string, type?: string }} ops
+ * @param {{ exclude: string[], site: string, notSites?: string[], type?: string }} ops
  * @returns {T[]}
  */
 export function applyOperators(results, ops) {
-  if (!ops.exclude.length && !ops.site && !ops.type) return results;
+  const notSites = ops.notSites ?? [];
+  if (!ops.exclude.length && !ops.site && !ops.type && !notSites.length) return results;
   return results.filter((r) => {
     let host = "";
     try {
@@ -654,6 +659,7 @@ export function applyOperators(results, ops) {
       return false;
     }
     if (ops.site && host !== ops.site && !host.endsWith(`.${ops.site}`)) return false;
+    if (notSites.some((h) => host === h || host.endsWith(`.${h}`))) return false;
     if (ops.type && !new URL(r.url).pathname.toLowerCase().endsWith(`.${ops.type}`)) return false;
     const text = `${r.title ?? ""} ${r.snippet ?? ""} ${r.url}`.toLowerCase();
     return !ops.exclude.some((w) => text.includes(w));

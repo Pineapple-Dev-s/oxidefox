@@ -81,15 +81,21 @@ impl ProfileOptions {
 }
 
 /// The HUD's `browser-ui/` directory: next to the executable (the layout of
-/// a release archive), else in the checkout this binary was built from.
+/// a release archive), else — for a development build only — in the
+/// checkout this binary was built from. A release build (`OXIDEFOX_RELEASE`
+/// set) carries no build path, so building the same tag in two folders gives
+/// the same bytes (the reproducible-build check in CI).
 pub fn default_extension_dir() -> Option<PathBuf> {
     let beside_exe = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("browser-ui")));
-    let in_checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../browser-ui");
+    let in_checkout = match option_env!("OXIDEFOX_RELEASE") {
+        Some(_) => None,
+        None => Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../browser-ui")),
+    };
     beside_exe
         .into_iter()
-        .chain(std::iter::once(in_checkout))
+        .chain(in_checkout)
         .find(|dir| dir.join("manifest.json").is_file())
         .map(|dir| absolute_path(&dir).unwrap_or(dir))
 }

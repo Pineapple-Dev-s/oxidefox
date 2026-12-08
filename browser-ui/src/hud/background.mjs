@@ -15,7 +15,7 @@ import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
-import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS } from "./memory-model.mjs";
+import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
@@ -533,6 +533,15 @@ export function createBackground(browser, deps = {}) {
           // Only allowed from a user gesture; the sidebar shows it next time.
         }
         return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+      }
+      case "free-memory": {
+        // Every background tab that may sleep, now (not the active, pinned,
+        // playing or sharing ones, nor those holding unsent text).
+        const all = (await browser.tabs.query({}).catch(() => [])) ?? [];
+        const ids = await sleepNow(sleepCandidates(all, { now: (deps.now ?? Date.now)() + 60000, minutes: 1, exceptions: sleepExceptions }));
+        const web = all.filter((t) => /^(https?|file):/.test(String(t.url ?? "")));
+        const awake = web.filter((t) => !t.discarded).length - ids.length;
+        return ok({ command: id, slept: ids.length, awake, hint: `${ids.length} ${ids.length === 1 ? "tab" : "tabs"} put to sleep; ${awake} still loaded. Firefox's about:processes shows the memory of each one.` });
       }
       case "forget-site": {
         const target = forgetTargets(tab?.url ?? "");
@@ -1053,11 +1062,11 @@ export function createBackground(browser, deps = {}) {
   /** The memory settings handed over through `storage.managed`. */
   async function memorySettings() {
     try {
-      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions"])) ?? {};
+      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions", "awakeTabs"])) ?? {};
       const exceptions = Array.isArray(m.sleepExceptions) ? m.sleepExceptions.filter((h) => typeof h === "string") : [];
-      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 0, sleepExceptions: exceptions };
+      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 0, sleepExceptions: exceptions, awakeTabs: awakeLimit(m.awakeTabs) };
     } catch {
-      return { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [] };
+      return { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 0 };
     }
   }
 
@@ -1083,16 +1092,28 @@ export function createBackground(browser, deps = {}) {
 
   let sleepAfter = 0;
   let sleepExceptions = [];
+  let awakeBudget = 0;
   /**
-   * Put the tabs unused for the `tab_sleep` delay to sleep, except those
-   * holding unsent text (a page that cannot be probed is treated as clean).
+   * Put to sleep the tabs unused for the `tab_sleep` delay and, past the
+   * `awake_tabs` budget, the least recently used ones; never a tab holding
+   * unsent text (a page that cannot be probed is treated as clean).
    * @returns {Promise<number[]>} the tabs discarded
    */
   async function sleepTabs() {
-    if (!sleepAfter || !browser.tabs?.discard) return [];
+    if ((!sleepAfter && !awakeBudget) || !browser.tabs?.discard) return [];
     const now = (deps.now ?? Date.now)();
-    const tabs = await browser.tabs.query({ discarded: false, active: false }).catch(() => []);
-    const candidates = sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions });
+    const tabs = await browser.tabs.query(awakeBudget ? { discarded: false } : { discarded: false, active: false }).catch(() => []);
+    const timed = sleepAfter ? sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions }) : [];
+    return sleepNow([...new Set([...timed, ...overBudget(tabs, { limit: awakeBudget, exceptions: sleepExceptions })])]);
+  }
+
+  /**
+   * Discard `candidates`, except the tabs holding unsent text.
+   * @param {number[]} candidates
+   * @returns {Promise<number[]>} the tabs discarded
+   */
+  async function sleepNow(candidates) {
+    if (!candidates.length || !browser.tabs?.discard) return [];
     const unsent = await Promise.all(
       candidates.map((id) =>
         Promise.resolve()
@@ -1409,7 +1430,10 @@ export function createBackground(browser, deps = {}) {
     await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
     sleepAfter = sleepMinutes(memory.tabSleepMinutes);
     sleepExceptions = memory.sleepExceptions ?? [];
-    if (sleepAfter) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
+    awakeBudget = memory.awakeTabs ?? 0;
+    if (sleepAfter || awakeBudget) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
+    // The budget is checked as soon as a tab is opened, not a minute later.
+    if (awakeBudget) browser.tabs?.onCreated?.addListener?.(() => timers.setTimeout?.(() => sleepTabs().catch(() => []), 2000));
     const site = await siteSettings();
     await applyUaCompat(site.uaCompat).catch(() => []);
     await applySearchRedirect().catch(() => false);
@@ -1552,7 +1576,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike };
 }
 
 // Auto-start inside the extension's background page only.

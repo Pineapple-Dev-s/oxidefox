@@ -98,7 +98,7 @@ export const SEARCH_STRINGS = Object.freeze({
 export function sourceUrl(id, query, lang = "en") {
   const q = encodeURIComponent(String(query ?? "").trim().slice(0, 300));
   if (!q) return null;
-  const fr = String(lang).toLowerCase().startsWith("fr");
+  const fr = /^fr\b/i.test(String(lang));
   switch (id) {
     case "web":
       return `https://html.duckduckgo.com/html/?q=${q}&kl=${fr ? "fr-fr" : "wt-wt"}`;
@@ -230,7 +230,7 @@ export function parseDuckDuckGo(html) {
  * @returns {{ title: string, url: string, snippet: string, meta?: string }[]}
  */
 export function parseSource(id, body, lang = "en") {
-  const fr = String(lang).toLowerCase().startsWith("fr");
+  const fr = /^fr\b/i.test(String(lang));
   const list = (value) => (Array.isArray(value) ? value : []);
   const keep = (items) =>
     items

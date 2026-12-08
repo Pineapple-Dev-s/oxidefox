@@ -806,6 +806,31 @@ pub const FEDERATED_TABS: usize = 6;
 /// `!all` among `words`: the default engine's address, then one per
 /// `shortcuts` entry (a start-page bang, else an `@` engine name), without
 /// duplicates, at most [`FEDERATED_TABS`]. `None` without `!all`.
+/// `oxidefox search <words> !all`: the engine's address for `<words> !all`,
+/// which the HUD turns into its OxideFox Search page (several sources, one
+/// merged list) before anything is sent, exactly as when `!all` is typed in
+/// the address bar. `None` without `!all`.
+pub fn search_page_address(words: &[String], default_template: &str) -> Option<String> {
+    if !words.iter().any(|w| w.eq_ignore_ascii_case("!all")) {
+        return None;
+    }
+    let mut query: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !w.eq_ignore_ascii_case("!all"))
+        .collect();
+    if query.is_empty() {
+        return None;
+    }
+    query.push("!all");
+    let encoded = encode_query(&query.join(" "));
+    Some(
+        default_template
+            .replace("{searchTerms}", &encoded)
+            .replace("{q}", &encoded),
+    )
+}
+
 pub fn federated_addresses(
     words: &[String],
     default_template: &str,
@@ -1843,6 +1868,16 @@ mod tests {
         assert_eq!(urls[2], "https://crates.io/search?q=rust%20async");
         assert_eq!(urls[3], "https://github.com/search?q=rust%20async");
         assert!(federated_addresses(&words[..1], "https://x/?q={q}", &shortcuts).is_none());
+        // Without --tabs, `!all` opens the OxideFox Search page through the
+        // HUD's redirect of `<words> !all` (browser-ui/tests/search.test.mjs
+        // checks the same address on the extension side).
+        let words: Vec<String> = ["rust", "async", "!all"].map(String::from).to_vec();
+        assert_eq!(
+            search_page_address(&words, "https://duckduckgo.com/?q={q}").as_deref(),
+            Some("https://duckduckgo.com/?q=rust%20async%20%21all")
+        );
+        assert!(search_page_address(&words[..2], "https://x/?q={q}").is_none());
+        assert!(search_page_address(&words[2..], "https://x/?q={q}").is_none());
     }
 
     #[test]

@@ -27,6 +27,15 @@ The rule is simple:
 CI enforces this with `scripts/check-slot-boundaries.mjs`. A PR that breaks a
 boundary fails verification.
 
+## Reporting a problem
+
+- A site, a sign-in or memory use got worse, or works in Firefox but not in
+  OxideFox: the [regression form](.github/ISSUE_TEMPLATE/regression.yml)
+  (it asks for `oxidefox version --json`, the protection and memory levels,
+  and whether a private window or pausing uBlock Origin changes anything).
+- Anything else: the [bug report](.github/ISSUE_TEMPLATE/bug_report.yml).
+- A security issue: privately, as [SECURITY.md](SECURITY.md) explains.
+
 ## New contributor flow (5 minutes)
 
 1. Pick an unclaimed slot from the table in the [README](README.md), or open a

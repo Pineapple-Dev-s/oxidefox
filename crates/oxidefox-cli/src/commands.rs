@@ -2149,18 +2149,25 @@ pub fn cmd_open(rest: &[String]) -> ExitCode {
 /// `oxidefox search <words…> [@alias]`: open a search in OxideFox from a
 /// terminal, with the configured engine or an `@` keyword engine.
 pub fn cmd_search(rest: &[String]) -> ExitCode {
-    let (flags, words) = match parse_flags(rest, &["--print"]) {
+    let (flags, words) = match parse_flags(rest, &["--print", "--tabs"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
     if words.is_empty() {
-        return usage_error("usage: oxidefox search <words…> [@alias | !all] [--print]");
+        return usage_error("usage: oxidefox search <words…> [@alias | !all [--tabs]] [--print]");
     }
     let loaded = config::load(&config_file(&flags));
     let engine = config::search_engine(&loaded.config);
-    // `!all`: the engine and the `federated_search` shortcuts at once.
+    // `!all`: the OxideFox Search page (one merged list); with `--tabs`,
+    // the engine and the `federated_search` shortcuts in separate tabs.
     let shortcuts = config::federated_shortcuts(&loaded.config);
-    let addresses = personalize::federated_addresses(&words, &engine.url, &shortcuts)
+    let page = if flag(&flags, "--tabs").is_some() {
+        None
+    } else {
+        personalize::search_page_address(&words, &engine.url).map(|a| vec![a])
+    };
+    let addresses = page
+        .or_else(|| personalize::federated_addresses(&words, &engine.url, &shortcuts))
         .unwrap_or_else(|| vec![personalize::search_address(&words, &engine.url)]);
     if flag(&flags, "--print").is_some() {
         for address in &addresses {

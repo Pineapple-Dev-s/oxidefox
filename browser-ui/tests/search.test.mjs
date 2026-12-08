@@ -55,6 +55,12 @@ test("search: each JSON source is parsed, malformed items skipped", () => {
   assert.match(so[0].meta, /✓ 2 answers · 5 votes/);
   const gh = parseSource("github", { items: [{ full_name: "tokio-rs/tokio", html_url: "https://github.com/tokio-rs/tokio", description: "Runtime", language: "Rust", stargazers_count: 28000 }] }, "en");
   assert.match(gh[0].meta, /Rust · ★ 28,000/);
+  // French numbers (narrow no-break space as the thousands separator) and
+  // regional French (fr-CA) count as French.
+  const ghFr = parseSource("github", { items: [{ full_name: "a/b", html_url: "https://github.com/a/b", language: "Rust", stargazers_count: 28000 }] }, "fr-CA");
+  assert.match(ghFr[0].meta, /^Rust · ★ 28\s000$/u);
+  const soFr = parseSource("stackoverflow", { items: [{ title: "Q", link: "https://stackoverflow.com/q/2", answer_count: 1, score: 2, is_answered: false }] }, "fr-BE");
+  assert.equal(soFr[0].meta, "1 réponse · 2 votes");
   const hn = parseSource("hackernews", { hits: [{ title: "Show HN", url: "", objectID: "42", points: 1, num_comments: 0 }, { story_title: null }] });
   assert.equal(hn.length, 1);
   assert.equal(hn[0].url, "https://news.ycombinator.com/item?id=42");
@@ -127,6 +133,9 @@ test("search: !all opens OxideFox Search from the start page and the address bar
   const page = "moz-extension://uuid/pages/search.html";
   const ddg = "https://duckduckgo.com/?q={q}";
   assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust+async+%21all&t=ffab", ddg, page), `${page}?q=rust%20async`);
+  // The address `oxidefox search rust async !all` opens (personalize.rs
+  // checks it produces exactly this one).
+  assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust%20async%20%21all", ddg, page), `${page}?q=rust%20async`);
   assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust", ddg, page), null);
   assert.equal(searchPageRedirect("https://duckduckgo.com/about?q=!all+x", ddg, page), null, "only the search page itself");
   assert.equal(searchPageRedirect("https://evil.example/?q=!all+x", ddg, page), null);

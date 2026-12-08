@@ -220,6 +220,10 @@ pub fn manifest_json(options: &ProfileOptions) -> String {
     )
 }
 
+/// The copy of the HUD's `manifest.json` kept in the profile, to notice an
+/// in-place update of the add-on (see [`build`]).
+pub const HUD_MANIFEST_COPY: &str = "oxidefox-hud-manifest.json";
+
 /// Write the profile; returns the written paths in order.
 pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
     let root = &options.target;
@@ -246,6 +250,10 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
         (root.join("oxidefox-profile.json"), manifest_json(options)),
     ];
     let proxy = root.join("extensions").join(EXTENSION_ID);
+    // Whether Firefox's cached add-on registry must be rebuilt (only when
+    // the HUD's proxy file changes or goes away).
+    let mut registry_stale = false;
+    let hud_stamp = root.join(HUD_MANIFEST_COPY);
     match &options.extension {
         Some(dir) => {
             if !dir.join("manifest.json").is_file() {
@@ -256,11 +264,18 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
             }
             let absolute = absolute_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             // A proxy file holds the absolute path of the unpacked add-on.
-            files.push((proxy, format!("{}\n", absolute.display())));
+            files.push((proxy.clone(), format!("{}\n", absolute.display())));
+            // Firefox notices a proxied add-on changed only by its path or
+            // its folder's date, not by an edited manifest.json (a HUD
+            // updated in place): a copy of the manifest tells.
+            let manifest = fs::read_to_string(dir.join("manifest.json"))
+                .map_err(|e| format!("{}: {e}", dir.join("manifest.json").display()))?;
+            files.push((hud_stamp.clone(), manifest));
         }
         None => {
             // A stale proxy from an earlier build would point at a moved tree.
-            let _ = fs::remove_file(&proxy);
+            registry_stale = fs::remove_file(&proxy).is_ok();
+            let _ = fs::remove_file(&hud_stamp);
         }
     }
 
@@ -275,12 +290,16 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
         if !matches!(fs::read_to_string(&path), Ok(old) if old == body) {
             fs::write(&path, body)
                 .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+            registry_stale |= path == proxy || path == hud_stamp;
         }
         written.push(path);
     }
     // Firefox caches the add-on registry; drop it so a moved or re-pointed
-    // proxy file is re-read on next start.
-    let _ = fs::remove_file(root.join("extensions.json"));
+    // proxy file is re-read on next start. Only then: rebuilding it at
+    // every launch slowed each start and could lose add-on details.
+    if registry_stale {
+        let _ = fs::remove_file(root.join("extensions.json"));
+    }
     Ok(written)
 }
 
@@ -512,7 +531,7 @@ mod tests {
             debugger_server: true,
         };
         let written = build(&options).unwrap();
-        assert_eq!(written.len(), 6);
+        assert_eq!(written.len(), 7);
         let proxy = fs::read_to_string(dir.join("extensions").join(EXTENSION_ID)).unwrap();
         assert_eq!(
             proxy.trim(),
@@ -531,6 +550,23 @@ mod tests {
             oxidefox_protocol::Json::Number(9478.0)
         );
 
+        // Firefox's add-on registry survives a rebuild that changes nothing,
+        // and is dropped when the proxy changes or goes away.
+        let registry = dir.join("extensions.json");
+        fs::write(&registry, "{}").unwrap();
+        build(&options).unwrap();
+        assert!(registry.exists(), "kept when the proxy is unchanged");
+        // The HUD updated in place (same folder, new manifest): dropped.
+        fs::write(ext.join("manifest.json"), "{\"version\": \"2\"}").unwrap();
+        build(&options).unwrap();
+        assert!(
+            !registry.exists(),
+            "dropped when the HUD's manifest changes"
+        );
+        fs::write(&registry, "{}").unwrap();
+        build(&options).unwrap();
+        assert!(registry.exists());
+
         // Rebuilding without an extension removes the stale proxy.
         let options = ProfileOptions {
             extension: None,
@@ -538,6 +574,10 @@ mod tests {
         };
         build(&options).unwrap();
         assert!(!dir.join("extensions").join(EXTENSION_ID).exists());
+        assert!(!registry.exists(), "dropped with the proxy");
+        fs::write(&registry, "{}").unwrap();
+        build(&options).unwrap();
+        assert!(registry.exists(), "kept when there was no proxy to remove");
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&ext);
     }

@@ -24,6 +24,9 @@ test("the sidebar's French: exact strings, sentences with numbers, names left al
   const { SIDEBAR_FR, translateText } = await import("../src/hud/sidebar-i18n.mjs");
   assert.equal(translateText("Library", "fr-FR"), "Bibliothèque");
   assert.equal(translateText("Library", "en-US"), "Library");
+  assert.equal(translateText("Library", "fr-CA"), "Bibliothèque", "regional French (fr-CA, fr-BE, fr-CH) is French");
+  assert.equal(translate("Copied", "fr-BE"), "Copié");
+  assert.equal(translateText("Library", "frr"), "Library", "North Frisian is not French");
   assert.equal(translateText("Vault ", "fr"), "Coffre ", "spaces around the text are kept");
   assert.equal(translateText("3 tabs · 01/12/2026 10:00 · opens at every start", "fr"), "3 onglets · 01/12/2026 10:00 · s'ouvre à chaque démarrage");
   assert.equal(translateText("1 tabs · hier", "fr"), "1 onglet · hier");

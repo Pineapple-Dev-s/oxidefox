@@ -18,6 +18,17 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   motion or orientation sensor readings. PRIVACY.md now says what pages
   can read (clipboard, notifications, sensors, battery), what a private
   window does not hide, and what Firefox Sync encrypts.
+- **Faster starts:** the launcher no longer deletes Firefox's add-on
+  registry (`extensions.json`) at every start, which made Gecko rebuild it
+  each time; it is dropped only when the HUD moved or its manifest changed
+  (Gecko does not notice an add-on edited in place by itself).
+- **`oxidefox search … !all`** opens the OxideFox Search page (several
+  sources, one merged list), like `!all` in the address bar; `--tabs` keeps
+  the old one-tab-per-engine behaviour.
+- **Regional French** (fr-CA, fr-BE, fr-CH) gets French numbers and
+  plurals on the search page, tested. A *Regression or broken site* issue
+  form asks for `oxidefox version --json`, the levels, and whether a
+  private window or pausing uBlock Origin changes anything.
 - **Daemon WebSocket:** a control frame (ping, pong, close) larger than
   125 bytes or fragmented is refused before its payload is read (RFC 6455
   §5.5); tests cover oversized frames and messages.

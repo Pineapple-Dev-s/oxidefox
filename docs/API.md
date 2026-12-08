@@ -40,6 +40,9 @@ Ready-made clients: [`examples/python`](../examples/python),
   `oxidefox serve --allow-origin`. Clients that send no `Origin` (scripts,
   agents) are served.
 - One message is at most 16 MiB; JSON nesting is limited to 128 levels.
+  An HTTP request head has at most 64 header lines (more: `431`), each at
+  most 8 KiB (longer: the connection is closed). WebSocket control frames
+  (ping, pong, close) carry at most 125 bytes and are never fragmented.
 - At most 256 connections at once (the next ones get `503`); the first
   request line and headers must arrive within 10 seconds.
 - WebSocket pings are answered with pongs; binary frames close the

@@ -347,6 +347,11 @@ test("the live look overrides the managed accent and theme, valid values only", 
 
 test("tip of the day: same all day, both languages aligned", () => {
   assert.equal(TIPS.fr.length, TIPS.en.length);
+  assert.ok(TIPS.fr.some((t) => t.includes("!all")) && TIPS.en.some((t) => t.includes("!all")), "a tip shows OxideFox Search");
+  // A new tip every day until the list comes round again (no repeat in a cycle).
+  const seen = new Set();
+  for (let d = 0; d < TIPS.en.length; d++) seen.add(tipOfTheDay("en", new Date(2026, 0, 1 + d, 12)));
+  assert.equal(seen.size, TIPS.en.length);
   const morning = new Date(2026, 11, 2, 8, 0);
   const evening = new Date(2026, 11, 2, 22, 0);
   const tomorrow = new Date(2026, 11, 3, 8, 0);

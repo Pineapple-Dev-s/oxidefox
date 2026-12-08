@@ -1260,6 +1260,7 @@ export const TIPS = Object.freeze({
   fr: Object.freeze([
     "Alt+K ouvre la barre de commandes : tapez « dup » pour dupliquer l'onglet.",
     "Tapez « !w paris » dans la recherche pour chercher directement sur Wikipédia.",
+    "Tapez « !all » après vos mots : la Recherche OxideFox interroge plusieurs sources à la fois et fusionne les résultats sans doublons.",
     "Alt+Clic sur un élément d'une page copie son HTML et son CSS (voleur d'éléments).",
     "Réglages > Mémoire et performances : la mise en veille des onglets libère la mémoire des onglets inactifs.",
     "Glissez un site épinglé pour changer sa place ; le × le retire.",
@@ -1272,6 +1273,7 @@ export const TIPS = Object.freeze({
   en: Object.freeze([
     "Alt+K opens the command bar: type \"dup\" to duplicate the tab.",
     "Type \"!w paris\" in the search box to search Wikipedia directly.",
+    "Type \"!all\" after your words: OxideFox Search asks several sources at once and merges the results without duplicates.",
     "Alt+Click an element on a page to copy its HTML and CSS (element stealer).",
     "Settings > Memory and performance: tab sleep frees the memory of idle tabs.",
     "Drag a pinned site to move it; its × removes it.",

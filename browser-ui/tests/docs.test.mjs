@@ -159,3 +159,10 @@ test("docs/openrpc.json is generated from API.md and lists every browser method 
   for (const name of routed) assert.ok(names.has(name), `${name} missing from API.md`);
   for (const name of ["ping", "health.status", "capability.execute", "vault.upsert", "traps.push"]) assert.ok(names.has(name), name);
 });
+
+test("every start-page bang is in the usage guide", async () => {
+  const { BANGS } = await import("../src/hud/start-model.mjs");
+  const usage = readFileSync(new URL("../../docs/USAGE.md", import.meta.url), "utf8");
+  const missing = Object.keys(BANGS).filter((k) => !usage.includes(`\`!${k}\``));
+  assert.deepEqual(missing, []);
+});

@@ -1248,6 +1248,13 @@ mod tests {
             None
         );
         assert_eq!(pick_release(&Json::Null, "v0.1.0", ".zip"), None);
+        // Never back: from a version newer than the whole feed, nothing is
+        // offered (going back is only the explicit `update --previous`).
+        assert_eq!(
+            pick_release(&feed(), "v9.0.0-preview.1", "-windows-x64.zip"),
+            None
+        );
+        assert_eq!(pick_release(&feed(), "v9.0.0", "-linux-x64.tar.gz"), None);
     }
 
     #[cfg(target_os = "linux")]

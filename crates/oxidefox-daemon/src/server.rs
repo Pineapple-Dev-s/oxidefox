@@ -2237,6 +2237,35 @@ mod tests {
     }
 
     #[test]
+    fn oversized_http_request_heads_are_refused() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let serving = server();
+        thread::spawn(move || {
+            let _ = serving.serve(listener);
+        });
+        let http = |extra: &str| {
+            let mut s = TcpStream::connect(addr).unwrap();
+            let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+            let _ = write!(
+                s,
+                "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        // Up to MAX_HEADER_LINES lines is fine, one more is refused.
+        let fill = |n: usize| (0..n).map(|i| format!("X-H{i}: v\r\n")).collect::<String>();
+        assert!(http(&fill(MAX_HEADER_LINES - 3)).contains("pong"));
+        assert!(http(&fill(MAX_HEADER_LINES + 1)).starts_with("HTTP/1.1 431"));
+        // A header line longer than MAX_HEADER_LINE gets no answer.
+        let long = format!("X-Long: {}\r\n", "a".repeat(MAX_HEADER_LINE + 1));
+        assert!(!http(&long).contains("pong"));
+    }
+
+    #[test]
     fn a_client_token_guards_non_browser_clients() {
         let listener = bind_loopback(0).unwrap();
         let addr = listener.local_addr().unwrap();

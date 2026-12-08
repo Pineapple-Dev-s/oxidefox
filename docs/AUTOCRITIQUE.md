@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 109 faits** (cochés) et **391 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 129 faits** (cochés) et **371 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -10,28 +10,28 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Moteur : script AutoConfig | 6 | 20 |
 | Mémoire | 0 | 20 |
 | Démarrage et performances | 1 | 20 |
-| Sécurité réseau et TLS | 5 | 20 |
-| Vie privée | 5 | 20 |
+| Sécurité réseau et TLS | 6 | 20 |
+| Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 1 | 20 |
 | Recherche OxideFox | 10 | 20 |
-| Page de démarrage | 0 | 20 |
-| Réglages | 4 | 20 |
+| Page de démarrage | 2 | 20 |
+| Réglages | 5 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
-| Agents IA | 1 | 20 |
+| Agents IA | 4 | 20 |
 | Interface Windows 11 (chrome du navigateur) | 2 | 20 |
 | Accessibilité | 8 | 20 |
 | Langues | 7 | 20 |
-| Profils, sauvegardes, import | 1 | 20 |
-| Téléchargements, PDF, fichiers | 0 | 20 |
-| Ligne de commande | 5 | 20 |
-| Démon et API | 1 | 20 |
-| Qualité du code Rust | 5 | 20 |
+| Profils, sauvegardes, import | 2 | 20 |
+| Téléchargements, PDF, fichiers | 1 | 20 |
+| Ligne de commande | 6 | 20 |
+| Démon et API | 4 | 20 |
+| Qualité du code Rust | 6 | 20 |
 | Qualité du code JavaScript | 7 | 20 |
 | Tests et CI | 11 | 20 |
-| Chaîne d'approvisionnement et publication | 0 | 20 |
-| Documentation | 7 | 20 |
-| Honnêteté, mesures et suivi | 3 | 20 |
-| **Total** | **109** | **500** |
+| Chaîne d'approvisionnement et publication | 1 | 20 |
+| Documentation | 9 | 20 |
+| Honnêteté, mesures et suivi | 5 | 20 |
+| **Total** | **129** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -143,7 +143,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **S13** Pare-feu Windows : le démon n'ouvre aucun port vers l'extérieur (vérifié en CI)
 - [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen
 - [ ] **S15** Empreintes SHA-256 des archives vérifiées automatiquement par la mise à jour (déjà) et affichées dans les Réglages
-- [ ] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière)
+- [x] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière) — *la mise à jour ne propose que plus récent (`--previous` seul revient en arrière), test `picks_the_newest_installable_release`*
 - [ ] **S17** Le démon refuse les requêtes sans en-tête Origin attendu (vérifier tous les points d'entrée)
 - [x] **S18** Limiter la taille des messages WebSocket du démon — *16 Mo par message et trames de contrôle ≤ 125 octets non fragmentées, tests ws.rs*
 - [ ] **S19** Audit des permissions de l'extension : retirer celles qui ne servent plus
@@ -159,7 +159,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **V06** Paramètres de pistage retirés des liens copiés (déjà « Copier le lien propre ») : aussi pour les liens partagés
 - [ ] **V07** Bannières de cookies : refuser automatiquement (liste d'uBlock) vérifié sur 5 sites
 - [ ] **V08** Empreinte : tester OxideFox sur une page d'empreinte connue et publier le résultat
-- [ ] **V09** Historique : effacement automatique au-delà de N jours, réglable
+- [x] **V09** Historique : effacement automatique au-delà de N jours, réglable — *réglage `history_days` (efface l'historique plus vieux), test personalize.rs*
 - [x] **V10** Navigation privée : rappeler qu'elle ne cache rien au réseau — *section « What pages can read » de docs/PRIVACY.md*
 - [ ] **V11** Géolocalisation : refusée par défaut en Paranoïaque (fait), demandée ailleurs
 - [ ] **V12** Notifications : refusées par défaut en Strict ?
@@ -225,7 +225,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **H03** Fond : photo du jour hors ligne (pas de requête)
 - [ ] **H04** Météo locale sans pistage : étudier
 - [ ] **H05** Recherche : suggestion des `!bangs` pendant la saisie
-- [ ] **H06** Raccourci `!all` mis en avant dans l'astuce du jour
+- [x] **H06** Raccourci `!all` mis en avant dans l'astuce du jour — *astuce du jour sur `!all` (français et anglais), test start*
 - [ ] **H07** Lien vers la Recherche OxideFox à côté du champ
 - [ ] **H08** Liste des onglets récemment fermés : aussi ceux d'autres fenêtres
 - [ ] **H09** Notes rapides sur la page de démarrage (stockage local)
@@ -238,7 +238,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **H16** Lien « Ce qui est nouveau » discret après une mise à jour
 - [ ] **H17** Message d'espace disque faible (fait) : aussi mémoire basse
 - [ ] **H18** Le bouton de personnalisation : libellé accessible vérifié
-- [ ] **H19** Astuces : rotation sans répétition
+- [x] **H19** Astuces : rotation sans répétition — *une astuce différente chaque jour jusqu'à la fin du cycle, test start*
 - [ ] **H20** Version claire et sombre capturées en CI
 
 ## Réglages
@@ -255,7 +255,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **G10** Réglages : mode « débutant » qui masque les options avancées
 - [ ] **G11** Protection : expliquer chaque niveau avec un tableau comparatif
 - [ ] **G12** Réglages : raccourci clavier pour ouvrir (Alt+,)
-- [ ] **G13** Réglages : chaque section a une ancre partageable
+- [x] **G13** Réglages : chaque section a une ancre partageable — *chaque section des Réglages a son ancre (`#id` dans l'adresse, ouverte directement)*
 - [x] **G14** Réglages hors ligne : message clair quand le lanceur ne répond pas (fait) — *message hors ligne des Réglages*
 - [ ] **G15** Réglages : avertir avant un redémarrage si des téléchargements sont en cours
 - [ ] **G16** Réglages : valider les couleurs d'accent (contraste) avant d'appliquer
@@ -289,7 +289,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 ## Agents IA
 
-- [ ] **A01** Journal des actions de l'agent exportable
+- [x] **A01** Journal des actions de l'agent exportable — *`oxidefox agent-log --json`*
 - [ ] **A02** Agent : limite d'actions réglable par site
 - [ ] **A03** Agent : mode lecture seule
 - [ ] **A04** Agent : refuser les pages de paiement par défaut (déjà confirmation) documenté
@@ -307,8 +307,8 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **A16** Agent : vérifié sous Windows dans le vrai navigateur (fait en CI) — *job CI « Real browser · windows-x64 »*
 - [ ] **A17** Assistant : clé chiffrée DPAPI vérifiée sur un vrai Windows
 - [ ] **A18** Assistant : appel réel à un fournisseur vérifié
-- [ ] **A19** Agent : protocole documenté pour Claude Code et Codex
-- [ ] **A20** Agent : exemple Python et Node à jour
+- [x] **A19** Agent : protocole documenté pour Claude Code et Codex — *docs/API.md, section « Agents on real tabs » (Claude Code, Codex)*
+- [x] **A20** Agent : exemple Python et Node à jour — *examples/python, examples/node, examples/mcp (tests/examples.test.mjs)*
 
 ## Interface Windows 11 (chrome du navigateur)
 
@@ -389,7 +389,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **F06** Profils : supprimer un profil depuis les Réglages
 - [ ] **F07** Sauvegarde avant chaque mise à jour du moteur
 - [ ] **F08** Restauration testée dans le vrai navigateur en CI
-- [ ] **F09** Sauvegardes : rotation configurable (nombre gardé)
+- [x] **F09** Sauvegardes : rotation configurable (nombre gardé) — *réglage `backup_keep` (5 par défaut)*
 - [ ] **F10** Export complet : taille estimée avant
 - [ ] **F11** Import : rapport de ce qui a été importé
 - [ ] **F12** Profil invité : vérifié vide à la fermeture
@@ -423,7 +423,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **T17** PDF : impression vérifiée
 - [ ] **T18** Téléchargements : temps restant fiable
 - [ ] **T19** Fichiers : association `.html` et `.pdf` vérifiée sous Windows
-- [ ] **T20** Téléchargements : mode « toujours demander où enregistrer »
+- [x] **T20** Téléchargements : mode « toujours demander où enregistrer » — *réglage `downloads_ask` (Réglages et `config set`), test personalize.rs*
 
 ## Ligne de commande
 
@@ -441,7 +441,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **C12** `oxidefox open <url> --profile`
 - [ ] **C13** `oxidefox tabs` : lister les onglets ouverts
 - [ ] **C14** `oxidefox bookmarks export`
-- [ ] **C15** `oxidefox backup list --json`
+- [x] **C15** `oxidefox backup list --json` — *`oxidefox backup list --json`*
 - [ ] **C16** Messages d'erreur avec la commande à taper ensuite
 - [x] **C17** `oxidefox version --json` — *`oxidefox version --json`*
 - [ ] **C18** Complétion bash vérifiée en CI
@@ -450,8 +450,8 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 ## Démon et API
 
-- [ ] **N01** Limite de débit par client
-- [ ] **N02** Taille maximale des requêtes HTTP documentée
+- [x] **N01** Limite de débit par client — *1000 requêtes par seconde et par connexion, ralenties et jamais refusées (`Pacer`), test, docs/API.md*
+- [x] **N02** Taille maximale des requêtes HTTP documentée — *section « Limits and guards » de docs/API.md (16 Mio, 64 en-têtes de 8 Kio), test `oversized_http_request_heads_are_refused`*
 - [ ] **N03** OpenRPC : exemples pour chaque méthode
 - [ ] **N04** Événements WebSocket : reprise après coupure
 - [ ] **N05** Jeton du démon : rotation
@@ -462,7 +462,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **N10** Client Node publié
 - [ ] **N11** Démon : métriques mémoire exposées
 - [ ] **N12** Démon : test de charge
-- [ ] **N13** API : erreurs avec codes stables documentés
+- [x] **N13** API : erreurs avec codes stables documentés — *section « Error codes » de docs/API.md*
 - [ ] **N14** Démon : écoute IPv6 loopback
 - [ ] **N15** API : méthode pour la Recherche OxideFox (agents)
 - [ ] **N16** Démon : redémarrage automatique s'il plante
@@ -477,7 +477,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Q02** `unwrap()` hors tests remplacés par des erreurs explicites (audit)
 - [ ] **Q03** Clippy pedantic : passer une première fois
 - [ ] **Q04** Fonctions de plus de 150 lignes découpées (personalize.rs)
-- [ ] **Q05** Modules documentés (`//!`) partout
+- [x] **Q05** Modules documentés (`//!`) partout — *chaque fichier Rust commence par `//!`*
 - [ ] **Q06** Tests de propriétés sur le parseur JSON
 - [ ] **Q07** MSRV vérifiée en CI (1.70)
 - [ ] **Q08** Compilation sans avertissement sur macOS vérifiée
@@ -558,7 +558,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Z14** Installateur MSI
 - [ ] **Z15** Mises à jour delta
 - [ ] **Z16** Clé de publication documentée
-- [ ] **Z17** Politique de sécurité : délai de correction annoncé
+- [x] **Z17** Politique de sécurité : délai de correction annoncé — *SECURITY.md : réponse sous 3 jours ouvrés, correctif sous 30 jours*
 - [ ] **Z18** Avis de sécurité GitHub activés
 - [ ] **Z19** Dépendances du moteur listées (Gecko, uBlock) avec versions
 - [ ] **Z20** Notes de version : section « vérifié / non vérifié »
@@ -576,11 +576,11 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **O09** CONTRIBUTING : comment lancer l'audit des préférences — *section « A Gecko preference or enterprise policy » de CONTRIBUTING.md*
 - [x] **O10** FAQ : « Pourquoi Gecko et pas Chromium ? » — *README et GUIDE.fr : « Why Gecko, and not Chromium or Servo? »*
 - [x] **O11** FAQ : « Pourquoi pas Servo ? » — *même section*
-- [ ] **O12** Documentation des `!bangs` complète (36)
+- [x] **O12** Documentation des `!bangs` complète (36) — *les 36 bangs dans docs/USAGE.md, test docs « every start-page bang »*
 - [ ] **O13** Captures de la documentation régénérées
 - [ ] **O14** Glossaire (HUD, slot, Fission…)
 - [ ] **O15** Docs : temps de lecture et sommaire
-- [ ] **O16** Docs : page « Dépannage Windows »
+- [x] **O16** Docs : page « Dépannage Windows » — *section « Troubleshooting (Windows) » de docs/USAGE.md*
 - [ ] **O17** Docs : page « Mesures » avec méthode
 - [ ] **O18** Docs : exemples d'API testés
 - [ ] **O19** Docs : version anglaise du guide
@@ -598,10 +598,10 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Y08** Tableau de bord CI public
 - [ ] **Y09** Revue externe du code de sécurité
 - [x] **Y10** Retours des utilisateurs : modèle d'issue « régression » — *formulaire .github/ISSUE_TEMPLATE/regression.yml*
-- [ ] **Y11** Feuille de route publique
+- [x] **Y11** Feuille de route publique — *docs/ROADMAP.md*
 - [ ] **Y12** Points ouverts classés par priorité
 - [ ] **Y13** Chaque version : durée de vérification annoncée
-- [ ] **Y14** Bugs connus listés dans les notes
+- [x] **Y14** Bugs connus listés dans les notes — *docs/KNOWN_ISSUES.md repris par scripts/release-notes.mjs*
 - [ ] **Y15** Audit d'accessibilité externe
 - [ ] **Y16** Statistiques de plantage locales (sans envoi)
 - [ ] **Y17** Temps de réponse aux issues

@@ -29,6 +29,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   file); the open ones are the roadmap. The real-browser CI run now also
   checks that the Firefox View button is gone, and the Gecko audit puts
   its one-line result on the CI run's page.
+- **Small gaps closed:** every one of the 36 start-page bangs is in the
+  usage guide (a test keeps it so), a tip of the day presents `!all`, and
+  the daemon's HTTP limits (64 header lines of 8 KiB, `431` beyond) are
+  documented and tested.
 - **Faster starts:** the launcher no longer deletes Firefox's add-on
   registry (`extensions.json`) at every start, which made Gecko rebuild it
   each time; it is dropped only when the HUD moved or its manifest changed

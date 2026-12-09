@@ -286,10 +286,9 @@ jobs:
           fi
 
   coverage:
-    name: Code coverage (Rust and JS, informational)
+    name: Code coverage (Rust and JS, with floors)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: true
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -330,6 +329,10 @@ jobs:
           cat rust-coverage.txt
           total=$(grep -E '^TOTAL' rust-coverage.txt | tr -s ' ')
           echo "::notice title=Rust coverage (regions, functions, lines: total missed cover)::${total}"
+
+      - name: Coverage floor (fails under it or without a report, see scripts/coverage-gate.mjs)
+        shell: bash
+        run: node scripts/coverage-gate.mjs js-coverage.txt rust-coverage.txt --summary "$GITHUB_STEP_SUMMARY"
 
   windows:
     name: Windows (Rust tests · release build · launcher dry run)

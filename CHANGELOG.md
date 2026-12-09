@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Coverage floors in CI:** the coverage job now fails under JS 90 % lines,
+  81 % branches, 82 % functions, or Rust 80 % (regions, functions, lines),
+  or when a report is missing (`scripts/coverage-gate.mjs`).
 - **Start page sections in your order:** *Customize* › *Section order*
   moves the sites, recent tabs (with downloads), notes and tools up or down;
   kept with the layout export.

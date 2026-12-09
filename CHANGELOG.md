@@ -102,6 +102,14 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Exact phrases in OxideFox Search:** `"borrow checker"` keeps the
+  results that have those words in that order (punctuation ignored).
+- **Engine script settings file checked:** a file over 1 MB, not JSON or
+  of the wrong shape is ignored (the defaults apply, the start goes on).
+- **Documented from the sources:** Mozilla's quarantined domains (kept;
+  uBlock Origin exempt, the HUD not), the certificate-interception check
+  (`mitmdetection.services.mozilla.com`) and how often uBlock updates each
+  list.
 - **A hundred popular sites** in the weekly site check (was 62): WhatsApp,
   ChatGPT, Steam, Reuters, DeepL, Google Maps, 20 Minutes, Cdiscount, Fnac,
   France Travail, Boursorama and more, with and without uBlock Origin.

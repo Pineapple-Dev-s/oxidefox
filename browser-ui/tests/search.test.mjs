@@ -164,7 +164,7 @@ test("search: the page is registered and documented", async () => {
 
 test("operators: -word and site: filter the merged list, the web source gets them raw", () => {
   const ops = parseOperators("rust -async site:docs.rs traits");
-  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs", notSites: [], type: "", after: "", lang: "" });
+  assert.deepEqual(ops, { words: "rust traits", exclude: ["async"], site: "docs.rs", notSites: [], type: "", after: "", lang: "", phrases: [] });
   assert.equal(sourceQuery("web", "rust -async site:docs.rs"), "rust -async site:docs.rs");
   assert.equal(sourceQuery("github", "rust -async site:docs.rs"), "rust");
   assert.equal(sourceQuery("npm", "site:docs.rs"), "docs.rs");
@@ -180,6 +180,26 @@ test("operators: -word and site: filter the merged list, the web source gets the
   assert.equal(applyOperators(rows, parseOperators("plain words")), rows);
   // A lone "-" or a quoted phrase is a word, not an operator.
   assert.deepEqual(parseOperators('a - "-b"').exclude, []);
+});
+
+test("an exact phrase keeps the results that have those words in that order", () => {
+  const ops = parseOperators('"borrow checker" rust site:docs.rs "Borrow  Checker"');
+  assert.deepEqual(ops.phrases, ["borrow checker"], "folded, once");
+  assert.equal(ops.words, '"borrow checker" rust "Borrow  Checker"', "the sources get the quotes");
+  assert.equal(ops.site, "docs.rs", "an operator after a phrase still counts");
+  assert.equal(sourceQuery("web", '"borrow checker" -x'), '"borrow checker" -x');
+  const rows = [
+    { url: "https://docs.rs/a", title: "The Borrow-Checker explained", snippet: "" },
+    { url: "https://docs.rs/b", title: "Checker for borrow rules", snippet: "words in another order" },
+    { url: "https://docs.rs/c", title: "c", snippet: "how the borrow checker works" },
+    { url: "https://docs.rs/d", title: "d", snippet: "borrow checkers" },
+  ];
+  assert.deepEqual(applyOperators(rows, ops).map((r) => r.url.slice(-1)), ["a", "c"], "punctuation folded; whole words only");
+  // One quoted word, or empty quotes, filter nothing (a word is matched by the sources already).
+  assert.deepEqual(parseOperators('"rust" ""').phrases, []);
+  assert.equal(applyOperators(rows, parseOperators('"rust"')), rows);
+  // An unclosed quote is a plain word.
+  assert.deepEqual(parseOperators('"borrow checker').phrases, []);
 });
 
 test("a shortcut typed on the search page opens that site; !all stays", () => {
@@ -253,7 +273,7 @@ test("optional sources: crates.io, arXiv and OpenStreetMap are read", async () =
 
 test("operators: type:, after: and lang: reach the sources that understand them", () => {
   const ops = parseOperators("rust type:pdf after:2024 lang:fr traits");
-  assert.deepEqual(ops, { words: "rust traits", exclude: [], site: "", notSites: [], type: "pdf", after: "2024", lang: "fr" });
+  assert.deepEqual(ops, { words: "rust traits", exclude: [], site: "", notSites: [], type: "pdf", after: "2024", lang: "fr", phrases: [] });
   assert.equal(sourceQuery("web", "rust type:pdf after:2024 -async"), "rust -async filetype:pdf", "DuckDuckGo gets filetype:, not after:");
   assert.equal(sourceQuery("github", "rust after:2024"), "rust");
   assert.match(sourceUrl("stackoverflow", "rust", "en", ops), /&fromdate=1704067200$/);

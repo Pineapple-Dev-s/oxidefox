@@ -101,6 +101,14 @@ What OxideFox defends against, and what it does not:
   installed. To keep that from becoming a door, `ExtensionSettings` only
   allows installs from `addons.mozilla.org`, and `extensions.enabledScopes`
   ignores add-ons dropped in the user's or the system's folders.
+- Mozilla's quarantined domains stay on (`extensions.quarantinedDomains.enabled`,
+  never changed by OxideFox): on a short list of sensitive sites that
+  Mozilla maintains through remote settings, extensions cannot run unless
+  they are privileged, recommended by Mozilla, or allowed by the user
+  (*Add-ons › the extension › Run on sites with restrictions*). The bundled
+  uBlock Origin is Mozilla-signed and recommended, so it keeps blocking
+  there; the HUD is not, so its page tools do not run on those sites
+  unless you allow it.
 - The HUD's privileged actions are bounded: "Nuke origin" refuses
   non-loopback origins; m10 tab automation only runs after an explicit,
   time-boxed opt-in; m01, m03 and m08 redact tokens, passwords and

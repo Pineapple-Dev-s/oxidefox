@@ -238,6 +238,10 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
 /// The per-profile settings file the script reads, in the profile folder.
 pub const SETTINGS_FILE: &str = "oxidefox-autoconfig.json";
 
+/// Largest [`SETTINGS_FILE`] the script reads (bytes): the launcher writes a
+/// few hundred; a bigger file is ignored and the defaults apply.
+pub const SETTINGS_MAX_BYTES: u64 = 1_048_576;
+
 /// `defaults/pref/oxidefox-autoconfig.js`.
 pub fn pref_file() -> String {
     format!(
@@ -319,14 +323,26 @@ try {{
   try {{
     const file = Cc["@mozilla.org/file/directory_service;1"].getService(Ci.nsIProperties).get("ProfD", Ci.nsIFile);
     file.append("{SETTINGS_FILE}");
+    // The launcher writes a few hundred bytes: anything much bigger is not
+    // ours, and is ignored (the defaults apply, the start goes on).
+    if (file.exists() && file.fileSize > {SETTINGS_MAX_BYTES}) throw new Error("larger than {SETTINGS_MAX_BYTES} bytes, ignored");
     if (file.exists()) {{
       const input = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(Ci.nsIFileInputStream);
       input.init(file, 0x01, 0, 0);
       const text = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(Ci.nsIScriptableInputStream);
       text.init(input);
-      settings = Object.assign(settings, JSON.parse(text.read(text.available())));
-      text.close();
-      input.close();
+      let read = null;
+      try {{
+        read = JSON.parse(text.read(text.available()));
+      }} finally {{
+        text.close();
+        input.close();
+      }}
+      // Only the known keys, with the expected types.
+      if (read && typeof read === "object") {{
+        if (typeof read.trim === "boolean") settings.trim = read.trim;
+        if (Array.isArray(read.httpsExceptions)) settings.httpsExceptions = read.httpsExceptions.filter((h) => typeof h === "string" && h.length <= 253).slice(0, 5000);
+      }}
     }}
   }} catch (error) {{
     Components.utils.reportError("OxideFox: {SETTINGS_FILE} unreadable: " + error);
@@ -550,6 +566,38 @@ mod tests {
             r#"{"httpsExceptions":["printer.lan","router.home"],"trim":false}"#
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A settings file that is too big, not JSON, or of the wrong shape
+    /// never stops the script: the defaults apply and the start goes on.
+    #[test]
+    fn a_bad_settings_file_is_ignored_without_blocking_the_start() {
+        let cfg = cfg_file();
+        assert!(cfg.contains(&format!("file.fileSize > {SETTINGS_MAX_BYTES}")));
+        assert!(cfg.contains("typeof read.trim === \"boolean\""));
+        assert!(cfg.contains("Array.isArray(read.httpsExceptions)"));
+        assert!(
+            !cfg.contains("Object.assign(settings"),
+            "unknown keys are not taken"
+        );
+        // The read is inside the try whose catch only reports.
+        let read = cfg.find("JSON.parse(text.read").unwrap();
+        let open = cfg[..read].rfind("try {").unwrap();
+        let close = cfg[read..].find("unreadable").unwrap() + read;
+        assert!(open < read && read < close);
+        // What the launcher writes stays far below the limit, even with a
+        // thousand HTTPS exceptions.
+        let mut config = crate::config::Config::default();
+        let hosts: Vec<String> = (0..1000).map(|i| format!("host-{i}.example.lan")).collect();
+        crate::config::apply(
+            &mut config,
+            "https_exceptions",
+            &oxidefox_protocol::json::Json::String(hosts.join(",")),
+        )
+        .unwrap();
+        let json = settings_json(&config);
+        assert!(json.contains("host-999.example.lan"));
+        assert!((json.len() as u64) < SETTINGS_MAX_BYTES / 20);
     }
 
     /// Gecko reports a syntax error in the engine script only in the

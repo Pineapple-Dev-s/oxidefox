@@ -147,5 +147,6 @@ export function operatorChips(ops) {
     ops.type && `type:${ops.type}`,
     ops.after && `after:${ops.after}`,
     ops.lang && `lang:${ops.lang}`,
+    ...(ops.phrases ?? []).map((p) => `"${p}"`),
   ].filter(Boolean);
 }

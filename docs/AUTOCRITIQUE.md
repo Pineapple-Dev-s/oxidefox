@@ -1,19 +1,19 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 135 faits** (cochés) et **365 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 140 faits** (cochés) et **360 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
 | Domaine (revue 500) | Faits | Total |
 |---|---|---|
-| Moteur : préférences et politiques | 13 | 20 |
-| Moteur : script AutoConfig | 6 | 20 |
+| Moteur : préférences et politiques | 15 | 20 |
+| Moteur : script AutoConfig | 7 | 20 |
 | Mémoire | 1 | 20 |
 | Démarrage et performances | 1 | 20 |
 | Sécurité réseau et TLS | 6 | 20 |
 | Vie privée | 6 | 20 |
-| Bloqueur et anti-pistage | 1 | 20 |
-| Recherche OxideFox | 13 | 20 |
+| Bloqueur et anti-pistage | 2 | 20 |
+| Recherche OxideFox | 14 | 20 |
 | Page de démarrage | 2 | 20 |
 | Réglages | 5 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 1 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **135** | **500** |
+| **Total** | **140** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -49,9 +49,9 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **P11** Version du moteur affichée par l'audit (version.txt extrait en CI) — *ligne « gecko-prefs: Gecko <version> » du job CI*
 - [x] **P12** Préférence `browser.urlbar.suggest.quickactions` : vérifier qu'elle n'est pas morte au prochain moteur — *préférence auditée à chaque CI contre la source de Gecko*
 - [ ] **P13** Liste des préférences « dynamiques » (préfixes) documentée dans le script d'audit
-- [ ] **P14** Garder `extensions.quarantinedDomains` (protection de Mozilla) explicitement documenté
+- [x] **P14** Garder `extensions.quarantinedDomains` (protection de Mozilla) explicitement documenté — *SECURITY.md (jamais modifiée ; uBlock, recommandé par Mozilla, en est exempté, le HUD non : lu dans `Extension.sys.mjs` de Gecko)*
 - [ ] **P15** `browser.backup.*` (sauvegarde de Firefox) : décider avec les sauvegardes d'OxideFox, éviter deux systèmes
-- [ ] **P16** `security.certerrors.mitm.priming` : documenter la connexion qu'il fait
+- [x] **P16** `security.certerrors.mitm.priming` : documenter la connexion qu'il fait — *ligne « Interception check » de PRIVACY.md et PRIVACY.fr.md (requête `HEAD` anonyme vers `mitmdetection.services.mozilla.com`, lue dans `NetErrorParent.sys.mjs`)*
 - [ ] **P17** Préférences de l'ancien moteur ESR 128/140 : les branches de repli du packager vérifiées par l'audit
 - [x] **P18** Politique `DisableRemoteImprovements` vérifiée dans le vrai navigateur (fait en CI) — *vérifiée dans le vrai navigateur par `browser-e2e.mjs` (NimbusRollouts refusé)*
 - [x] **P19** Préférences d'IA de Firefox 162 (`browser.ai.control.*`) : choisir et documenter une valeur — *`AIControls` : IA de Firefox bloquée par défaut, traduction gardée ; vérifié dans le vrai navigateur en CI*
@@ -70,7 +70,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **E09** Erreurs du script visibles dans `oxidefox doctor` (aujourd'hui la console du navigateur)
 - [x] **E10** Le bouton Firefox View retiré une seule fois : test dans le vrai navigateur — *`browser-e2e.mjs` vérifie que le bouton n'est plus dans la barre*
 - [ ] **E11** Barre de recherche : se souvenir de sa largeur
-- [ ] **E12** Script : refuser un fichier de réglages trop gros ou mal formé sans bloquer le démarrage
+- [x] **E12** Script : refuser un fichier de réglages trop gros ou mal formé sans bloquer le démarrage — *plus de 1 Mo ignoré, seules les clés connues du bon type retenues ; test `a_bad_settings_file_is_ignored_without_blocking_the_start`*
 - [x] **E13** Exceptions HTTPS : ignorer les doublons et les majuscules — *`want_hosts` : minuscules et doublons retirés, test config.rs*
 - [ ] **E14** Garde du presse-papiers : aussi pour les identifiants copiés depuis le menu de saisie automatique
 - [ ] **E15** Script : un seul minuteur pour toutes les passes (moins de réveils)
@@ -176,7 +176,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 - [ ] **B01** Bouclier par site : afficher le nombre de requêtes bloquées
 - [ ] **B02** Liste française d'uBlock activée selon la langue (fait) : aussi les autres langues livrées
-- [ ] **B03** Mises à jour des listes : fréquence documentée
+- [x] **B03** Mises à jour des listes : fréquence documentée — *PRIVACY.md et PRIVACY.fr.md : le délai que chaque liste déclare (`! Expires:`, `Diff-Expires`), 7 jours sinon (lu dans `assets.js` d'uBlock)*
 - [ ] **B04** Bloqueur : désactiver pour un site depuis le HUD en un clic
 - [ ] **B05** Anti-pistage strict : liste des exceptions de Mozilla vide (fait), vérifié en CI
 - [ ] **B06** Mesurer en CI 5 serveurs publicitaires (fait) : élargir à 20
@@ -206,7 +206,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **R07** Filtre gardé dans l'adresse (`&f=code`), partageable — *`filterFromParam` (`&f=`), test search*
 - [ ] **R08** Copier les résultats en Markdown (liens) pour un ticket ou une note
 - [x] **R09** Opérateur `-mot` (exclure un mot) appliqué aux résultats fusionnés — *`applyOperators`, test search*
-- [ ] **R10** Opérateur `"phrase exacte"` respecté par le filtrage
+- [x] **R10** Opérateur `"phrase exacte"` respecté par le filtrage — *`parseOperators`/`applyOperators`, test « an exact phrase keeps the results that have those words in that order »*
 - [x] **R11** Source MDN dans la langue de l'interface — *MDN avec `locale=fr` en français*
 - [x] **R12** Source docs.rs pour les crates Rust — *source docs.rs (liens docs.rs des crates trouvées, sans autre hôte), test search*
 - [x] **R13** Source crates.io — *source crates.io (cochable, lentille Développeur), test search*

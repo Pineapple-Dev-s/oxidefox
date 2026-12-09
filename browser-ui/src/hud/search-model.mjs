@@ -641,10 +641,12 @@ export function searchPageRedirect(url, searchUrl, pageUrl) {
  * kind of file, `after:2024` (or `after:2024-06-01`) asks the sources that
  * can filter by date for newer pages only (Stack Overflow, GitHub, Hacker
  * News), and `lang:fr` picks the language of Wikipedia, MDN and the web.
+ * `"exact phrase"` keeps the results whose title, extract or address has
+ * those words in that order (the sources get the quotes too).
  * DuckDuckGo gets `-word`, `site:`, `-site:` and `filetype:` itself; the
  * merged list is filtered here.
  * @param {string} query
- * @returns {{ words: string, exclude: string[], site: string, notSites: string[], type: string, after: string, lang: string }}
+ * @returns {{ words: string, exclude: string[], site: string, notSites: string[], type: string, after: string, lang: string, phrases: string[] }}
  */
 export function parseOperators(query) {
   const exclude = [];
@@ -654,7 +656,15 @@ export function parseOperators(query) {
   let after = "";
   let lang = "";
   const words = [];
-  for (const token of String(query ?? "").split(/\s+/).filter(Boolean)) {
+  const phrases = [];
+  // A quoted phrase is one token, spaces and all.
+  for (const token of String(query ?? "").match(/"[^"]*"|\S+/g) ?? []) {
+    if (token.length > 2 && token.startsWith('"') && token.endsWith('"')) {
+      const phrase = foldPhrase(token.slice(1, -1));
+      if (phrase.includes(" ") && !phrases.includes(phrase)) phrases.push(phrase);
+      words.push(token);
+      continue;
+    }
     const notSite = /^-site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
     const minus = /^-([^\s"-][^\s"]*)$/.exec(token);
     const host = /^site:([a-z0-9.-]+\.[a-z]{2,})$/i.exec(token);
@@ -669,7 +679,20 @@ export function parseOperators(query) {
     else if (language && !lang) lang = language[1].toLowerCase();
     else words.push(token);
   }
-  return { words: words.join(" "), exclude, site, notSites, type, after, lang };
+  return { words: words.join(" "), exclude, site, notSites, type, after, lang, phrases };
+}
+
+/**
+ * A phrase or a text for comparison: lower case, spaces and punctuation
+ * between words folded to one space.
+ * @param {string} text
+ * @returns {string}
+ */
+function foldPhrase(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/[\s\p{P}]+/gu, " ")
+    .trim();
 }
 
 /**
@@ -692,12 +715,13 @@ export function sourceQuery(id, query) {
  * Results with the operators applied (see {@link parseOperators}).
  * @template {{ url: string, title?: string, snippet?: string }} T
  * @param {T[]} results
- * @param {{ exclude: string[], site: string, notSites?: string[], type?: string }} ops
+ * @param {{ exclude: string[], site: string, notSites?: string[], type?: string, phrases?: string[] }} ops
  * @returns {T[]}
  */
 export function applyOperators(results, ops) {
   const notSites = ops.notSites ?? [];
-  if (!ops.exclude.length && !ops.site && !ops.type && !notSites.length) return results;
+  const phrases = ops.phrases ?? [];
+  if (!ops.exclude.length && !ops.site && !ops.type && !notSites.length && !phrases.length) return results;
   return results.filter((r) => {
     let host = "";
     try {
@@ -709,6 +733,10 @@ export function applyOperators(results, ops) {
     if (notSites.some((h) => host === h || host.endsWith(`.${h}`))) return false;
     if (ops.type && !new URL(r.url).pathname.toLowerCase().endsWith(`.${ops.type}`)) return false;
     const text = `${r.title ?? ""} ${r.snippet ?? ""} ${r.url}`.toLowerCase();
+    if (phrases.length) {
+      const folded = ` ${foldPhrase(text)} `;
+      if (!phrases.every((p) => folded.includes(` ${p} `))) return false;
+    }
     return !ops.exclude.some((w) => text.includes(w));
   });
 }

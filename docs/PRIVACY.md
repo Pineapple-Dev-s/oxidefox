@@ -20,7 +20,7 @@ shows them).
 | Search suggestions | the default search engine (DuckDuckGo by default) | as you type in the address bar | suggestions | `config set search_suggestions false` (preset `dev` and `paranoid` do it) |
 | Safe Browsing lists | `safebrowsing.googleapis.com` | about every 30 minutes | downloads partial hashes of dangerous sites; checks happen on the computer, and no file or address is sent for a remote verdict | `config set safe_browsing false` (weakens protection; you are asked first) |
 | uBlock Origin install | `addons.mozilla.org` | extension updates (the release bundles a Mozilla-signed copy, so a new profile blocks from the first page; without it, at first start) | the content blocker | `config set adblock false` (weakens protection) |
-| uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…) | every few days | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
+| uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…) | each list when the delay it declares itself is over (`! Expires:`, or `Diff-Expires` for the lists updated by small differences), 7 days for a list that declares none; uBlock checks shortly after the start, then regularly | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
 | Remote settings | `firefox.settings.services.mozilla.com` | a few times a day | certificate revocation (CRLite), the add-on blocklist, intermediate certificates | not recommended: these are security updates |
 | Certificate revocation | the certificate authority's OCSP server | only for certificates CRLite does not cover | revocation of sites' certificates | `prefs: {"security.OCSP.enabled": 0}` |
 | Engine updates | none | never | Gecko is updated with OxideFox itself (`DisableAppUpdate`) | — |
@@ -36,6 +36,7 @@ shows them).
 | Dead-bookmark check | the bookmarked sites (one-byte requests) | only when you press *Check links* in the Library panel | find bookmarks that no longer answer | do not press it |
 | Extension check | `addons.mozilla.org` (the ids of your extensions) | only when you press *Check extensions* in the Library panel | when each extension was last updated | do not press it |
 | Problem report | `github.com` (a new issue, pre-filled with the OxideFox and Gecko versions and the OS family) | only when you press *Report a problem* in the help (F1), and nothing is posted until you send it on GitHub | tell the project about a bug | do not press it |
+| Interception check | `mitmdetection.services.mozilla.com` | only when a page fails with an unknown-issuer certificate error, once (again after an engine update) | one anonymous `HEAD` request (no cookie) that tells a system-wide interception (an antivirus, a company proxy) from a broken site; if it fails the same way, Firefox notes the issuer and may use the Windows certificate store (`security.certerrors.mitm.auto_enable_enterprise_roots`) | `security.certerrors.mitm.priming.enabled` to `false` in about:config |
 | Location | Windows location service | only when a site asks and you allow it | geolocation through Windows instead of Google's service | refuse the prompt (Firefox's site permissions remember it) |
 
 Turned off by OxideFox (no connection at all): telemetry and the usage

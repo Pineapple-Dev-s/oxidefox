@@ -326,7 +326,7 @@ its budget (about 30 % above the figures CI measured in December 2026, so that d
 sites do not trip it) and writes the table to the job summary.
 
 **No broken sites.** The weekly *Popular sites* workflow
-(`.github/workflows/sites.yml`) loads sixty popular sites, worldwide and
+(`.github/workflows/sites.yml`) loads a hundred popular sites, worldwide and
 French (Google, YouTube, Amazon, Le Monde, impots.gouv.fr, Doctolib…), in
 the standalone browser, once with uBlock Origin as shipped and once
 without. `scripts/sites.mjs` sorts each page into ok, blank, error page or

@@ -1,6 +1,6 @@
 name: Popular sites
 
-# "No broken sites": every week, sixty popular sites (worldwide and French)
+# "No broken sites": every week, a hundred popular sites (worldwide and French)
 # are loaded in the standalone OxideFox, once with uBlock Origin as users get
 # it and once without, and scripts/sites.mjs fails the run when too many
 # show an error or a blank page, or when uBlock alone breaks more than two.
@@ -24,9 +24,9 @@ concurrency:
 
 jobs:
   sites:
-    name: Sixty popular sites in the real browser (with and without uBlock)
+    name: A hundred popular sites in the real browser (with and without uBlock)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

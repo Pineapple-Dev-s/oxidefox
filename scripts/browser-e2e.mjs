@@ -46,7 +46,7 @@
  * port, and stock Firefox (a binary named `firefox`, or `--compare-kind
  * gecko`) with a fresh profile and its own defaults, the sites given on the
  * command line.
- * `--site-check` (Linux) opens the sixty popular sites of scripts/sites.mjs
+ * `--site-check` (Linux) opens the hundred popular sites of scripts/sites.mjs
  * one by one instead, with or without uBlock (`--adblock`), and prints what
  * each page shows; `node scripts/sites.mjs` judges the log.
  */
@@ -861,7 +861,7 @@ async function clipboardGuardCheck(m, chrome) {
 
 /**
  * --site-check: every popular site in a tab of its own, probed, then closed
- * (sixty sites at once would measure memory, not breakage).
+ * (a hundred sites at once would measure memory, not breakage).
  * @param {Marionette} m
  * @param {string} label
  * @returns {Promise<Record<string, number>>} the verdicts counted

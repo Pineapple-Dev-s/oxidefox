@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **A hundred popular sites** in the weekly site check (was 62): WhatsApp,
+  ChatGPT, Steam, Reuters, DeepL, Google Maps, 20 Minutes, Cdiscount, Fnac,
+  France Travail, Boursorama and more, with and without uBlock Origin.
 - **Reproducible build checked on Windows too:** CI builds the Windows
   launcher twice in two folders and compares the bytes; the MSVC linker
   gets `/Brepro` (no build time in the executables), in releases as well.

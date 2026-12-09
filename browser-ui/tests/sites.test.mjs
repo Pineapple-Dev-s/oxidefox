@@ -5,7 +5,8 @@ import { TOP_SITES, SITE_PROBE, siteVerdict, parseSiteLog, siteGate, UBLOCK_ONLY
 const page = (over = {}) => ({ uri: "https://example.com/", title: "Example", ready: "complete", text: 900, head: "Welcome to the example", media: 6, elements: 400, ...over });
 
 test("the popular sites are https, unique, and the probe is a valid function body", () => {
-  assert.ok(TOP_SITES.length >= 50);
+  // "Top 100": exactly a hundred, the sign-in pages included.
+  assert.equal(TOP_SITES.length, 100);
   assert.equal(new Set(TOP_SITES).size, TOP_SITES.length);
   for (const url of TOP_SITES) assert.equal(new URL(url).protocol, "https:", url);
   assert.doesNotThrow(() => new Function(SITE_PROBE));

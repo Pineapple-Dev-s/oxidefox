@@ -116,6 +116,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **A hundred popular sites** in the weekly site check (was 62): WhatsApp,
   ChatGPT, Steam, Reuters, DeepL, Google Maps, 20 Minutes, Cdiscount, Fnac,
   France Travail, Boursorama and more, with and without uBlock Origin.
+  First run: 90 of 100 fine with uBlock, the same 6 broken without it, none
+  broken by uBlock alone; 14 cookie banners on screen without uBlock, 0
+  with it.
 - **Reproducible build checked on Windows too:** CI builds the Windows
   launcher twice in two folders and compares the bytes; the MSVC linker
   gets `/Brepro` (no build time in the executables), in releases as well.
@@ -147,7 +150,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   A page of the browser itself (Settings, a blank tab) says it lives in the
   main process. Firefox's *Unload Tab* (tab context menu) frees one tab.
   The engine script notes why a preview showed no line
-  (`oxidefox.tab_memory.last`); CI checks the line on a web page.
+  (`oxidefox.tab_memory.last`). Proven in CI's real browser on Linux and
+  Windows, on a web page.
 - **Tab previews on hover** (vertical tabs too) are written into the profile
   instead of relying on Mozilla's default: title, address and a thumbnail
   (no thumbnail in Ultra-light). Checked in the real browser by CI.

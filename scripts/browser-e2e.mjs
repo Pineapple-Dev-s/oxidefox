@@ -1538,27 +1538,40 @@ const health = (port) =>
   });
 
 if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) ? "gecko" : "chromium") === "gecko") {
-  // Stock Firefox on the same sites: a fresh profile with Firefox's own
-  // defaults (no OxideFox setting, no blocker), the sites as command-line
-  // tabs, 15 s to settle, then the proportional memory of its process group.
-  // Only the first-run pages are turned off, so that no extra tab is counted.
+  // Stock Firefox on the same sites, the way OxideFox is measured: a fresh
+  // profile with Firefox's own defaults (no OxideFox setting, no blocker),
+  // driven by Marionette — each site in a new tab, loaded one after the
+  // other — then 15 s to settle and the proportional memory of its process
+  // group. Only the first-run pages are off (no extra tab is counted) and
+  // Marionette listens on a free port.
   const name = opt("compare-name", "Firefox");
   const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
-  writeFileSync(join(dir, "user.js"), FIRST_RUN_OFF.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+  const port = await freePort();
+  const prefs = [...FIRST_RUN_OFF, ["marionette.port", port]];
+  writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
   let version = "";
   try {
     version = execFileSync(compareBinary, ["--version"], { encoding: "utf8", timeout: 20000 }).trim();
   } catch {
     version = "";
   }
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, ...workload], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1" } });
+  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1" } });
   let code = 1;
-  await new Promise((r) => setTimeout(r, 3000));
-  if (version && other.exitCode === null) {
+  const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
+  if (m) {
     console.log(`browser-e2e: memory-bench ${name} is ${version}`);
+    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    for (const url of workload) {
+      const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+      await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+      await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
+    }
     await new Promise((r) => setTimeout(r, 15000));
+    const handles = await m.send("WebDriver:GetWindowHandles").catch(() => null);
+    const tabs = (Array.isArray(handles) ? handles : (handles?.value ?? [])).length;
     const usage = treeMemory(other.pid, true);
-    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (stock profile) ${JSON.stringify(usage)}`);
+    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    m.close();
     if (usage.processes < workload.length / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${workload.length} sites; do not compare this figure`);
     code = 0;
   } else {
@@ -1580,9 +1593,13 @@ if (compareBinary) {
   const name = opt("compare-name", "chromium");
   const port = await freePort();
   const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
-  const other = spawn(compareBinary, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-sync", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: "ignore", detached: true });
+  // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
+  const other = spawn(compareBinary, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // The end of what it printed, shown if it does not start.
+  let said = "";
+  other.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-1500)));
   let ready = null;
-  for (let i = 0; i < 60 && !ready; i += 1) {
+  for (let i = 0; i < 120 && !ready; i += 1) {
     await new Promise((r) => setTimeout(r, 500));
     ready = await devtoolsRequest(port, "/json/version");
   }
@@ -1597,7 +1614,7 @@ if (compareBinary) {
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
     code = 0;
   } else {
-    console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
+    console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary}; exit ${other.exitCode}): ${said.replace(/\s+/g, " ").trim().slice(-600)}`);
   }
   try {
     process.kill(-other.pid, "SIGTERM");

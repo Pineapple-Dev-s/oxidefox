@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 147 faits** (cochés) et **353 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 148 faits** (cochés) et **352 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -10,7 +10,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Moteur : script AutoConfig | 7 | 20 |
 | Mémoire | 1 | 20 |
 | Démarrage et performances | 1 | 20 |
-| Sécurité réseau et TLS | 6 | 20 |
+| Sécurité réseau et TLS | 7 | 20 |
 | Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
 | Recherche OxideFox | 16 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 3 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **147** | **500** |
+| **Total** | **148** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -144,7 +144,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen
 - [ ] **S15** Empreintes SHA-256 des archives vérifiées automatiquement par la mise à jour (déjà) et affichées dans les Réglages
 - [x] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière) — *la mise à jour ne propose que plus récent (`--previous` seul revient en arrière), test `picks_the_newest_installable_release`*
-- [ ] **S17** Le démon refuse les requêtes sans en-tête Origin attendu (vérifier tous les points d'entrée)
+- [x] **S17** Le démon refuse les requêtes sans en-tête Origin attendu (vérifier tous les points d'entrée) — *vérifié par les tests du démon : une origine autre que le HUD (autre extension, site web, `null`) reçoit 403, en HTTP comme en WebSocket (`the_extension_gate_keeps_other_extensions_out`) ; sans Origin (client hors navigateur), le jeton est exigé, sinon 401*
 - [x] **S18** Limiter la taille des messages WebSocket du démon — *16 Mo par message et trames de contrôle ≤ 125 octets non fragmentées, tests ws.rs*
 - [ ] **S19** Audit des permissions de l'extension : retirer celles qui ne servent plus
 - [x] **S20** Content-Security-Policy des pages internes vérifiée par un test (pas de script en ligne) — *tests/pages.test.mjs (aucun script en ligne, CSP de chaque page)*

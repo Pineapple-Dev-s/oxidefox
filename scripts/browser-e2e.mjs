@@ -683,8 +683,57 @@ async function tour(port, daemon = null) {
       // OxideFox Search: every source asked from the real engine (the
       // runner's network), one merged list; then `!all` typed as an engine
       // search must land on the same page.
+      // Its requests carry no cookie and no referrer: Wikipedia is visited
+      // first (it sets a cookie), then the browser records the headers of
+      // every request the HUD's pages send during the search.
+      let headersWatched = false;
+      if (chrome) {
+        await m.send("WebDriver:Navigate", { url: "https://en.wikipedia.org/wiki/Rust_(programming_language)" }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          await m.send("WebDriver:ExecuteScript", {
+            script: `const seen = [];
+              const observer = { observe(subject) {
+                try {
+                  const ch = subject.QueryInterface(Ci.nsIHttpChannel);
+                  if (ch.loadInfo?.loadingPrincipal?.addonId !== "oxidefox@oxidefox.dev") return;
+                  // The web only: not the HUD talking to its own daemon.
+                  if (/^(127\\.0\\.0\\.1|localhost|::1)$/.test(ch.URI.host)) return;
+                  const has = (name) => { try { return Boolean(ch.getRequestHeader(name)); } catch { return false; } };
+                  seen.push({ host: ch.URI.host, cookie: has("Cookie"), referer: has("Referer") });
+                } catch {}
+              } };
+              Services.obs.addObserver(observer, "http-on-modify-request");
+              window.oxideFoxHeaders = { seen, observer };
+              return true;`,
+            args: [],
+          });
+          headersWatched = true;
+        } catch (err) {
+          console.log(`browser-e2e: search headers not watched (${err.message.trim()})`);
+        }
+        await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+      }
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/search.html?q=rust%20async%20runtime") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 8000));
+      if (headersWatched) {
+        try {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          const { value } = await m.send("WebDriver:ExecuteScript", {
+            script: `const w = window.oxideFoxHeaders;
+              Services.obs.removeObserver(w.observer, "http-on-modify-request");
+              const wikiCookies = Services.cookies.getCookiesFromHost("en.wikipedia.org", {}).length + Services.cookies.getCookiesFromHost(".wikipedia.org", {}).length;
+              return { requests: w.seen.length, hosts: [...new Set(w.seen.map((r) => r.host))], withCookie: w.seen.filter((r) => r.cookie).map((r) => r.host), withReferer: w.seen.filter((r) => r.referer).map((r) => r.host), wikiCookies };`,
+            args: [],
+          });
+          results.searchHeaders = value;
+          console.log(`browser-e2e: search requests and their headers ${JSON.stringify(value)}`);
+        } catch (err) {
+          console.log(`browser-e2e: search headers unreadable (${err.message.trim()})`);
+        }
+        await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+      }
       const search = await run('return { results: document.querySelectorAll("#results .result").length, mine: document.querySelectorAll("#mine .result").length, sources: Object.fromEntries([...document.querySelectorAll(".state")].map((s) => [s.dataset.source, s.dataset.state + " " + s.textContent])), agree: document.querySelectorAll("#results .from.agree").length };');
       console.log(`browser-e2e: search page ${JSON.stringify(search)}`);
       if (search?.results > 0) results.panels.push("search");
@@ -1869,6 +1918,10 @@ try {
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
         if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
         if (t.apiSandboxTried && !t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
+        // Only a wrong answer fails: no record means the check could not run.
+        const leaks = t.searchHeaders ? [...t.searchHeaders.withCookie, ...t.searchHeaders.withReferer] : [];
+        if (leaks.length) console.error(`browser-e2e: OxideFox Search sent a cookie or a referrer to ${leaks.join(", ")}`);
+        if (t.searchHeaders && t.searchHeaders.requests === 0) console.error("browser-e2e: no OxideFox Search request was recorded");
         const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
         for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
@@ -1877,7 +1930,7 @@ try {
         const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && t.welcomeAuto !== false && a11yProblems.length === 0 && leaks.length === 0 && t.searchHeaders?.requests !== 0)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

@@ -1216,6 +1216,19 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
         if failures > 0 {
             log(&format!("warning: start-up crash {failures} in a row"));
         }
+        if !options.dry_run
+            && after_update_check(
+                &engine,
+                code,
+                started.elapsed(),
+                failures,
+                safe_mode,
+                &guard,
+                log,
+            )
+        {
+            return Ok(0);
+        }
         // A crash in the middle of a session: start the engine again (Gecko
         // offers to restore the tabs), a limited number of times.
         let mid_session_crash = !crate::resilience::is_quick_crash(code, started.elapsed())
@@ -1427,8 +1440,11 @@ fn install_pending_update(engine: &Engine, log: &mut dyn FnMut(&str)) -> bool {
     let Some(install_dir) = engine.dir().and_then(Path::parent) else {
         return false;
     };
-    crate::update::cleanup(install_dir);
     let data = shared_dir(&data_dir(&|name| env::var(name).ok()));
+    // The previous version stays until the new one has started once.
+    if crate::update::on_probation(&data).is_none() {
+        crate::update::cleanup(install_dir);
+    }
     let Some(tag) = crate::update::pending(&data) else {
         return false;
     };
@@ -1473,6 +1489,72 @@ fn install_pending_update(engine: &Engine, log: &mut dyn FnMut(&str)) -> bool {
             log(&format!(
                 "warning: the update to {tag} could not be installed ({err}); keeping the current version"
             ));
+            false
+        }
+    }
+}
+
+/// After a session of a freshly updated OxideFox: a session without a
+/// start-up crash proves the update (its previous version goes at the next
+/// launch); a start-up crash in safe mode, after the crashes that led to it,
+/// puts the previous version back ([`crate::update::revert`]) and starts it.
+/// Returns `true` when the previous launcher took over.
+fn after_update_check(
+    engine: &Engine,
+    code: i32,
+    ran_for: Duration,
+    failures: u32,
+    safe_mode: bool,
+    guard: &CrashGuard,
+    log: &mut dyn FnMut(&str),
+) -> bool {
+    let Some(install_dir) = engine
+        .dir()
+        .and_then(Path::parent)
+        .filter(|_| engine.bundled)
+    else {
+        return false;
+    };
+    let data = shared_dir(&data_dir(&|name| env::var(name).ok()));
+    if !crate::resilience::is_quick_crash(code, ran_for) {
+        if crate::update::prove(&data) {
+            log("update: the new version started fine; the previous one is removed at the next launch");
+        }
+        return false;
+    }
+    if !safe_mode
+        || failures <= crate::resilience::SAFE_MODE_AFTER
+        || crate::update::on_probation(&data).is_none()
+    {
+        return false;
+    }
+    match crate::update::revert(&data, install_dir) {
+        Ok(tag) => {
+            log(&format!(
+                "warning: OxideFox {tag} crashed at every start, safe mode included; the previous version is back and automatic updates skip {tag}"
+            ));
+            guard.reset();
+            let exe = env::current_exe()
+                .ok()
+                .and_then(|p| p.file_name().map(|n| install_dir.join(n)))
+                .filter(|p| p.is_file());
+            let Some(exe) = exe else {
+                return false;
+            };
+            let args: Vec<String> = env::args().skip(1).collect();
+            match Command::new(&exe).args(&args).spawn() {
+                Ok(_) => {
+                    log("update: starting the previous version");
+                    true
+                }
+                Err(err) => {
+                    log(&format!("warning: could not start the previous version ({err}); start OxideFox again"));
+                    false
+                }
+            }
+        }
+        Err(err) => {
+            log(&format!("warning: the update could not be undone ({err})"));
             false
         }
     }

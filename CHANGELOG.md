@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Back to the previous version after a broken update:** the replaced
+  version is kept until the new one starts once without crashing; if the new
+  one crashes at every start, safe mode included, the launcher puts the
+  previous one back, skips the release for automatic updates and starts it.
 - **My OxideFox data** (Settings): the interface's own data (pins, notes,
   snippets, macros, bangs, watched pages, prompt vault, HUD settings…) in one
   readable JSON file, and its import on another PC after a summary; contact

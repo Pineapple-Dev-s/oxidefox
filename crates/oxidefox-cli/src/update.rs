@@ -12,7 +12,9 @@
 //!    of the install folder is renamed to `<name>.old-update` and replaced by
 //!    the staged one; any failure renames everything back. Windows allows
 //!    renaming a running executable, so the launcher can update itself. The
-//!    `.old-update` leftovers are removed at the following launch.
+//!    `.old-update` copies stay until the new version has run one session
+//!    without a start-up crash ([`on_probation`], [`prove`]); if it crashes
+//!    at every start, safe mode included, [`revert`] puts them back.
 //!
 //! Profiles and settings live in the data folder and are never touched.
 
@@ -42,6 +44,9 @@ pub const ENTRIES: &[&str] = &[
     "LICENSE.txt",
     "LISEZ-MOI.txt",
 ];
+
+/// Suffix of the entries a [`revert`] took out (removed at the next launch).
+pub const BAD_SUFFIX: &str = ".bad-update";
 
 /// Suffix of the entries an update replaced.
 pub const OLD_SUFFIX: &str = ".old-update";
@@ -1330,7 +1335,84 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
     let _ = fs::remove_dir_all(dir.join("staged"));
     let _ = fs::remove_file(dir.join("ready.txt"));
     migrate_legacy_cli(install_dir);
+    // The previous version stays until this one has started once.
+    let _ = fs::write(dir.join(PROBATION_FILE), format!("{tag}\n"));
     Ok(Some(tag))
+}
+
+/// File holding the tag of an update that has not yet run a session
+/// without a start-up crash.
+const PROBATION_FILE: &str = "probation.txt";
+
+/// The tag of the update just installed, until it has run one session
+/// without a start-up crash: its previous version (`.old-update`) is kept
+/// meanwhile, so [`revert`] can put it back.
+pub fn on_probation(data_dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(update_dir(data_dir).join(PROBATION_FILE)).ok()?;
+    let tag = text.trim();
+    (!tag.is_empty()).then(|| tag.to_string())
+}
+
+/// The new version ran a session without a start-up crash: its previous
+/// version can go (at the next launch). Returns whether it was on probation.
+pub fn prove(data_dir: &Path) -> bool {
+    fs::remove_file(update_dir(data_dir).join(PROBATION_FILE)).is_ok()
+}
+
+/// Put back the version an update replaced, after the new one crashed at
+/// every start: each entry that has an `.old-update` copy is swapped with it
+/// (the new one becomes `.bad-update`, removed at the next launch); any
+/// failure swaps everything back. The release is then skipped by automatic
+/// updates, and the event goes to the [`history`]. Returns the tag that was
+/// taken out.
+pub fn revert(data_dir: &Path, install_dir: &Path) -> Result<String, String> {
+    let tag = on_probation(data_dir).ok_or("no recent update to undo")?;
+    let swaps: Vec<&str> = ENTRIES
+        .iter()
+        .copied()
+        .filter(|name| install_dir.join(format!("{name}{OLD_SUFFIX}")).exists())
+        .collect();
+    if swaps.is_empty() {
+        return Err(
+            "the previous version is no longer there: run `oxidefox update --previous`".into(),
+        );
+    }
+    let mut done: Vec<&str> = Vec::new();
+    let undo = |done: &[&str]| {
+        for name in done.iter().rev() {
+            let target = install_dir.join(name);
+            let _ = fs::rename(&target, install_dir.join(format!("{name}{OLD_SUFFIX}")));
+            let _ = fs::rename(install_dir.join(format!("{name}{BAD_SUFFIX}")), &target);
+        }
+    };
+    for name in &swaps {
+        let target = install_dir.join(name);
+        let bad = install_dir.join(format!("{name}{BAD_SUFFIX}"));
+        let _ = if bad.is_dir() {
+            fs::remove_dir_all(&bad)
+        } else {
+            fs::remove_file(&bad)
+        };
+        if target.exists() {
+            if let Err(err) = fs::rename(&target, &bad) {
+                undo(&done);
+                return Err(format!("could not move {} aside ({err})", target.display()));
+            }
+        }
+        if let Err(err) = fs::rename(install_dir.join(format!("{name}{OLD_SUFFIX}")), &target) {
+            let _ = fs::rename(&bad, &target);
+            undo(&done);
+            return Err(format!("could not put back {} ({err})", target.display()));
+        }
+        done.push(name);
+    }
+    let _ = fs::remove_file(update_dir(data_dir).join(PROBATION_FILE));
+    skip(data_dir, &tag);
+    record(
+        data_dir,
+        &format!("{tag} crashed at every start: previous version put back, {tag} skipped by automatic updates"),
+    );
+    Ok(tag)
 }
 
 /// Linux releases before 0.6.1 named the CLI `oxidefox`; newer ones ship
@@ -1357,16 +1439,19 @@ pub fn migrate_legacy_cli(install_dir: &Path) -> bool {
     false
 }
 
-/// Remove the `.old-update` leftovers of a previous update (best effort:
-/// an executable that is still running stays until next time).
+/// Remove the `.old-update` leftovers of a previous update, and what a
+/// [`revert`] took out (best effort: an executable that is still running
+/// stays until next time). Not while the update is [`on_probation`].
 pub fn cleanup(install_dir: &Path) {
     for name in ENTRIES {
-        let old = install_dir.join(format!("{name}{OLD_SUFFIX}"));
-        let _ = if old.is_dir() {
-            fs::remove_dir_all(&old)
-        } else {
-            fs::remove_file(&old)
-        };
+        for suffix in [OLD_SUFFIX, BAD_SUFFIX] {
+            let old = install_dir.join(format!("{name}{suffix}"));
+            let _ = if old.is_dir() {
+                fs::remove_dir_all(&old)
+            } else {
+                fs::remove_file(&old)
+            };
+        }
     }
 }
 
@@ -1939,9 +2024,76 @@ mod tests {
         );
         assert!(install.join("gecko.old-update").is_dir());
         assert_eq!(pending(&data), None);
+        assert_eq!(on_probation(&data).as_deref(), Some("v9"));
+        assert!(prove(&data));
+        assert_eq!(on_probation(&data), None);
+        assert!(!prove(&data));
         cleanup(&install);
         assert!(!install.join("gecko.old-update").exists());
         assert!(!install.join("oxidefox.old-update").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_update_that_crashes_at_every_start_is_undone() {
+        let root = std::env::temp_dir().join(format!("oxidefox-revert-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let install = root.join("install");
+        assert_eq!(
+            revert(&data, &install).unwrap_err(),
+            "no recent update to undo"
+        );
+        let staged = update_dir(&data)
+            .join("staged")
+            .join("OxideFox-v9-linux-x64");
+        for (dir, version) in [(&install, "old"), (&staged, "new")] {
+            fs::create_dir_all(dir.join("gecko")).unwrap();
+            fs::write(dir.join("gecko/application.ini"), version).unwrap();
+            fs::write(dir.join("oxidefox-cli"), version).unwrap();
+        }
+        // Only in the new version: nothing to put back, it stays (a text file).
+        fs::write(staged.join("LISEZ-MOI.txt"), "new readme").unwrap();
+        fs::write(install.join("notes.txt"), "user file").unwrap();
+        fs::write(update_dir(&data).join("ready.txt"), "v9\n").unwrap();
+        assert_eq!(apply(&data, &install).unwrap().as_deref(), Some("v9"));
+
+        assert_eq!(revert(&data, &install).unwrap(), "v9");
+        assert_eq!(
+            fs::read_to_string(install.join("gecko/application.ini")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            fs::read_to_string(install.join("oxidefox-cli")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            fs::read_to_string(install.join("notes.txt")).unwrap(),
+            "user file"
+        );
+        assert!(install.join("gecko.bad-update").is_dir());
+        assert!(!install.join("gecko.old-update").exists());
+        assert_eq!(on_probation(&data), None);
+        assert_eq!(
+            skipped(&data).as_deref(),
+            Some("v9"),
+            "automatic updates skip it"
+        );
+        assert!(
+            history(&data)[0].contains("v9 crashed at every start"),
+            "{:?}",
+            history(&data)
+        );
+        cleanup(&install);
+        assert!(!install.join("gecko.bad-update").exists());
+        assert!(!install.join("oxidefox-cli.bad-update").exists());
+        assert!(install.join("gecko").is_dir());
+
+        // On probation but the old copies are gone (removed by hand).
+        fs::write(update_dir(&data).join(PROBATION_FILE), "v10\n").unwrap();
+        let err = revert(&data, &install).unwrap_err();
+        assert!(err.contains("update --previous"), "{err}");
+        assert_eq!(on_probation(&data).as_deref(), Some("v10"));
         let _ = fs::remove_dir_all(root);
     }
 }

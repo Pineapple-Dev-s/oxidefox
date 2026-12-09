@@ -172,7 +172,7 @@ The engine script (an AutoConfig file the launcher writes next to Gecko) keeps i
 | colours | `doctor` marks are coloured in a terminal; `NO_COLOR=1` (or a pipe, or `TERM=dumb`) keeps the output plain |
 | `oxidefox --user <name> <command>` | runs any command (`launch`, `config`, `backup`…) for that profile; `OxideFox --user <name>` starts it |
 
-If the engine crashes at start-up twice in a row, the next start uses **safe mode** (holding **Shift** while OxideFox starts on Windows, or `OXIDEFOX_SAFE_MODE=1`, asks for it for one session): it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. `launch.log` keeps the three previous runs, with a time on every line.
+If the engine crashes at start-up twice in a row, the next start uses **safe mode** (holding **Shift** while OxideFox starts on Windows, or `OXIDEFOX_SAFE_MODE=1`, asks for it for one session): it leaves out the extra `prefs` and `user-overrides.js`, the usual culprits, and says so on the start and settings pages. Right after an update, the previous version stays beside the new one (`*.old-update`) until the new one has started once without crashing; if it crashes at start-up in safe mode too, the launcher puts the previous version back, skips that release for automatic updates, notes it in the update history and starts the previous version. `launch.log` keeps the three previous runs, with a time on every line.
 
 The script launchers remain available:
 

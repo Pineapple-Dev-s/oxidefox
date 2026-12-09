@@ -460,6 +460,14 @@ aside h2 {
   cursor: pointer;
 }
 
+/* Contrast themes: the selected tab's mark keeps the system colour. */
+@media (forced-colors: active) {
+  .pivot button[aria-selected="true"]::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
 .lens:hover {
   background: var(--ox-hover);
 }

@@ -9,6 +9,9 @@ test("registrable names, two-part suffixes included", () => {
   assert.deepEqual(registrable("a.b.github.com"), { domain: "github.com", label: "github" });
   assert.equal(registrable("192.168.1.1"), null);
   assert.equal(registrable("localhost"), null);
+  assert.equal(registrable("fe80::1.example"), null, "an IPv6 address, even with dots");
+  assert.equal(lookalikeOf("paypalz.com", ["paypalx.com"]), "paypalx.com", "a seven-letter name one letter off");
+  assert.equal(lookalikeOf("gogle.com", ["google.com"]), null, "six letters: too short for the one-letter rule");
   for (const d of PHISHED) assert.ok(registrable(d), d);
 });
 

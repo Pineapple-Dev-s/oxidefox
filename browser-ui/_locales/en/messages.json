@@ -2,6 +2,9 @@
   "extDescription": {
     "message": "The OxideFox browser HUD: 15 AI-native capability slots, a Raycast-style command bar, and a live link to the zero-dependency Rust daemon."
   },
+  "noteTitle": {
+    "message": "Your note on this page (OxideFox)"
+  },
   "actionTitle": {
     "message": "OxideFox HUD"
   },

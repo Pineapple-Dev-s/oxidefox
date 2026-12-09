@@ -15,7 +15,8 @@
   <a href="docs/GUIDE.fr.md"><b>Guide en français</b></a> ·
   <a href="docs/USAGE.md">Full reference</a> ·
   <a href="https://pineapple-dev-s.github.io/oxidefox/">Live workbench</a> ·
-  <a href="docs/KNOWN_ISSUES.md">Known issues</a>
+  <a href="docs/KNOWN_ISSUES.md">Known issues</a> ·
+  <a href="docs/COMPARISON.md">Compared with other browsers</a>
 </p>
 
 </div>

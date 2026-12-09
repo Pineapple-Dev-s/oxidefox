@@ -17,7 +17,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 |---|---|---|
 | 1 | Réponses instantanées hors ligne (calculs, unités, heure) | ✅ `instant-model.mjs` |
 | 2 | Recherche dans le texte des onglets ouverts | ✅ onglets chargés seulement (un onglet en veille n'est pas réveillé) |
-| 3 | Mémoire de lecture avec durée de vie | ○ |
+| 3 | Mémoire de lecture avec durée de vie | ✅ Réglages › *Mémoire de lecture* (Non par défaut / 1 / 7 / 30 jours) : texte des pages restées ouvertes 20 s, retrouvé par `#mots` dans la barre de commandes ; jamais fenêtres privées, banques, messageries ; « Non » efface tout. Testé (faux navigateur, mutation 100 %) ; pas encore vu dans le vrai Firefox |
 | 4 | Bangs personnalisés | ✅ Réglages → *Vos bangs* ; les bangs intégrés ne peuvent pas être remplacés |
 | 5 | Sources crates.io, PyPI, docs.rs, arXiv, OSM | ✅ les cinq sont cochables (lentilles Développeur, Savoir, Lieux). PyPI n'a pas d'API de recherche : la requête est cherchée comme nom de paquet (vérifié sur le vrai pypi.org). docs.rs réutilise la réponse de crates.io |
 | 6 | Réponse en tête (« En bref ») | ✅ |
@@ -64,7 +64,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 32 | Copie de lien nettoyée | ✅ natif Gecko (`privacy.query_stripping`), rien à écrire |
 | 33 | Oublier ce site | ✅ |
 | 34 | Cookies effacés à la fermeture, avec liste blanche | ▣ `clear_on_exit` + `keep_cookies` |
-| 35 | Page d'empreinte | ○ |
+| 35 | Page d'empreinte | ✅ commande *What This Page Can Read About You* : mesurée dans la page (système, langues, fuseau, écran ; canvas brouillé ou non, carte graphique masquée ou non, GPC). Le vrai moteur la lance en CI et note sa réponse |
 | 36 | Choix du DoH | ▣ |
 | 37 | Refus des bandeaux cookies, testé | ○ (listes uBlock « annoyances » ▣, pas de test) |
 | 38 | Profils Travail et Perso | ▣ `--user` |
@@ -79,11 +79,11 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 42 | Couleur d'accent | ▣ |
 | 43 | Groupe d'onglets Snap | ○ |
 | 44 | Palette Ctrl+K | ▣ barre de commandes Alt+K |
-| 45 | Thème en direct et contraste élevé | ○ |
+| 45 | Thème en direct et contraste élevé | ✅ ⚠️ thème clair/sombre suivi en direct (▣ `prefers-color-scheme`, thème selon l'heure) ; contrastes élevés de Windows : la sélection (onglet, lentille, choix, barre de commandes) est maintenant tracée en couleur système, sinon elle disparaissait (test statique ; pas vu sur un vrai Windows) |
 | 46 | Onglets verticaux avec aperçu | ◐ ▣ onglets verticaux ; pas d'aperçu |
 | 47 | Notifications natives de téléchargement | ▣ ⚠️ notification système quand un téléchargement finit en arrière-plan (clic : le fichier dans son dossier), alerte pour un programme ; message désormais en français aussi. Toast Windows non vu ici |
 | 48 | Jump list | ⚠️ ◐ celle de Firefox (récents, nouvel onglet, fenêtre privée) reste active ; pas d’entrées propres à OxideFox, non vérifié sur Windows |
-| 49 | Page d'accueil modulaire | ○ |
+| 49 | Page d'accueil modulaire | ◐ ▣ sections affichées ou masquées (horloge, sites, outils, récents, bloc-notes) depuis ⚙ ; pas de réordonnancement |
 | 50 | Mode lecture avec synthèse vocale | ▣ Narrate de Gecko dans le mode lecture (`narrate.enabled`, pref vérifiée en CI par gecko-prefs.py). En Ultra-léger le bouton du mode lecture n'apparaît plus tout seul (`reader.parse-on-load.enabled` coupé) |
 
 ## Agents IA
@@ -129,19 +129,19 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 77 | Mode concentration | ✅ Zen bloque les sites distrayants pendant le minuteur |
 | 78 | Raccourcis configurables | ▣ Réglages → *Raccourcis clavier* ouvre l’éditeur de Firefox |
 | 79 | Recherche dans les PDF | ◐ ▣ Ctrl+F dans un PDF (pdf.js de Gecko) ; pas de recherche dans plusieurs PDF à la fois |
-| 80 | Notes par adresse | ○ |
+| 80 | Notes par adresse | ✅ *Note on This Page* : une note par adresse (sans requête ni ancre), icône dans la barre d'adresse sur la page, survol = la note, clic = la modifier ; restée sur l'ordinateur |
 
 ## Fiabilité
 
 | # | Idée | État |
 |---|---|---|
-| 81 | Top 100 des sites en CI | ◐ 62 sites populaires (monde et France) chargés chaque semaine avec et sans uBlock (`sites.yml`, `scripts/sites.mjs`) ; 62, pas 100 |
+| 81 | Top 100 des sites en CI | ◐ 62 sites populaires (monde et France) chargés chaque semaine avec et sans uBlock (`sites.yml`, `scripts/sites.mjs`). Premier passage CI (4f29007) : 58 OK sur 62, les 3 mêmes échecs avec et sans uBlock (PayPal : erreur de navigation Marionette ; Tripadvisor et SNCF Connect : page blanche), **0 site cassé par uBlock seul**, 11 min. 62, pas 100 |
 | 82 | Test auto connexion Google et uBlock | ◐ ▣ uBlock vérifié en CI ; les pages de connexion Google et Microsoft doivent s'afficher avec uBlock (`sites.yml`) ; se connecter vraiment n'est pas testé (il faudrait un compte) |
 | 83 | Mises à jour delta | ○ |
 | 84 | Retour arrière si plantage au démarrage | ◐ ▣ retour arrière d'une installation ratée et `update --previous` ; pas sur plantage |
-| 85 | Rapport de plantage lisible | ○ |
+| 85 | Rapport de plantage lisible | ✅ `oxidefox-cli logs --report` : versions, compteur de plantages au démarrage, fin de launch.log caviardée (dossier personnel, nom du compte, e-mails, adresses de pages, secrets) ; rien n'est envoyé ; le formulaire de bug le demande. Le crash reporter de Firefox reste coupé (un processus de moins) |
 | 86 | Seuil de couverture | ◐ ▣ couverture mesurée, informative |
-| 87 | Tests de mutation | ○ |
+| 87 | Tests de mutation | ✅ `scripts/mutate.mjs` sans dépendance ; CI exige 100 % de mutants tués sur guard-model, container-model, notes-model (a révélé 2 branches non testées et 1 branche morte, corrigées). Autres modules : à étendre |
 | 88 | winget, Scoop, MSI | ⚠️ ▣ manifestes winget et Scoop |
 | 89 | Flatpak et AUR | ○ |
 | 90 | PR automatique de montée du moteur | ◐ ▣ veille hebdomadaire du moteur |
@@ -155,7 +155,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 93 | Import Chrome et Edge | ▣ |
 | 94 | Toute la doc en français et en anglais | ◐ ▣ `GUIDE.fr.md`, interface bilingue |
 | 95 | Tutoriel du premier lancement | ▣ page de bienvenue |
-| 96 | Page de comparaison | ○ |
+| 96 | Page de comparaison | ✅ `docs/COMPARISON.md`, liée depuis le README : honnête, y compris là où Chrome consomme moins de mémoire dans nos mesures CI ; les cases non vérifiées sont marquées « – » |
 | 97 | Fonds d'écran et icônes | ○ |
 | 98 | Notes avant/après | ○ |
 | 99 | Tri des tickets | ◐ ▣ modèles de tickets |

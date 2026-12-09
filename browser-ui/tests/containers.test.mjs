@@ -28,11 +28,16 @@ test("banks always, webmail only in the 'all' mode, nothing when off", () => {
 });
 
 test("only navigations you start are moved: a shop's 3-D Secure step stays put", () => {
-  assert.equal(startedByYou(undefined, "bank", "banks"), true, "typed address or bookmark");
-  assert.equal(startedByYou("moz-extension://x/pages/start.html", "bank", "banks"), true, "start page");
-  assert.equal(startedByYou("https://www.google.fr/search?q=lcl", "bank", "banks"), true, "a search result");
-  assert.equal(startedByYou("https://www.lcl.fr/", "bank", "banks"), true, "inside the bank");
-  assert.equal(startedByYou("https://shop.example/checkout", "bank", "banks"), false, "a shop sending you to the bank");
+  assert.equal(startedByYou(undefined, "bank"), true, "typed address or bookmark");
+  assert.equal(startedByYou("moz-extension://x/pages/start.html", "bank"), true, "start page");
+  assert.equal(startedByYou("https://www.google.fr/search?q=lcl", "bank"), true, "a search result");
+  assert.equal(startedByYou("https://www.lcl.fr/", "bank"), true, "inside the bank");
+  assert.equal(startedByYou("https://shop.example/checkout", "bank"), false, "a shop sending you to the bank");
+  assert.equal(startedByYou("about:newtab", "bank"), true, "a new tab");
+  assert.equal(startedByYou("file:///C:/Users/me/banks.html", "bank"), true, "a page of your own");
+  assert.equal(startedByYou("not a url", "bank"), true, "an unreadable origin is the browser's own");
+  assert.equal(startedByYou("https://outlook.live.com/mail/", "mail"), true, "inside the webmail");
+  assert.equal(startedByYou("https://outlook.live.com/mail/", "bank"), false, "the webmail sending you to a bank is not the bank");
   const nav = (over) => ({ type: "main_frame", method: "GET", url: "https://www.lcl.fr/", cookieStoreId: "firefox-default", ...over });
   const stores = { bank: "firefox-container-7" };
   assert.equal(isolationFor(nav({}), "banks", stores), "bank");

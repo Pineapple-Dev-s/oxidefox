@@ -112,6 +112,22 @@ body {
   :focus-visible {
     outline-color: Highlight;
   }
+
+  /* Windows' contrast themes drop box shadows and replace border and
+     background colours, which is how pages mark the selected tab, lens,
+     swatch or choice: draw the selection with the system colour instead. */
+  [aria-selected="true"],
+  [aria-pressed="true"],
+  [aria-checked="true"],
+  [aria-current="page"],
+  [aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  :disabled {
+    color: GrayText;
+  }
 }
 
 /* Hairline utility */

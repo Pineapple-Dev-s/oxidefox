@@ -60,6 +60,10 @@ ul.list li.active { border-color: #ff4f00; }
 .bar .foot { display: flex; justify-content: space-between; padding: 6px 12px; border-top: 1px solid #3a3a3a; color: #c5c5c5; font: 11px ui-monospace, monospace; }
 .armed { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; background: #ff4f00; color: #000; font-weight: 600; padding: 6px 12px; border-radius: 4px; }
 .hl { position: absolute; pointer-events: none; outline: 2px solid #ff4f00; background: rgb(255 79 0 / .12); border-radius: 2px; transition: all 40ms linear; }
+@media (forced-colors: active) {
+  .bar li.active, ul.list li.active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .hl { outline-color: Highlight; }
+}
 @media (prefers-color-scheme: light) {
   .root { color: #1b1b1b; }
   .toast, .panel header, button, pre, input, select, textarea, ul.list li { background: #fbfbfb; color: #1b1b1b; border-color: #e0e0e0; }
@@ -343,7 +347,7 @@ export function createOverlay(doc) {
     let local = null;
     let localActive = 0;
     let localQuery = "";
-    const KIND = { tab: "tab", bookmark: "bookmark", history: "history" };
+    const KIND = { tab: "tab", bookmark: "bookmark", history: "history", read: "read" };
     const paintLocal = () => {
       const rows = local ?? [];
       localActive = Math.min(Math.max(0, localActive), Math.max(0, rows.length - 1));

@@ -19,6 +19,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   *Full-Page Screenshot*, *Remind Me Tomorrow* and *Watch This Page*
   (fetched without cookies every 6 hours, notified when its text changes).
   Zen's 25-minute focus timer now keeps distracting sites closed.
+  *What This Page Can Read About You* shows what the page itself can read
+  (system, languages, time zone, screen) and what is protected (canvas
+  scrambling, hidden graphics card, GPC), measured inside the page.
+  *Note on This Page* keeps a note for an address; a note icon in the
+  address bar shows it when you come back.
   For developers: *Accessibility Check* runs CI's audit (names, alt text,
   keyboard reach, ARIA roles, duplicate ids) on any page, and *Open in
   Editor* opens a GitHub page in github.dev or a GitLab one in its Web IDE.
@@ -43,9 +48,29 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   French) are loaded in the real browser with and without uBlock Origin;
   the run fails when too many show an error or a blank page, or when
   uBlock alone breaks more than two (`scripts/sites.mjs`).
+- **Windows contrast themes:** the selected search tab, lens, swatch,
+  welcome choice and command-bar entry were marked only with shadows and
+  accent colours, which contrast themes remove; they now get an outline in
+  the system highlight colour.
 - **Disk cache sized to the free space:** 256 MB as before, 128 MB when the
   profile's disk has under 10 GB free and 32 MB under 2 GB, so a nearly
   full disk is not filled further by cached pages.
+- **Reading memory** (Settings, off by default): the text of pages left
+  open 20 seconds stays on the computer for 1, 7 or 30 days, and the command
+  bar (`#words`) finds a closed page by a sentence from it. Never private
+  windows, banks or webmail; *Off* erases it at once.
+- **A report for crashes:** `oxidefox-cli logs --report` prints the
+  versions, the start-up crash counter and the end of the launch log with
+  the home folder, account name, e-mail addresses, page addresses and
+  secrets taken out, ready to paste in the bug report (the form asks for
+  it). Nothing is sent; Firefox's crash reporter stays off (it costs a
+  process).
+- **Mutation testing:** `scripts/mutate.mjs` (no dependency) flips each
+  operator of a module in turn and reruns its tests; CI requires every
+  mutant of the lookalike guard, the bank containers and the page notes to
+  be caught. It found two untested branches and a dead one, now fixed.
+- **Compared with other browsers:** `docs/COMPARISON.md`, including where
+  Chrome uses less memory in our measurements.
 - **Supply chain:** releases carry a CycloneDX SBOM and Sigstore build
   provenance (`gh attestation verify`), and `oxidefox update` refuses an
   archive GitHub holds no provenance for; CI checks that two builds of the

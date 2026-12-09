@@ -92,10 +92,9 @@ export function containerGroupOf(url, mode = AUTO_CONTAINERS_DEFAULT) {
  * search result, the same group) rather than by another site's flow.
  * @param {string | undefined} originUrl the page that started it, if any
  * @param {"bank" | "mail"} group
- * @param {string} mode
  * @returns {boolean}
  */
-export function startedByYou(originUrl, group, mode) {
+export function startedByYou(originUrl, group) {
   if (!originUrl) return true;
   let u;
   try {
@@ -104,7 +103,8 @@ export function startedByYou(originUrl, group, mode) {
     return true;
   }
   if (u.protocol === "moz-extension:" || u.protocol === "about:" || u.protocol === "chrome:" || u.protocol === "file:") return true;
-  if (containerGroupOf(originUrl, mode === "off" ? "all" : mode) === group) return true;
+  // Inside the same group (a bank's page leading to its sign-in site).
+  if (containerGroupOf(originUrl, "all") === group) return true;
   return STARTING_POINTS.some((s) => within(u.hostname.toLowerCase(), s));
 }
 
@@ -125,7 +125,7 @@ export function isolationFor(details, mode, stores) {
   if (stores?.[group] && details.cookieStoreId === stores[group]) return null;
   // A tab already in another container (yours) is left as it is.
   if (details.cookieStoreId && details.cookieStoreId !== "firefox-default") return null;
-  return startedByYou(details.originUrl, group, mode) ? group : null;
+  return startedByYou(details.originUrl, group) ? group : null;
 }
 
 /**

@@ -178,6 +178,15 @@ jobs:
           OXIDEFOX_FUZZ_ITERS: "200000"
         run: cargo test --release --offline -p oxidefox-daemon --test fuzz
 
+      # Every operator of the guard modules is flipped in turn; the tests
+      # must notice each one (a surviving mutant is a line nothing checks).
+      - name: Mutation testing (lookalike guard, bank containers, page notes, reading memory)
+        run: |
+          node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/notes-model.mjs browser-ui/tests/notes.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
+
       - name: SBOM (CycloneDX)
         run: |
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node scripts/sbom.mjs --out "$RUNNER_TEMP/oxidefox.cdx.json"

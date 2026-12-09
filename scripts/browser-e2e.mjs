@@ -57,6 +57,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
+import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -814,6 +815,15 @@ async function runEngineChecks(port, daemon, pid) {
     const bank = await chrome(BANK_CONTAINER_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: bank container ${JSON.stringify(bank)}`);
     if (bank && !bank.error && !bank.isolated) failures.push(`a bank opened from the browser did not move to the Bank container (${JSON.stringify(bank)})`);
+    // What a web page can read about the user (the command bar's
+    // fingerprint check), as the real engine answers it at Strict.
+    await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
+    const seen = await m
+      .send("WebDriver:ExecuteScript", { script: `return ${FINGERPRINT_PROBE};`, args: [] })
+      .then((r) => r?.value ?? null)
+      .catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
+    console.log(`browser-e2e: fingerprint ${JSON.stringify(seen)} → ${fingerprintVerdict(seen?.error ? null : seen, "en").line}`);
+    if (!seen || seen.error || !["randomized", "exact", "blocked"].includes(seen.canvas)) failures.push(`the fingerprint probe did not run on a web page (${JSON.stringify(seen)})`);
     // Engine script: the separate search bar placed and removed live, a
     // memory pass when OxideFox goes to the background, Mozilla's remote
     // rollouts and trackers' local-network access blocked.

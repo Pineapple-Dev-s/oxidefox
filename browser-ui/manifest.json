@@ -25,6 +25,10 @@
     "default_icon": "icons/icon.svg",
     "default_area": "navbar"
   },
+  "page_action": {
+    "default_title": "__MSG_noteTitle__",
+    "default_icon": "icons/note.svg"
+  },
   "sidebar_action": {
     "default_title": "__MSG_actionTitle__",
     "default_panel": "sidebar/sidebar.html",

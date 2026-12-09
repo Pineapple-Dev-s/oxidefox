@@ -232,9 +232,131 @@ pub fn parse_dir_free(text: &str) -> Option<u64> {
         .ok()
 }
 
+/// A log line made safe to paste in a public bug report: the home folder
+/// becomes `~`, the account name `<user>`, an e-mail address `<email>`, a
+/// URL keeps its site but loses its path and query (`https://site/…`), and
+/// the value after `token`, `key`, `password`, `secret` or `auth` (with `=`
+/// or `:`) becomes `<hidden>`.
+pub fn redact_line(line: &str, home: &str, user: &str) -> String {
+    let mut text = line.to_string();
+    if home.len() > 1 {
+        text = text.replace(home, "~");
+        // The same folder with the other separator (Windows logs mix them).
+        text = text.replace(&home.replace('\\', "/"), "~");
+    }
+    let words: Vec<String> = text.split(' ').map(|w| redact_word(w, user)).collect();
+    words.join(" ")
+}
+
+/// [`redact_line`] for one space-separated word.
+fn redact_word(word: &str, user: &str) -> String {
+    let lower = word.to_ascii_lowercase();
+    // URLs: the site only.
+    for scheme in ["https://", "http://", "ftp://", "file://"] {
+        if let Some(at) = lower.find(scheme) {
+            let rest = &word[at + scheme.len()..];
+            let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let host = rest[..host_end].rsplit('@').next().unwrap_or("");
+            let tail = if host_end < rest.len() { "/…" } else { "" };
+            return format!("{}{scheme}{host}{tail}", &word[..at]);
+        }
+    }
+    // Secrets: `token=…`, `password:…`.
+    for secret in ["token", "key", "password", "passwd", "secret", "auth"] {
+        if let Some(at) = lower.find(secret) {
+            let after = at + secret.len();
+            if let Some(sep) = word[after..].find(['=', ':']).map(|i| after + i) {
+                if word[after..sep]
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && sep + 1 < word.len()
+                {
+                    return format!("{}<hidden>", &word[..=sep]);
+                }
+            }
+        }
+    }
+    // E-mail addresses.
+    if let Some(at) = word.find('@') {
+        let (name, domain) = (&word[..at], &word[at + 1..]);
+        if !name.is_empty() && domain.contains('.') && !domain.starts_with('.') {
+            let start = name
+                .rfind(|c: char| !(c.is_alphanumeric() || "._%+-".contains(c)))
+                .map_or(0, |i| i + 1);
+            if start < at {
+                let end = domain
+                    .find(|c: char| !(c.is_alphanumeric() || ".-".contains(c)))
+                    .unwrap_or(domain.len());
+                return format!("{}<email>{}", &word[..start], &domain[end..]);
+            }
+        }
+    }
+    // The account name, as a whole word or a path segment.
+    if user.len() >= 2 {
+        let parts: Vec<&str> = word.split(['/', '\\']).collect();
+        if parts.iter().any(|p| p.eq_ignore_ascii_case(user)) {
+            let mut out = String::new();
+            let mut rest = word;
+            for part in parts {
+                out.push_str(if part.eq_ignore_ascii_case(user) {
+                    "<user>"
+                } else {
+                    part
+                });
+                rest = &rest[part.len()..];
+                if let Some(sep) = rest.chars().next() {
+                    out.push(sep);
+                    rest = &rest[sep.len_utf8()..];
+                }
+            }
+            return out;
+        }
+    }
+    word.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_lines_are_redacted_before_they_can_be_pasted() {
+        let home = "C:\\Users\\Marie";
+        let r = |line: &str| redact_line(line, home, "Marie");
+        assert_eq!(
+            r("profile C:\\Users\\Marie\\AppData\\Local\\OxideFox\\profile"),
+            "profile ~\\AppData\\Local\\OxideFox\\profile"
+        );
+        assert_eq!(r("log C:/Users/Marie/x.log"), "log ~/x.log");
+        assert_eq!(
+            r("copy at D:\\Marie\\OxideFox"),
+            "copy at D:\\<user>\\OxideFox"
+        );
+        assert_eq!(
+            r("opened https://mail.example.com/inbox?id=42#m and http://user:pw@intranet.local"),
+            "opened https://mail.example.com/… and http://intranet.local"
+        );
+        assert_eq!(r("(https://site.example)"), "(https://site.example)");
+        assert_eq!(r("from marie.dupont+news@orange.fr,"), "from <email>,");
+        assert_eq!(
+            r("api_key=sk-abc123 token:xyz password=hunter2"),
+            "api_key=<hidden> token:<hidden> password=<hidden>"
+        );
+        assert_eq!(
+            r("keyboard layout fr"),
+            "keyboard layout fr",
+            "words that only contain a secret's name"
+        );
+        assert_eq!(
+            r("16:42:07 engine started, 3 processes"),
+            "16:42:07 engine started, 3 processes"
+        );
+        assert_eq!(
+            redact_line("as Marie", "", ""),
+            "as Marie",
+            "nothing known to hide"
+        );
+    }
 
     #[test]
     fn crashes_are_told_apart_from_normal_exits_and_restarts_are_capped() {

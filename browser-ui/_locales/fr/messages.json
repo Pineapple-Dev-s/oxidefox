@@ -2,6 +2,9 @@
   "extDescription": {
     "message": "Le HUD du navigateur OxideFox : 15 outils pensés pour l'IA, une barre de commandes à la Raycast et un lien direct avec le démon Rust sans dépendance."
   },
+  "noteTitle": {
+    "message": "Votre note sur cette page (OxideFox)"
+  },
   "actionTitle": {
     "message": "HUD OxideFox"
   },

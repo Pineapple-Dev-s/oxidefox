@@ -272,3 +272,82 @@ export function editorUrl(url) {
   }
   return null;
 }
+
+/**
+ * Page script: what the page itself can read about you (it runs in the
+ * page's context, so the fingerprinting protection that applies to the page
+ * applies to it). The canvas test writes known pixels and reads them back:
+ * altered pixels mean the readback is randomized.
+ */
+export const FINGERPRINT_PROBE = `(() => {
+  const n = navigator;
+  let canvas = "blocked";
+  try {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 16;
+    const x = c.getContext("2d");
+    const img = x.createImageData(16, 16);
+    for (let i = 0; i < img.data.length; i += 4) {
+      img.data[i] = (i * 7) % 256;
+      img.data[i + 1] = (i * 13) % 256;
+      img.data[i + 2] = (i * 29) % 256;
+      img.data[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    const back = x.getImageData(0, 0, 16, 16).data;
+    let altered = 0;
+    for (let i = 0; i < back.length; i += 1) if (back[i] !== img.data[i]) altered += 1;
+    canvas = altered ? "randomized" : "exact";
+  } catch (e) {
+    canvas = "blocked";
+  }
+  let webgl = null;
+  try {
+    const g = document.createElement("canvas").getContext("webgl");
+    if (g) {
+      const ext = g.getExtension("WEBGL_debug_renderer_info");
+      webgl = String(g.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : g.RENDERER));
+    }
+  } catch (e) {
+    webgl = null;
+  }
+  return {
+    ua: n.userAgent,
+    languages: Array.from(n.languages || []),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: [screen.width, screen.height],
+    dpr: devicePixelRatio,
+    cores: n.hardwareConcurrency,
+    gpc: n.globalPrivacyControl === true,
+    canvas,
+    webgl,
+  };
+})()`;
+
+/**
+ * One line out of {@link FINGERPRINT_PROBE}'s answer: what the page can read,
+ * and what is protected.
+ * @param {{ ua?: string, languages?: string[], timezone?: string, screen?: number[], dpr?: number, cores?: number, gpc?: boolean, canvas?: string, webgl?: string | null } | null} r
+ * @param {string} [lang]
+ * @returns {{ line: string, protectedCount: number }}
+ */
+export function fingerprintVerdict(r, lang = "en") {
+  const fr = String(lang).startsWith("fr");
+  if (!r) return { line: fr ? "Cette page n'a pas pu être examinée." : "This page could not be examined.", protectedCount: 0 };
+  const ua = String(r.ua ?? "");
+  const system = /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Android/.test(ua) ? "Android" : /Linux/.test(ua) ? "Linux" : "?";
+  const browser = (ua.match(/Firefox\/(\d+)/) || [])[1];
+  const sees = [`${system}${browser ? ` · Firefox ${browser}` : ""}`, (r.languages ?? []).slice(0, 3).join(", ") || "?", r.timezone || "?", Array.isArray(r.screen) ? `${r.screen[0]}×${r.screen[1]}` : "?", r.cores ? `${r.cores} ${fr ? "cœurs" : "cores"}` : null].filter(Boolean);
+  const kept = [];
+  if (r.canvas === "randomized") kept.push(fr ? "dessins (canvas) brouillés à la lecture" : "canvas readings scrambled");
+  if (r.canvas === "blocked") kept.push(fr ? "canvas refusé" : "canvas refused");
+  const generic = !r.webgl || /^(Mozilla|WebKit WebGL|ANGLE \(Intel, Intel\(R\) HD Graphics Direct3D11 vs_5_0 ps_5_0\)|llvmpipe)/i.test(String(r.webgl));
+  if (generic) kept.push(fr ? "carte graphique masquée" : "graphics card hidden");
+  if (r.gpc) kept.push(fr ? "Global Privacy Control envoyé" : "Global Privacy Control sent");
+  const open = [];
+  if (r.canvas === "exact") open.push(fr ? "canvas lisible tel quel" : "canvas readable as is");
+  if (!generic) open.push(`${fr ? "carte graphique" : "graphics card"}: ${String(r.webgl).slice(0, 60)}`);
+  const line = `${fr ? "Cette page peut lire" : "This page can read"}: ${sees.join(" · ")}. ${fr ? "Protégé" : "Protected"}: ${kept.join(", ") || (fr ? "rien de plus" : "nothing more")}.${open.length ? ` ${fr ? "Visible" : "Visible"}: ${open.join(", ")}.` : ""}`;
+  return { line, protectedCount: kept.length };
+}

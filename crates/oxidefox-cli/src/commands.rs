@@ -2129,14 +2129,18 @@ pub fn tail_lines(text: &str, count: usize) -> Vec<&str> {
     lines[lines.len().saturating_sub(count)..].to_vec()
 }
 
-/// `oxidefox logs [--lines <n>] [--path]`: print the end of the browser's
-/// launch log (`launch.log` in the data folder), the first thing to read
-/// when OxideFox does not start.
+/// `oxidefox logs [--lines <n>] [--path] [--audit] [--report]`: print the
+/// end of the browser's launch log (`launch.log` in the data folder), the
+/// first thing to read when OxideFox does not start.
 pub fn cmd_logs(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--path", "--audit"]) {
+    let (flags, _) = match parse_flags(rest, &["--path", "--audit", "--report"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
+    if flag(&flags, "--report").is_some() {
+        print!("{}", crash_report());
+        return ExitCode::SUCCESS;
+    }
     let audit = flag(&flags, "--audit").is_some();
     let log = launch::data_dir(&env_var).join(if audit {
         oxidefox_cli::audit::FILE
@@ -2180,6 +2184,68 @@ pub fn cmd_logs(rest: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+/// A report to paste in a bug report after a crash: versions, the start-up
+/// crash counter and the end of the launch log, with the home folder,
+/// account name, e-mail addresses, URL paths and secrets taken out
+/// ([`resilience::redact_line`]). Nothing is sent anywhere.
+fn crash_report() -> String {
+    let data = launch::data_dir(&env_var);
+    let home = env_var("USERPROFILE")
+        .or_else(|| env_var("HOME"))
+        .unwrap_or_default();
+    let user = env_var("USERNAME")
+        .or_else(|| env_var("USER"))
+        .unwrap_or_default();
+    let engine = launch::find_engine(None)
+        .ok()
+        .and_then(|engine| {
+            engine
+                .dir()
+                .and_then(|d| fs::read_to_string(d.join("application.ini")).ok())
+        })
+        .and_then(|ini| {
+            ini.lines()
+                .find_map(|l| l.strip_prefix("Version=").map(str::to_string))
+        })
+        .unwrap_or_else(|| "not found".into());
+    let hud = profile::default_extension_dir()
+        .and_then(|dir| hud_version(&dir))
+        .unwrap_or_else(|| "not found".into());
+    let guard = CrashGuard::new(&data);
+    let mut out = String::new();
+    out.push_str("### OxideFox report\n\n");
+    out.push_str(&format!(
+        "- OxideFox {} (launcher {}, {}-{})\n",
+        personalize::release_version(),
+        env!("CARGO_PKG_VERSION"),
+        env::consts::OS,
+        env::consts::ARCH
+    ));
+    out.push_str(&format!("- engine: Gecko {engine}; HUD: {hud}\n"));
+    out.push_str(&format!(
+        "- start-up crashes in a row: {}{}\n",
+        guard.failures(),
+        if guard.safe_mode() {
+            " (the next start uses safe mode)"
+        } else {
+            ""
+        }
+    ));
+    out.push_str("\nEnd of launch.log (home folder, account name, e-mail addresses, page addresses and secrets removed):\n\n```\n");
+    match fs::read(data.join("launch.log")) {
+        Ok(bytes) => {
+            let text = String::from_utf8_lossy(&bytes);
+            for line in tail_lines(&text, 60) {
+                out.push_str(&resilience::redact_line(line, &home, &user));
+                out.push('\n');
+            }
+        }
+        Err(_) => out.push_str("(no launch log yet)\n"),
+    }
+    out.push_str("```\n\nRead it before you paste it: https://github.com/Pineapple-Dev-s/oxidefox/issues/new?template=bug_report.yml\n");
+    out
 }
 
 /// `oxidefox open <url>...`: open pages in OxideFox, in the running window

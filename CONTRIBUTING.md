@@ -67,6 +67,10 @@ node --test browser-ui/tests/*.test.mjs
 
 # Everything, the same command CI runs:
 bash scripts/verify.sh
+
+# Mutation testing of one module against its tests (a survivor is a line
+# no test checks):
+node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs
 ```
 
 No `npm install` is required. No `crates.io` access is required.

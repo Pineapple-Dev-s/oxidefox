@@ -142,6 +142,8 @@ export const PLAN = Object.freeze({
   "open-library": { where: WHERE.BACKGROUND, slot: "m15" },
   "free-memory": { where: WHERE.BACKGROUND, slot: "m11" },
   "a11y-check": { where: WHERE.BACKGROUND, slot: "m11" },
+  "page-note": { where: WHERE.BACKGROUND, slot: "m11" },
+  "fingerprint-check": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-in-editor": { where: WHERE.BACKGROUND, slot: "m11" },
   "forget-site": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-to-csv": { where: WHERE.BACKGROUND, slot: "m11" },

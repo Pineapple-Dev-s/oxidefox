@@ -18,11 +18,13 @@ import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, i
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
+import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { lookalikeOf, PHISHED } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl } from "./tools-model.mjs";
+import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
+import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
@@ -548,6 +550,18 @@ export function createBackground(browser, deps = {}) {
         if (!target) return fail("Open a GitHub or GitLab repository, file or pull request.");
         await browser.tabs.create({ url: target, index: (tab?.index ?? 0) + 1 });
         return ok({ command: id, url: target, hint: `Opened in ${new URL(target).hostname}.` });
+      }
+      case "fingerprint-check": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to see what it can read.");
+        const [report] = (await browser.tabs.executeScript(tab.id, { code: FINGERPRINT_PROBE }).catch(() => [null])) ?? [null];
+        const verdict = fingerprintVerdict(report, browser.i18n?.getUILanguage?.() ?? "en");
+        return report ? ok({ command: id, report, hint: verdict.line }) : fail(verdict.line);
+      }
+      case "page-note": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to leave a note on it.");
+        const text = await editNote(tab);
+        if (text === null) return ok({ command: id, hint: "Note unchanged." });
+        return ok({ command: id, note: text, hint: text ? "Note saved: the note icon shows in the address bar on this page." : "Note removed." });
       }
       case "free-memory": {
         // Every background tab that may sleep, now (not the active, pinned,
@@ -1155,7 +1169,8 @@ export function createBackground(browser, deps = {}) {
       browser.history?.search?.({ text, maxResults: 40, startTime: 0 })?.catch?.(() => []) ?? [],
     ]);
     if (text.length >= 3) await withTabText(tabs);
-    let found = rankLocal(text, { tabs, bookmarks, history });
+    const read = text.length >= 3 && readDays > 0 ? ((await browser.storage?.local?.get?.(READING_KEY)?.catch?.(() => ({})))?.[READING_KEY] ?? []) : [];
+    let found = rankLocal(text, { tabs, bookmarks, history, read });
     // Nothing found, maybe a typo ("tokoi"): the bookmarks are searched with
     // tolerance (Firefox's own search needs the exact letters).
     if (found.length === 0 && /\S{4,}/.test(text)) {
@@ -1163,6 +1178,82 @@ export function createBackground(browser, deps = {}) {
       found = rankLocal(text, { tabs, bookmarks: all.slice(0, 5000), history });
     }
     return found;
+  }
+
+  /** Days the reading memory keeps a page (0 = off, the default). */
+  let readDays = 0;
+  /** Reading-memory timers, by tab id: a page is kept after `DWELL_MS`. */
+  const readTimers = new Map();
+
+  /**
+   * Load the reading-memory setting, follow its changes, and drop expired
+   * pages (all of them when it is off).
+   * @returns {Promise<number>} the days kept
+   */
+  async function loadReadingMemory() {
+    const got = await browser.storage?.local?.get?.([READING_DAYS_KEY, READING_KEY])?.catch?.(() => ({}));
+    readDays = readingDays(got?.[READING_DAYS_KEY]);
+    await keepReading(prune(got?.[READING_KEY] ?? [], (deps.now ?? Date.now)(), readDays));
+    browser.storage?.onChanged?.addListener?.((changes, area) => {
+      if (area !== "local" || !changes?.[READING_DAYS_KEY]) return;
+      readDays = readingDays(changes[READING_DAYS_KEY].newValue);
+      if (readDays === 0) {
+        for (const timer of readTimers.values()) (deps.timers ?? globalThis).clearTimeout(timer);
+        readTimers.clear();
+        browser.storage.local.remove(READING_KEY).catch(() => {});
+      }
+    });
+    return readDays;
+  }
+
+  /**
+   * Save the remembered pages (the key removed when there are none).
+   * @param {object[]} pages
+   */
+  async function keepReading(pages) {
+    if (pages.length) await browser.storage?.local?.set?.({ [READING_KEY]: pages })?.catch?.(() => {});
+    else await browser.storage?.local?.remove?.(READING_KEY)?.catch?.(() => {});
+  }
+
+  /**
+   * A tab finished loading or changed: keep its page once it has stayed
+   * open `DWELL_MS`, if the reading memory is on and the page may be kept.
+   * @param {number} tabId
+   * @param {{ url?: string, status?: string }} change
+   * @param {{ url?: string, incognito?: boolean }} tab
+   */
+  function watchReading(tabId, change, tab) {
+    const timers = deps.timers ?? globalThis;
+    if (change?.url || change?.status === "loading") {
+      timers.clearTimeout(readTimers.get(tabId));
+      readTimers.delete(tabId);
+    }
+    if (change?.status !== "complete" || !mayRemember(tab, readDays)) return;
+    timers.clearTimeout(readTimers.get(tabId));
+    const url = readingKey(tab.url);
+    readTimers.set(
+      tabId,
+      timers.setTimeout(() => {
+        readTimers.delete(tabId);
+        rememberTab(tabId, url).catch(() => false);
+      }, DWELL_MS),
+    );
+  }
+
+  /**
+   * Read and keep a tab's page, if it still shows `url`.
+   * @param {number} tabId
+   * @param {string} url
+   * @returns {Promise<boolean>} whether the page was kept
+   */
+  async function rememberTab(tabId, url) {
+    const tab = await browser.tabs.get(tabId).catch(() => null);
+    if (!tab || tab.discarded || readingKey(tab.url) !== url || !mayRemember(tab, readDays)) return false;
+    const [text] = (await browser.tabs.executeScript(tabId, { code: `(document.body ? document.body.innerText : "").slice(0, ${PAGE_TEXT_MAX})` }).catch(() => [null])) ?? [null];
+    if (typeof text !== "string" || !text.trim()) return false;
+    const pages = (await browser.storage.local.get(READING_KEY).catch(() => ({})))?.[READING_KEY] ?? [];
+    await keepReading(remember(pages, { url: tab.url, title: tab.title, text }, (deps.now ?? Date.now)(), readDays));
+    return true;
   }
 
   /** Visible text of loaded tabs, by tab id, for finding a tab by its content. */
@@ -1466,6 +1557,19 @@ export function createBackground(browser, deps = {}) {
       checkWatches().catch(() => []);
     }, 10 * 60_000);
     browser.webRequest?.onBeforeRequest?.addListener(focusGuard, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
+    // Notes: the icon follows the page; clicking it edits the note.
+    browser.tabs?.onUpdated?.addListener?.((tabId, change, tab) => {
+      if (change?.url || change?.status === "complete") showNoteIcon(tabId, tab?.url ?? change.url).catch(() => false);
+      watchReading(tabId, change, tab ?? {});
+    });
+    browser.tabs?.onRemoved?.addListener?.((tabId) => {
+      (deps.timers ?? globalThis).clearTimeout(readTimers.get(tabId));
+      readTimers.delete(tabId);
+    });
+    await loadReadingMemory().catch(() => 0);
+    browser.pageAction?.onClicked?.addListener?.((tab) => {
+      editNote(tab).catch(() => null);
+    });
     if (browser.contextualIdentities) {
       await loadAutoContainers().catch(() => "off");
       browser.webRequest?.onBeforeRequest?.addListener(isolateSensitive, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
@@ -1641,6 +1745,45 @@ export function createBackground(browser, deps = {}) {
     return autoContainers;
   }
 
+  /**
+   * Ask for the note on a tab's page (the page's own prompt) and save it.
+   * @param {{ id: number, url?: string }} tab
+   * @returns {Promise<string | null>} the new note ("" removed), or null if cancelled
+   */
+  async function editNote(tab) {
+    const notes = (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
+    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+    const question = fr ? "Votre note sur cette page (vide pour l'effacer) :" : "Your note on this page (empty to remove it):";
+    const [answer] = (await browser.tabs.executeScript(tab.id, { code: notePrompt(question, noteFor(notes, tab.url)) }).catch(() => [null])) ?? [null];
+    if (typeof answer !== "string") return null;
+    const next = withNote(notes, tab.url, answer, (deps.now ?? Date.now)());
+    await browser.storage.local.set({ [NOTES_KEY]: next });
+    await showNoteIcon(tab.id, tab.url, next);
+    return noteFor(next, tab.url);
+  }
+
+  /**
+   * The note icon in the address bar, shown only on a page with a note,
+   * with the note as its tooltip.
+   * @param {number} tabId
+   * @param {string | undefined} url
+   * @param {Record<string, { text: string, at: number }>} [known]
+   * @returns {Promise<boolean>} whether it is shown
+   */
+  async function showNoteIcon(tabId, url, known) {
+    const action = browser.pageAction;
+    if (!action) return false;
+    const notes = known ?? (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
+    const text = noteFor(notes, url ?? "");
+    if (!text) {
+      await action.hide(tabId)?.catch?.(() => {});
+      return false;
+    }
+    await action.setTitle?.({ tabId, title: text.length > 300 ? `${text.slice(0, 299)}…` : text });
+    await action.show(tabId)?.catch?.(() => {});
+    return true;
+  }
+
   /** Whether an OxideFox window has the focus (true when unknown). */
   async function focused() {
     if (!browser.windows?.getLastFocused) return true;
@@ -1648,7 +1791,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab };
 }
 
 // Auto-start inside the extension's background page only.

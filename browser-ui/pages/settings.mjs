@@ -12,6 +12,7 @@ import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
+import { READING_DAYS_KEY, READING_CHOICES, readingDays } from "../src/hud/reading-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -908,7 +909,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await readingRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1114,6 +1115,29 @@ async function containersRow() {
   pick.addEventListener("change", async () => {
     await api?.storage?.local?.set({ [AUTO_CONTAINERS_KEY]: containerMode(pick.value) });
     banner(L.containersSaved, "info");
+  });
+  row.append(label, pick);
+  return row;
+}
+
+/** The reading memory: how many days the text of read pages is kept. */
+async function readingRow() {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.dataset.key = "mémoire lecture reading memory texte text pages lues retrouver find history historique";
+  const label = document.createElement("label");
+  label.htmlFor = "reading-days";
+  label.textContent = L.reading;
+  const small = document.createElement("small");
+  small.textContent = L.readingHint;
+  label.append(small);
+  const pick = document.createElement("select");
+  pick.id = "reading-days";
+  for (const days of READING_CHOICES) pick.append(new Option(L.readingChoices[days], String(days)));
+  pick.value = String(readingDays((await api?.storage?.local?.get(READING_DAYS_KEY).catch(() => null))?.[READING_DAYS_KEY]));
+  pick.addEventListener("change", async () => {
+    await api?.storage?.local?.set({ [READING_DAYS_KEY]: readingDays(pick.value) });
+    banner(L.readingSaved, "info");
   });
   row.append(label, pick);
   return row;

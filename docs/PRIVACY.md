@@ -140,6 +140,14 @@ and keeps it in memory, never on disk and never sent. It holds about 3 MB at
 most and forgets a page when it changes or closes. Sleeping tabs are not
 woken for it.
 
+The **reading memory** (Settings › *Reading memory*, off by default) does
+write to disk: with it on, the text of a page left open 20 seconds (20 000
+characters at most) is kept in the HUD's extension storage in the profile,
+so the command bar finds it after the tab is closed. Private windows, banks
+and webmail are never kept. Pages expire after the chosen 1, 7 or 30 days,
+the whole memory stays under 3 million characters, and choosing *Off*
+erases it at once. Nothing is sent.
+
 ## No OxideFox server
 
 OxideFox has no server of its own: no account, no sync service, no

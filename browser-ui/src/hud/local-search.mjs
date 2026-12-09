@@ -10,7 +10,7 @@
 export const LOCAL_LIMIT = 8;
 
 /** Order of the kinds when two rows score the same. */
-const KIND_RANK = Object.freeze({ tab: 0, bookmark: 1, history: 2 });
+const KIND_RANK = Object.freeze({ tab: 0, bookmark: 1, history: 2, read: 3 });
 
 /**
  * Whether `url` may be opened from a local result (web, file and FTP
@@ -117,10 +117,11 @@ export function textExcerpt(words, text) {
  * Open tabs, bookmarks and history matching `query`, best first, one row
  * per address (an open tab wins over its bookmark and history).
  * @param {string} query
- * @param {{ tabs?: object[], bookmarks?: object[], history?: object[] }} sources
- *   (a tab may carry `text`, its visible text, to be found by its content)
+ * @param {{ tabs?: object[], bookmarks?: object[], history?: object[], read?: object[] }} sources
+ *   (a tab may carry `text`, its visible text, to be found by its content;
+ *   `read` are pages of the reading memory, with their text)
  * @param {number} [limit]
- * @returns {{ kind: "tab" | "bookmark" | "history", title: string, url: string, tabId?: number, windowId?: number, snippet?: string }[]}
+ * @returns {{ kind: "tab" | "bookmark" | "history" | "read", title: string, url: string, tabId?: number, windowId?: number, snippet?: string }[]}
  */
 export function rankLocal(query, sources, limit = LOCAL_LIMIT) {
   const words = String(query ?? "")
@@ -138,7 +139,7 @@ export function rankLocal(query, sources, limit = LOCAL_LIMIT) {
     let more = extra;
     // An open tab whose text holds every word (read only from loaded
     // tabs, see background.mjs) ranks below a title match, with an excerpt.
-    if (base === 0 && kind === "tab" && typeof item?.text === "string") {
+    if (base === 0 && (kind === "tab" || kind === "read") && typeof item?.text === "string") {
       const snippet = textExcerpt(words, item.text);
       if (snippet) {
         base = words.length * 1.5;
@@ -153,6 +154,7 @@ export function rankLocal(query, sources, limit = LOCAL_LIMIT) {
   for (const tab of sources?.tabs ?? []) add("tab", tab, { tabId: tab.id, windowId: tab.windowId });
   for (const bookmark of sources?.bookmarks ?? []) if (bookmark?.url) add("bookmark", bookmark);
   for (const entry of sources?.history ?? []) add("history", entry);
+  for (const page of sources?.read ?? []) add("read", page);
   rows.sort((a, b) => b.score - a.score || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   const seen = new Set();
   const out = [];

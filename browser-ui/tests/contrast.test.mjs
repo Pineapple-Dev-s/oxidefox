@@ -58,3 +58,18 @@ test("no fixed text colour that ignores the theme in the sidebar", async () => {
   const fixed = [...css.matchAll(/(?<![-\w])color:\s*(#[0-9a-f]{3,6})/gi)].map((m) => m[1]);
   assert.deepEqual(fixed, [], "use a --ox-* token so the light theme keeps its contrast");
 });
+
+test("contrast themes (forced colours): every page marks the selection with a system colour", async () => {
+  const read = (p) => readFile(new URL(`../${p}`, import.meta.url), "utf8");
+  const tokens = await read("src/design/tokens.css");
+  const forced = tokens.slice(tokens.indexOf("@media (forced-colors: active)"));
+  for (const state of ['[aria-selected="true"]', '[aria-pressed="true"]', '[aria-checked="true"]', '[aria-current="page"]']) assert.ok(forced.includes(state), `${state} has no forced-colours outline`);
+  assert.match(forced, /outline: 2px solid Highlight/);
+  // Every page loads tokens.css, so the rule reaches each of them.
+  const { readdir } = await import("node:fs/promises");
+  for (const page of (await readdir(new URL("../pages/", import.meta.url))).filter((f) => f.endsWith(".html"))) {
+    assert.match(await read(`pages/${page}`), /tokens\.css/, `${page} does not load tokens.css`);
+  }
+  // The command bar (inside web pages, without tokens.css) has its own.
+  assert.match(await read("src/hud/overlay.mjs"), /@media \(forced-colors: active\) \{\n {2}\.bar li\.active, ul\.list li\.active \{ outline: 2px solid Highlight/);
+});

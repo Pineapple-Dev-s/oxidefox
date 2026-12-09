@@ -19,6 +19,7 @@ import { analyzeImageData, renderOverlay, splitComposite, projectKey, rememberRe
 import { createWorkspaceSwitcher } from "../src/capabilities/m13-git-repo-workspaces/index.mjs";
 import { mountAssistant } from "./assistant.mjs";
 import { mountLibrary } from "./library.mjs";
+import { mountConnections } from "./connections.mjs";
 import { mountVault } from "./vault.mjs";
 import { translateTree } from "../src/hud/sidebar-i18n.mjs";
 
@@ -36,6 +37,7 @@ const uiLanguage = browser?.i18n?.getUILanguage?.() ?? navigator.language;
 // --- AI assistant -------------------------------------------------------------
 const assistant = mountAssistant($("#panel-ai"), { send, lang: uiLanguage });
 mountLibrary($("#panel-library"), { send, browser });
+mountConnections($("#panel-connections"), { send, browser });
 mountVault($("#panel-vault"), { send, browser }).refresh();
 assistant.refresh();
 

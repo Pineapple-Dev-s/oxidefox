@@ -78,6 +78,17 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   (Customize) and for the desktop, in `browser-ui/wallpapers/` (1920×1080,
   under 170 KB each); the panel shows small pictures, so the full images
   load only when chosen. On Dunes, the light one, the page turns light.
+- **Before/after in release notes:** each release compares its CI memory
+  and start-up with the previous release's, regressions included.
+- **Smaller updates:** each Windows and Linux release also publishes the
+  files changed since the previous one (`…-from-<previous tag>.tar.gz`) and
+  the SHA-256 of every file (`…-files.txt`), both in `SHA256SUMS.txt` and
+  covered by the build provenance. A copy of the previous release downloads
+  only those and rebuilds the rest from its own folder, every file checked;
+  on any difference it downloads the whole release as before.
+- **Connections panel:** the sidebar lists, live, the hosts the current tab
+  talks to (other sites and Firefox's tracker classes marked) and the
+  requests made outside tabs; it records only while open.
 - **Downloads:** a download cut by the network resumes by itself (three
   tries); *Verify the Last Download* checks the file's SHA-256 against the
   one published on its page.
@@ -85,6 +96,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   package the Linux release; CI builds and starts both. `oxidefox update`
   and the in-browser updater now leave a copy installed by Scoop, winget,
   Chocolatey, the AUR or Flatpak to its package manager.
+- **Scoop, winget and Chocolatey install again:** their SHA-256 for the
+  0.11 Windows archive was wrong (every install was refused); it is now the
+  one GitHub publishes for the asset, and CI compares the two.
 - **Start-up budgeted:** CI measures the start to the quarter second and
   fails a commit whose slowest launch takes over 10 s (2 s today).
 - **Mutation testing:** `scripts/mutate.mjs` (no dependency) flips each

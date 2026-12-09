@@ -121,3 +121,24 @@ test("AUR and Flatpak use the same Linux archive, version and file checksums as 
   const update = readFileSync(new URL("../../crates/oxidefox-cli/src/update.rs", import.meta.url), "utf8");
   for (const marker of ['"/opt/oxidefox/"', '"/app/"', '"/scoop/apps/"', '"/chocolatey/lib/"', '"/winget/packages/"']) assert.ok(update.includes(marker), marker);
 });
+
+test("release notes compare with the previous release: before/after for what both measured", async () => {
+  const { beforeAfterSection, releaseBody } = await import("../../scripts/release-notes.mjs");
+  const previous = "## Measured memory\n\n```\nmemory-bench saver+ublock start-up: HUD connected after 2.5 s, idle {}\nmemory-bench saver+ublock 6 sites {\"processes\":12,\"pssMb\":1300,\"rssMb\":2400}\nmemory-bench standard 6 sites {\"processes\":17,\"pssMb\":1730,\"rssMb\":3369}\nmemory-bench saver 6 sites {\"processes\":14,\"pssMb\":1400,\"rssMb\":2885}\n```";
+  const bench = "browser-e2e: memory-bench saver+ublock start-up: HUD connected after 2.0 s, idle {}\nbrowser-e2e: memory-bench saver+ublock 6 sites {\"processes\":12,\"pssMb\":1170,\"rssMb\":2400}\nbrowser-e2e: memory-bench saver 6 sites {\"processes\":14,\"pssMb\":1400,\"rssMb\":2885}\nbrowser-e2e: memory-bench extreme+ublock 6 sites {\"processes\":9,\"pssMb\":1100,\"rssMb\":2000}\nbrowser-e2e: memory-bench standard 6 sites {\"processes\":17,\"pssMb\":1903,\"rssMb\":3369}";
+  const table = beforeAfterSection(previous, "v0.11.0-preview.1", bench);
+  assert.match(table, /^## Avant \/ après — Before \/ after/);
+  assert.match(table, /\| Configuration \| v0\.11\.0-preview\.1 \| now \| change \|/);
+  assert.match(table, /\| saver\+ublock 6 sites \| 1300 MB \| 1170 MB \| −10 % \|/);
+  assert.match(table, /\| saver 6 sites \| 1400 MB \| 1400 MB \| = \|/);
+  assert.match(table, /\| standard 6 sites \| 1730 MB \| 1903 MB \| \+10 % \|/, "a regression is shown as it is");
+  assert.match(table, /\| start-up \(HUD ready, slowest\) \| 2\.5 s \| 2 s \| −20 % \|/);
+  assert.doesNotMatch(table, /extreme/, "only what both releases measured");
+  assert.equal(beforeAfterSection("", "v0.11.0-preview.1", bench), "", "no previous numbers: no table");
+  assert.equal(beforeAfterSection(previous, "v0.11.0-preview.1", ""), "");
+  assert.match(beforeAfterSection(previous, "", bench), /\| Configuration \| previous \|/);
+  assert.doesNotMatch(beforeAfterSection(previous.replace(/start-up.*\n/, ""), "v0.11", bench), /start-up/, "start-up only when both have it");
+  const body = releaseBody("# Summary", "## Unreleased\n\n- x\n", "v0.12.0-preview.1", { bench, previousNotes: previous, previousTag: "v0.11.0-preview.1" });
+  assert.ok(body.indexOf("## Mémoire mesurée") < body.indexOf("## Avant / après"), "after this release's own numbers");
+  assert.doesNotMatch(releaseBody("# Summary", "", "v1", { bench }), /Avant \/ après/);
+});

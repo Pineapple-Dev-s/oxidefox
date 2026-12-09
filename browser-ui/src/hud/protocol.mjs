@@ -72,6 +72,13 @@ export const MSG = Object.freeze({
    * matching `{ query }` → `{ results: [{ kind, title, url, tabId? }] }`.
    */
   LOCAL_SEARCH: "oxidefox:local-search",
+  /**
+   * sidebar → background: the hosts a tab talks to, recorded while the
+   * Connections panel keeps asking. `{ tabId }` → `{ ok, tab, outside }`
+   */
+  CONNECTIONS: "oxidefox:connections",
+  /** sidebar → background: stop recording connections now (panel closed). */
+  CONNECTIONS_STOP: "oxidefox:connections-stop",
 });
 
 /**

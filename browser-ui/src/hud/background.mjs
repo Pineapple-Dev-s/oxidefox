@@ -28,6 +28,7 @@ import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
+import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -753,6 +754,45 @@ export function createBackground(browser, deps = {}) {
    * @param {any} message
    * @param {{ tab?: { id: number, url?: string, title?: string } }} [sender]
    */
+  // --- live connections (the sidebar's Connections panel) ----------------
+  const connections = new Map();
+  let connectionsAsked = 0;
+  let connectionsListener = null;
+  let connectionsTimer = null;
+
+  /** Stop recording and forget what was recorded. */
+  function stopConnections() {
+    if (connectionsListener) {
+      browser.webRequest.onCompleted.removeListener(connectionsListener);
+      browser.webRequest.onErrorOccurred?.removeListener(connectionsListener);
+    }
+    if (connectionsTimer !== null) (deps.timers ?? globalThis).clearInterval?.(connectionsTimer);
+    connectionsListener = null;
+    connectionsTimer = null;
+    connections.clear();
+  }
+
+  /**
+   * The panel asked: record (from now on, if not already), and stop by
+   * itself once it has not asked for a while (the panel was closed).
+   * @param {number | undefined} tabId
+   */
+  function watchConnections(tabId) {
+    const now = deps.now ?? Date.now;
+    connectionsAsked = now();
+    if (!connectionsListener && browser.webRequest?.onCompleted) {
+      connectionsListener = (details) => {
+        recordConnection(connections, details);
+      };
+      browser.webRequest.onCompleted.addListener(connectionsListener, { urls: ["<all_urls>"] });
+      browser.webRequest.onErrorOccurred?.addListener(connectionsListener, { urls: ["<all_urls>"] });
+      connectionsTimer = (deps.timers ?? globalThis).setInterval?.(() => {
+        if (now() - connectionsAsked > CONNECTIONS_IDLE_MS) stopConnections();
+      }, CONNECTIONS_IDLE_MS) ?? null;
+    }
+    return ok({ recording: Boolean(connectionsListener), tab: connectionRows(connections.get(tabId)), outside: connectionRows(connections.get(NO_TAB)) });
+  }
+
   /**
    * Whether a message comes from one of the HUD's own pages (sidebar,
    * settings, start page) rather than a content script in a web page.
@@ -784,6 +824,14 @@ export function createBackground(browser, deps = {}) {
         );
       case MSG.LOCAL_SEARCH:
         return localSearch(String(message.query ?? "")).then((results) => ({ ok: true, results }));
+      case MSG.CONNECTIONS:
+        // What a page loads says much about the user: OxideFox's pages only.
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
+        return Promise.resolve(watchConnections(Number.isInteger(message.tabId) ? message.tabId : undefined));
+      case MSG.CONNECTIONS_STOP:
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
+        stopConnections();
+        return Promise.resolve(ok());
       case MSG.SHOW_TAB:
         // An agent prompt is about to show in this page: bring it forward.
         if (!sender.tab) return Promise.resolve(fail("no tab"));

@@ -417,3 +417,19 @@ button:focus-visible {
 .ai-log .ai-user .ai-text {
   color: var(--ox-muted);
 }
+
+/* Connections (live, while open) */
+#connections > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+#connections > summary h2.inline {
+  display: inline;
+}
+.pill.warn {
+  background: rgb(255 176 0 / 0.2);
+  color: var(--ox-amber);
+}
+#connections li .pill {
+  margin-inline-start: 6px;
+}

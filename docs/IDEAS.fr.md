@@ -69,7 +69,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 37 | Refus des bandeaux cookies, testé | ◐ ▣ Listes uBlock « cookies » et « annoyances » (existaient). Nouveau : le contrôle hebdomadaire des sites compte les bandeaux cookies à l'écran sans et avec uBlock (12 gestionnaires de consentement connus + boîte fixe qui parle de cookies). Information seulement : les machines CI ne sont pas dans l'UE, où s'affichent la plupart des bandeaux. Chiffres : au prochain passage CI |
 | 38 | Profils Travail et Perso | ▣ `--user` |
 | 39 | Export de toutes les données | ◐ ▣ sauvegardes ; pas d'export unique |
-| 40 | Liste en direct de ses propres connexions | ○ |
+| 40 | Liste en direct de ses propres connexions | ✅ ⚠️ Panneau *Connexions* de la barre latérale (fermé par défaut) : hôtes contactés par l'onglet (requêtes, octets, autre site, classe de traqueur selon Firefox, requêtes bloquées) et requêtes hors onglet (navigateur, extensions), rafraîchi toutes les 2 s. Écoute `webRequest` seulement panneau ouvert, arrêt seul après 10 s sans demande, rien d'écrit ni envoyé. Testé (faux navigateur, mutation 100 %) ; pas encore vu dans le vrai Firefox ; les requêtes internes de Firefox invisibles aux extensions n'y sont pas |
 
 ## Apparence Windows 11
 
@@ -137,13 +137,13 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 |---|---|---|
 | 81 | Top 100 des sites en CI | ◐ 62 sites populaires (monde et France) chargés chaque semaine avec et sans uBlock (`sites.yml`, `scripts/sites.mjs`). Premier passage CI (4f29007) : 58 OK sur 62, les 3 mêmes échecs avec et sans uBlock (PayPal : erreur de navigation Marionette ; Tripadvisor et SNCF Connect : page blanche), **0 site cassé par uBlock seul**, 11 min. 62, pas 100 |
 | 82 | Test auto connexion Google et uBlock | ◐ ▣ uBlock vérifié en CI ; les pages de connexion Google et Microsoft doivent s'afficher avec uBlock (`sites.yml`) ; se connecter vraiment n'est pas testé (il faudrait un compte) |
-| 83 | Mises à jour delta | ○ |
+| 83 | Mises à jour delta | ✅ ⚠️ chaque release Windows/Linux publie les fichiers changés depuis la précédente (`…-from-<tag>.tar.gz`, `scripts/delta-release.mjs`) et le SHA-256 de chaque fichier (`…-files.txt`), dans `SHA256SUMS.txt` et la provenance ; la copie de la version précédente ne télécharge que ça, reconstruit le reste depuis son dossier, vérifie chaque fichier, et sinon retélécharge tout. Niveau fichier (pas binaire : un moteur changé = libxul entière). Testé avec des dossiers de test (Node → Rust de bout en bout) ; premier delta réel à la release qui suit 0.11 |
 | 84 | Retour arrière si plantage au démarrage | ◐ ▣ retour arrière d'une installation ratée et `update --previous` ; pas sur plantage |
 | 85 | Rapport de plantage lisible | ✅ `oxidefox-cli logs --report` : versions, compteur de plantages au démarrage, fin de launch.log caviardée (dossier personnel, nom du compte, e-mails, adresses de pages, secrets) ; rien n'est envoyé ; le formulaire de bug le demande. Le crash reporter de Firefox reste coupé (un processus de moins) |
 | 86 | Seuil de couverture | ◐ ▣ couverture mesurée, informative |
 | 87 | Tests de mutation | ✅ `scripts/mutate.mjs` sans dépendance ; CI exige 100 % de mutants tués sur guard-model, container-model, notes-model (a révélé 2 branches non testées et 1 branche morte, corrigées). Autres modules : à étendre |
 | 88 | winget, Scoop, MSI | ⚠️ ▣ manifestes winget et Scoop |
-| 89 | Flatpak et AUR | ◐ `packaging/aur/PKGBUILD` (`oxidefox-bin`, archive publiée dans `/opt/oxidefox`) et `packaging/flatpak/` (base Firefox de Flathub), avec fichier `.desktop` et AppStream communs ; nouveau job CI : makepkg dans un conteneur Arch + installation avec dépendances, flatpak-builder, démarrage des deux, `desktop-file-validate` et `appstreamcli validate`. La mise à jour intégrée cède la main au gestionnaire (Scoop, winget, Chocolatey, `/opt/oxidefox`, Flatpak). Résultat : au prochain passage CI. Pas encore publié sur l'AUR ni Flathub |
+| 89 | Flatpak et AUR | ◐ `packaging/aur/PKGBUILD` (`oxidefox-bin`, archive publiée dans `/opt/oxidefox`) et `packaging/flatpak/` (runtime Freedesktop 24.08), avec fichier `.desktop` et AppStream communs ; nouveau job CI : makepkg dans un conteneur Arch + installation avec dépendances, flatpak-builder, démarrage des deux, `desktop-file-validate` et `appstreamcli validate`. La mise à jour intégrée cède la main au gestionnaire (Scoop, winget, Chocolatey, `/opt/oxidefox`, Flatpak). Résultat : au prochain passage CI. Pas encore publié sur l'AUR ni Flathub |
 | 90 | PR automatique de montée du moteur | ◐ ▣ veille hebdomadaire du moteur |
 
 ## Docs et communauté
@@ -157,6 +157,6 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 95 | Tutoriel du premier lancement | ▣ page de bienvenue |
 | 96 | Page de comparaison | ✅ `docs/COMPARISON.md`, liée depuis le README : honnête, y compris là où Chrome consomme moins de mémoire dans nos mesures CI ; les cases non vérifiées sont marquées « – » |
 | 97 | Fonds d'écran et icônes | ◐ Trois fonds OxideFox (Oxyde, Éclosion, Dunes) générés pour l'occasion : page d'accueil (Personnaliser) et bureau, `browser-ui/wallpapers/` en 1920×1080 (82 à 167 Ko) ; vignettes de 3 à 5 Ko dans le panneau ; thème clair forcé sur Dunes. Pas de 4K (images sources 1672×941). Icônes : pas de nouveau jeu |
-| 98 | Notes avant/après | ○ |
+| 98 | Notes avant/après | ✅ Chaque note de version ajoute un tableau **avant / après** : mémoire (PSS, Linux, sites réels) et démarrage de la version précédente (lus dans ses propres notes) contre ceux du commit publié, pour chaque configuration mesurée des deux côtés, régressions comprises. Essayé sur les vrais chiffres (v0.11 → 4f29007 : saver 6 sites −7 %, extreme +6 %). Paraîtra à la prochaine version |
 | 99 | Tri des tickets | ◐ ▣ modèles de tickets |
 | 100 | Finir les 371 points ouverts de l'autocritique | ◐ 132 / 500 cochés (R12, R13 et R14 en plus) |

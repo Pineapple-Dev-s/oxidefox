@@ -829,6 +829,13 @@ impl BrowserHost {
         let shared = Arc::clone(&self.update);
         let download = Arc::clone(&self.download);
         let data = self.update_home();
+        // The installed release folder, for the smaller update.
+        let install = self
+            .browser_exe
+            .as_deref()
+            .and_then(Path::parent)
+            .filter(|dir| dir.join("gecko").is_dir())
+            .map(Path::to_path_buf);
         crate::update::clear_cancel();
         let saved = crate::config::load(&crate::config::config_path(&self.data_dir())).config;
         let stable_only = saved.update_channel == "stable";
@@ -867,8 +874,13 @@ impl BrowserHost {
                         }
                         set("downloading", release.tag.clone());
                         let mut ignore = |_: &str| {};
-                        match crate::update::stage_limited(&release, &data, &mut ignore, limit_kbs)
-                        {
+                        match crate::update::stage_limited(
+                            &release,
+                            &data,
+                            install.as_deref(),
+                            &mut ignore,
+                            limit_kbs,
+                        ) {
                             Ok(_) => set("ready", release.tag),
                             Err(err) if err == crate::update::CANCELLED => {
                                 set("cancelled", String::new())

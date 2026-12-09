@@ -1900,7 +1900,7 @@ fn install_release(command: &str, release: &update::Release, data: &Path) -> Exi
         return usage_error("cannot locate the release folder");
     };
     let mut log = |line: &str| println!("{line}");
-    if let Err(err) = update::stage(release, data, &mut log) {
+    if let Err(err) = update::stage(release, data, Some(&install_dir), &mut log) {
         eprintln!("oxidefox {command}: {err}");
         return ExitCode::FAILURE;
     }

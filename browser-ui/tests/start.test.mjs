@@ -537,14 +537,15 @@ test("the start-page layout exports and imports safely", async () => {
 test("OxideFox wallpapers: packaged files, small pictures in the panel, light theme on Dunes", async () => {
   const { WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn } = await import("../src/hud/start-model.mjs");
   const { existsSync, statSync, readFileSync } = await import("node:fs");
-  const ui = new URL("..", import.meta.url).pathname;
+  // URL objects, not .pathname strings ("/D:/a/…" on Windows).
+  const ui = (file) => new URL(`../${file}`, import.meta.url);
   for (const id of Object.keys(WALLPAPER_THUMBS)) {
     const full = BACKGROUNDS[id].match(/url\("\/(wallpapers\/[a-z]+\.jpg)"\)/)?.[1];
     const thumb = WALLPAPER_THUMBS[id].match(/url\("\/(wallpapers\/[a-z]+-thumb\.jpg)"\)/)?.[1];
-    assert.ok(full && existsSync(ui + full), `${id}: full image`);
-    assert.ok(thumb && existsSync(ui + thumb), `${id}: thumbnail`);
-    assert.ok(statSync(ui + full).size < 250_000, `${id}: under 250 KB`);
-    assert.ok(statSync(ui + thumb).size < 12_000, `${id}: thumbnail under 12 KB`);
+    assert.ok(full && existsSync(ui(full)), `${id}: full image`);
+    assert.ok(thumb && existsSync(ui(thumb)), `${id}: thumbnail`);
+    assert.ok(statSync(ui(full)).size < 250_000, `${id}: under 250 KB`);
+    assert.ok(statSync(ui(thumb)).size < 12_000, `${id}: thumbnail under 12 KB`);
     assert.equal(normalizeLook({ background: id }).background, id, "a valid choice");
     for (const lang of ["fr", "en"]) assert.ok(STRINGS[lang].backgrounds[id], `${id} named in ${lang}`);
   }

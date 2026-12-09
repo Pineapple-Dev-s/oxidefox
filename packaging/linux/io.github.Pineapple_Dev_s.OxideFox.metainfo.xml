@@ -6,7 +6,9 @@
   <name>OxideFox</name>
   <summary>Private, low-memory Gecko browser</summary>
   <summary xml:lang="fr">Navigateur Gecko privé et léger en mémoire</summary>
-  <developer id="io.github.Pineapple_Dev_s">
+  <!-- Translations of the description come from gettext, not from this
+       file (AppStream forbids translated paragraphs in metainfo). -->
+  <developer id="io.github.pineapple_dev_s">
     <name>Pineapple Devs</name>
   </developer>
   <description>
@@ -14,12 +16,6 @@
       OxideFox is Mozilla's Gecko engine with hardened settings, uBlock Origin
       built in, tabs that sleep to save memory, a search that queries several
       engines at once, and AI agents that ask before they act.
-    </p>
-    <p xml:lang="fr">
-      OxideFox, c'est le moteur Gecko de Mozilla avec des réglages durcis,
-      uBlock Origin intégré, des onglets qui s'endorment pour économiser la
-      mémoire, une recherche qui interroge plusieurs moteurs à la fois et des
-      agents IA qui demandent avant d'agir.
     </p>
   </description>
   <launchable type="desktop-id">io.github.Pineapple_Dev_s.OxideFox.desktop</launchable>

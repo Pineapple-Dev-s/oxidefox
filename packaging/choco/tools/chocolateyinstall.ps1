@@ -3,7 +3,7 @@ $version = '0.11.0-preview.1'
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 Install-ChocolateyZipPackage -PackageName 'oxidefox' `
   -Url64bit "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v$version/OxideFox-v$version-windows-x64.zip" `
-  -Checksum64 '7f93f30c70ac8f59bd95e78eb3b039258e9bf5a5e1f539bba1e15da0aa22145b' -ChecksumType64 'sha256' `
+  -Checksum64 '70942b55ea43aaed3c9eac364b5c19b99e901729fb6100312e6081cdb0d20ed3' -ChecksumType64 'sha256' `
   -UnzipLocation $toolsDir
 $app = Join-Path $toolsDir "OxideFox-v$version-windows-x64"
 # Only the CLI gets a shim; the browser gets a Start-menu shortcut.

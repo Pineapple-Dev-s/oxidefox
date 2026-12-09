@@ -188,6 +188,7 @@ jobs:
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/connections-model.mjs browser-ui/tests/connections.test.mjs --min-score 1
 
       - name: SBOM (CycloneDX)
         run: |
@@ -214,8 +215,31 @@ jobs:
       - name: Desktop entry and AppStream metadata are valid
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils appstream flatpak flatpak-builder > /dev/null
-          desktop-file-validate packaging/linux/oxidefox.desktop
-          appstreamcli validate --no-net --explain packaging/linux/io.github.Pineapple_Dev_s.OxideFox.metainfo.xml
+          # Problems become annotations (job logs are not always at hand).
+          report() { status=$?; sed -e 's/%/%25/g' "$1" | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=Linux package metadata::/'; echo; exit "$status"; }
+          desktop-file-validate packaging/linux/oxidefox.desktop > desktop.log 2>&1 || report desktop.log
+          appstreamcli validate --no-net --explain packaging/linux/io.github.Pineapple_Dev_s.OxideFox.metainfo.xml > appstream.log 2>&1 || report appstream.log
+          cat desktop.log appstream.log
+
+      - name: Windows package hashes are the published archive's (Scoop, winget, Chocolatey)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(jq -r '.architecture."64bit".url' packaging/scoop/oxidefox.json)
+          tag=$(echo "$url" | sed -E 's#.*/download/([^/]+)/.*#\1#')
+          name=${url##*/}
+          # The release commit names its tag before the tag exists.
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
+            echo "::notice title=Windows package hash::$tag is not published yet; checked once it is"
+            exit 0
+          fi
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .digest" | sed 's/^sha256://')
+          hash=$(jq -r '.architecture."64bit".hash' packaging/scoop/oxidefox.json)
+          echo "$name: published $published, manifests $hash"
+          if [ -z "$published" ] || [ "$published" != "$hash" ]; then
+            echo "::error title=Windows package hash::$name is $published on the release page, the manifests say $hash"
+            exit 1
+          fi
 
       - name: AUR package (makepkg in Arch Linux, installed with its dependencies, then started)
         run: |
@@ -233,6 +257,8 @@ jobs:
             test -L /usr/bin/oxidefox-browser
             test -f /usr/share/applications/io.github.Pineapple_Dev_s.OxideFox.desktop
             test -f /usr/share/icons/hicolor/scalable/apps/io.github.Pineapple_Dev_s.OxideFox.svg
+            # Every library the engine links to is there (with the declared depends).
+            if ldd /opt/oxidefox/gecko/libxul.so | grep "not found"; then exit 1; fi
           '
 
       - name: Flatpak (built with flatpak-builder from Flathub's runtime, then started inside it)
@@ -242,6 +268,8 @@ jobs:
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean build "$manifest" > flatpak.log 2>&1 || { tail -40 flatpak.log; exit 1; }
           flatpak-builder --run build "$manifest" oxidefox --version
           flatpak-builder --run build "$manifest" oxidefox launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+          # Every library the engine links to is in the runtime.
+          if flatpak-builder --run build "$manifest" sh -c 'ldd /app/lib/oxidefox/gecko/libxul.so' | grep "not found"; then exit 1; fi
 
   coverage:
     name: Code coverage (Rust and JS, informational)

@@ -156,6 +156,13 @@ checks on every push:
 
 - **Checksums:** every release has a `SHA256SUMS.txt`; `oxidefox update`
   refuses a download whose SHA-256 does not match it.
+- **Smaller updates:** the delta archive (`…-from-<previous tag>.tar.gz`)
+  goes through the same checksum and provenance checks as a whole archive;
+  its file manifest (`…-files.txt`) must match `SHA256SUMS.txt`, its paths
+  may not leave the release folder (no absolute path, `..`, `\` or `:`),
+  and every file rebuilt from the delta or the installed folder must match
+  its SHA-256 before anything is installed. Otherwise the whole release is
+  downloaded.
 - **Build provenance (Sigstore):** the release workflow attests every
   archive, the `.xpi` and the SBOM with GitHub's build provenance, signed
   through Sigstore. Check a download with

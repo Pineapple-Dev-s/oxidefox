@@ -33,6 +33,8 @@ test("start-up: the slowest launch is budgeted, and the real gate fails past it"
   const { writeFileSync, mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const gate = fileURLToPath(new URL("../../scripts/memory-gate.mjs", import.meta.url));
   assert.equal(slowestStartup(LOG), 3.1);
   assert.equal(slowestStartup(`${LOG}\nbrowser-e2e: memory-bench saver start-up: HUD connected after 4.25 s, idle {}`), 4.25);
   assert.equal(slowestStartup("nothing"), null);
@@ -40,9 +42,9 @@ test("start-up: the slowest launch is budgeted, and the real gate fails past it"
   const dir = mkdtempSync(join(tmpdir(), "gate-"));
   const fine = "browser-e2e: memory-bench saver+ublock start-up: HUD connected after 2.0 s, idle {}\n";
   writeFileSync(join(dir, "ok.log"), fine);
-  assert.match(execFileSync(process.execPath, ["scripts/memory-gate.mjs", join(dir, "ok.log")], { encoding: "utf8" }), /\| start-up \(HUD ready\), slowest launch \| 2 s \| 10 s \| ✓ \|/);
+  assert.match(execFileSync(process.execPath, [gate, join(dir, "ok.log")], { encoding: "utf8" }), /\| start-up \(HUD ready\), slowest launch \| 2 s \| 10 s \| ✓ \|/);
   writeFileSync(join(dir, "slow.log"), fine.replace("2.0 s", "14.5 s"));
-  const slow = spawnSync(process.execPath, ["scripts/memory-gate.mjs", join(dir, "slow.log")], { encoding: "utf8" });
+  const slow = spawnSync(process.execPath, [gate, join(dir, "slow.log")], { encoding: "utf8" });
   assert.equal(slow.status, 1);
   assert.match(slow.stdout, /::error title=Start-up budget::the HUD was ready after 14.5 s, budget 10 s/);
 });

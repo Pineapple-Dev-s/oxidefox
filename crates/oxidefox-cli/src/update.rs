@@ -138,6 +138,119 @@ pub struct Release {
     pub sums_url: Option<String>,
     /// Release notes (Markdown), possibly empty.
     pub notes: String,
+    /// The smaller archive from the installed release, when published.
+    pub delta: Option<Delta>,
+}
+
+/// A smaller update: only the files changed since the installed release
+/// (`OxideFox-<tag>-<target>-from-<installed tag>.tar.gz`, built by
+/// `scripts/delta-release.mjs`), with the new release's file manifest
+/// (`OxideFox-<tag>-<target>-files.txt`) that the folder rebuilt from it
+/// and the installed one is checked against, file by file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delta {
+    /// Archive file name.
+    pub asset: String,
+    /// Archive download URL.
+    pub url: String,
+    /// Archive size in bytes.
+    pub size: u64,
+    /// Manifest file name.
+    pub files_asset: String,
+    /// Manifest download URL.
+    pub files_url: String,
+}
+
+/// The delta archive and manifest of release `tag` for an installed
+/// `current`, among its `assets`; both must be there, over HTTPS.
+fn delta_assets(assets: &[Json], tag: &str, suffix: &str, current: &str) -> Option<Delta> {
+    let target = suffix.trim_end_matches(".zip").trim_end_matches(".tar.gz");
+    let from = format!("v{}", current.trim().trim_start_matches('v'));
+    let asset = format!("OxideFox-{tag}{target}-from-{from}.tar.gz");
+    let files_asset = format!("OxideFox-{tag}{target}-files.txt");
+    let field = |a: &Json, key: &str| match a.get(key) {
+        Some(Json::String(s)) => Some(s.clone()),
+        _ => None,
+    };
+    let find = |name: &str| {
+        assets
+            .iter()
+            .find(|a| field(a, "name").as_deref() == Some(name))
+    };
+    let archive = find(&asset)?;
+    let url = field(archive, "browser_download_url")?;
+    let files_url = field(find(&files_asset)?, "browser_download_url")?;
+    if !url.starts_with("https://") || !files_url.starts_with("https://") {
+        return None;
+    }
+    let size = match archive.get("size") {
+        Some(Json::Number(n)) => *n as u64,
+        _ => 0,
+    };
+    Some(Delta {
+        asset,
+        url,
+        size,
+        files_asset,
+        files_url,
+    })
+}
+
+/// The `sha256  path` lines of a release manifest, or `None` when a line is
+/// malformed or a path could leave the release folder.
+pub fn parse_manifest(text: &str) -> Option<Vec<(String, String)>> {
+    let safe = |path: &str| {
+        !path.is_empty()
+            && !path.starts_with('/')
+            && !path.contains('\\')
+            && !path.contains(':')
+            && path
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
+    };
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let (hash, path) = line.split_once("  ")?;
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || !safe(path) {
+            return None;
+        }
+        out.push((hash.to_ascii_lowercase(), path.to_string()));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Rebuild the new release in `out`: each file of the `manifest` from the
+/// delta folder `patch` when it is there, else from the installed folder
+/// `install`, and checked against its SHA-256. Returns how many files came
+/// from each. Any missing or different file is an error (the caller then
+/// downloads the whole release).
+pub fn rebuild_from_delta(
+    manifest: &[(String, String)],
+    patch: &Path,
+    install: &Path,
+    out: &Path,
+) -> Result<(usize, usize), String> {
+    let (mut from_patch, mut from_install) = (0, 0);
+    for (hash, rel) in manifest {
+        let parts: PathBuf = rel.split('/').collect();
+        let changed = patch.join(&parts);
+        let source = if changed.is_file() {
+            from_patch += 1;
+            changed
+        } else {
+            from_install += 1;
+            install.join(&parts)
+        };
+        let dest = out.join(&parts);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("{rel}: {e}"))?;
+        }
+        fs::copy(&source, &dest).map_err(|e| format!("{rel}: {e}"))?;
+        if sha256_file(&dest).map_err(|e| format!("{rel}: {e}"))? != *hash {
+            return Err(format!("{rel} differs from the release"));
+        }
+    }
+    Ok((from_patch, from_install))
 }
 
 /// Whether release notes say the release fixes a security flaw (English or
@@ -352,6 +465,10 @@ fn pick(
             .iter()
             .find(|a| asset_field(a, "name").as_deref() == Some("SHA256SUMS.txt"))
             .and_then(|a| asset_field(a, "browser_download_url"));
+        // Only for an update: a repair or a step back takes the whole release.
+        let delta = (wanted == std::cmp::Ordering::Greater)
+            .then(|| delta_assets(assets, &tag, suffix, current))
+            .flatten();
         best = Some(Release {
             tag,
             page: text("html_url").unwrap_or_default(),
@@ -363,6 +480,7 @@ fn pick(
             },
             sums_url,
             notes: text("body").unwrap_or_default(),
+            delta,
         });
     }
     best.filter(|r| r.url.starts_with("https://"))
@@ -877,9 +995,10 @@ pub fn history(data_dir: &Path) -> Vec<String> {
 pub fn stage(
     release: &Release,
     data_dir: &Path,
+    install_dir: Option<&Path>,
     log: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
-    stage_limited(release, data_dir, log, 0)
+    stage_limited(release, data_dir, install_dir, log, 0)
 }
 
 /// [`stage`] with the download held to `limit_kbs` KB/s (the background
@@ -887,10 +1006,11 @@ pub fn stage(
 pub fn stage_limited(
     release: &Release,
     data_dir: &Path,
+    install_dir: Option<&Path>,
     log: &mut dyn FnMut(&str),
     limit_kbs: u16,
 ) -> Result<PathBuf, String> {
-    let out = stage_inner(release, data_dir, log, limit_kbs);
+    let out = stage_inner(release, data_dir, install_dir, log, limit_kbs);
     match &out {
         Ok(_) => record(
             data_dir,
@@ -904,15 +1024,120 @@ pub fn stage_limited(
     out
 }
 
+/// The smaller update: download the delta, check it like a full archive
+/// (SHA256SUMS.txt and provenance) and the manifest against SHA256SUMS.txt,
+/// then rebuild the release from it and the installed folder.
+fn stage_delta(
+    release: &Release,
+    delta: &Delta,
+    sums_url: &str,
+    dir: &Path,
+    install: &Path,
+    log: &mut dyn FnMut(&str),
+    limit_kbs: u16,
+) -> Result<PathBuf, String> {
+    if let Some(err) = disk_full_error(
+        crate::resilience::free_space(dir),
+        space_needed(release.size, release.size.saturating_sub(delta.size)),
+    ) {
+        return Err(err);
+    }
+    log(&format!(
+        "downloading {} ({} MB, only what changed since your version; the whole release is {} MB)",
+        delta.asset,
+        delta.size / (1 << 20),
+        release.size / (1 << 20)
+    ));
+    let archive = dir.join(&delta.asset);
+    download_limited(&delta.url, &archive, limit_kbs).map_err(|e| e.to_string())?;
+    let sums = fetch(sums_url, None).map_err(|e| e.to_string())?;
+    let expected = expected_sum(&sums, &delta.asset)
+        .ok_or_else(|| format!("{} is missing from SHA256SUMS.txt", delta.asset))?;
+    let actual = sha256_file(&archive).map_err(|e| e.to_string())?;
+    if actual != expected {
+        let _ = fs::remove_file(&archive);
+        return Err(format!("checksum mismatch for {}", delta.asset));
+    }
+    let answer = fetch(&attestation_url(&actual), None).map_err(|e| e.to_string());
+    if let Err(reason) = provenance_verdict(&release.tag, &provenance_of(answer)) {
+        let _ = fs::remove_file(&archive);
+        return Err(reason);
+    }
+    let manifest_text = fetch(&delta.files_url, None).map_err(|e| e.to_string())?;
+    if expected_sum(&sums, &delta.files_asset).as_deref()
+        != Some(sha256(manifest_text.as_bytes()).as_str())
+    {
+        return Err(format!(
+            "{} does not match SHA256SUMS.txt",
+            delta.files_asset
+        ));
+    }
+    let manifest = parse_manifest(&manifest_text).ok_or("the file manifest is malformed")?;
+    let unpacked = dir.join("delta");
+    let _ = fs::remove_dir_all(&unpacked);
+    fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
+    let status = system_tool("tar")
+        .stdin(Stdio::null())
+        .arg("-xf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&unpacked)
+        .status()
+        .map_err(|e| format!("tar is needed to extract updates ({e})"))?;
+    let _ = fs::remove_file(&archive);
+    if !status.success() {
+        return Err(format!("could not extract {}", delta.asset));
+    }
+    let patch = unpacked.join(delta.asset.trim_end_matches(".tar.gz"));
+    let root = dir.join("staged").join("OxideFox");
+    let rebuilt = rebuild_from_delta(&manifest, &patch, install, &root);
+    let _ = fs::remove_dir_all(&unpacked);
+    let (changed, kept) = rebuilt?;
+    if !root.join("gecko").is_dir() {
+        return Err("the rebuilt release has no engine folder".into());
+    }
+    log(&format!(
+        "rebuilt from {changed} new files and {kept} unchanged ones, each checked (SHA-256)"
+    ));
+    Ok(root)
+}
+
 fn stage_inner(
     release: &Release,
     data_dir: &Path,
+    install_dir: Option<&Path>,
     log: &mut dyn FnMut(&str),
     limit_kbs: u16,
 ) -> Result<PathBuf, String> {
     let dir = update_dir(data_dir);
     let _ = fs::remove_dir_all(dir.join("staged"));
     fs::create_dir_all(dir.join("staged")).map_err(|e| e.to_string())?;
+    if let (Some(delta), Some(install), Some(sums_url)) =
+        (&release.delta, install_dir, &release.sums_url)
+    {
+        match stage_delta(release, delta, sums_url, &dir, install, log, limit_kbs) {
+            Ok(root) => {
+                fs::write(
+                    dir.join("ready.txt"),
+                    format!("{}\n{}\n", release.tag, root.display()),
+                )
+                .map_err(|e| e.to_string())?;
+                log(&format!(
+                    "{} is ready; it is installed at the next start",
+                    release.tag
+                ));
+                return Ok(root);
+            }
+            Err(err) if err == CANCELLED => return Err(err),
+            Err(err) => {
+                log(&format!(
+                    "the smaller update could not be used ({err}); downloading the whole release"
+                ));
+                let _ = fs::remove_dir_all(dir.join("staged"));
+                fs::create_dir_all(dir.join("staged")).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     let archive = dir.join(&release.asset);
     log(&format!(
         "downloading {} ({} MB)",
@@ -1433,6 +1658,146 @@ mod tests {
     }
 
     #[test]
+    fn a_smaller_update_is_picked_only_from_the_installed_release() {
+        let feed = Json::parse(
+            r#"[{"tag_name": "v0.12.0", "assets": [
+                 {"name": "OxideFox-v0.12.0-linux-x64.tar.gz", "size": 130000000, "browser_download_url": "https://d/full"},
+                 {"name": "OxideFox-v0.12.0-linux-x64-from-v0.11.0.tar.gz", "size": 4000000, "browser_download_url": "https://d/delta"},
+                 {"name": "OxideFox-v0.12.0-linux-x64-files.txt", "browser_download_url": "https://d/files"},
+                 {"name": "OxideFox-v0.12.0-windows-x64.zip", "browser_download_url": "https://d/win"},
+                 {"name": "SHA256SUMS.txt", "browser_download_url": "https://d/sums"}]}]"#,
+        )
+        .unwrap();
+        let r = pick_release(&feed, "0.11.0", "-linux-x64.tar.gz").unwrap();
+        let delta = r.delta.unwrap();
+        assert_eq!(
+            delta.asset,
+            "OxideFox-v0.12.0-linux-x64-from-v0.11.0.tar.gz"
+        );
+        assert_eq!(delta.url, "https://d/delta");
+        assert_eq!(delta.size, 4_000_000);
+        assert_eq!(delta.files_asset, "OxideFox-v0.12.0-linux-x64-files.txt");
+        assert_eq!(delta.files_url, "https://d/files");
+        // The archive itself stays the whole release.
+        assert_eq!(r.url, "https://d/full");
+        // From another version, or on Windows (no delta published): none.
+        assert_eq!(
+            pick_release(&feed, "0.10.0", "-linux-x64.tar.gz")
+                .unwrap()
+                .delta,
+            None
+        );
+        assert_eq!(
+            pick_release(&feed, "v0.11.0", "-windows-x64.zip")
+                .unwrap()
+                .delta,
+            None
+        );
+        // A repair takes the whole release.
+        assert_eq!(
+            pick_same_release(&feed, "0.12.0", "-linux-x64.tar.gz")
+                .unwrap()
+                .delta,
+            None
+        );
+        // Without the manifest there is nothing to check the result against.
+        let partial = Json::parse(
+            r#"[{"tag_name": "v0.12.0", "assets": [
+                 {"name": "OxideFox-v0.12.0-linux-x64.tar.gz", "browser_download_url": "https://d/full"},
+                 {"name": "OxideFox-v0.12.0-linux-x64-from-v0.11.0.tar.gz", "browser_download_url": "https://d/delta"}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pick_release(&partial, "0.11.0", "-linux-x64.tar.gz")
+                .unwrap()
+                .delta,
+            None
+        );
+        let plain = Json::parse(
+            r#"[{"tag_name": "v0.12.0", "assets": [
+                 {"name": "OxideFox-v0.12.0-linux-x64.tar.gz", "browser_download_url": "https://d/full"},
+                 {"name": "OxideFox-v0.12.0-linux-x64-from-v0.11.0.tar.gz", "browser_download_url": "http://d/delta"},
+                 {"name": "OxideFox-v0.12.0-linux-x64-files.txt", "browser_download_url": "https://d/files"}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pick_release(&plain, "0.11.0", "-linux-x64.tar.gz")
+                .unwrap()
+                .delta,
+            None
+        );
+    }
+
+    #[test]
+    fn a_manifest_path_never_leaves_the_release_folder() {
+        let hash = "a".repeat(64);
+        let ok = parse_manifest(&format!("{hash}  gecko/libxul.so\n{hash}  OxideFox\n")).unwrap();
+        assert_eq!(ok.len(), 2);
+        assert_eq!(ok[0], (hash.clone(), "gecko/libxul.so".to_string()));
+        assert_eq!(
+            parse_manifest(&format!("{}  A\n", "B".repeat(64))).unwrap()[0].0,
+            "b".repeat(64)
+        );
+        for bad in [
+            "../evil",
+            "/etc/passwd",
+            "gecko/../../evil",
+            "C:/evil",
+            "a\\b",
+            "a//b",
+            "./a",
+            "",
+        ] {
+            assert_eq!(parse_manifest(&format!("{hash}  {bad}\n")), None, "{bad}");
+        }
+        assert_eq!(parse_manifest(&format!("{}  a\n", "a".repeat(63))), None);
+        assert_eq!(parse_manifest(&format!("{}  a\n", "g".repeat(64))), None);
+        assert_eq!(parse_manifest(&format!("{hash} a\n")), None);
+        assert_eq!(parse_manifest("\n"), None);
+    }
+
+    #[test]
+    fn a_release_is_rebuilt_from_the_changed_files_and_checked() {
+        let root = std::env::temp_dir().join(format!("oxidefox-delta-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (install, patch, out) = (root.join("install"), root.join("patch"), root.join("out"));
+        fs::create_dir_all(install.join("gecko")).unwrap();
+        fs::create_dir_all(patch.join("browser-ui")).unwrap();
+        fs::write(install.join("gecko/libxul.so"), "engine").unwrap();
+        fs::write(install.join("OxideFox"), "old launcher").unwrap();
+        fs::write(install.join("dropped.txt"), "gone in the new release").unwrap();
+        fs::write(patch.join("OxideFox"), "new launcher").unwrap();
+        fs::write(patch.join("browser-ui/manifest.json"), "{}").unwrap();
+        let manifest = vec![
+            (sha256(b"engine"), "gecko/libxul.so".to_string()),
+            (sha256(b"new launcher"), "OxideFox".to_string()),
+            (sha256(b"{}"), "browser-ui/manifest.json".to_string()),
+        ];
+        assert_eq!(
+            rebuild_from_delta(&manifest, &patch, &install, &out),
+            Ok((2, 1))
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("OxideFox")).unwrap(),
+            "new launcher"
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("gecko/libxul.so")).unwrap(),
+            "engine"
+        );
+        assert!(!out.join("dropped.txt").exists());
+        // An installed file that changed since (damaged, edited) is refused.
+        fs::write(install.join("gecko/libxul.so"), "tampered").unwrap();
+        let err = rebuild_from_delta(&manifest, &patch, &install, &root.join("out2")).unwrap_err();
+        assert!(err.contains("gecko/libxul.so differs"), "{err}");
+        // So is a file missing from both.
+        let missing = vec![(sha256(b"x"), "gecko/omni.ja".to_string())];
+        let err = rebuild_from_delta(&missing, &patch, &install, &root.join("out3")).unwrap_err();
+        assert!(err.starts_with("gecko/omni.ja"), "{err}");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn picks_the_newest_installable_release() {
         let r = pick_release(&feed(), "v0.4.0-preview.1", "-windows-x64.zip").unwrap();
         assert_eq!(r.tag, "v0.5.0-preview.1");
@@ -1585,6 +1950,32 @@ mod tests {
 mod live_tests {
     use super::*;
 
+    /// Manual check of a delta built by `scripts/delta-release.mjs`
+    /// (`OXIDEFOX_DELTA_TEST_DIR` holding `old/`, `new/`, `delta/` and
+    /// `files.txt`): the release rebuilt from it equals `new/`.
+    #[test]
+    fn rebuild_from_a_delta_built_by_the_release_script() {
+        let Ok(base) = std::env::var("OXIDEFOX_DELTA_TEST_DIR") else {
+            return;
+        };
+        let base = PathBuf::from(base);
+        let manifest =
+            parse_manifest(&fs::read_to_string(base.join("files.txt")).unwrap()).unwrap();
+        let out = base.join("rebuilt");
+        let _ = fs::remove_dir_all(&out);
+        let (changed, kept) =
+            rebuild_from_delta(&manifest, &base.join("delta"), &base.join("old"), &out).unwrap();
+        eprintln!("{changed} from the delta, {kept} kept");
+        for (_, rel) in &manifest {
+            let parts: PathBuf = rel.split('/').collect();
+            assert_eq!(
+                fs::read(out.join(&parts)).unwrap(),
+                fs::read(base.join("new").join(&parts)).unwrap(),
+                "{rel}"
+            );
+        }
+    }
+
     /// Manual check against a local server (`OXIDEFOX_UPDATE_TEST_URL`).
     #[test]
     fn stage_and_apply_from_a_local_server() {
@@ -1605,9 +1996,10 @@ mod live_tests {
             size: 0,
             sums_url: Some(format!("{base}/SHA256SUMS.txt")),
             notes: String::new(),
+            delta: None,
         };
         let mut log = |line: &str| eprintln!("{line}");
-        stage(&release, &data, &mut log).unwrap();
+        stage(&release, &data, None, &mut log).unwrap();
         assert_eq!(apply(&data, &install).unwrap().as_deref(), Some("v9.9.9"));
         assert_eq!(
             fs::read_to_string(install.join("oxidefox")).unwrap(),
@@ -1618,7 +2010,7 @@ mod live_tests {
             sums_url: Some(format!("{base}/BAD-SUMS.txt")),
             ..release
         };
-        let err = stage(&bad, &data, &mut log).unwrap_err();
+        let err = stage(&bad, &data, None, &mut log).unwrap_err();
         assert!(err.contains("checksum mismatch"), "{err}");
         assert_eq!(pending(&data), None);
         let _ = fs::remove_dir_all(root);

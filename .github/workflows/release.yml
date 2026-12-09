@@ -125,6 +125,29 @@ jobs:
           if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
           node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui
 
+      - name: Smaller update from the previous release (its changed files, and the manifest the updater checks)
+        if: matrix.standalone
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ext=$([ "${{ matrix.target }}" = windows-x64 ] && echo zip || echo tar.gz)
+          # Windows: its own bsdtar (Git Bash's GNU tar opens no .zip).
+          tar() { if [ "$RUNNER_OS" = Windows ]; then /c/Windows/System32/tar.exe "$@"; else command tar "$@"; fi; }
+          name="OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          # From the published archive itself, not the folder the tests ran in.
+          mkdir -p "$RUNNER_TEMP/new" && tar -xf "dist/$name.$ext" -C "$RUNNER_TEMP/new"
+          node scripts/delta-release.mjs manifest "$RUNNER_TEMP/new/$name" > "dist/$name-files.txt"
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\" and .draft == false)][0] | .tag_name")
+          if [ -z "$prev" ]; then echo "no previous release"; exit 0; fi
+          old="OxideFox-$prev-${{ matrix.target }}"
+          gh release download "$prev" -R "$GITHUB_REPOSITORY" -p "$old.$ext" -D "$RUNNER_TEMP/prev"
+          mkdir -p "$RUNNER_TEMP/old" && tar -xf "$RUNNER_TEMP/prev/$old.$ext" -C "$RUNNER_TEMP/old"
+          node scripts/delta-release.mjs delta "$RUNNER_TEMP/old/$old" "$RUNNER_TEMP/new/$name" "$RUNNER_TEMP/delta/$name-from-$prev"
+          tar -C "$RUNNER_TEMP/delta" -czf "dist/$name-from-$prev.tar.gz" "$name-from-$prev"
+          ls -l dist
+
       - name: Stage (launcher package)
         if: ${{ !matrix.standalone }}
         shell: bash
@@ -152,6 +175,7 @@ jobs:
             dist/*.tar.gz
             dist/*.xpi
             dist/ENGINE-*.txt
+            dist/*-files.txt
           if-no-files-found: error
 
   release:
@@ -189,6 +213,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.xpi
+            dist/*-files.txt
             dist/*.cdx.json
 
       - name: Memory measured by the CI run of this commit
@@ -200,8 +225,18 @@ jobs:
           if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n memory-bench -D "$RUNNER_TEMP/bench" || true; fi
           ls "$RUNNER_TEMP/bench" 2>/dev/null || echo "no memory measurements for this commit"
 
-      - name: Release notes (summary + CHANGELOG section + memory + known issues)
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: The previous release's notes (its numbers, for the before/after table)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\" and .draft == false)][0] | .tag_name" > "$RUNNER_TEMP/previous-tag.txt"
+          tag=$(cat "$RUNNER_TEMP/previous-tag.txt")
+          if [ -n "$tag" ]; then gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .body > "$RUNNER_TEMP/previous.md"; fi
+          echo "previous release: ${tag:-none}"
+
+      - name: Release notes (summary + CHANGELOG section + memory, before/after + known issues)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" "$RUNNER_TEMP/previous.md" "$(cat "$RUNNER_TEMP/previous-tag.txt" 2>/dev/null)" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
 
       - name: Create the release
         env:

@@ -8,8 +8,8 @@ id: io.github.Pineapple_Dev_s.OxideFox
 runtime: org.freedesktop.Platform
 runtime-version: "24.08"
 sdk: org.freedesktop.Sdk
-base: org.mozilla.firefox.BaseApp
-base-version: "24.08"
+# The runtime has what the release's Gecko links to (GTK 3, ALSA, PulseAudio,
+# X11, D-Bus); the archive brings its own NSS.
 command: oxidefox-browser
 finish-args:
   - --share=ipc

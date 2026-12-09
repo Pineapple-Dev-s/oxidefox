@@ -81,6 +81,22 @@ export const SIDEBAR_FR = Object.freeze({
   "Reference forgotten for this project.": "Référence oubliée pour ce projet.",
   "Run sample": "Lancer l'exemple",
   Show: "Afficher",
+  // Connections.
+  Connections: "Connexions",
+  "Live, while this panel is open; nothing is recorded otherwise, nor kept. Reload the page to see all it loads.": "En direct, tant que ce panneau est ouvert ; rien n'est enregistré sinon, ni conservé. Rechargez la page pour voir tout ce qu'elle charge.",
+  "Reload the page": "Recharger la page",
+  "Outside tabs (the browser, extensions)": "Hors onglets (le navigateur, les extensions)",
+  "other site": "autre site",
+  fingerprinting: "empreinte",
+  cryptomining: "minage",
+  "social tracker": "traqueur social",
+  "ad tracker": "traqueur publicitaire",
+  analytics: "mesure d'audience",
+  tracker: "traqueur",
+  "Nothing recorded for this tab yet.": "Rien d'enregistré pour cet onglet pour l'instant.",
+  "No request since the panel opened: reload the page.": "Aucune requête depuis l'ouverture du panneau : rechargez la page.",
+  "None since the panel opened.": "Aucune depuis l'ouverture du panneau.",
+  "Connections are not available.": "Connexions indisponibles.",
   // Library.
   Library: "Bibliothèque",
   "Read later": "À lire plus tard",
@@ -144,7 +160,13 @@ const EXT_STATE_FR = Object.freeze({
 });
 
 /** Sentences with numbers or names in them: [pattern, French]. */
+/** `12 KB` → `12 Ko` (French writes octets). */
+const octets = (text) => text.replace(/\b(\d+(?:\.\d+)?) (B|KB|MB)\b/g, (_, n, u) => `${n.replace(".", ",")} ${{ B: "o", KB: "Ko", MB: "Mo" }[u]}`);
+
 const PATTERNS = [
+  [/^(\d+) requests? · (.+?)(?: · (\d+) blocked)?$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "requête" : "requêtes"} · ${octets(m[2])}${m[3] ? ` · ${m[3]} ${Number(m[3]) <= 1 ? "bloquée" : "bloquées"}` : ""}`],
+  [/^and (\d+) more requests to other hosts$/, (m) => `et ${m[1]} requêtes de plus vers d'autres hôtes`],
+  [/^(.+): (\d+) hosts, (\d+) sites?, (\d+) from other sites, (\d+) classed as trackers by Firefox\.$/s, (m) => `${m[1] === "This tab" ? "Cet onglet" : m[1]} : ${m[2]} hôtes, ${m[3]} ${Number(m[3]) <= 1 ? "site" : "sites"}, ${m[4]} d'autres sites, ${m[5]} classés traqueurs par Firefox.`],
   [/^daemon · (\S+) ms$/, (m) => `démon · ${m[1]} ms`],
   [/^(.+) unreachable — slots run in-process \((.*)\)$/s, (m) => `${m[1]} injoignable — les modules tournent dans le navigateur (${m[2]})`],
   [/^(\d+) tabs? · (.+?)( · opens at every start)?$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "onglet" : "onglets"} · ${m[2]}${m[3] ? " · s'ouvre à chaque démarrage" : ""}`],

@@ -11,7 +11,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.11.0-preview.1/OxideFox-v0.11.0-preview.1-windows-x64.zip",
-            "hash": "7f93f30c70ac8f59bd95e78eb3b039258e9bf5a5e1f539bba1e15da0aa22145b",
+            "hash": "70942b55ea43aaed3c9eac364b5c19b99e901729fb6100312e6081cdb0d20ed3",
             "extract_dir": "OxideFox-v0.11.0-preview.1-windows-x64"
         }
     },

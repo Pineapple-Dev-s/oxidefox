@@ -82,6 +82,17 @@ The paranoid level also turns off the connectivity checks and WebRTC.
   the visits. For that, use a VPN or Tor Browser (see the threat model in
   [SECURITY.md](../SECURITY.md)).
 
+## Seeing what a page connects to
+
+The sidebar's **Connections** panel (closed by default) lists, live, the
+hosts the current tab talks to: requests, bytes, whether a host belongs to
+another site, what Firefox's tracking protection calls it, and how many
+requests a blocker stopped; plus the requests made outside any tab (the
+browser and its extensions). It records only while the panel is open, keeps
+the list in memory (a new page starts it again) and forgets it when the
+panel closes; nothing is written or sent. Requests Firefox makes for itself
+that extensions cannot see (some update and safety checks) are not listed.
+
 ## Banks and webmail in containers
 
 A bank's page you open yourself (typed address, bookmark, start page, a

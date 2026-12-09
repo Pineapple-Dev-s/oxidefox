@@ -243,6 +243,11 @@ sleeping tabs, banks and webmail are never read, key-like words are masked,
 and phrasing that looks like a prompt injection in any tab is flagged
 before anything is sent.
 
+*Summarize This Page* (command bar) reads the page and calls
+`browser.ai.chat` from the background only when the launcher reports the
+provider as local (`browser.ai.get` → `local`) and the endpoint is a
+loopback address; anything else is refused before the page is read.
+
 *First visit* notices: the HUD loader (in every page) sends one message
 when a trusted focus lands on a password field; the background answers only
 whether the site's registrable domain appears in the history before

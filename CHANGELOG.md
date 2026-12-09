@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Summarize This Page** (command bar): with Ollama or another AI on this
+  computer only, the summary in the page; a remote provider is refused
+  (the sidebar asks for consent).
 - **Compare JSON** (command bar, page *Compare JSON*): the differences
   between two documents as paths, lists matched by `id`, line and column
   of a syntax error, a copyable report; nothing is sent.
@@ -128,7 +131,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   its name); copy one as a Playwright test. Password, one-time-code and card
   fields are never recorded: replay asks for them, the test reads them from
   `OXIDEFOX_SECRET_1`…
-- **The command bar in French:** OxideFox's own 27 commands now have
+- **The command bar in French:** OxideFox's own 28 commands now have
   French titles too, checked by a test.
 - **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
   (the `daemon_token`) as a bearer token and says so when the daemon

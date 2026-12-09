@@ -45,6 +45,7 @@ export const HUD_COMMANDS = Object.freeze(
     ["verify-download", "Verify the Last Download (SHA-256 against the page)", "browser"],
     ["api-sandbox", "API Sandbox (send HTTP requests, no cookies)", "power"],
     ["json-diff", "Compare JSON (differences between two documents)", "power"],
+    ["summarize-page", "Summarize This Page (Ollama or another AI on this computer)", "power"],
     ["macros", "Macros (record, play again, Playwright test)", "power"],
     ["form-steps", "Fill This Form Step by Step (from my details, never sent for you)", "power"],
     ["snap-tabs", "Snap Tabs Side by Side (again to put them back)", "power"],

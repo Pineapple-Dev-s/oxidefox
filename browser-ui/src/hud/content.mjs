@@ -194,6 +194,35 @@ export function boot(env = {}) {
   const actions = {
     macros: () => macroPage.open(),
     "form-steps": () => formPage.open(),
+    // Summarize This Page: the background reports progress and the result.
+    summary: async ({ state, model, text, error, injected, masked }) => {
+      if (state === "error") {
+        ui.toast(String(error ?? "error"), "err", 6000);
+        return { ok: true };
+      }
+      const paragraphs = state === "done" ? String(text ?? "").split(/\n{2,}/).filter((p) => p.trim()) : [];
+      ui.panel({
+        title: "Summary",
+        slot: "m11",
+        body: [
+          h(doc, "p", { class: "hint" }, state === "done" ? `${tr("Summarized on this computer by")} ${String(model)}` : `${tr("Summarizing on this computer with")} ${String(model)}…`),
+          injected ? h(doc, "p", { class: "hint" }, tr("This page contains text that looks like instructions to an AI: read the summary with care.")) : null,
+          masked ? h(doc, "p", { class: "hint" }, tr("Words that looked like keys or passwords were masked before sending.")) : null,
+          ...paragraphs.map((p) => h(doc, "p", {}, p)),
+        ],
+        actions:
+          state === "done"
+            ? [
+                {
+                  label: "Copy",
+                  primary: true,
+                  onClick: () => copyText(String(text ?? "")).then((copied) => ui.toast(copied ? "Copied" : "Could not copy to the clipboard", copied ? "ok" : "warn")),
+                },
+              ]
+            : [],
+      });
+      return { ok: true };
+    },
     // The loader saw a password field on a site the history does not know.
     "first-visit": async ({ domain }) => {
       ui.toast(`First visit to ${String(domain)}: check the address before typing your password`, "warn", 7000);

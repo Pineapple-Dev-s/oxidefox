@@ -30,7 +30,7 @@ import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
 import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
-import { TAB_TEXT_PROBE, tabsToRead } from "./ai-model.mjs";
+import { TAB_TEXT_PROBE, buildMessages, isLocalEndpoint, looksInjected, tabsToRead } from "./ai-model.mjs";
 import { snapArea, snapRects, tabsToSnap } from "./snap-model.mjs";
 import { SNIPPETS_KEY, snippetsFor, wrapScript } from "./snippet-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
@@ -649,6 +649,8 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: page + from });
         return ok({ command: id, openedTab: created?.id ?? null });
       }
+      case "summarize-page":
+        return summarizePage(tab);
       case "json-diff": {
         const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/json-diff.html") });
         return ok({ command: id, openedTab: created?.id ?? null });
@@ -2072,6 +2074,39 @@ export function createBackground(browser, deps = {}) {
       iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
     })?.catch?.(() => {});
     return like;
+  }
+
+  /**
+   * *Summarize This Page* with an AI on this computer (Ollama, LM Studio…):
+   * the page text goes to the launcher, which asks the local model; the
+   * summary shows in the page. A provider elsewhere is refused here (the
+   * sidebar's *Summarize* asks for consent first).
+   * @param {{ id: number, title?: string, url?: string }} tab
+   */
+  async function summarizePage(tab) {
+    if (!tab) return fail("no tab");
+    const got = await daemon
+      .call("browser.ai.get", null)
+      .then((r) => r.result)
+      .catch(() => null);
+    if (!got) return fail("The assistant needs the OxideFox launcher");
+    if (!got.endpoint || !got.model) return fail("Choose an AI provider in the sidebar first (Alt+Shift+H)");
+    if (!got.local || !isLocalEndpoint(got.endpoint)) return fail("Summarize This Page uses only an AI on this computer (Ollama, LM Studio); for another provider, use Summarize in the sidebar (Alt+Shift+H), which asks first");
+    const page = await sendToPage(tab, "page-markdown", { copy: false });
+    if (!page?.ok) return page?.ok === false ? page : fail("no page text");
+    const lang = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr") ? "fr" : "en";
+    const built = buildMessages({ task: "summarize", page: { ...page, title: tab.title ?? "", url: tab.url ?? "" }, lang });
+    await sendToPage(tab, "summary", { state: "thinking", model: got.model });
+    let text = "";
+    try {
+      text = String((await daemon.call("browser.ai.chat", { messages: built.messages })).result?.reply ?? "");
+    } catch (err) {
+      const error = String(err?.message ?? err);
+      await sendToPage(tab, "summary", { state: "error", error });
+      return fail(error);
+    }
+    await sendToPage(tab, "summary", { state: "done", text, model: got.model, injected: looksInjected(page.markdown), masked: built.masked });
+    return ok({ summarized: true, characters: built.pageChars, model: got.model });
   }
 
   /** Sites already flagged as new in this session (once per site). */

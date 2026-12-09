@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
-import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer, resultsMarkdown } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer, resultsMarkdown, historyStep } from "../src/hud/search-model.mjs";
 import { instantAnswer } from "../src/hud/instant-model.mjs";
 
 const api = globalThis.browser;
@@ -427,11 +427,21 @@ async function main() {
 
   const go = () => {
     const url = new URL(location.href);
+    const before = url.searchParams.get("q") ?? "";
     url.searchParams.set("q", queryOf($("q").value));
-    history.replaceState(null, "", url);
+    if (historyStep(before, $("q").value) === "push") history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
     run(lang, enabled).catch(() => {});
     paintEngines();
   };
+  // Back and Forward: the search (and filter) of that history entry.
+  addEventListener("popstate", () => {
+    const params = new URLSearchParams(location.search);
+    $("q").value = queryOf(params.get("q") ?? "");
+    filter = filterFromParam(params.get("f"));
+    run(lang, enabled).catch(() => {});
+    paintEngines();
+  });
   $("form").addEventListener("submit", (event) => {
     event.preventDefault();
     go();

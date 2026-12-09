@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 143 faits** (cochés) et **357 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 145 faits** (cochés) et **355 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -13,7 +13,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Sécurité réseau et TLS | 6 | 20 |
 | Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 2 | 20 |
-| Recherche OxideFox | 15 | 20 |
+| Recherche OxideFox | 16 | 20 |
 | Page de démarrage | 2 | 20 |
 | Réglages | 6 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
@@ -28,10 +28,10 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Qualité du code Rust | 7 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
-| Chaîne d'approvisionnement et publication | 2 | 20 |
+| Chaîne d'approvisionnement et publication | 3 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **143** | **500** |
+| **Total** | **145** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -199,7 +199,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 - [x] **R01** Un raccourci `!gh`, `!w`… tapé dans la page de recherche ouvre directement ce moteur — *`bangUrl`, test search*
 - [x] **R02** Navigation au clavier dans les résultats (j/k ou flèches, Entrée) — *`stepFocus`, test search*
-- [ ] **R03** Retour arrière : la recherche précédente revient (historique de la page)
+- [x] **R03** Retour arrière : la recherche précédente revient (historique de la page) — *chaque nouvelle requête est une étape (`historyStep`, pushState) ; Précédent relance la recherche et le filtre de l'étape (popstate) ; testé (search.test.mjs)*
 - [x] **R04** Opérateur `site:` appliqué à toutes les sources — *`parseOperators`/`applyOperators`, test search*
 - [x] **R05** Cliquer sur une source en échec la relance — *une source en échec se relance d'un clic*
 - [x] **R06** Touches 1 à 6 pour changer de filtre — *`filterForKey`, test search*
@@ -550,7 +550,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Z06** Moteur : vérifier la signature de Mozilla de l'archive téléchargée
 - [ ] **Z07** uBlock : vérifier sa signature (fait par Gecko) documenté
 - [ ] **Z08** Paquets winget/scoop/choco soumis aux dépôts officiels
-- [ ] **Z09** Notes de version générées depuis le CHANGELOG
+- [x] **Z09** Notes de version générées depuis le CHANGELOG — *`scripts/release-notes.mjs` en CI de publication ; preuve : la section « Full changelog » des notes publiées de v0.11.0-preview.1*
 - [ ] **Z10** Version bêta séparée
 - [ ] **Z11** Retour à la version précédente (fait) testé en CI
 - [ ] **Z12** Taille des archives réduite (moteur allégé : mesurer)

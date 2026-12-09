@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, pypiName, LENSES, resultsMarkdown, MARKDOWN_RESULTS } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, pypiName, LENSES, resultsMarkdown, MARKDOWN_RESULTS, historyStep } from "../src/hud/search-model.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 
@@ -343,4 +343,12 @@ test("operators: -site: leaves sites (and their subdomains) out", () => {
   assert.equal(sourceQuery("wikipedia", "crêpes -site:pinterest.com"), "crêpes");
   const rows = [{ url: "https://fr.pinterest.com/pin/1" }, { url: "https://www.marmiton.org/r" }, { url: "https://cuisine.example/crepes" }, { url: "https://notpinterest.com/" }];
   assert.deepEqual(applyOperators(rows, ops).map((r) => r.url), ["https://cuisine.example/crepes", "https://notpinterest.com/"]);
+});
+
+test("a new search is a history step, so Back brings the previous one back", () => {
+  assert.equal(historyStep("rust traits", "tokio"), "push");
+  assert.equal(historyStep("rust traits", "rust traits"), "replace", "the same search twice: no extra step");
+  assert.equal(historyStep("rust  traits ", "rust traits"), "replace", "spacing does not count");
+  assert.equal(historyStep("", "tokio"), "replace", "the first search replaces the empty page");
+  assert.equal(historyStep(null, "tokio"), "replace");
 });

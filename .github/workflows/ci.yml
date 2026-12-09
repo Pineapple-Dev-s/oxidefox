@@ -159,6 +159,29 @@ jobs:
           "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
           "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
 
+  msrv:
+    name: Oldest supported Rust (1.70, from Cargo.toml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust 1.70
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: "1.70"
+
+      # The version announced in Cargo.toml (rust-version) must still build
+      # and pass the tests: newer library calls fail here first.
+      - name: Build and test with Rust 1.70
+        run: |
+          grep -q '^rust-version = "1.70"' Cargo.toml
+          cargo +1.70 --version
+          cargo +1.70 build --workspace --locked
+          cargo +1.70 test --workspace --locked
+
   repro-windows:
     name: Reproducible build on Windows (two folders, identical bytes)
     runs-on: windows-latest

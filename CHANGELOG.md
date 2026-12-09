@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Back brings the previous search back** on the OxideFox Search page
+  (each new query is a history step; the same query twice is not).
+- **Oldest supported Rust checked in CI**: a job builds and tests with
+  Rust 1.70, the `rust-version` of Cargo.toml.
 - **Unsigned extensions turned off**: signatures are not required (the HUD
   is unsigned), so Gecko would load an extension whose Mozilla signature is
   missing or broken. The engine script now turns such an extension off, at

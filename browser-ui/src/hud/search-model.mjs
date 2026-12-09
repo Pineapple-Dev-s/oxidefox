@@ -267,6 +267,20 @@ export function safeUrl(url) {
 export const MARKDOWN_RESULTS = 10;
 
 /**
+ * How a new search enters the tab's history: a different query is a new
+ * entry (so Back brings the previous search back), the same one, or the
+ * first, replaces the current entry (no duplicate steps).
+ * @param {string} previous the query in the address before
+ * @param {string} next the query searched now
+ * @returns {"push" | "replace"}
+ */
+export function historyStep(previous, next) {
+  const plain = (text) => queryOf(text).replace(/\s+/g, " ");
+  const before = plain(previous);
+  return before && before !== plain(next) ? "push" : "replace";
+}
+
+/**
  * The first results as a Markdown list for a ticket or a note: a heading
  * with the query, then one line per result (`[title](address) — extract`).
  * Only http(s) addresses, tracking parameters removed; brackets in titles

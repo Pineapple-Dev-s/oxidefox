@@ -5,6 +5,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **OxideFox Search sends no cookie and no referrer, proven in CI**: the
+  real browser records the headers of its 7 requests after a Wikipedia
+  visit (16 cookies): none carries either, on Linux and Windows.
+- **Edge and Brave measured whole**: their sandboxed renderers were
+  unreadable to the benchmark (not dumpable); it now reads them with
+  `sudo -n` on CI.
 - **Exit statuses documented and tested**: 0 done, 1 failed, 2 usage error;
   every command answers an unknown option with 2 (`capabilities` ignored
   it).

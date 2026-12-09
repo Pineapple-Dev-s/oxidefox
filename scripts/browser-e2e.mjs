@@ -1517,9 +1517,29 @@ function treeMemory(pgid, descendants = false) {
     for (let at = pid, hops = 0; at > 1 && hops < 64; at = parents.get(at) ?? 0, hops += 1) if (at === pgid) return true;
     return false;
   };
+  // A process behind Chromium's setuid sandbox (Edge, Brave on the CI
+  // runners) is not "dumpable": its program and memory map are unreadable to
+  // the user who started it. With `descendants` only (other browsers), they
+  // are read through `sudo -n` when it is allowed (CI); OxideFox's own
+  // processes never need it.
+  const privileged = (args) => {
+    try {
+      return execFileSync("sudo", ["-n", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+    } catch {
+      return "";
+    }
+  };
+  const readable = (path, read, sudoArgs) => {
+    try {
+      return read(path);
+    } catch (err) {
+      if (descendants && err?.code === "EACCES") return privileged(sudoArgs).trim();
+      throw err;
+    }
+  };
   const exe = (pid) => {
     try {
-      return readlinkSync(`/proc/${pid}/exe`);
+      return readable(`/proc/${pid}/exe`, readlinkSync, ["readlink", `/proc/${pid}/exe`]);
     } catch {
       return "";
     }
@@ -1541,7 +1561,8 @@ function treeMemory(pgid, descendants = false) {
   for (const pid of parents.keys()) {
     try {
       if (!ours(pid)) continue;
-      const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
+      const rollup = readable(`/proc/${pid}/smaps_rollup`, (path) => readFileSync(path, "utf8"), ["cat", `/proc/${pid}/smaps_rollup`]);
+      if (!rollup) continue;
       pss += Number(/^Pss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
       rss += Number(/^Rss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
       processes += 1;

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 151 faits** (cochés) et **349 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 152 faits** (cochés) et **348 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -11,7 +11,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Mémoire | 1 | 20 |
 | Démarrage et performances | 1 | 20 |
 | Sécurité réseau et TLS | 7 | 20 |
-| Vie privée | 6 | 20 |
+| Vie privée | 7 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
 | Recherche OxideFox | 16 | 20 |
 | Page de démarrage | 3 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 4 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **151** | **500** |
+| **Total** | **152** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -155,7 +155,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **V02** Effacer les données d'un site en un clic depuis la barre d'adresse
 - [ ] **V03** Conteneurs : un conteneur « Google » prêt à l'emploi pour isoler la connexion
 - [ ] **V04** Recherche OxideFox : aucune requête vers une source décochée (test)
-- [ ] **V05** Recherche OxideFox : pas de cookies ni de référent (vérifié en CI)
+- [x] **V05** Recherche OxideFox : pas de cookies ni de référent (vérifié en CI) — *CI 48431244169, vrai navigateur Linux et Windows : Wikipédia visitée d'abord (16 cookies), puis les 7 requêtes de la recherche relevées par le navigateur : 0 avec cookie, 0 avec référent*
 - [ ] **V06** Paramètres de pistage retirés des liens copiés (déjà « Copier le lien propre ») : aussi pour les liens partagés
 - [ ] **V07** Bannières de cookies : refuser automatiquement (liste d'uBlock) vérifié sur 5 sites
 - [ ] **V08** Empreinte : tester OxideFox sur une page d'empreinte connue et publier le résultat

@@ -111,7 +111,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 64 | Capture annotée | ◐ capture pleine page ; pas d'annotation |
 | 65 | Audit d'accessibilité | ✅ commande *Accessibility Check* sur n'importe quelle page, avec le même script que la CI (`a11y-model.mjs`). Ce sont des règles de base, pas axe complet |
 | 66 | Core Web Vitals | ✅ *Page Speed* |
-| 67 | Visionneuse et diff JSON | ◐ ▣ visionneuse JSON de Gecko (`devtools.jsonview.enabled`, vraie par défaut dans all.js) ; le diff reste à faire |
+| 67 | Visionneuse et diff JSON | ✅ ▣ visionneuse JSON de Gecko (`devtools.jsonview.enabled`, vraie par défaut dans all.js) ; nouveau : barre de commandes › *Comparer du JSON* (`pages/json-diff.html`) : deux documents collés ou ouverts, différences par chemin (`$.users[2].name`) ajoutées, supprimées ou modifiées avec avant/après, listes d'objets appariées par `id`, ligne et colonne d'une erreur, rapport à copier ; tout dans la page, rien n'est envoyé. Modèle à 100 % en mutation |
 | 68 | Extraits de code par site | ✅ ⚠️ barre de commandes › *Extraits de code pour ce site* + page *Extraits de code* : CSS ou JavaScript à vous, par site (hôte et sous-domaines, `localhost:3000`, ou `*`), lancé depuis le panneau ou à chaque visite ; gardé dans le stockage local de l'extension, aucun site ne peut en ajouter ni lire le code ; le JavaScript tourne comme un script de contenu (le DOM, pas les variables de la page). Modèle à 100 % en mutation ; ⚠️ pas encore essayé dans un vrai Firefox. |
 | 69 | Lien GitHub vers l'éditeur | ◐ commande *Open in Editor* : dépôt, fichier ou PR GitHub dans github.dev, GitLab dans son Web IDE. Ouvrir un clone local dans VS Code reste à faire |
 | 70 | Choix d'appareil | ◐ ▣ m06 (mur responsive) |

@@ -98,6 +98,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Compare JSON** (command bar, page *Compare JSON*): the differences
+  between two documents as paths, lists matched by `id`, line and column
+  of a syntax error, a copyable report; nothing is sent.
 - **Audio tour in French** (`docs/VISITE-AUDIO.fr.md`, `docs/audio/`): five
   chapters, 4 min 30, with the exact transcript.
 - **Try OxideFox search** (`browser-ui/workbench/try.html`, linked from the
@@ -121,7 +124,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   its name); copy one as a Playwright test. Password, one-time-code and card
   fields are never recorded: replay asks for them, the test reads them from
   `OXIDEFOX_SECRET_1`…
-- **The command bar in French:** OxideFox's own 26 commands now have
+- **The command bar in French:** OxideFox's own 27 commands now have
   French titles too, checked by a test.
 - **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
   (the `daemon_token`) as a bearer token and says so when the daemon

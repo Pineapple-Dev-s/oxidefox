@@ -649,6 +649,10 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: page + from });
         return ok({ command: id, openedTab: created?.id ?? null });
       }
+      case "json-diff": {
+        const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/json-diff.html") });
+        return ok({ command: id, openedTab: created?.id ?? null });
+      }
       case "copy-page-markdown":
         // Read in the page itself (the background cannot see the DOM).
         return sendToPage(tab, "page-markdown");

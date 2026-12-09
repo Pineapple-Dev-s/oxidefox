@@ -1,0 +1,117 @@
+// OxideFox Compare JSON: two documents, their differences (json-diff-model.mjs).
+// Everything happens in this page; nothing is sent.
+
+import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { JSON_DIFF_STRINGS, countKinds, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
+
+const api = globalThis.browser;
+const $ = (id) => document.getElementById(id);
+let S = JSON_DIFF_STRINGS.en;
+let lastReport = "";
+
+/** Parse one side, showing where it breaks; the value, or `undefined`. */
+function side(id) {
+  const parsed = parseJson($(id).value);
+  const box = $(`${id}-error`);
+  box.hidden = parsed.ok;
+  box.textContent = parsed.ok ? "" : parsed.empty ? S.empty : S.broken(parsed.line ? S.at(parsed.line, parsed.column) : "");
+  return parsed.ok ? parsed.value : undefined;
+}
+
+/** One line of the list. */
+function changeItem(change) {
+  const li = document.createElement("li");
+  li.className = change.kind;
+  const kind = document.createElement("span");
+  kind.className = "kind";
+  kind.textContent = S[change.kind];
+  const path = document.createElement("strong");
+  path.textContent = change.path;
+  const detail = document.createElement("span");
+  detail.textContent = change.kind === "changed" ? ` ${preview(change.before)} → ${preview(change.after)}` : ` ${preview(change.kind === "added" ? change.after : change.before)}`;
+  li.append(kind, path, detail);
+  return li;
+}
+
+/** Compare both sides. */
+function compare() {
+  const left = side("left");
+  const right = side("right");
+  $("changes").replaceChildren();
+  $("more").hidden = true;
+  $("copy").disabled = true;
+  if (left === undefined || right === undefined) {
+    $("summary").textContent = "";
+    return;
+  }
+  const diff = diffJson(left, right);
+  lastReport = report(diff);
+  $("summary").textContent = diff.total ? S.summary(countKinds(diff.changes), diff.total) : S.same;
+  $("changes").replaceChildren(...diff.changes.map(changeItem));
+  if (diff.total > diff.changes.length) {
+    $("more").hidden = false;
+    $("more").textContent = S.more(diff.total - diff.changes.length);
+  }
+  $("copy").disabled = diff.total === 0;
+}
+
+/** Read a chosen file into a side (text only, at most 20 MB). */
+function wireFile(id) {
+  $(`${id}-file`).addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || file.size > 20 * 1024 * 1024) return;
+    $(id).value = await file.text();
+    compare();
+  });
+}
+
+/** Start the page. */
+async function main() {
+  let managed = {};
+  try {
+    managed = (await api?.storage?.managed?.get(null)) ?? {};
+  } catch {
+    // No policy (an installed Firefox): defaults.
+  }
+  const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.style.setProperty("--ox-accent", settings.accent);
+  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
+  S = JSON_DIFF_STRINGS[lang] ?? JSON_DIFF_STRINGS.en;
+  root.lang = lang;
+  document.title = S.title;
+  const text = {
+    title: S.title,
+    subtitle: S.subtitle,
+    "left-label": S.left,
+    "right-label": S.right,
+    "left-open": S.open,
+    "right-open": S.open,
+    compare: S.compare,
+    swap: S.swap,
+    copy: S.copy,
+    ids: S.ids,
+  };
+  for (const [id, value] of Object.entries(text)) $(id).textContent = value;
+  $("left").placeholder = S.empty;
+  $("right").placeholder = S.empty;
+  $("compare").addEventListener("click", compare);
+  $("swap").addEventListener("click", () => {
+    [$("left").value, $("right").value] = [$("right").value, $("left").value];
+    compare();
+  });
+  $("copy").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(lastReport);
+    $("summary").textContent = `${$("summary").textContent} — ${S.copied}`;
+  });
+  for (const id of ["left", "right"]) {
+    wireFile(id);
+    $(id).addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) compare();
+    });
+  }
+}
+
+main();

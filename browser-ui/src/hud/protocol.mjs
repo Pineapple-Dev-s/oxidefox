@@ -166,6 +166,7 @@ export const PLAN = Object.freeze({
   "watch-page": { where: WHERE.BACKGROUND, slot: "m11" },
   "verify-download": { where: WHERE.BACKGROUND, slot: "m11" },
   "api-sandbox": { where: WHERE.BACKGROUND, slot: "m11" },
+  "json-diff": { where: WHERE.BACKGROUND, slot: "m11" },
   macros: { where: WHERE.BACKGROUND, slot: "m11" },
   "form-steps": { where: WHERE.BACKGROUND, slot: "m14" },
   "snap-tabs": { where: WHERE.BACKGROUND, slot: "m15" },

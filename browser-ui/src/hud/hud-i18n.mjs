@@ -103,6 +103,7 @@ export const HUD_FR = Object.freeze({
   "Watch This Page (notify when it changes)": "Surveiller cette page (prévenir quand elle change)",
   "Verify the Last Download (SHA-256 against the page)": "Vérifier le dernier téléchargement (SHA-256 de la page)",
   "API Sandbox (send HTTP requests, no cookies)": "Bac à sable d'API (requêtes HTTP, sans cookies)",
+  "Compare JSON (differences between two documents)": "Comparer du JSON (différences entre deux documents)",
   "Macros (record, play again, Playwright test)": "Macros (enregistrer, rejouer, test Playwright)",
   "Fill This Form Step by Step (from my details, never sent for you)": "Remplir ce formulaire pas à pas (depuis mes coordonnées, jamais envoyé à votre place)",
   "Fill This Form Step by Step": "Remplir ce formulaire pas à pas",

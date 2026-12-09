@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, pypiName, LENSES } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, pypiName, LENSES, resultsMarkdown, MARKDOWN_RESULTS } from "../src/hud/search-model.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 
@@ -200,6 +200,27 @@ test("an exact phrase keeps the results that have those words in that order", ()
   assert.equal(applyOperators(rows, parseOperators('"rust"')), rows);
   // An unclosed quote is a plain word.
   assert.deepEqual(parseOperators('"borrow checker').phrases, []);
+});
+
+test("copy as Markdown: a heading, one link per result, nothing unsafe", () => {
+  const md = resultsMarkdown(
+    [
+      { url: "https://docs.rs/tokio?utm_source=x&v=1", title: "Tokio [runtime]", snippet: "  An async\n runtime  " },
+      { url: "javascript:alert(1)", title: "bad" },
+      { url: "https://en.wikipedia.org/wiki/Rust_(programming_language)", title: "", snippet: "x".repeat(200) },
+    ],
+    "  rust   async ",
+  );
+  const lines = md.split("\n");
+  assert.equal(lines[0], "## rust async");
+  assert.equal(lines[1], "");
+  assert.equal(lines[2], "1. [Tokio \\[runtime\\]](https://docs.rs/tokio?v=1) — An async runtime", "tracking removed, brackets escaped");
+  assert.match(lines[3], /^2\. \[en\.wikipedia\.org\]\(https:\/\/en\.wikipedia\.org\/wiki\/Rust_%28programming_language%29\) — x{159}…$/, "no title: the host; parentheses encoded; long extract cut");
+  assert.ok(!md.includes("javascript:"));
+  assert.ok(md.endsWith("\n"));
+  const many = Array.from({ length: 15 }, (_, i) => ({ url: `https://s${i}.example/`, title: `r${i}` }));
+  assert.equal(resultsMarkdown(many, "q").split("\n").filter((l) => /^\d+\. /.test(l)).length, MARKDOWN_RESULTS);
+  assert.equal(resultsMarkdown([], ""), "## Results\n\n");
 });
 
 test("a shortcut typed on the search page opens that site; !all stays", () => {

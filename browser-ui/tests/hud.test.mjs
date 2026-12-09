@@ -121,6 +121,13 @@ test("keyboard shortcuts follow Firefox's commands grammar and map to plans", ()
   for (const name of Object.keys(KEYBOARD)) assert.ok(manifest.commands[name], `${name} routed but not declared`);
 });
 
+test("Settings open with Ctrl+, (as in Edge and VS Code; Alt+, on macOS)", async () => {
+  assert.deepEqual(manifest.commands["open-settings"].suggested_key, { default: "Ctrl+Comma", mac: "Alt+Comma" });
+  assert.equal(KEYBOARD["open-settings"], "open-settings");
+  const background = await readFile(join(UI, "src/hud/background.mjs"), "utf8");
+  assert.match(background, /case "open-settings":[\s\S]{0,200}openOptionsPage/);
+});
+
 // --- protocol ------------------------------------------------------------------------
 
 test("every m11 command has a run plan targeting a real slot", () => {

@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 140 faits** (cochés) et **360 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 142 faits** (cochés) et **358 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -13,9 +13,9 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Sécurité réseau et TLS | 6 | 20 |
 | Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 2 | 20 |
-| Recherche OxideFox | 14 | 20 |
+| Recherche OxideFox | 15 | 20 |
 | Page de démarrage | 2 | 20 |
-| Réglages | 5 | 20 |
+| Réglages | 6 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
 | Agents IA | 4 | 20 |
 | Interface Windows 11 (chrome du navigateur) | 2 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 1 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **140** | **500** |
+| **Total** | **142** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -204,7 +204,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **R05** Cliquer sur une source en échec la relance — *une source en échec se relance d'un clic*
 - [x] **R06** Touches 1 à 6 pour changer de filtre — *`filterForKey`, test search*
 - [x] **R07** Filtre gardé dans l'adresse (`&f=code`), partageable — *`filterFromParam` (`&f=`), test search*
-- [ ] **R08** Copier les résultats en Markdown (liens) pour un ticket ou une note
+- [x] **R08** Copier les résultats en Markdown (liens) pour un ticket ou une note — *bouton « Copier les 10 premiers en Markdown » de la Recherche OxideFox, `resultsMarkdown` ; test « copy as Markdown »*
 - [x] **R09** Opérateur `-mot` (exclure un mot) appliqué aux résultats fusionnés — *`applyOperators`, test search*
 - [x] **R10** Opérateur `"phrase exacte"` respecté par le filtrage — *`parseOperators`/`applyOperators`, test « an exact phrase keeps the results that have those words in that order »*
 - [x] **R11** Source MDN dans la langue de l'interface — *MDN avec `locale=fr` en français*
@@ -254,7 +254,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **G09** Réglages : annuler le dernier changement
 - [ ] **G10** Réglages : mode « débutant » qui masque les options avancées
 - [ ] **G11** Protection : expliquer chaque niveau avec un tableau comparatif
-- [ ] **G12** Réglages : raccourci clavier pour ouvrir (Alt+,)
+- [x] **G12** Réglages : raccourci clavier pour ouvrir (Alt+,) — *Ctrl+, comme Edge et VS Code (Alt+, sur macOS) ; test « Settings open with Ctrl+, »*
 - [x] **G13** Réglages : chaque section a une ancre partageable — *chaque section des Réglages a son ancre (`#id` dans l'adresse, ouverte directement)*
 - [x] **G14** Réglages hors ligne : message clair quand le lanceur ne répond pas (fait) — *message hors ligne des Réglages*
 - [ ] **G15** Réglages : avertir avant un redémarrage si des téléchargements sont en cours

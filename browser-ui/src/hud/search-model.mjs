@@ -95,6 +95,8 @@ export const SEARCH_STRINGS = Object.freeze({
     nothing: "Nothing found. Try other words, or another source.",
     empty: "Type a question, an error message, a package or a page you visited.",
     openTabs: "Open the top 5 in tabs",
+    copyMarkdown: "Copy the top 10 as Markdown",
+    copied: "Copied: paste it into a ticket or a note.",
     onEngine: "Search on",
     privacy: "Your words go only to the sources ticked here, straight from this browser. Nothing goes to OxideFox.",
     results: (n, ms) => `${n} ${n === 1 ? "result" : "results"} · ${ms} ms`,
@@ -124,6 +126,8 @@ export const SEARCH_STRINGS = Object.freeze({
     nothing: "Rien trouvé. Essayez d'autres mots ou une autre source.",
     empty: "Tapez une question, un message d'erreur, un paquet ou une page déjà vue.",
     openTabs: "Ouvrir les 5 premiers dans des onglets",
+    copyMarkdown: "Copier les 10 premiers en Markdown",
+    copied: "Copié : collez-le dans un ticket ou une note.",
     onEngine: "Chercher sur",
     privacy: "Vos mots ne partent que vers les sources cochées ici, directement depuis ce navigateur. Rien ne passe par OxideFox.",
     results: (n, ms) => `${n} ${n <= 1 ? "résultat" : "résultats"} · ${ms} ms`,
@@ -257,6 +261,36 @@ export function safeUrl(url) {
   } catch {
     return null;
   }
+}
+
+/** Results that "Copy as Markdown" takes at most. */
+export const MARKDOWN_RESULTS = 10;
+
+/**
+ * The first results as a Markdown list for a ticket or a note: a heading
+ * with the query, then one line per result (`[title](address) — extract`).
+ * Only http(s) addresses, tracking parameters removed; brackets in titles
+ * and parentheses in addresses escaped so that each link stays one link.
+ * @param {{ url: string, title?: string, snippet?: string }[]} results
+ * @param {string} query
+ * @param {number} [limit]
+ * @returns {string}
+ */
+export function resultsMarkdown(results, query, limit = MARKDOWN_RESULTS) {
+  const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+  const lines = [];
+  for (const r of results ?? []) {
+    if (lines.length >= limit) break;
+    const url = safeUrl(r?.url);
+    if (!url) continue;
+    const href = cleanUrl(url).replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
+    const title = (oneLine(r.title) || new URL(url).hostname).replace(/([\\[\]])/g, "\\$1");
+    let extract = oneLine(r.snippet);
+    if (extract.length > 160) extract = `${extract.slice(0, 159).trimEnd()}…`;
+    lines.push(`${lines.length + 1}. [${title}](${href})${extract ? ` — ${extract}` : ""}`);
+  }
+  const heading = oneLine(query) ? `## ${oneLine(query)}` : "## Results";
+  return [heading, "", ...lines].join("\n") + "\n";
 }
 
 /** Query parameters that only track the click, removed before comparing. */

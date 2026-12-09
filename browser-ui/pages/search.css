@@ -389,6 +389,15 @@ aside h2 {
   background: var(--ox-hover);
 }
 
+/* The two actions under the engines, stacked with a little air. */
+#copy-markdown {
+  margin-top: 8px;
+}
+
+#copy-note:empty {
+  display: none;
+}
+
 .note {
   margin: 10px 0 0;
   font-size: 12px;

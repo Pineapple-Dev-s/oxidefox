@@ -9,7 +9,7 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
-import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer, resultsMarkdown } from "../src/hud/search-model.mjs";
 import { instantAnswer } from "../src/hud/instant-model.mjs";
 
 const api = globalThis.browser;
@@ -310,6 +310,7 @@ async function main() {
   $("engines-title").textContent = s.onEngine;
   $("privacy").textContent = s.privacy;
   $("open-tabs").textContent = s.openTabs;
+  $("copy-markdown").textContent = s.copyMarkdown;
 
   $("filters").replaceChildren(
     ...FILTERS.map((id) => {
@@ -411,6 +412,17 @@ async function main() {
     const fromEngines = federatedTargets(`!all ${query}`, settings.searchUrl, settings.federated) ?? [];
     const urls = merged.length ? merged.slice(0, 5).map((r) => r.url) : fromEngines;
     for (const url of urls) await api?.tabs?.create?.({ url, active: false }).catch(() => {});
+  });
+
+  $("copy-markdown").addEventListener("click", async () => {
+    const shown = filter === "mine" ? mine : filterResults(merged, filter);
+    if (!shown.length) return;
+    try {
+      await navigator.clipboard.writeText(resultsMarkdown(shown, query));
+      $("copy-note").textContent = s.copied;
+    } catch {
+      $("copy-note").textContent = "";
+    }
   });
 
   const go = () => {

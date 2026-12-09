@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Copy search results as Markdown:** OxideFox Search copies its first ten
+  results as a Markdown list (links, tracking parameters removed) for a
+  ticket or a note.
 - **Exact phrases in OxideFox Search:** `"borrow checker"` keeps the
   results that have those words in that order (punctuation ignored).
 - **Engine script settings file checked:** a file over 1 MB, not JSON or

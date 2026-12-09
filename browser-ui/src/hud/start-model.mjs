@@ -258,7 +258,89 @@ export function federatedTargets(input, searchUrl, engines = FEDERATED_DEFAULT) 
  */
 export function bangTarget(input) {
   const match = /(?:^|\s)!(\w+)(?:\s|$)/.exec(String(input ?? ""));
-  return match ? BANGS[match[1].toLowerCase()]?.name ?? null : null;
+  return match ? allBangs()[match[1].toLowerCase()]?.name ?? null : null;
+}
+
+/** Where the user's own bangs live (`storage.local`). */
+export const CUSTOM_BANGS_KEY = "oxidefox:bangs";
+/** At most this many bangs of one's own. */
+export const MAX_CUSTOM_BANGS = 50;
+
+/** The user's bangs in use (see {@link useCustomBangs}). */
+let customBangs = Object.freeze({});
+
+/**
+ * The user's bangs from what they typed: `!key https://…{q}…` pairs,
+ * separated by spaces or lines. A key is 1–12 letters or digits and cannot
+ * replace a built-in bang (so `!w` always means Wikipedia); the address must
+ * be https and contain `{q}`.
+ * @param {string} text
+ * @returns {{ bangs: Record<string, { name: string, url: string }>, errors: string[] }}
+ */
+export function parseCustomBangs(text) {
+  const bangs = {};
+  const errors = [];
+  const tokens = String(text ?? "").split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const key = /^!([a-z0-9]{1,12})$/i.exec(tokens[i])?.[1]?.toLowerCase();
+    const url = tokens[i + 1] ?? "";
+    if (!key) {
+      errors.push(tokens[i]);
+      continue;
+    }
+    i += 1;
+    let parsed = null;
+    try {
+      parsed = new URL(url.replace("{q}", "x"));
+    } catch {
+      parsed = null;
+    }
+    if (Object.prototype.hasOwnProperty.call(BANGS, key)) errors.push(`!${key}`);
+    else if (!parsed || parsed.protocol !== "https:" || !url.includes("{q}") || url.length > 500) errors.push(`!${key}`);
+    else if (Object.keys(bangs).length < MAX_CUSTOM_BANGS) bangs[key] = { name: parsed.hostname.replace(/^www\./, ""), url };
+  }
+  return { bangs, errors };
+}
+
+/**
+ * The user's bangs as they are typed back in the editor.
+ * @param {Record<string, { url: string }>} bangs
+ * @returns {string}
+ */
+export function customBangsText(bangs) {
+  return Object.entries(bangs ?? {})
+    .map(([key, b]) => `!${key} ${b.url}`)
+    .join(" ");
+}
+
+/**
+ * Use these bangs (as saved: they are checked again).
+ * @param {unknown} saved
+ */
+export function useCustomBangs(saved) {
+  const text = saved && typeof saved === "object" ? customBangsText(/** @type {Record<string, { url: string }>} */ (saved)) : "";
+  customBangs = Object.freeze(parseCustomBangs(text).bangs);
+}
+
+/**
+ * Every bang: the built-in ones, then the user's.
+ * @returns {Record<string, { name: string, url: string }>}
+ */
+export function allBangs() {
+  return { ...customBangs, ...BANGS };
+}
+
+/**
+ * Read the user's bangs from `storage.local` and follow their changes.
+ * @param {{ storage?: { local?: { get: Function }, onChanged?: { addListener: Function } } } | null | undefined} api
+ * @returns {Promise<void>}
+ */
+export async function loadCustomBangs(api) {
+  const got = await api?.storage?.local?.get?.(CUSTOM_BANGS_KEY)?.catch?.(() => ({}));
+  useCustomBangs(got?.[CUSTOM_BANGS_KEY]);
+  api?.storage?.onChanged?.addListener?.((changes, area) => {
+    if (area === "local" && changes?.[CUSTOM_BANGS_KEY]) useCustomBangs(changes[CUSTOM_BANGS_KEY].newValue);
+  });
 }
 
 /**
@@ -276,7 +358,7 @@ export function parseBang(text) {
   const match = /^!(\w+)\s+(.+)$/.exec(text) ?? /^(.+?)\s+!(\w+)$/.exec(text);
   if (!match) return null;
   const [key, query] = text.startsWith("!") ? [match[1], match[2]] : [match[2], match[1]];
-  const bang = BANGS[key.toLowerCase()];
+  const bang = allBangs()[key.toLowerCase()];
   return bang ? { url: bang.url, query: query.trim() } : null;
 }
 

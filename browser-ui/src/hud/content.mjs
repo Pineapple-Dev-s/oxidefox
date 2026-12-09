@@ -22,6 +22,7 @@
  */
 
 import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
+import { loadCustomBangs } from "./start-model.mjs";
 import { MSG } from "./protocol.mjs";
 import { setHudLanguage } from "./hud-i18n.mjs";
 
@@ -61,6 +62,8 @@ export function boot(env = {}) {
 
   // Toasts, panels and the command bar follow the browser's language.
   setHudLanguage(browser?.i18n?.getUILanguage?.() ?? "");
+  // The user's own bangs, for `!key words` in the command bar.
+  loadCustomBangs(browser).catch(() => {});
   const ui = createOverlay(doc);
   const send = (message) => browser.runtime.sendMessage(message);
   const rpc = async (method, params) => {

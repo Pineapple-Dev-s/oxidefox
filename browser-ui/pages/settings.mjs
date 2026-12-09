@@ -10,7 +10,7 @@ import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
-import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook } from "../src/hud/start-model.mjs";
+import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -907,7 +907,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1069,6 +1069,28 @@ async function shortcutsRow() {
       small.textContent = L.keyShortcutsManual;
       banner(L.keyShortcutsManual, "info");
     }
+  });
+  return row;
+}
+
+/**
+ * The user's own bangs (`!key https://…{q}…`), kept in `storage.local`: they
+ * work on the start page, in OxideFox Search and in the command bar.
+ */
+async function bangsRow() {
+  const saved = (await api?.storage?.local?.get(CUSTOM_BANGS_KEY).catch(() => null))?.[CUSTOM_BANGS_KEY] ?? {};
+  const summary = (bangs) => (Object.keys(bangs).length ? Object.entries(bangs).map(([k, b]) => `!${k} · ${b.name}`).join(" — ") : L.bangsNone);
+  const { row, small, button } = actionRow(L.bangs, summary(saved), L.keyShortcutsEdit, "bangs-edit");
+  row.dataset.key = "bangs raccourcis de recherche search shortcuts moteurs engines";
+  let current = saved;
+  button.addEventListener("click", async () => {
+    const text = await askUser(L.bangsHint, { ok: L.save, value: customBangsText(current) || "!lbc https://www.leboncoin.fr/recherche?text={q}" });
+    if (typeof text !== "string") return;
+    const { bangs, errors } = parseCustomBangs(text);
+    await api?.storage?.local?.set({ [CUSTOM_BANGS_KEY]: bangs });
+    current = bangs;
+    small.textContent = summary(bangs);
+    banner(errors.length ? `${L.bangsRefused} ${errors.join(", ")}` : L.bangsSaved, errors.length ? "error" : "info");
   });
   return row;
 }

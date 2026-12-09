@@ -14,7 +14,7 @@ import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
 import { notesSince } from "./whats-new-model.mjs";
-import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl } from "./start-model.mjs";
+import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl, loadCustomBangs } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
@@ -1425,6 +1425,7 @@ export function createBackground(browser, deps = {}) {
     browser.windows?.onFocusChanged?.addListener((id) => {
       if (id !== browser.windows.WINDOW_ID_NONE) daemon.refreshHealth().catch(() => {});
     });
+    await loadCustomBangs(browser).catch(() => {});
     const memory = await memorySettings();
     // A refused pattern must never leave pages without the HUD.
     await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));

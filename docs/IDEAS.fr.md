@@ -18,7 +18,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 1 | Réponses instantanées hors ligne (calculs, unités, heure) | ✅ `instant-model.mjs` |
 | 2 | Recherche dans le texte des onglets ouverts | ✅ onglets chargés seulement (un onglet en veille n'est pas réveillé) |
 | 3 | Mémoire de lecture avec durée de vie | ○ |
-| 4 | Bangs personnalisés | ○ |
+| 4 | Bangs personnalisés | ✅ Réglages → *Vos bangs* ; les bangs intégrés ne peuvent pas être remplacés |
 | 5 | Sources crates.io, PyPI, docs.rs, arXiv, OSM | ◐ crates.io, arXiv, OpenStreetMap ; PyPI et docs.rs restent à faire |
 | 6 | Réponse en tête (« En bref ») | ✅ |
 | 7 | Opérateurs after:, lang:, type:, -site: | ✅ `after:`, `lang:`, `type:`, `-site:` (avec `site:` et `-mot`) |
@@ -46,7 +46,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 21 | Anti-hameçonnage par domaines sosies | ✅ `guard-model.mjs` : `paypa1.com`, `ameli-remboursement.fr`… ; un avertissement par site |
-| 22 | Avertissement mot de passe sur http ou site inconnu | ○ |
+| 22 | Avertissement mot de passe sur http ou site inconnu | ◐ ▣ http : HTTPS-Only et l’avertissement natif de Gecko dans le champ ; site sosie : avertissement à l’ouverture (21) ; pas d’alerte « site jamais visité » |
 | 23 | Conteneurs automatiques banque et courriel | ○ (conteneurs ▣) |
 | 24 | `oxidefox doctor --security` | ✅ note sur 100, coût et commande de réparation |
 | 25 | Audit des extensions | ✅ ▣ abandon et origine existaient ; les permissions à risque sont ajoutées |
@@ -127,7 +127,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 75 | Rouvrir demain | ✅ |
 | 76 | Surveiller une page | ✅ sans cookies, toutes les 6 h |
 | 77 | Mode concentration | ✅ Zen bloque les sites distrayants pendant le minuteur |
-| 78 | Raccourcis configurables | ○ |
+| 78 | Raccourcis configurables | ▣ Réglages → *Raccourcis clavier* ouvre l’éditeur de Firefox |
 | 79 | Recherche dans les PDF | ○ |
 | 80 | Notes par adresse | ○ |
 

@@ -12,7 +12,7 @@
  * Docker's published ports join the m13 server radar, so a database or an
  * app started with `docker compose up` shows up next to `npm run dev`.
  */
-import { BANGS, KEYWORDS, parseBang } from "./start-model.mjs";
+import { allBangs, KEYWORDS, parseBang } from "./start-model.mjs";
 
 /**
  * HUD commands that are not in the m11 registry (which stays at its 24
@@ -147,13 +147,13 @@ export function keywordQuery(query) {
         .filter((x) => x.r < 2)
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(({ entry: [keyword, e] }) => ({ prefix, keyword, name: e.name }));
-    const engines = [...(only === "!" ? [] : pick(KEYWORDS, "@")), ...(only === "@" ? [] : pick(BANGS, "!"))];
+    const engines = [...(only === "!" ? [] : pick(KEYWORDS, "@")), ...(only === "@" ? [] : pick(allBangs(), "!"))];
     return { kind: "engines", engines: engines.slice(0, KEYWORD_LIST_MAX) };
   }
   const found = parseBang(text);
   if (!found || !found.query) return null;
   const keyword = (/^@(\w+)/.exec(text) ?? /^!(\w+)/.exec(text) ?? /!(\w+)$/.exec(text))[1].toLowerCase();
   const prefix = text.startsWith("@") ? "@" : "!";
-  const name = (prefix === "@" ? KEYWORDS : BANGS)[keyword].name;
+  const name = (prefix === "@" ? KEYWORDS : allBangs())[keyword].name;
   return { kind: "search", prefix, keyword, name, query: found.query, url: found.url.replace("{q}", encodeURIComponent(found.query)) };
 }

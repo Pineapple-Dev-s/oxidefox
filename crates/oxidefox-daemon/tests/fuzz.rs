@@ -318,7 +318,7 @@ fn http_upgrade_heads_never_panic_and_foreign_origins_stay_out() {
         "\u{1F98A} / HTTP/1.1",
         "GET / HTTP/9",
     ];
-    let mut rng = Rng(0x4774_9);
+    let mut rng = Rng(0x0004_7749);
     for _ in 0..iterations(20000) {
         let seed = *rng.pick(&starts);
         let start = mutate(&mut rng, seed);

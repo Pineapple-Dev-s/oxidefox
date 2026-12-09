@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets } from "../src/hud/start-model.mjs";
+import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
 import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer } from "../src/hud/search-model.mjs";
 import { instantAnswer } from "../src/hud/instant-model.mjs";
 
@@ -289,6 +289,7 @@ function pickFilter(id, s, focus = false) {
 
 async function main() {
   const settings = normalizeSettings(await managedSettings(), api?.runtime?.getManifest?.().version);
+  await loadCustomBangs(api).catch(() => {});
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   const s = SEARCH_STRINGS[lang];
   const root = document.documentElement;

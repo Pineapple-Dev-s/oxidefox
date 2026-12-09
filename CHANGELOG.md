@@ -10,6 +10,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;
   - three optional sources (crates.io, arXiv, OpenStreetMap) and four lenses (Everyday, Developer, Knowledge, Places);
   - `type:pdf`, `after:2024`, `lang:fr` and `-site:` join `-word` and `site:`;
+  - your own bangs (Settings → *Your bangs*, `!word https://…{q}…`) work on the start page, in Search and in the command bar;
   - loaded tabs are found by the text on the page (sleeping tabs are not woken), and a typo still finds a tab or a bookmark;
   - merged links lose their tracking parameters, and highlights no longer mark "en" inside "comprehensive";
   - a reference bench checks that the merged ranking beats the best single source (nDCG@10 0.84 against 0.72).

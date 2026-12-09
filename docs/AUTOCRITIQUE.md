@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 132 faits** (cochés) et **368 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 135 faits** (cochés) et **365 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -8,7 +8,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 |---|---|---|
 | Moteur : préférences et politiques | 13 | 20 |
 | Moteur : script AutoConfig | 6 | 20 |
-| Mémoire | 0 | 20 |
+| Mémoire | 1 | 20 |
 | Démarrage et performances | 1 | 20 |
 | Sécurité réseau et TLS | 6 | 20 |
 | Vie privée | 6 | 20 |
@@ -25,13 +25,13 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Téléchargements, PDF, fichiers | 1 | 20 |
 | Ligne de commande | 6 | 20 |
 | Démon et API | 4 | 20 |
-| Qualité du code Rust | 6 | 20 |
-| Qualité du code JavaScript | 7 | 20 |
+| Qualité du code Rust | 7 | 20 |
+| Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
 | Chaîne d'approvisionnement et publication | 1 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **132** | **500** |
+| **Total** | **135** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -85,7 +85,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **M01** Atteindre la mémoire de Chrome sur 20 onglets lourds sans décharger d'onglet
 - [ ] **M02** Mesurer la mémoire sous Windows en CI (aujourd'hui Linux seulement)
 - [ ] **M03** Mesurer la consommation d'uBlock seul (processus d'extension) et la publier
-- [ ] **M04** Comparer « Économe » et « Ultra-léger » sur la même machine dans le même passage
+- [x] **M04** Comparer « Économe » et « Ultra-léger » sur la même machine dans le même passage — fait : le banc mémoire de la CI mesure Économe, Ultra-léger et Standard dans le même job, sur la même machine (CI 48412555491)
 - [ ] **M05** Publier la variance : trois passages, pas une seule mesure
 - [ ] **M06** Mode Ultra-léger : mesurer l'effet des animations réduites sur le processeur
 - [ ] **M07** Économiseur : ne pas précharger les polices système inutilisées
@@ -488,7 +488,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Q13** Chemins Windows longs (\\?\) gérés
 - [ ] **Q14** Encodage des chemins non UTF-8 géré
 - [x] **Q15** Tests sous Windows : tous ceux de Linux passent (fait en CI) — *job CI « Windows (Rust tests…) »*
-- [ ] **Q16** Couverture Rust publiée (informative) : objectif fixé
+- [x] **Q16** Couverture Rust publiée (informative) : objectif fixé — fait : plancher Rust 80/80/80 bloquant en CI (`scripts/coverage-gate.mjs`, vert dans la CI 48415909400)
 - [x] **Q17** `unsafe` : aucun, vérifié par un test — *`forbid(unsafe_code)` (protocole, démon), `deny` ailleurs, `allow` fonction par fonction pour Win32 : le compilateur vérifie*
 - [x] **Q18** Dépendances : zéro (fait), vérifié en CI — *aucune dépendance externe dans Cargo.lock, construction `--offline` en CI*
 - [x] **Q19** Formatage vérifié (fait) — *`cargo fmt --check` dans verify.sh*
@@ -508,7 +508,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **J10** Taille du HUD mesurée et limitée en CI
 - [x] **J11** Pas de `innerHTML` (fait, vérifié par lint-js) — *`scripts/lint-js.mjs`*
 - [ ] **J12** Messages entre HUD et pages typés (protocol.mjs) testés
-- [ ] **J13** Couverture JS publiée : objectif fixé
+- [x] **J13** Couverture JS publiée : objectif fixé — fait : plancher JS 90/81/82 bloquant en CI (`scripts/coverage-gate.mjs`, vert dans la CI 48415909400)
 - [ ] **J14** Chaînes de l'interface hors du code (fait pour la plupart)
 - [x] **J15** Pas de dépendance npm (fait), vérifié — *aucun package.json dans le dépôt*
 - [ ] **J16** Modules chargés à la demande quand possible

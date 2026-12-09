@@ -10,6 +10,7 @@ import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildExport, exportFileName, parseImport, summarize, MAX_IMPORT_CHARS, IMPORT_TOO_BIG } from "../src/hud/data-export-model.mjs";
+import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, shotCaption } from "../src/hud/agent-shots-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
@@ -983,7 +984,46 @@ async function agentLogRow() {
   const lang = () => (document.documentElement.lang === "fr" ? "fr" : "en");
   const log = await rpc("browser.agent.log.get", { limit: 50 }).catch(() => null);
   const { row, small, button } = actionRow(L.agentLog, agentLogLine(log, lang()), L.agentLogShow, "agent-log-show");
-  row.dataset.key = "agent log journal agents ia ai";
+  row.dataset.key = "agent log journal agents ia ai images pictures captures";
+  // Pictures (opt-in): a small image of the tab after each agent request.
+  const shotsLabel = document.createElement("span");
+  shotsLabel.className = "agent-shots-switch";
+  const shotsOn = document.createElement("input");
+  shotsOn.type = "checkbox";
+  shotsOn.id = "agent-shots-on";
+  shotsOn.checked = (await api?.storage?.local?.get(AGENT_SHOTS_ON_KEY).catch(() => null))?.[AGENT_SHOTS_ON_KEY] === true;
+  shotsOn.addEventListener("change", async () => {
+    await api?.storage?.local?.set({ [AGENT_SHOTS_ON_KEY]: shotsOn.checked });
+  });
+  const shotsName = document.createElement("label");
+  shotsName.htmlFor = "agent-shots-on";
+  shotsName.textContent = ` ${L.agentShots}`;
+  shotsLabel.append(shotsOn, shotsName);
+  shotsLabel.title = L.agentShotsHint;
+  const shotsHint = document.createElement("small");
+  shotsHint.textContent = L.agentShotsHint;
+  const gallery = document.createElement("div");
+  gallery.className = "agent-shots";
+  gallery.hidden = true;
+  const paintShots = async () => {
+    const shots = (await api?.storage?.local?.get(AGENT_SHOTS_KEY).catch(() => null))?.[AGENT_SHOTS_KEY] ?? [];
+    gallery.replaceChildren(
+      ...(shots.length
+        ? shots.map((shot) => {
+            const figure = document.createElement("figure");
+            const img = document.createElement("img");
+            img.src = String(shot.dataUrl).startsWith("data:image/jpeg;base64,") ? shot.dataUrl : "";
+            img.alt = shotCaption(shot, lang());
+            img.loading = "lazy";
+            const caption = document.createElement("figcaption");
+            caption.textContent = shotCaption(shot, lang());
+            figure.append(img, caption);
+            return figure;
+          })
+        : [Object.assign(document.createElement("small"), { textContent: L.agentShotsNone })]),
+    );
+    return shots.length;
+  };
   const list = document.createElement("ol");
   list.className = "agent-log";
   list.hidden = true;
@@ -1002,18 +1042,27 @@ async function agentLogRow() {
       }),
     );
     list.hidden = !list.hidden;
-    clear.hidden = list.hidden || !fresh?.count;
+    gallery.hidden = list.hidden;
+    const pictures = list.hidden ? 0 : await paintShots();
+    clear.hidden = list.hidden || (!fresh?.count && !pictures);
   });
   clear.addEventListener("click", async () => {
     if (!(await askUser(L.agentLogConfirmClear, { danger: true }))) return;
     const done = await rpc("browser.agent.log.clear").catch(() => null);
     if (done) banner(L.agentLogCleared(done.removed), "ok");
+    await api?.storage?.local?.remove?.(AGENT_SHOTS_KEY)?.catch?.(() => {});
     list.replaceChildren();
+    gallery.replaceChildren();
+    gallery.hidden = true;
     list.hidden = true;
     clear.hidden = true;
     small.textContent = agentLogLine(null, lang());
   });
-  row.querySelector("label").append(list, clear);
+  // Below the title, the whole width: no control inside the title's label.
+  const extra = document.createElement("div");
+  extra.className = "row-extra";
+  extra.append(shotsLabel, shotsHint, list, gallery, clear);
+  row.append(extra);
   return row;
 }
 

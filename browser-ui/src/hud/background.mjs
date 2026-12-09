@@ -23,6 +23,7 @@ import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, ma
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
+import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
@@ -378,7 +379,34 @@ export function createBackground(browser, deps = {}) {
     }
     tab ??= await activeTab();
     const reply = await sendToPage(tab, "agent-act", { agent, actions: request.actions ?? [], fingerprint: request.fingerprint });
+    // The picture for the agent log is taken after the reply is sent.
+    lastAgentShot = (reply?.allowed ?? 0) > 0 ? pictureAgentRun(tab?.id, agent, reply.allowed) : Promise.resolve(false);
     return { tabId: tab?.id ?? null, ...reply, denied: reply?.denied ?? 0, allowed: reply?.allowed ?? 0 };
+  }
+
+  /** The last agent picture being taken (tests wait for it). */
+  let lastAgentShot = Promise.resolve(false);
+
+  /**
+   * Picture the tab an agent acted in, for the agent log (opt-in, never a
+   * private window). Resolves true when a picture was kept.
+   * @param {number | undefined} tabId
+   * @param {string} agent
+   * @param {number} actions
+   * @returns {Promise<boolean>}
+   */
+  async function pictureAgentRun(tabId, agent, actions) {
+    try {
+      const stored = await browser.storage.local.get([AGENT_SHOTS_ON_KEY, AGENT_SHOTS_KEY]);
+      const tab = tabId == null ? null : await browser.tabs.get(tabId).catch(() => null);
+      if (!mayPicture(tab, stored?.[AGENT_SHOTS_ON_KEY]) || !browser.tabs.captureTab) return false;
+      const dataUrl = await browser.tabs.captureTab(tab.id, { format: "jpeg", quality: AGENT_SHOT_LIMITS.quality, scale: shotScale(tab.width) });
+      const list = addShot(stored?.[AGENT_SHOTS_KEY], { time: (deps.now ?? Date.now)(), agent, url: tab.url, actions, dataUrl });
+      await browser.storage.local.set({ [AGENT_SHOTS_KEY]: list });
+      return list[0]?.dataUrl === dataUrl;
+    } catch {
+      return false;
+    }
   }
 
   const agentLoop = createAgentLoop({
@@ -2269,7 +2297,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
+  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
 }
 
 // Auto-start inside the extension's background page only.

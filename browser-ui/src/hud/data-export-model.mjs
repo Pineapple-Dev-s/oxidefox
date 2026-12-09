@@ -29,6 +29,8 @@ export const TRANSIENT_KEYS = Object.freeze([
   "oxidefox.liveLook",
   "oxidefox.start.update",
   "oxidefox.recentCommands",
+  // Pictures of pages an agent acted on: they stay on this PC.
+  "oxidefox:agent-shots",
 ]);
 
 /**
@@ -49,6 +51,7 @@ export const KEY_LABELS = Object.freeze({
   "oxidefox:start:searches": "Recent searches",
   "oxidefox:reading-list": "Reading list",
   "oxidefox:offline-copies": "Offline copies (reading list)",
+  "oxidefox:agent-shots:on": "Pictures in the agent log (switch)",
   "oxidefox:sessions": "Saved sessions",
   "oxidefox:page-notes": "Page notes",
   "oxidefox:snippets": "Code snippets",

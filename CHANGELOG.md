@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Illustrated agent log** (opt-in, Settings › AI agent log › *Pictures in
+  the log*): a small picture of the tab after each agent request, 30 at
+  most, on this PC only; never a private window, never exported, only the
+  site noted. *Clear* removes them with the log.
 - **Memory per tab:** hovering a tab adds a line to its preview with the
   memory of the tab's processes and how many other tabs share them (a
   sleeping tab "uses no memory"); read only while the preview opens.

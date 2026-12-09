@@ -527,6 +527,43 @@ fieldset[id] {
   color: var(--ox-muted);
 }
 
+/* Under a row's title and button, the whole width. */
+.row-extra {
+  grid-column: 1 / -1;
+}
+
+/* Pictures of the agent log (opt-in). */
+.agent-shots-switch {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: normal;
+}
+
+.agent-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  max-height: 22rem;
+  overflow: auto;
+  margin: 0.5rem 0;
+}
+
+.agent-shots figure {
+  margin: 0;
+}
+
+.agent-shots img {
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+}
+
+.agent-shots figcaption {
+  font-size: 0.75rem;
+  color: var(--ox-muted);
+}
+
 /* A changed setting: its default and a one-click reset. */
 .row small.default {
   color: var(--ox-muted);

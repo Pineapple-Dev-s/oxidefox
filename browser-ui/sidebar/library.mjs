@@ -23,6 +23,7 @@ import {
   sessionTabs,
   setStartupSession,
 } from "../src/hud/library-model.mjs";
+import { OFFLINE_KEY, addCopy, readerUrl, removeCopy } from "../src/hud/offline-model.mjs";
 
 /**
  * Mount the Library into `root`.
@@ -44,8 +45,13 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
 
   // --- reading list -------------------------------------------------------------
   const readingList = el("ul", { class: "list", id: "reading-list" });
+  const copies = async () => (await store.get(OFFLINE_KEY))?.[OFFLINE_KEY] ?? {};
+  // Taking an entry off the list takes its offline copy too.
+  const dropEntry = async (url) =>
+    store.set({ [LIBRARY_KEYS.reading]: removeFromReadingList(await read(LIBRARY_KEYS.reading), url), [OFFLINE_KEY]: removeCopy(await copies(), url) });
   const paintReading = async () => {
     const list = await read(LIBRARY_KEYS.reading);
+    const offline = await copies();
     readingList.replaceChildren(
       ...(list.length === 0
         ? [el("li", { class: "muted" }, "Nothing to read later. Alt+K → Read Later, or the button above.")]
@@ -59,8 +65,9 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
                 "div",
                 { class: "row" },
                 el("button", { type: "button", onclick: () => browser.tabs.create({ url: item.url }) }, "Open"),
-                el("button", { type: "button", title: "Open and remove from the list", onclick: async () => (await browser.tabs.create({ url: item.url }), await store.set({ [LIBRARY_KEYS.reading]: removeFromReadingList(await read(LIBRARY_KEYS.reading), item.url) }), paintReading()) }, "Read"),
-                el("button", { type: "button", onclick: async () => (await store.set({ [LIBRARY_KEYS.reading]: removeFromReadingList(await read(LIBRARY_KEYS.reading), item.url) }), paintReading()) }, "Remove"),
+                ...(offline[item.url] ? [el("button", { type: "button", class: "offline", title: "The copy kept when it was added: readable without the network", onclick: () => browser.tabs.create({ url: readerUrl(browser.runtime.getURL, item.url) }) }, "Offline")] : []),
+                el("button", { type: "button", title: "Open and remove from the list", onclick: async () => (await browser.tabs.create({ url: item.url }), await dropEntry(item.url), paintReading()) }, "Read"),
+                el("button", { type: "button", onclick: async () => (await dropEntry(item.url), paintReading()) }, "Remove"),
               ),
             ),
           )),
@@ -69,7 +76,13 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
   const addReading = el("button", { type: "button", id: "reading-add" }, "Add this tab");
   addReading.addEventListener("click", async () => {
     const tab = await activeTab();
-    await store.set({ [LIBRARY_KEYS.reading]: addToReadingList(await read(LIBRARY_KEYS.reading), tab, now()) });
+    const at = now();
+    await store.set({ [LIBRARY_KEYS.reading]: addToReadingList(await read(LIBRARY_KEYS.reading), tab, at) });
+    // The offline copy: the background reads the active tab's main text.
+    const page = await send({ type: MSG.PAGE_TEXT }).catch(() => null);
+    if (page?.ok && page.markdown && page.url === tab?.url) {
+      await store.set({ [OFFLINE_KEY]: addCopy(await copies(), { url: tab.url, title: tab.title, markdown: page.markdown }, at) });
+    }
     await paintReading();
   });
 
@@ -222,7 +235,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
   );
   browser.storage.onChanged?.addListener?.((changes, area) => {
     if (area !== "local") return;
-    if (changes[LIBRARY_KEYS.reading]) paintReading().catch(() => {});
+    if (changes[LIBRARY_KEYS.reading] || changes[OFFLINE_KEY]) paintReading().catch(() => {});
     if (changes[LIBRARY_KEYS.sessions]) paintSessions().catch(() => {});
   });
   const refresh = async () => {

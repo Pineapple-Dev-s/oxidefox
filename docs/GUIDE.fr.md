@@ -261,7 +261,8 @@ réglages vous le demande.
   *Docker Containers* donne le résumé. Tout est en lecture seule, et Docker
   ou Git absent donne un message, jamais un blocage (3 secondes au plus).
 - **Bibliothèque** (barre latérale, ou Alt+K → *Open Library*) : liste
-  « à lire plus tard » (Alt+K → *Read Later* ajoute l'onglet), sessions
+  « à lire plus tard » (Alt+K → *Read Later* ajoute l'onglet et garde une
+  copie hors ligne du texte, ouverte par *Offline* sans réseau), sessions
   nommées (enregistrer la fenêtre, la rouvrir plus tard, ou *Open at
   start* pour la rouvrir à chaque démarrage avec ses onglets épinglés), favoris en double
   et favoris morts (*Check links*, seulement quand vous appuyez), et

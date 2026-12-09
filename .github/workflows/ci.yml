@@ -180,7 +180,7 @@ jobs:
 
       # Every operator of the guard modules is flipped in turn; the tests
       # must notice each one (a surviving mutant is a line nothing checks).
-      - name: Mutation testing (guard, containers, notes, API sandbox, macros, AI assistant, forms, snap, snippets, JSON diff, data export, annotator, reading memory, battery, downloads, connections)
+      - name: Mutation testing (guard, containers, notes, API sandbox, macros, AI assistant, forms, snap, snippets, JSON diff, data export, annotator, offline copies, reading memory, battery, downloads, connections)
         run: |
           node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
@@ -194,6 +194,7 @@ jobs:
           node scripts/mutate.mjs browser-ui/src/hud/json-diff-model.mjs browser-ui/tests/json-diff.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/data-export-model.mjs browser-ui/tests/data-export.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/annotate-model.mjs browser-ui/tests/annotate.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/offline-model.mjs browser-ui/tests/offline.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1

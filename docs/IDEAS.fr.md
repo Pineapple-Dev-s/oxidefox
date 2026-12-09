@@ -121,7 +121,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 71 | Sessions nommées | ▣ |
-| 72 | Lire plus tard, hors ligne | ◐ ▣ liste de lecture ; pas de copie hors ligne |
+| 72 | Lire plus tard, hors ligne | ✅ ▣ ⚠️ liste de lecture (existait). Nouveau : une page ajoutée (Alt+K › *Read Later* ou *Add this tab*) garde une copie de son texte principal. *Offline* dans la Bibliothèque l'ouvre dans `pages/reader.html` sans réseau : titres, listes, citations, code, tableaux, liens gardés, images nommées (non gardées). Le texte est transformé en nœuds DOM, jamais lu comme du HTML, et les liens `javascript:`/`data:` sont désactivés. 60 copies et 4 millions de caractères au plus ; retirer l'entrée retire la copie. Modèle à 100 % en mutation ; ⚠️ pas essayé dans le vrai Firefox |
 | 73 | Téléchargements reprenables avec vérification du hash | ✅ ⚠️ Un téléchargement coupé par le réseau reprend seul (5 s, 20 s, 60 s ; jamais un annulé ni un disque plein). Commande *Verify the Last Download* : le lanceur calcule la SHA-256 (`browser.download.hash`) et la cherche sur la page d'origine ou la sélection (identique / autre pour ce fichier : « ne l'ouvrez pas » / absente : copiée). Testé avec un faux navigateur, mutation 100 % ; pas encore vu dans le vrai Firefox ; un fichier SHA256SUMS séparé n'est pas lu |
 | 74 | Synchronisation chiffrée OneDrive | ⚠️ ○ |
 | 75 | Rouvrir demain | ✅ |

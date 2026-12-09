@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Read later, offline:** a page added to the reading list keeps its main
+  text; *Offline* in the Library opens it in a reader page without the
+  network (text, headings, lists, code, tables; links kept, images named;
+  built as DOM nodes, never parsed as HTML; 60 copies, 4 M characters).
 - **Annotate a Screenshot** (command bar): the visible part of the page in
   an annotator (arrow, frame, pen, text, opaque masks; undo and redo), saved
   as a PNG or copied. The capture is handed to the page once, never to a

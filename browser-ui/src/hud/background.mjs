@@ -22,6 +22,7 @@ import { BATTERY_KEY, POWER_CHECK_MS, batteryMode, batteryPlan } from "./power-m
 import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
+import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
@@ -820,8 +821,15 @@ export function createBackground(browser, deps = {}) {
         if (!savableUrl(tab?.url)) return fail("only web pages and files go to the reading list");
         const key = LIBRARY_KEYS.reading;
         const saved = (await browser.storage.local.get(key))?.[key] ?? [];
-        await browser.storage.local.set({ [key]: addToReadingList(saved, tab, (deps.now ?? Date.now)()) });
-        return ok({ command: id, hint: `Added to the reading list: ${tab.title || tab.url}` });
+        const at = (deps.now ?? Date.now)();
+        await browser.storage.local.set({ [key]: addToReadingList(saved, tab, at) });
+        // An offline copy of the main text, when the page can be read.
+        const page = isScriptableUrl(tab.url) ? await sendToPage(tab, "page-markdown", { copy: false }).catch(() => null) : null;
+        if (page?.ok && page.markdown) {
+          const copies = (await browser.storage.local.get(OFFLINE_KEY))?.[OFFLINE_KEY] ?? {};
+          await browser.storage.local.set({ [OFFLINE_KEY]: addCopy(copies, { url: tab.url, title: tab.title, markdown: page.markdown }, at) });
+        }
+        return ok({ command: id, offline: Boolean(page?.ok && page.markdown), hint: `Added to the reading list${page?.ok && page.markdown ? " (offline copy kept)" : ""}: ${tab.title || tab.url}` });
       }
       case "open-local": {
         // A local search result: switch to the open tab, or open the

@@ -93,7 +93,11 @@ fn main() -> ExitCode {
     }
     match args[1].as_str() {
         "status" => cmd_status(&args[2..]),
-        "capabilities" => cmd_capabilities(),
+        "capabilities" => match args.get(2) {
+            // Takes no option: an unknown one is a usage error, as elsewhere.
+            Some(extra) => usage_error(&format!("capabilities takes no option (got `{extra}`)")),
+            None => cmd_capabilities(),
+        },
         "profile-build" => cmd_profile_build(&args[2..]),
         "serve" => cmd_serve(&args[2..]),
         "call" => cmd_call(&args[2..]),

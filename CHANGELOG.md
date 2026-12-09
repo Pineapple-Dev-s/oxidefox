@@ -5,6 +5,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Exit statuses documented and tested**: 0 done, 1 failed, 2 usage error;
+  every command answers an unknown option with 2 (`capabilities` ignored
+  it).
 - **Doc-tests**: the JSON API of `oxidefox-protocol` has runnable examples,
   checked by `cargo test`.
 - **No memory pass while a download runs** (counted in

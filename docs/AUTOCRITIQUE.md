@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 150 faits** (cochés) et **350 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 151 faits** (cochés) et **349 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -23,7 +23,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Langues | 7 | 20 |
 | Profils, sauvegardes, import | 2 | 20 |
 | Téléchargements, PDF, fichiers | 1 | 20 |
-| Ligne de commande | 6 | 20 |
+| Ligne de commande | 7 | 20 |
 | Démon et API | 4 | 20 |
 | Qualité du code Rust | 8 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 4 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **150** | **500** |
+| **Total** | **151** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -431,7 +431,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **C02** Complétion PowerShell vérifiée
 - [x] **C03** `oxidefox doctor --json` pour les scripts — *`oxidefox doctor --json`*
 - [ ] **C04** `oxidefox memory` : comparaison avec la mesure précédente
-- [ ] **C05** Codes de sortie documentés pour chaque commande (fait) testés
+- [x] **C05** Codes de sortie documentés pour chaque commande (fait) testés — *USAGE.md › exit status (0 / 1 / 2) ; testé pour les 32 commandes (option inconnue → 2), commande inconnue, clé inconnue, sans commande (cli_help.rs) ; `capabilities` acceptait une option inconnue : corrigé*
 - [x] **C06** `oxidefox config set` : suggestion si la clé est mal orthographiée — *« did you mean 'memory'? », tests config.rs et tests/cli_help.rs*
 - [ ] **C07** `oxidefox logs --follow`
 - [ ] **C08** `oxidefox prefs-audit` : lancer l'audit des préférences localement

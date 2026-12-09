@@ -67,3 +67,77 @@ fn the_crash_report_takes_secrets_out_of_the_launch_log() {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
     }
 }
+
+/// The exit statuses documented in USAGE.md › Exit status: 2 for a usage
+/// error — every command refuses an option it does not know.
+#[test]
+fn every_command_answers_an_unknown_option_with_status_2() {
+    let commands = [
+        "status",
+        "capabilities",
+        "profile-build",
+        "serve",
+        "call",
+        "install-addon",
+        "exec",
+        "launch",
+        "config",
+        "doctor",
+        "shortcuts",
+        "default-browser",
+        "profile-reset",
+        "backup",
+        "update",
+        "repair",
+        "users",
+        "logs",
+        "version",
+        "open",
+        "tor",
+        "agent-log",
+        "ai",
+        "search",
+        "dev",
+        "cache",
+        "memory",
+        "install",
+        "uninstall",
+        "import-firefox",
+        "completions",
+        "policies",
+    ];
+    let help = run(&["--help"]).1;
+    for command in commands {
+        assert!(help.contains(command), "{command} is in the help");
+        let out = Command::new(env!("CARGO_BIN_EXE_oxidefox"))
+            .args([command, "--no-such-option"])
+            .env(
+                "OXIDEFOX_HOME",
+                std::env::temp_dir().join(format!("oxidefox-exit-{}", std::process::id())),
+            )
+            .output()
+            .expect("run oxidefox");
+        assert_eq!(out.status.code(), Some(2), "{command} --no-such-option");
+    }
+    let status = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_oxidefox"))
+            .args(args)
+            .env(
+                "OXIDEFOX_HOME",
+                std::env::temp_dir().join(format!("oxidefox-exit-{}", std::process::id())),
+            )
+            .output()
+            .expect("run oxidefox")
+            .status
+            .code()
+    };
+    assert_eq!(status(&["no-such-command"]), Some(2), "unknown command");
+    assert_eq!(
+        status(&["config", "get", "memmory"]),
+        Some(2),
+        "unknown settings key"
+    );
+    assert_eq!(status(&[]), Some(1), "no command: the help, status 1");
+    assert_eq!(status(&["--version"]), Some(0));
+    assert_eq!(status(&["capabilities"]), Some(0));
+}

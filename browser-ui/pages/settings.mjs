@@ -9,6 +9,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEntries } from "../src/hud/vault-store.mjs";
 import { protectionCard } from "../src/hud/protection-model.mjs";
+import { buildExport, exportFileName, parseImport, summarize, MAX_IMPORT_CHARS, IMPORT_TOO_BIG } from "../src/hud/data-export-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
@@ -910,7 +911,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await readingRow(), await batteryRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await readingRow(), await batteryRow(), await agentLogRow(), await torRow(), await vaultRow(), await dataRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1250,6 +1251,62 @@ async function vaultRow() {
   buttons.className = "buttons";
   button.replaceWith(buttons);
   buttons.append(button, skills, label);
+  return row;
+}
+
+/** "My OxideFox data": the interface's own data in one JSON file, and back. */
+async function dataRow() {
+  const all = async () => (await api.storage.local.get(null).catch(() => ({}))) ?? {};
+  const count = async () => Object.keys(buildExport(await all(), { details: true, apiHistory: true }).items).length;
+  const { row, small, button } = actionRow(L.dataTitle, L.dataStatus(await count()), L.exportSettings, "data-export");
+  row.dataset.key = "data";
+  const sensitive = document.createElement("label");
+  sensitive.className = "data-sensitive";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "data-sensitive";
+  sensitive.append(box, document.createTextNode(` ${L.dataSensitive}`));
+  button.addEventListener("click", async () => {
+    const out = buildExport(await all(), { details: box.checked, apiHistory: box.checked, version: api?.runtime?.getManifest?.().version ?? "" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([`${JSON.stringify(out, null, 2)}\n`], { type: "application/json" }));
+    link.download = exportFileName();
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    banner(L.dataExported(Object.keys(out.items).length, out.left.length), "ok");
+  });
+  const label = document.createElement("label");
+  label.className = "vault-import";
+  label.textContent = L.dataImport;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.id = "data-import";
+  input.accept = ".json,application/json";
+  label.append(input);
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > MAX_IMPORT_CHARS) return banner(IMPORT_TOO_BIG, "error");
+    const parsed = parseImport(await file.text());
+    if (!parsed.ok) return banner(parsed.error, "error");
+    const lines = summarize(parsed.items).map((s) => `• ${s.label} (${s.count})`);
+    if (!(await askUser(L.dataConfirm(lines, parsed.exported.slice(0, 10)), { ok: L.dataImport }))) return;
+    try {
+      await api.storage.local.set(parsed.items);
+    } catch (err) {
+      return banner(String(err?.message ?? err), "error");
+    }
+    banner(L.dataImported(Object.keys(parsed.items).length, parsed.dropped), "ok");
+    small.textContent = L.dataStatus(await count());
+  });
+  const buttons = document.createElement("div");
+  buttons.className = "buttons";
+  button.replaceWith(buttons);
+  buttons.append(button, label);
+  row.append(sensitive);
   return row;
 }
 

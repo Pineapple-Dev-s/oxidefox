@@ -623,3 +623,13 @@ button.link:focus-visible {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* "My OxideFox data": the opt-in for sensitive items, under the row. */
+.row .data-sensitive {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ox-titanium);
+}

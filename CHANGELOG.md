@@ -102,6 +102,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **My OxideFox data** (Settings): the interface's own data (pins, notes,
+  snippets, macros, bangs, watched pages, prompt vault, HUD settings…) in one
+  readable JSON file, and its import on another PC after a summary; contact
+  details and the API sandbox history only when ticked. The rest of the
+  browser stays with `oxidefox backup export --full`.
 - **Open Local Clone in VS Code** (command bar, on a GitHub, GitLab or
   Codeberg page): the launcher finds your clone by its Git remote in the usual
   code folders (read-only, at most 4,000 folders) and VS Code opens it at the

@@ -641,6 +641,11 @@ jobs:
           # Microsoft Edge comes with the Ubuntu runners.
           edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
           if [ -n "$edge" ]; then
+            # Its sandbox helper must be setuid root, as a package install
+            # leaves it; the runner image does not (Edge refuses to start
+            # rather than run unsandboxed).
+            helper=/opt/microsoft/msedge/msedge-sandbox
+            if [ -f "$helper" ]; then sudo chown root:root "$helper" && sudo chmod 4755 "$helper" || true; fi
             node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge 2>&1 | tee -a bench.log || true
             node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge --workload mixed20 2>&1 | tee -a bench.log || true
           fi

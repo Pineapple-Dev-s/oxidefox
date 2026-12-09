@@ -26,7 +26,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Checksums in the release notes**: the SHA-256 of each archive, the HUD
   and the SBOM, copied from `SHA256SUMS.txt`.
 - **Stock Firefox measured like OxideFox**: driven tab by tab over
-  Marionette; Edge's failed start now shows what it printed.
+  Marionette. CI 48427712923 (Linux): Firefox 162 1,413 MB on 6 sites and
+  2,853 MB on 20 (62 processes), OxideFox saver + uBlock 1,296 and
+  2,398 MB (28 processes); Chrome 1,199 and 1,639 MB. Edge did not start
+  (its sandbox helper is not setuid root on the runner): CI now fixes it.
 - **OxideFox Search answers and finds more:**
   - calculations, unit conversions and the time in a city are answered on the computer, without sending anything;
   - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;

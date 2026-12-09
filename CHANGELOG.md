@@ -5,6 +5,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Start-page shortcuts never contact a site for their icon**: only an
+  icon Firefox already holds (a `data:` image) is shown, otherwise the
+  letter.
 - **uBlock Origin missing or off: Settings say so** under the Ad blocker
   switch (removed, turned off by hand, or turned off for a missing
   signature).

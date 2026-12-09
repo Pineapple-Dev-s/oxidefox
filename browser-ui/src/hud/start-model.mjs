@@ -808,7 +808,9 @@ export function tiles(sites, limit = 8) {
     if (!/^https?:$/.test(url.protocol) || seen.has(url.host)) continue;
     seen.add(url.host);
     const host = url.host.replace(/^www\./, "");
-    const favicon = typeof site.favicon === "string" && /^(data:image\/|https:)/.test(site.favicon) ? site.favicon : null;
+    // Only an icon Firefox already holds (a data: image): an address would
+    // make the start page contact each site; without one, a letter.
+    const favicon = typeof site.favicon === "string" && /^data:image\/(?:png|x-icon|vnd\.microsoft\.icon|gif|jpeg|webp|svg\+xml)[;,]/.test(site.favicon) ? site.favicon : null;
     const folder = cleanFolder(site.folder);
     out.push({ url: url.href, title: String(site.title || host).slice(0, 60), host, favicon, ...(folder ? { folder } : {}) });
     if (out.length >= limit) break;

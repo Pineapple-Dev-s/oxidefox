@@ -160,8 +160,12 @@ test("top-site tiles: http(s), one per host, safe favicons", () => {
     { url: "file:///etc/passwd" },
     { url: "http://localhost:3000/", favicon: "javascript:x" },
     { url: "not a url" },
+    { url: "https://tracker.example/", favicon: "https://tracker.example/favicon.ico?u=1" },
   ]);
-  assert.deepEqual(list.map((t) => t.host), ["youtube.com", "localhost:3000"]);
+  assert.deepEqual(list.map((t) => t.host), ["youtube.com", "localhost:3000", "tracker.example"]);
+  assert.equal(list[2].favicon, null, "an icon address would contact the site: a letter instead");
+  assert.equal(tiles([{ url: "https://a.example/", favicon: "data:text/html,<b>" }])[0].favicon, null, "not an image");
+  assert.equal(tiles([{ url: "https://a.example/", favicon: "data:image/svg+xml;base64,AA" }])[0].favicon, "data:image/svg+xml;base64,AA");
   assert.equal(list[0].favicon, "data:image/png;base64,AA");
   assert.equal(list[1].favicon, null);
   assert.equal(list[1].title, "localhost:3000");

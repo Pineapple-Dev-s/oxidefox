@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 146 faits** (cochés) et **354 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 147 faits** (cochés) et **353 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -14,7 +14,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
 | Recherche OxideFox | 16 | 20 |
-| Page de démarrage | 2 | 20 |
+| Page de démarrage | 3 | 20 |
 | Réglages | 6 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
 | Agents IA | 4 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 3 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **146** | **500** |
+| **Total** | **147** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -232,7 +232,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **H10** Horloge : format 12/24 h selon la langue (déjà) réglable
 - [ ] **H11** Densité compacte pour petits écrans
 - [ ] **H12** Disposition exportable (fait) : aussi importable depuis un fichier glissé
-- [ ] **H13** Raccourcis : icônes des sites sans requête au site (lettre)
+- [x] **H13** Raccourcis : icônes des sites sans requête au site (lettre) — *`tiles()` ne garde qu'une icône déjà détenue par Firefox (image `data:`), jamais une adresse ; sinon la lettre ; testé (start.test.mjs)*
 - [ ] **H14** Page de démarrage : temps d'affichage mesuré en CI
 - [ ] **H15** Mode « focus » sans raccourcis
 - [ ] **H16** Lien « Ce qui est nouveau » discret après une mise à jour

@@ -35,7 +35,16 @@ test("Scoop, winget and Chocolatey agree on the version and the archive's SHA-25
 });
 
 test("release notes add the version's CHANGELOG section, and releases wait for a green CI", async () => {
-  const { changelogSection, releaseBody } = await import("../../scripts/release-notes.mjs");
+  const { changelogSection, releaseBody, checksumsSection } = await import("../../scripts/release-notes.mjs");
+  const a = "a".repeat(64);
+  const b = "b".repeat(64);
+  const sums = `${a}  OxideFox-v1-windows-x64.zip\n${b}  OxideFox-v1-linux-x64-files.txt\n${b} *OxideFox-v1-linux-x64-from-v0.tar.gz\n${b}  oxidefox-v1.cdx.json\n`;
+  const section = checksumsSection(sums);
+  assert.match(section, new RegExp(`${a}  OxideFox-v1-windows-x64.zip`), "the archive's hash is in the notes");
+  assert.match(section, /oxidefox-v1\.cdx\.json/, "so is the SBOM's");
+  assert.doesNotMatch(section, /files\.txt|-from-/, "not the file lists nor the delta archives");
+  assert.equal(checksumsSection("garbage\n"), "", "nothing to show without a hash");
+  assert.match(releaseBody("S", "", "v1", { sums }), /## Empreintes SHA-256 \/ Checksums/);
   const log = "# Changelog\n\n## Unreleased\n\n- next\n\n## 0.8.0-preview.1\n\n- strict\n- tor\n\n## 0.7.0-preview.1\n\n- old\n";
   assert.equal(changelogSection(log, "v0.8.0-preview.1"), "- strict\n- tor");
   assert.equal(changelogSection(log, "0.7.0-preview.1"), "- old");

@@ -101,12 +101,37 @@ export function beforeAfterSection(previousNotes, previousTag, bench) {
 }
 
 /**
+ * The SHA-256 of each download, copied from `SHA256SUMS.txt` into the notes
+ * so they can be checked without opening another file: the archives, the
+ * HUD and the SBOM only (not the per-file lists nor the engine reports).
+ * @param {string} [sums] contents of `SHA256SUMS.txt` (`<hash>  <name>` lines)
+ * @returns {string} a section, or "" when there is nothing to show
+ */
+export function checksumsSection(sums) {
+  const rows = String(sums ?? "")
+    .split("\n")
+    .map((line) => /^([0-9a-f]{64}) [ *]?(\S+)$/.exec(line.trim()))
+    .filter((m) => m && /\.(?:zip|tar\.gz|xpi|cdx\.json)$/.test(m[2]) && !/-from-/.test(m[2]))
+    .map((m) => `${m[1]}  ${m[2]}`);
+  if (!rows.length) return "";
+  return [
+    "## Empreintes SHA-256 / Checksums",
+    "",
+    "Comparez avec `Get-FileHash <fichier>` (Windows) ou `sha256sum <fichier>`. / Compare with `Get-FileHash <file>` (Windows) or `sha256sum <file>`.",
+    "",
+    "```",
+    ...rows,
+    "```",
+  ].join("\n");
+}
+
+/**
  * The full release body: the summary, then the changelog section, then the
- * measurements and the known issues when given.
+ * measurements, the checksums and the known issues when given.
  * @param {string} summary contents of `.github/release-notes.md`
  * @param {string} changelog contents of `CHANGELOG.md`
  * @param {string} version
- * @param {{ bench?: string, knownIssues?: string, previousNotes?: string, previousTag?: string }} [extras]
+ * @param {{ bench?: string, knownIssues?: string, previousNotes?: string, previousTag?: string, sums?: string }} [extras]
  * @returns {string}
  */
 export function releaseBody(summary, changelog, version, extras = {}) {
@@ -118,6 +143,8 @@ export function releaseBody(summary, changelog, version, extras = {}) {
   if (bench) parts.push(bench);
   const compared = beforeAfterSection(extras.previousNotes, extras.previousTag, extras.bench);
   if (compared) parts.push(compared);
+  const sums = checksumsSection(extras.sums);
+  if (sums) parts.push(sums);
   const issues = String(extras.knownIssues ?? "").replace(/^# .*\n+/, "").trim();
   if (issues) parts.push(`## Problèmes connus / Known issues\n\n${issues}`);
   return `${parts.join("\n\n")}\n`;
@@ -137,6 +164,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       bench: optional(process.argv[3]),
       previousNotes: optional(process.argv[4]),
       previousTag: process.argv[5] ?? "",
+      sums: optional(process.argv[6]),
       knownIssues: optional(join(root, "docs/KNOWN_ISSUES.md")),
     }),
   );

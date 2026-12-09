@@ -1195,6 +1195,13 @@ async function runEngineChecks(port, daemon, pid) {
     const lists = Array.isArray(facts?.ublockPolicy?.lists) ? facts.ublockPolicy.lists : [];
     console.log(`browser-e2e: uBlock Origin ${ublock ? "active" : "not installed (offline?)"}; ${lists.length} lists handed over by policy (${lists.slice(0, 6).join(", ")}…)`);
     if (ublock) {
+      // Its Mozilla signature, and the engine script's check of it.
+      const signature = await chrome(`const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+        return AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => ({ state: a?.signedState, signed: AddonManager.SIGNEDSTATE_SIGNED, checked: Services.prefs.getIntPref("oxidefox.extensions.checked", -1), off: Services.prefs.getStringPref("oxidefox.extensions.unsigned_disabled", "?") }));`).catch((err) => ({ error: String(err?.message ?? err) }));
+      console.log(`browser-e2e: extension signatures ${JSON.stringify(signature)}`);
+      if (!(signature?.state >= signature?.signed)) failures.push(`uBlock Origin's signature state is ${signature?.state ?? signature?.error}, expected signed`);
+      if (!(signature?.checked >= 1)) failures.push(`the engine script checked ${signature?.checked} extension signatures, expected at least uBlock's`);
+      if (signature?.off !== "") failures.push(`extensions turned off as unsigned: ${signature?.off}`);
       if (!lists.includes("user-filters") || !lists.includes("ublock-annoyances")) failures.push("uBlock's managed lists lack user-filters or the annoyances list (blocker: max)");
       // The first start downloads and compiles about 30 lists: give uBlock
       // up to two minutes before calling the ad requests a failure.

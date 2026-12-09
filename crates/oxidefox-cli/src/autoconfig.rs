@@ -235,6 +235,43 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
   });
 "#;
 
+/// The signature check of the engine script (spliced into [`cfg_file`]).
+///
+/// Signatures are not required (the HUD is unsigned), so Gecko would load
+/// an extension whose signature is missing or broken. Gecko still checks
+/// the signature of every add-on in the profile, at install and again each
+/// day (`signedState`). Here, an extension other than the HUD that is not
+/// Mozilla-signed (state below `SIGNEDSTATE_SIGNED`) is turned off, at start
+/// and when one is installed or turned on; built-in, system and temporary
+/// add-ons have no state to check and are left alone.
+/// `oxidefox.extensions.checked` counts the extensions checked and
+/// `oxidefox.extensions.unsigned_disabled` lists the ones turned off.
+pub const SIGNED_EXTENSIONS: &str = r#"  // Signed extensions: see the header.
+  defaults.setIntPref("oxidefox.extensions.checked", 0);
+  defaults.setStringPref("oxidefox.extensions.unsigned_disabled", "");
+  let addonsWatched = false;
+  onWindow.push(() => {
+    if (addonsWatched) return;
+    addonsWatched = true;
+    const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+    const check = (addon) => {
+      if (!addon || addon.type !== "extension" || addon.id === "oxidefox@oxidefox.dev") return;
+      const state = addon.signedState;
+      if (typeof state !== "number") return;
+      defaults.setIntPref("oxidefox.extensions.checked", defaults.getIntPref("oxidefox.extensions.checked", 0) + 1);
+      if (state >= AddonManager.SIGNEDSTATE_SIGNED || !addon.isActive) return;
+      addon.disable().catch((error) => Components.utils.reportError("OxideFox: could not turn off " + addon.id + ": " + error));
+      const off = defaults.getStringPref("oxidefox.extensions.unsigned_disabled", "").split(",").filter(Boolean);
+      if (!off.includes(addon.id)) defaults.setStringPref("oxidefox.extensions.unsigned_disabled", [...off, addon.id].join(","));
+      Components.utils.reportError("OxideFox: " + addon.id + " is not signed by Mozilla (state " + state + "): turned off");
+    };
+    AddonManager.getAddonsByTypes(["extension"]).then((addons) => addons.forEach(check));
+    const listener = { onInstalled: check, onEnabled: check };
+    AddonManager.addAddonListener(listener);
+    keep.addonListener = listener;
+  });
+"#;
+
 /// The per-profile settings file the script reads, in the profile folder.
 pub const SETTINGS_FILE: &str = "oxidefox-autoconfig.json";
 
@@ -278,6 +315,8 @@ pub fn cfg_file() -> String {
 // Clipboard guard: a login detail copied from about:logins leaves the clipboard after
 // {CLIPBOARD_SECS} s (oxidefox.clipboard.clear_secs) if the clipboard still holds it.
 // Tab memory: a line in the tab preview with the memory of the tab's processes (oxidefox.tab_memory).
+// Signed extensions: an extension (not the OxideFox HUD) whose Mozilla signature is missing or
+// broken is turned off (oxidefox.extensions.unsigned_disabled), as signatures are not required.
 // Delete nothing here: the launcher rewrites it.
 try {{
   const Cc = Components.classes;
@@ -471,7 +510,7 @@ try {{
       }}
     }},
   }};
-{TAB_MEMORY}  observers.addObserver(windowStarted, "browser-delayed-startup-finished");
+{TAB_MEMORY}{SIGNED_EXTENSIONS}  observers.addObserver(windowStarted, "browser-delayed-startup-finished");
   keep.windowStarted = windowStarted;
   const wanted = (settings.httpsExceptions || []).filter((h) => /^[a-z0-9.-]+$/.test(h));
   const previous = user.getStringPref("oxidefox.https_exceptions", "").split(",").filter(Boolean);
@@ -741,6 +780,46 @@ mod tests {
             cfg.find("oxidefox.tab_memory.shown").unwrap()
                 < cfg.find("observers.addObserver(windowStarted").unwrap()
         );
+    }
+
+    #[test]
+    fn an_extension_not_signed_by_mozilla_is_turned_off_except_the_hud() {
+        let cfg = cfg_file();
+        assert!(cfg.contains(SIGNED_EXTENSIONS));
+        assert!(SIGNED_EXTENSIONS.contains(&format!(
+            "addon.id === \"{}\"",
+            crate::profile::EXTENSION_ID
+        )));
+        assert!(SIGNED_EXTENSIONS.contains("state >= AddonManager.SIGNEDSTATE_SIGNED"));
+        assert!(
+            SIGNED_EXTENSIONS.contains("if (typeof state !== \"number\") return;"),
+            "built-in, system and temporary add-ons have no state and are left alone"
+        );
+        assert!(
+            SIGNED_EXTENSIONS.contains("addon.type !== \"extension\""),
+            "not the language packs"
+        );
+        assert!(
+            SIGNED_EXTENSIONS.contains("onInstalled: check"),
+            "an extension installed later"
+        );
+        assert!(
+            cfg.find("oxidefox.extensions.unsigned_disabled").unwrap()
+                < cfg.find("observers.addObserver(windowStarted").unwrap()
+        );
+        for (open, close) in [('{', '}'), ('(', ')'), ('[', ']')] {
+            assert_eq!(
+                SIGNED_EXTENSIONS.matches(open).count(),
+                SIGNED_EXTENSIONS.matches(close).count()
+            );
+        }
+    }
+
+    #[test]
+    fn write_the_engine_script_for_a_syntax_check() {
+        if let Ok(path) = std::env::var("OXIDEFOX_CFG_OUT") {
+            fs::write(path, cfg_file()).unwrap();
+        }
     }
 
     #[test]

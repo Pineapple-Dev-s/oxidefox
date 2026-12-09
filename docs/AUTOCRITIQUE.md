@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 142 faits** (cochés) et **358 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 143 faits** (cochés) et **357 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -28,10 +28,10 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Qualité du code Rust | 7 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
-| Chaîne d'approvisionnement et publication | 1 | 20 |
+| Chaîne d'approvisionnement et publication | 2 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **142** | **500** |
+| **Total** | **143** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -545,7 +545,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Z01** Archives signées (certificat de code)
 - [ ] **Z02** Attestation de provenance (SLSA) des archives
 - [ ] **Z03** SBOM publié avec chaque version
-- [ ] **Z04** Empreintes publiées (fait) aussi dans les notes de version
+- [x] **Z04** Empreintes publiées (fait) aussi dans les notes de version — *`checksumsSection` (release-notes.mjs) copie le SHA-256 des archives, du HUD et du SBOM depuis `SHA256SUMS.txt` ; testé (packaging.test.mjs) ; visible à la prochaine version publiée*
 - [ ] **Z05** Construction reproductible du lanceur
 - [ ] **Z06** Moteur : vérifier la signature de Mozilla de l'archive téléchargée
 - [ ] **Z07** uBlock : vérifier sa signature (fait par Gecko) documenté

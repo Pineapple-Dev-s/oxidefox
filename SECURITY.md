@@ -100,7 +100,13 @@ What OxideFox defends against, and what it does not:
   false, honoured by ESR and unbranded builds), so the unsigned HUD can be
   installed. To keep that from becoming a door, `ExtensionSettings` only
   allows installs from `addons.mozilla.org`, and `extensions.enabledScopes`
-  ignores add-ons dropped in the user's or the system's folders.
+  ignores add-ons dropped in the user's or the system's folders. Gecko
+  still checks the Mozilla signature of every add-on in the profile (at
+  install, then each day), but with signatures not required it would load
+  one whose signature is missing or broken: OxideFox's engine script turns
+  such an extension off, at start and when one is installed or turned on
+  (every extension but the HUD; `oxidefox.extensions.unsigned_disabled`
+  lists them). uBlock Origin from addons.mozilla.org is signed.
 - Mozilla's quarantined domains stay on (`extensions.quarantinedDomains.enabled`,
   never changed by OxideFox): on a short list of sensitive sites that
   Mozilla maintains through remote settings, extensions cannot run unless

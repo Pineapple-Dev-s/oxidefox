@@ -237,8 +237,8 @@ jobs:
           if [ -n "$tag" ]; then gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .body > "$RUNNER_TEMP/previous.md"; fi
           echo "previous release: ${tag:-none}"
 
-      - name: Release notes (summary + CHANGELOG section + memory, before/after + known issues)
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" "$RUNNER_TEMP/previous.md" "$(cat "$RUNNER_TEMP/previous-tag.txt" 2>/dev/null)" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: Release notes (summary + CHANGELOG section + memory, before/after + checksums + known issues)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" "$RUNNER_TEMP/previous.md" "$(cat "$RUNNER_TEMP/previous-tag.txt" 2>/dev/null)" dist/SHA256SUMS.txt > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
 
       - name: Create the release
         env:

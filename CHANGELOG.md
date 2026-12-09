@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Unsigned extensions turned off**: signatures are not required (the HUD
+  is unsigned), so Gecko would load an extension whose Mozilla signature is
+  missing or broken. The engine script now turns such an extension off, at
+  start and on install (every extension but the HUD); uBlock Origin is
+  checked in CI's real browser.
+- **Checksums in the release notes**: the SHA-256 of each archive, the HUD
+  and the SBOM, copied from `SHA256SUMS.txt`.
+- **Stock Firefox measured like OxideFox**: driven tab by tab over
+  Marionette; Edge's failed start now shows what it printed.
 - **OxideFox Search answers and finds more:**
   - calculations, unit conversions and the time in a city are answered on the computer, without sending anything;
   - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;

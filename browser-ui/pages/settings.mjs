@@ -11,7 +11,7 @@ import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEnt
 import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildExport, exportFileName, parseImport, summarize, MAX_IMPORT_CHARS, IMPORT_TOO_BIG } from "../src/hud/data-export-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, shotCaption } from "../src/hud/agent-shots-model.mjs";
-import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
+import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerMissingWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
 import { BATTERY_KEY, BATTERY_MODES, batteryMode } from "../src/hud/power-model.mjs";
@@ -375,6 +375,20 @@ function render(lang) {
         weak.textContent = `⚠ ${L.lessProtected}`;
         label.append(weak);
         row.classList.add("is-weakened");
+      }
+      // Ad blocker on, uBlock Origin missing or off: say so under the switch.
+      if (field.key === "adblock" && api?.management?.get) {
+        api.management
+          .get("uBlock0@raymondhill.net")
+          .catch(() => null)
+          .then((addon) => {
+            const text = blockerMissingWarning(snapshot.config, addon, lang === "fr" ? "fr" : "en");
+            if (!text || !label.isConnected) return;
+            const warning = document.createElement("small");
+            warning.className = "warning";
+            warning.textContent = `⚠ ${text}`;
+            label.append(warning);
+          });
       }
       // Maximum blocker: which uBlock Origin lists that means, folded.
       let extra = null;

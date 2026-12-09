@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine, memoryLine, engineAgeWarning } from "../src/hud/settings-model.mjs";
+import { buildForm, displayValue, sameValue, controlKind, parseField, changes, LABELS, GROUPS, CUSTOM, backupRows, humanSize, exportConfig, importValues, matchesQuery, fold, releasePage, RELEASES, diagnosticReport, validateField, isPreview, RANGES, aboutLine, memoryLine, engineAgeWarning, blockerMissingWarning } from "../src/hud/settings-model.mjs";
 import { createBackground, KEYS, RESTORE_WINDOW_MS } from "../src/hud/background.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
 
@@ -402,4 +402,13 @@ test("the network check says offline, blocked HTTPS or a blocked Quad9, in both 
   assert.match(networkLine(t(["blocked", "reached", "reached"]), "fr"), /^Quad9 est bloqué.*dns\.quad9\.net : bloqué/);
   assert.match(networkLine(t(["reached", "blocked", "reached"]), "en"), /^Some servers/);
   assert.match(networkLine(null, "fr"), /Quad9/);
+});
+
+test("the ad blocker setting warns when uBlock Origin is missing or turned off", () => {
+  assert.match(blockerMissingWarning({ adblock: true }, null, "fr"), /n'est pas installé/);
+  assert.match(blockerMissingWarning({}, null, "en"), /not installed/, "on by default");
+  assert.match(blockerMissingWarning({ adblock: true }, { enabled: false }, "en"), /turned off.*signature/);
+  assert.equal(blockerMissingWarning({ adblock: true }, { enabled: true }, "fr"), "", "running: nothing to say");
+  assert.equal(blockerMissingWarning({ adblock: false }, null, "fr"), "", "blocker off by choice: no nagging");
+  assert.equal(blockerMissingWarning({ adblock: true }, undefined, "fr"), "", "unknown (no management API): silent");
 });

@@ -61,6 +61,31 @@ export function engineAgeWarning(info, lang) {
 }
 
 /**
+ * A warning when the ad blocker is on in the settings but uBlock Origin is
+ * not running: removed (it comes back at the next start), or turned off —
+ * by hand, or by OxideFox because its Mozilla signature was missing.
+ * @param {{ adblock?: boolean } | null} config
+ * @param {{ enabled?: boolean } | null | undefined} addon `management.get` of uBlock Origin, null when absent
+ * @param {"fr" | "en"} lang
+ * @returns {string} the warning, or "" when there is nothing to say
+ */
+export function blockerMissingWarning(config, addon, lang) {
+  if (config?.adblock === false || addon === undefined) return "";
+  const fr = lang === "fr";
+  if (!addon) {
+    return fr
+      ? "uBlock Origin n'est pas installé : publicités et pisteurs ne sont pas bloqués. Il revient au prochain démarrage d'OxideFox (connexion nécessaire)."
+      : "uBlock Origin is not installed: ads and trackers are not blocked. It comes back at OxideFox's next start (needs a connection).";
+  }
+  if (addon.enabled === false) {
+    return fr
+      ? "uBlock Origin est désactivé : publicités et pisteurs ne sont pas bloqués. Réactivez-le dans Modules complémentaires (s'il y reste désactivé, sa signature Mozilla manque : réinstallez-le)."
+      : "uBlock Origin is turned off: ads and trackers are not blocked. Turn it back on in Add-ons (if it stays off, its Mozilla signature is missing: reinstall it).";
+  }
+  return "";
+}
+
+/**
  * The "Memory in use" line: browser total and processes, plus the daemon.
  * @param {{ running?: boolean, processes?: number, bytes?: number, measure?: string } | null} usage `browser.memory`
  * @param {{ memory_mb?: number } | null} health `health.status`

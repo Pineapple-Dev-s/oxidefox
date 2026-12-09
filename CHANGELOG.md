@@ -5,6 +5,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **uBlock Origin missing or off: Settings say so** under the Ad blocker
+  switch (removed, turned off by hand, or turned off for a missing
+  signature).
 - **Back brings the previous search back** on the OxideFox Search page
   (each new query is a history step; the same query twice is not).
 - **Oldest supported Rust checked in CI**: a job builds and tests with

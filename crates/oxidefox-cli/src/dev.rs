@@ -755,7 +755,8 @@ mod tests {
             "https://github.com/me/tool.git",
         );
         clone(
-            &home.join("Projects").join("work").join("renamed"),
+            // `repos`: no other spelling of it in the list (Windows ignores case).
+            &home.join("repos").join("work").join("renamed"),
             "git@gitlab.com:team/app.git",
         );
         // Same name, other owner: not a match.
@@ -773,7 +774,7 @@ mod tests {
         );
         assert_eq!(
             find_clone(&roots, "gitlab.com", "team", "app"),
-            Some(home.join("Projects").join("work").join("renamed"))
+            Some(home.join("repos").join("work").join("renamed"))
         );
         assert_eq!(find_clone(&roots, "github.com", "me", "fork"), None);
         assert_eq!(find_clone(&roots, "github.com", "me", "none"), None);

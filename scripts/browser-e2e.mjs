@@ -903,14 +903,22 @@ const TAB_MEMORY_CHECK = `
   const resolve = arguments[arguments.length - 1];
   const d = Services.prefs.getDefaultBranch("");
   const panel = document.getElementById("tab-preview-panel");
-  const tab = gBrowser.selectedTab;
   const installed = d.getBoolPref("oxidefox.tab_memory", false);
   if (!panel || !installed) return resolve({ installed, panel: Boolean(panel) });
+  // A web page in a tab of its own (a blank tab is a page of the browser,
+  // with no content process), once its process is there.
+  const tab = gBrowser.addTrustedTab("https://example.com/", { inBackground: false });
   const t0 = Date.now();
-  panel.openPopup(tab, "bottomleft topleft");
+  let opened = 0;
   const look = async () => {
+    if (!opened) {
+      const ready = gBrowser.getTabPids(tab).length > 0 && !tab.hasAttribute("busy");
+      if (!ready && Date.now() - t0 < 15000) return setTimeout(look, 250);
+      opened = Date.now();
+      panel.openPopup(tab, "bottomleft topleft");
+    }
     const line = panel.querySelector(".oxidefox-tab-memory")?.textContent ?? null;
-    if (line || Date.now() - t0 > 8000) {
+    if (/^(Memory|Mémoire)/.test(line ?? "") || Date.now() - opened > 8000) {
       const out = { installed, line, shown: d.getIntPref("oxidefox.tab_memory.shown", 0), last: d.getStringPref("oxidefox.tab_memory.last", "?"), state: panel.state };
       if (!line) {
         try {
@@ -925,6 +933,7 @@ const TAB_MEMORY_CHECK = `
         }
       }
       panel.hidePopup();
+      gBrowser.removeTab(tab);
       resolve(out);
     } else setTimeout(look, 200);
   };
@@ -937,7 +946,18 @@ const TAB_MEMORY_CHECK = `
  */
 const BANK_CONTAINER_CHECK = `
   const resolve = arguments[arguments.length - 1];
-  const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
+  // Gecko moved the module to moz-src:/// (MOZ_SRC_FILES); older engines
+  // still have it under resource://gre/modules/.
+  const load = (url) => {
+    try {
+      return ChromeUtils.importESModule(url).ContextualIdentityService;
+    } catch {
+      return null;
+    }
+  };
+  const ContextualIdentityService =
+    load("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs") ?? load("resource://gre/modules/ContextualIdentityService.sys.mjs");
+  if (!ContextualIdentityService) return resolve({ error: "ContextualIdentityService not found" });
   const before = gBrowser.tabs.length;
   gBrowser.addTrustedTab("https://www.labanquepostale.fr/", { inBackground: false });
   const t0 = Date.now();
@@ -1127,11 +1147,12 @@ async function runEngineChecks(port, daemon, pid) {
     console.log(`browser-e2e: clipboard guard ${JSON.stringify(guard)}`);
     if (guard?.installed && guard.after === guard.secret) failures.push("a password copied from about:logins was still in the clipboard after the guard's delay");
     // Tab memory in the tab preview (engine script): a hover opens Gecko's
-    // panel; here the panel is opened on the current tab directly.
+    // panel; here the panel is opened directly on a tab showing a web page,
+    // and the line must give a figure.
     const tabMemory = await chrome(TAB_MEMORY_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: tab memory ${JSON.stringify(tabMemory)}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Tab memory in the tab preview (real engine)::${JSON.stringify(tabMemory).replace(/[\r\n%]/g, " ")}`);
-    if (tabMemory?.installed && !/^(Memory|Mémoire)/.test(String(tabMemory.line ?? ""))) failures.push(`the tab preview did not show the tab's memory (${JSON.stringify(tabMemory)})`);
+    if (tabMemory?.installed && !/^(Memory|Mémoire) ?: [\d\s.,\u202f\u00a0]+ (MB|Mo)/u.test(String(tabMemory.line ?? ""))) failures.push(`the tab preview did not show the tab's memory (${JSON.stringify(tabMemory)})`);
     // Banks in their own container: a bank opened from the browser itself
     // (no page started it) must come back in the "Bank" container.
     const bank = await chrome(BANK_CONTAINER_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));

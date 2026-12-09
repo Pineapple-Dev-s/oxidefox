@@ -201,6 +201,12 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
         text = fr ? "Endormi : ne prend pas de mémoire" : "Asleep: uses no memory";
       } else {
         const pids = browser.getTabPids(tab);
+        // A page of the browser itself (Settings, a blank tab): no process
+        // of its own, it lives in the main one.
+        if (!pids.length && tab.linkedBrowser && !tab.linkedBrowser.isRemoteBrowser) {
+          line.textContent = fr ? "Page du navigateur : dans son processus principal" : "Browser page: in its main process";
+          return note("main process");
+        }
         if (!pids.length) return note("no process");
         if (!cache.info || Date.now() - cache.at > 2000) cache = { at: Date.now(), info: await ChromeUtils.requestProcInfo() };
         if (mine !== serial) return note("superseded");
@@ -663,7 +669,14 @@ mod tests {
         );
         assert!(cfg.contains("line.textContent = text;"));
         // Every way out without a line leaves its reason for the tests.
-        for why in ["no tab", "no process", "no memory for ", "error: ", "shown"] {
+        for why in [
+            "no tab",
+            "main process",
+            "no process",
+            "no memory for ",
+            "error: ",
+            "shown",
+        ] {
             assert!(TAB_MEMORY.contains(&format!("note(\"{why}")), "{why}");
         }
         assert!(

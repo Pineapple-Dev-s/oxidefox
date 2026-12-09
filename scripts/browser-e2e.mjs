@@ -822,7 +822,9 @@ async function runEngineChecks(port, daemon, pid) {
       .send("WebDriver:ExecuteScript", { script: `return ${FINGERPRINT_PROBE};`, args: [] })
       .then((r) => r?.value ?? null)
       .catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
-    console.log(`browser-e2e: fingerprint ${JSON.stringify(seen)} → ${fingerprintVerdict(seen?.error ? null : seen, "en").line}`);
+    const fingerprintLine = fingerprintVerdict(seen?.error ? null : seen, "en").line;
+    console.log(`browser-e2e: fingerprint ${JSON.stringify(seen)} → ${fingerprintLine}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=What a page can read (real engine)::${fingerprintLine.replace(/[\r\n%]/g, " ")}`);
     if (!seen || seen.error || !["randomized", "exact", "blocked"].includes(seen.canvas)) failures.push(`the fingerprint probe did not run on a web page (${JSON.stringify(seen)})`);
     // Engine script: the separate search bar placed and removed live, a
     // memory pass when OxideFox goes to the background, Mozilla's remote
@@ -1309,7 +1311,9 @@ let idleMemory = null;
 const started = Date.now();
 try {
   while (Date.now() - started < timeoutMs) {
-    await new Promise((r) => setTimeout(r, 1000));
+    // A quarter of a second between checks: the start-up time is measured
+    // to that precision (the memory gate budgets it).
+    await new Promise((r) => setTimeout(r, 250));
     if (exited !== null) {
       console.error(`browser-e2e: the launcher exited early (code ${exited})`);
       break;

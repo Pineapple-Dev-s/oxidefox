@@ -48,6 +48,7 @@ pub mod memory;
 pub mod netcheck;
 pub mod personalize;
 pub mod policies;
+pub mod power;
 pub mod profile;
 pub mod rdp;
 pub mod resilience;

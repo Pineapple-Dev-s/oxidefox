@@ -10,7 +10,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -32,9 +32,11 @@ async function managedSettings() {
 /** The theme from the settings, and whether the clock overrides it. */
 let baseTheme = "dark";
 let themeByHour = false;
+/** The start page's background, for the light theme on a light wallpaper. */
+let currentBackground = "accent";
 
 function paintTheme() {
-  document.documentElement.dataset.theme = themeByHour ? themeAt(new Date().getHours()) : baseTheme;
+  document.documentElement.dataset.theme = themeOn(currentBackground, themeByHour ? themeAt(new Date().getHours()) : baseTheme);
 }
 
 // A start page left open switches at 7:00 and 19:00.
@@ -579,7 +581,8 @@ function paintLook(look) {
   root.style.setProperty("--start-bg", css || "none");
   root.classList.toggle("custom-bg", css !== "");
   // Photos and dark presets need light text, whatever the theme.
-  root.classList.toggle("on-photo", css !== "" && look.background !== "none");
+  root.classList.toggle("on-photo", css !== "" && look.background !== "none" && !LIGHT_BACKGROUNDS.includes(look.background));
+  currentBackground = look.background;
   root.classList.toggle("blurred", look.background === "image" && look.blur);
   $("hello").hidden = !look.showClock;
   $("sites-section").hidden = !look.showSites;
@@ -817,7 +820,7 @@ async function setupLook(s) {
     const name = document.createElement("span");
     name.textContent = s.backgrounds[id] ?? id;
     b.append(name);
-    if (BACKGROUNDS[id] && id !== "none") b.style.background = BACKGROUNDS[id];
+    if (BACKGROUNDS[id] && id !== "none") b.style.background = WALLPAPER_THUMBS[id] ?? BACKGROUNDS[id];
     b.addEventListener("click", () => {
       if (id === "image" && !look.image) return $("look-file").click();
       save({ ...look, background: id });

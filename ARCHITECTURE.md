@@ -259,7 +259,9 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   thumbnails, decoded images capped at 256 MB, Gecko's accessibility engine
   off even when a Windows tool asks for it (screen-reader users should pick
   `saver`) and reduced motion (`ui.prefersReducedMotion`: the interface
-  and the sites that honour it skip their animations).
+  and the sites that honour it skip their animations), and animated images
+  (GIF, APNG, animated WebP) that play once and stop on their last frame
+  (`image.animation_mode`).
 
 With `saver` and `extreme`, a bundled engine also gets the **memory
 trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig
@@ -275,6 +277,13 @@ from 2,439 MB to 1,964 MB (Linux PSS), and the automatic pass, measured
 in the real browser, from 2,414 MB to 2,034 MB. No tab is unloaded. At idle
 (start page only, 10 s) the whole browser used 1.5% and 6.4% of one core
 in two CI runs. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
+
+**Start-up.** In CI the HUD is connected from inside the engine about 2 s
+after the launcher starts, first launch or not; `scripts/memory-gate.mjs`
+fails a commit whose slowest bench launch takes over 10 s. The first launch
+of a new profile costs memory rather than time: idle, it used 1,198 MB
+against 479 MB at the second launch of the same profile (December 2026),
+mostly uBlock Origin compiling its lists once; later starts reuse them.
 
 The same script places Firefox's separate search box for `search_bar`
 (through the toolbar API, since Firefox no longer has a pref for it) and

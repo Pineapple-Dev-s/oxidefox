@@ -832,3 +832,95 @@ test("the background page loads m11 and m13 only when a command needs them", asy
     assert.ok(source.includes(`import("../capabilities/${slot}/index.mjs")`), `${slot} loads on demand`);
   }
 });
+
+test("downloads: a network cut resumes by itself (3 tries, later each time), and the last file is checked against the page", async () => {
+  const { RESUME_DELAYS_MS, resumeDelay, latestFinished, baseName, publishedHashes, downloadVerdict } = await import("../src/hud/download-model.mjs");
+  // Model: only network errors on a resumable download, three times.
+  const cut = { state: "interrupted", error: "NETWORK_FAILED", canResume: true };
+  assert.deepEqual([0, 1, 2, 3].map((n) => resumeDelay(cut, n)), [5000, 20000, 60000, null]);
+  assert.deepEqual(RESUME_DELAYS_MS, [5000, 20000, 60000]);
+  assert.equal(resumeDelay({ ...cut, error: "USER_CANCELED" }, 0), null, "cancelled by the user");
+  assert.equal(resumeDelay({ ...cut, error: "FILE_NO_SPACE" }, 0), null, "a full disk is not retried");
+  assert.equal(resumeDelay({ ...cut, canResume: false }, 0), null);
+  assert.equal(resumeDelay({ ...cut, error: "SERVER_FAILED" }, 0), 5000);
+  assert.equal(resumeDelay({ ...cut, state: "in_progress" }, 0), null);
+  assert.equal(latestFinished([{ id: 1, state: "complete", filename: "/d/a", endTime: "2026-12-01T10:00:00Z" }, { id: 2, state: "complete", filename: "/d/b", endTime: "2026-12-01T11:00:00Z" }, { id: 3, state: "complete", filename: "/d/c", exists: false, endTime: "2026-12-01T12:00:00Z" }, { id: 4, state: "in_progress", filename: "/d/e" }])?.id, 2);
+  assert.equal(latestFinished([]), null);
+  assert.equal(resumeDelay(cut, -1), 5000, "a bad count counts as none");
+  assert.equal(resumeDelay(cut, 1.5), 5000);
+  assert.equal(resumeDelay(cut, 0), 5000);
+  assert.equal(latestFinished([{ id: 9, state: "complete", filename: "/d/old", endTime: "2026-12-01T09:00:00Z" }, { id: 3, state: "complete", filename: "/d/new", endTime: "2026-12-01T10:00:00Z" }])?.id, 3, "by end time, not by id");
+  assert.equal(latestFinished([{ id: 3, state: "complete", filename: "/d/a" }, { id: 9, state: "complete", filename: "/d/b" }])?.id, 9, "no end time: the newest id");
+  assert.equal(latestFinished([{ id: 3, state: "complete", filename: "/d/a", endTime: "2026-12-01T10:00:00Z" }, { id: 9, state: "complete", filename: "/d/b", endTime: "2026-12-01T10:00:00Z" }])?.id, 9, "same end time: the newest id");
+  assert.equal(latestFinished([{ id: 3, state: "complete", filename: "/d/a", endTime: "2026-12-01T10:00:00Z" }, { id: 9, state: "complete", filename: "/d/b" }])?.id, 3, "a known end time beats none");
+  assert.equal(baseName("C:\\Users\\me\\Downloads\\setup.exe"), "setup.exe");
+  const good = "a".repeat(64);
+  const bad = "b".repeat(64);
+  const sums = `${bad}  other.zip\n${good.toUpperCase()}  tool-1.2.zip\n${"c".repeat(65)} too long`;
+  assert.deepEqual(publishedHashes(sums, "tool-1.2.zip"), { all: [bad, good], forFile: [good] });
+  assert.equal(downloadVerdict(good, sums, "tool-1.2.zip").state, "match");
+  assert.equal(downloadVerdict(bad.replace(/b/g, "d"), sums, "tool-1.2.zip").state, "mismatch");
+  assert.equal(downloadVerdict(good, `${bad}  other.zip`, "tool-1.2.zip").state, "other");
+  assert.equal(downloadVerdict(good, "Download tool 1.2", "tool-1.2.zip").state, "absent");
+  assert.match(downloadVerdict(good, sums, "tool-1.2.zip", "fr-FR").line, /identique/);
+
+  // Background: the real listeners and the command, with a fake launcher.
+  const { browser } = fakeBrowser();
+  const changed = [];
+  const resumed = [];
+  const items = {
+    1: { id: 1, state: "interrupted", error: "NETWORK_FAILED", canResume: true },
+    2: { id: 2, state: "interrupted", error: "USER_CANCELED", canResume: true },
+  };
+  const finished = [{ id: 5, state: "complete", filename: "/home/me/Downloads/tool-1.2.zip", referrer: "https://tool.example/download", endTime: "2026-12-01T11:00:00Z" }];
+  browser.downloads = {
+    onChanged: { addListener: (f) => changed.push(f) },
+    search: async (q) => (q.id != null ? [items[q.id]] : finished),
+    resume: async (id) => resumed.push(id),
+    show: async () => {},
+  };
+  const waits = [];
+  const copied = [];
+  const timers = { setTimeout: (f, ms) => (waits.push({ f, ms }), 0), clearTimeout: () => {}, setInterval: () => 0 };
+  const bg = createBackground(browser, { ...offlineDeps(), timers, clipboard: { writeText: async (t) => copied.push(t) } });
+  await bg.install();
+  const settle = () => new Promise((r) => setImmediate(r));
+  for (const f of changed) f({ id: 1, state: { current: "interrupted" } });
+  for (const f of changed) f({ id: 1, state: { current: "interrupted" } });
+  for (const f of changed) f({ id: 2, state: { current: "interrupted" } });
+  await settle();
+  const resumeWaits = waits.filter((w) => RESUME_DELAYS_MS.includes(w.ms));
+  assert.deepEqual(resumeWaits.map((w) => w.ms), [5000], "one wait for the network cut, none twice, none for a cancelled one");
+  resumeWaits[0].f();
+  assert.deepEqual(resumed, [1]);
+  for (const f of changed) f({ id: 1, state: { current: "interrupted" } });
+  await settle();
+  assert.deepEqual(waits.filter((w) => RESUME_DELAYS_MS.includes(w.ms)).map((w) => w.ms), [5000, 20000], "the second cut waits longer");
+
+  const asked = [];
+  bg.daemon.call = async (method, params) => (asked.push([method, params]), { result: { sha256: good, bytes: 42 } });
+  // The download page is still open: its text is read there.
+  browser.tabs.query = async () => [{ id: 7, url: "http://localhost:3000/", active: true }, { id: 12, url: "https://tool.example/download" }];
+  const read = [];
+  browser.tabs.executeScript = async (tabId) => (read.push(tabId), [sums]);
+  const matched = await bg.runCommand("verify-download", { tabId: 7 });
+  assert.equal(matched.ok, true);
+  assert.equal(matched.state, "match");
+  assert.deepEqual(asked, [["browser.download.hash", { path: "/home/me/Downloads/tool-1.2.zip" }]]);
+  assert.deepEqual(read, [12], "the page the file came from, not the active tab");
+  assert.deepEqual(copied, [], "nothing copied on a match");
+  browser.tabs.executeScript = async () => [`${bad}  tool-1.2.zip`];
+  const replaced = await bg.runCommand("verify-download", { tabId: 7 });
+  assert.equal(replaced.ok, false);
+  assert.equal(replaced.state, "mismatch");
+  assert.match(replaced.error, /Do not open it/);
+  browser.tabs.executeScript = async () => ["no checksum here"];
+  const absent = await bg.runCommand("verify-download", { tabId: 7 });
+  assert.equal(absent.state, "absent");
+  assert.deepEqual(copied, [good], "its SHA-256 is copied to compare by hand");
+  bg.daemon.call = async () => Promise.reject(new Error("offline"));
+  assert.match((await bg.runCommand("verify-download", { tabId: 7 })).error, /launcher/);
+  finished.length = 0;
+  assert.equal((await bg.runCommand("verify-download", { tabId: 7 })).error, "No finished download to check.");
+  bg.daemon.stop();
+});

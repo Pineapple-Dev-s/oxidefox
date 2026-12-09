@@ -180,12 +180,14 @@ jobs:
 
       # Every operator of the guard modules is flipped in turn; the tests
       # must notice each one (a surviving mutant is a line nothing checks).
-      - name: Mutation testing (lookalike guard, bank containers, page notes, reading memory)
+      - name: Mutation testing (lookalike guard, bank containers, page notes, reading memory, battery mode)
         run: |
           node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/notes-model.mjs browser-ui/tests/notes.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1
 
       - name: SBOM (CycloneDX)
         run: |
@@ -199,6 +201,47 @@ jobs:
 
       - name: RustSec advisories (vulnerable, unmaintained or yanked crates)
         run: cargo audit --deny warnings
+
+  linux-packages:
+    name: Linux packages (AUR built in Arch, Flatpak built, desktop and AppStream files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Desktop entry and AppStream metadata are valid
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils appstream flatpak flatpak-builder > /dev/null
+          desktop-file-validate packaging/linux/oxidefox.desktop
+          appstreamcli validate --no-net --explain packaging/linux/io.github.Pineapple_Dev_s.OxideFox.metainfo.xml
+
+      - name: AUR package (makepkg in Arch Linux, installed with its dependencies, then started)
+        run: |
+          mkdir aur
+          cp packaging/aur/PKGBUILD packaging/linux/oxidefox.desktop engine/branding/oxidefox.svg aur/
+          docker run --rm -v "$PWD/aur:/src:ro" archlinux:latest bash -euo pipefail -c '
+            pacman -Syu --noconfirm --needed base-devel > /dev/null
+            useradd -m builder
+            cp -r /src /home/builder/pkg && chown -R builder /home/builder/pkg
+            cd /home/builder/pkg
+            su builder -c "makepkg --nodeps --noconfirm"
+            pacman -U --noconfirm ./*.pkg.tar.zst > /dev/null
+            oxidefox --version
+            oxidefox launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+            test -L /usr/bin/oxidefox-browser
+            test -f /usr/share/applications/io.github.Pineapple_Dev_s.OxideFox.desktop
+            test -f /usr/share/icons/hicolor/scalable/apps/io.github.Pineapple_Dev_s.OxideFox.svg
+          '
+
+      - name: Flatpak (built with flatpak-builder from Flathub's runtime, then started inside it)
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          manifest=packaging/flatpak/io.github.Pineapple_Dev_s.OxideFox.yml
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean build "$manifest" > flatpak.log 2>&1 || { tail -40 flatpak.log; exit 1; }
+          flatpak-builder --run build "$manifest" oxidefox --version
+          flatpak-builder --run build "$manifest" oxidefox launch --dry-run 2>&1 | grep "bundled OxideFox engine"
 
   coverage:
     name: Code coverage (Rust and JS, informational)

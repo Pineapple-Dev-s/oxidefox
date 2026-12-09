@@ -35,9 +35,9 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 13 | Budget mémoire | ✅ `awake_tabs` : un budget en onglets chargés (5, 10, 20), pas en Mo, pour la même raison |
 | 14 | Mémoire mesurée à chaque commit en CI | ✅ `scripts/memory-gate.mjs` échoue au-delà du budget |
 | 15 | Compactage des bases au repos | ▣ Gecko le fait : `PlacesDBUtilsIdleMaintenance` lance chaque semaine, sur `idle-daily`, intégrité, *incremental vacuum* et `optimize` de places.sqlite (source vérifiée, branche release). Rien d'ajouté |
-| 16 | Démarrage à froid | ○ (mesuré ▣, pas optimisé dans cette série) |
-| 17 | Images et polices paresseuses en Ultra-léger | ○ |
-| 18 | Mode batterie | ○ |
+| 16 | Démarrage à froid | ◐ Mesuré au quart de seconde en CI et maintenant **budgété** (`memory-gate.mjs` échoue au-delà de 10 s ; mesuré : HUD prêt en 2,0 s à chaque lancement). Constat : le 1er lancement d'un profil coûte surtout de la mémoire (1 198 Mo au repos contre 479 Mo au 2e), uBlock compilant ses listes une fois. Pas d'accélération mesurée dans cette série |
+| 17 | Images et polices paresseuses en Ultra-léger | ◐ En Ultra-léger : images animées jouées une fois puis figées (`image.animation_mode` = `once`, valeur lue par `nsPresContext.cpp`) et images décodées plafonnées à 256 Mo (existait). Pas de chargement paresseux forcé : Gecko n'a pas de pref pour ça, et un script arrive trop tard. Polices non touchées : bloquer les polices web casserait les icônes de nombreux sites |
+| 18 | Mode batterie | ✅ ⚠️ Réglages › *Mode batterie* (Non par défaut) : sur batterie ou avec l'économiseur de Windows, onglets d'arrière-plan inutilisés depuis 15 min endormis (jamais avec du texte non envoyé), pages surveillées en attente du secteur. État lu par le lanceur (`browser.power.get` : `GetSystemPowerStatus` sous Windows, `/sys/class/power_supply` sous Linux). Testé avec de faux états ; jamais vu sur un vrai portable débranché |
 | 19 | Cache disque selon l'espace libre | ✅ 256 Mo, 128 Mo sous 10 Go libres, 32 Mo sous 2 Go (`profile.rs`, testé) ; une valeur posée par l'utilisateur n'est jamais remplacée |
 | 20 | Banc contre Chrome, Edge, Firefox | ◐ ▣ Chrome et Brave déjà mesurés en CI ; Edge et Firefox non |
 
@@ -66,7 +66,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 34 | Cookies effacés à la fermeture, avec liste blanche | ▣ `clear_on_exit` + `keep_cookies` |
 | 35 | Page d'empreinte | ✅ commande *What This Page Can Read About You* : mesurée dans la page (système, langues, fuseau, écran ; canvas brouillé ou non, carte graphique masquée ou non, GPC). Le vrai moteur la lance en CI et note sa réponse |
 | 36 | Choix du DoH | ▣ |
-| 37 | Refus des bandeaux cookies, testé | ○ (listes uBlock « annoyances » ▣, pas de test) |
+| 37 | Refus des bandeaux cookies, testé | ◐ ▣ Listes uBlock « cookies » et « annoyances » (existaient). Nouveau : le contrôle hebdomadaire des sites compte les bandeaux cookies à l'écran sans et avec uBlock (12 gestionnaires de consentement connus + boîte fixe qui parle de cookies). Information seulement : les machines CI ne sont pas dans l'UE, où s'affichent la plupart des bandeaux. Chiffres : au prochain passage CI |
 | 38 | Profils Travail et Perso | ▣ `--user` |
 | 39 | Export de toutes les données | ◐ ▣ sauvegardes ; pas d'export unique |
 | 40 | Liste en direct de ses propres connexions | ○ |
@@ -122,7 +122,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 |---|---|---|
 | 71 | Sessions nommées | ▣ |
 | 72 | Lire plus tard, hors ligne | ◐ ▣ liste de lecture ; pas de copie hors ligne |
-| 73 | Téléchargements reprenables avec vérification du hash | ○ |
+| 73 | Téléchargements reprenables avec vérification du hash | ✅ ⚠️ Un téléchargement coupé par le réseau reprend seul (5 s, 20 s, 60 s ; jamais un annulé ni un disque plein). Commande *Verify the Last Download* : le lanceur calcule la SHA-256 (`browser.download.hash`) et la cherche sur la page d'origine ou la sélection (identique / autre pour ce fichier : « ne l'ouvrez pas » / absente : copiée). Testé avec un faux navigateur, mutation 100 % ; pas encore vu dans le vrai Firefox ; un fichier SHA256SUMS séparé n'est pas lu |
 | 74 | Synchronisation chiffrée OneDrive | ⚠️ ○ |
 | 75 | Rouvrir demain | ✅ |
 | 76 | Surveiller une page | ✅ sans cookies, toutes les 6 h |
@@ -143,7 +143,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 86 | Seuil de couverture | ◐ ▣ couverture mesurée, informative |
 | 87 | Tests de mutation | ✅ `scripts/mutate.mjs` sans dépendance ; CI exige 100 % de mutants tués sur guard-model, container-model, notes-model (a révélé 2 branches non testées et 1 branche morte, corrigées). Autres modules : à étendre |
 | 88 | winget, Scoop, MSI | ⚠️ ▣ manifestes winget et Scoop |
-| 89 | Flatpak et AUR | ○ |
+| 89 | Flatpak et AUR | ◐ `packaging/aur/PKGBUILD` (`oxidefox-bin`, archive publiée dans `/opt/oxidefox`) et `packaging/flatpak/` (base Firefox de Flathub), avec fichier `.desktop` et AppStream communs ; nouveau job CI : makepkg dans un conteneur Arch + installation avec dépendances, flatpak-builder, démarrage des deux, `desktop-file-validate` et `appstreamcli validate`. La mise à jour intégrée cède la main au gestionnaire (Scoop, winget, Chocolatey, `/opt/oxidefox`, Flatpak). Résultat : au prochain passage CI. Pas encore publié sur l'AUR ni Flathub |
 | 90 | PR automatique de montée du moteur | ◐ ▣ veille hebdomadaire du moteur |
 
 ## Docs et communauté
@@ -156,7 +156,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 94 | Toute la doc en français et en anglais | ◐ ▣ `GUIDE.fr.md`, interface bilingue |
 | 95 | Tutoriel du premier lancement | ▣ page de bienvenue |
 | 96 | Page de comparaison | ✅ `docs/COMPARISON.md`, liée depuis le README : honnête, y compris là où Chrome consomme moins de mémoire dans nos mesures CI ; les cases non vérifiées sont marquées « – » |
-| 97 | Fonds d'écran et icônes | ○ |
+| 97 | Fonds d'écran et icônes | ◐ Trois fonds OxideFox (Oxyde, Éclosion, Dunes) générés pour l'occasion : page d'accueil (Personnaliser) et bureau, `browser-ui/wallpapers/` en 1920×1080 (82 à 167 Ko) ; vignettes de 3 à 5 Ko dans le panneau ; thème clair forcé sur Dunes. Pas de 4K (images sources 1672×941). Icônes : pas de nouveau jeu |
 | 98 | Notes avant/après | ○ |
 | 99 | Tri des tickets | ◐ ▣ modèles de tickets |
 | 100 | Finir les 371 points ouverts de l'autocritique | ◐ 132 / 500 cochés (R12, R13 et R14 en plus) |

@@ -103,8 +103,30 @@ export const UBLOCK_ONLY_BUDGET = 2;
 export const BROKEN_SHARE_BUDGET = 0.15;
 
 /**
+ * Consent managers whose banner is told apart by its own element (name,
+ * CSS selector): OneTrust, Didomi, Cookiebot, Quantcast, Funding Choices
+ * (Google), Sourcepoint, Usercentrics, TrustArc, consentmanager, Axeptio,
+ * CookieYes, Osano / Cookie Consent.
+ */
+export const CONSENT_SELECTORS = Object.freeze([
+  ["onetrust", "#onetrust-banner-sdk, #onetrust-pc-sdk"],
+  ["didomi", "#didomi-notice, #didomi-popup, .didomi-popup-container"],
+  ["cookiebot", "#CybotCookiebotDialog"],
+  ["quantcast", "#qc-cmp2-container, .qc-cmp2-container"],
+  ["funding-choices", ".fc-consent-root"],
+  ["sourcepoint", "[id^='sp_message_container']"],
+  ["usercentrics", "#usercentrics-root, #usercentrics-cmp-ui"],
+  ["trustarc", "#truste-consent-track, #truste-consent-content"],
+  ["consentmanager", "#cmpbox"],
+  ["axeptio", "#axeptio_overlay .axeptio_mount, #axeptio_main_button"],
+  ["cookieyes", ".cky-consent-container"],
+  ["cookieconsent", ".cc-window, #cc-main .cm"],
+]);
+
+/**
  * Content script (the body of a function) run in each loaded page: what is
- * on screen, enough to tell a working page from a blank or an error one.
+ * on screen, enough to tell a working page from a blank or an error one,
+ * and whether a cookie banner shows.
  */
 export const SITE_PROBE = `
   const visible = (el) => {
@@ -116,7 +138,30 @@ export const SITE_PROBE = `
   const body = document.body;
   const text = body ? (body.innerText || "").replace(/\\s+/g, " ").trim() : "";
   const media = [...document.querySelectorAll("img, video, canvas, svg, picture, iframe")].filter(visible).length;
+  // A cookie-consent banner on screen: a known consent manager, else a
+  // fixed or dialog box with a button that talks about cookies.
+  let consent = null;
+  for (const [name, selector] of ${JSON.stringify(CONSENT_SELECTORS)}) {
+    const el = document.querySelector(selector);
+    if (el && visible(el)) {
+      consent = name;
+      break;
+    }
+  }
+  if (!consent && body) {
+    const boxes = document.querySelectorAll("body > *, body > * > *, [role=dialog], [aria-modal=true], dialog[open]");
+    for (const el of [...boxes].slice(0, 400)) {
+      const st = getComputedStyle(el);
+      const boxy = st.position === "fixed" || st.position === "sticky" || el.matches("[role=dialog], [aria-modal=true], dialog");
+      if (!boxy || !visible(el) || !el.querySelector("button, [role=button]")) continue;
+      if (/cookie|consent|gdpr|rgpd|traceurs|privacy choices|vos choix/i.test((el.innerText || "").slice(0, 3000))) {
+        consent = "text";
+        break;
+      }
+    }
+  }
   return {
+    consent,
     uri: String(document.documentURI || "").slice(0, 120),
     title: String(document.title || "").slice(0, 120),
     ready: document.readyState,
@@ -168,6 +213,23 @@ export function parseSiteLog(log) {
 }
 
 /**
+ * Cookie banners on screen without and with uBlock (information, not a
+ * gate: CI runners are not in the EU, so many sites never show their EU
+ * banner there).
+ * @param {Map<string, { verdict: string, probe: object | null }>} without
+ * @param {Map<string, { verdict: string, probe: object | null }>} withBlocker
+ * @returns {string}
+ */
+export function consentLine(without, withBlocker) {
+  const shown = (sites) => [...sites].filter(([, r]) => r.verdict === "ok" && r.probe?.consent).map(([url]) => url);
+  const before = shown(without);
+  const after = new Set(shown(withBlocker));
+  const removed = before.filter((url) => !after.has(url)).length;
+  const kept = before.filter((url) => after.has(url)).map((url) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
+  return `info cookie banners on screen: ${before.length} without uBlock, ${after.size} with it (${removed} removed by uBlock${kept.length ? `; still shown: ${kept.join(", ")}` : ""}; runners outside the EU see fewer)`;
+}
+
+/**
  * Pass or fail: the broken share of each run, and the sites only uBlock
  * breaks (a run labelled `…+ublock` against the same label without it).
  * @param {ReturnType<typeof parseSiteLog>} runs
@@ -196,6 +258,7 @@ export function siteGate(runs) {
     const pass = only.length <= UBLOCK_ONLY_BUDGET;
     ok &&= pass;
     lines.push(`${pass ? "ok  " : "FAIL"} broken only with uBlock: ${only.length} (budget ${UBLOCK_ONLY_BUDGET})${only.length ? `: ${only.join(", ")}` : ""}`);
+    lines.push(consentLine(without, sites));
   }
   return { ok, lines };
 }

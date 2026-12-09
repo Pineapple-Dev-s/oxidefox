@@ -803,6 +803,14 @@ impl BrowserHost {
                 "self-update needs the OxideFox release for Windows or Linux".into(),
             ));
         }
+        let flatpak = std::env::var_os("FLATPAK_ID").is_some();
+        if let Some(how) = self
+            .browser_exe
+            .as_deref()
+            .and_then(|exe| crate::update::managed_by(exe, flatpak))
+        {
+            return Err((ERR_INVALID_PARAMS, format!("this copy is updated by {how}")));
+        }
         {
             let mut state = self
                 .update
@@ -1322,6 +1330,8 @@ impl BrowserHost {
             "browser.links.check" => crate::links::check(params),
             "browser.extensions.info" => crate::links::extensions_info(params),
             "browser.tor.get" => Ok(tor_state()),
+            "browser.power.get" => Ok(crate::power::current().to_json()),
+            "browser.download.hash" => download_hash(params),
             "browser.network.check" => Ok(crate::netcheck::to_json(&crate::netcheck::run())),
             "browser.presets.get" => Ok(presets_json()),
             "browser.agent.log" => self.agent_log(params),
@@ -1411,6 +1421,30 @@ fn dev_git(params: &Json) -> Result<Json, (i64, String)> {
         return Err((ERR_INVALID_PARAMS, "path must be absolute".into()));
     }
     Ok(crate::dev::git_json(path, &crate::dev::git_status(path)))
+}
+
+/// `browser.download.hash {path}`: the SHA-256 and size of a downloaded
+/// file, read in full here (an extension cannot read files). Only an
+/// absolute path to a regular file: no folder, device or pipe.
+fn download_hash(params: &Json) -> Result<Json, (i64, String)> {
+    let Some(Json::String(raw)) = params.get("path") else {
+        return Err((ERR_INVALID_PARAMS, "path must be a string".into()));
+    };
+    let path = Path::new(raw.as_str());
+    if !path.is_absolute() {
+        return Err((ERR_INVALID_PARAMS, "path must be absolute".into()));
+    }
+    let meta = std::fs::metadata(path)
+        .map_err(|err| (ERR_INVALID_PARAMS, format!("cannot read the file: {err}")))?;
+    if !meta.is_file() {
+        return Err((ERR_INVALID_PARAMS, "not a regular file".into()));
+    }
+    let sha256 = crate::update::sha256_file(path)
+        .map_err(|err| (ERR_INVALID_PARAMS, format!("cannot read the file: {err}")))?;
+    Ok(Json::obj(vec![
+        ("sha256", Json::String(sha256)),
+        ("bytes", Json::Number(meta.len() as f64)),
+    ]))
 }
 
 /// `browser.tor.get`: whether the official Tor Browser is installed.
@@ -1746,6 +1780,42 @@ mod tests {
             ),
             dir,
         )
+    }
+
+    #[test]
+    fn a_downloaded_file_is_hashed_only_by_absolute_path_to_a_regular_file() {
+        let (h, dir) = host("hash");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("setup.exe");
+        std::fs::write(&file, b"abc").unwrap();
+        let call = |path: &str| {
+            h.call(
+                "browser.download.hash",
+                &Json::obj(vec![("path", Json::String(path.into()))]),
+            )
+            .expect("a known method")
+        };
+        let got = call(&file.display().to_string()).unwrap();
+        // SHA-256 of "abc" (FIPS 180-2 test vector).
+        assert_eq!(
+            got["sha256"],
+            Json::String("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())
+        );
+        assert_eq!(got["bytes"], Json::Number(3.0));
+        assert!(call("setup.exe").unwrap_err().1.contains("absolute"));
+        assert!(call(&dir.display().to_string())
+            .unwrap_err()
+            .1
+            .contains("regular file"));
+        assert!(call(&dir.join("gone.zip").display().to_string())
+            .unwrap_err()
+            .1
+            .contains("cannot read"));
+        assert!(h
+            .call("browser.download.hash", &Json::obj(vec![]))
+            .unwrap()
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn values(pairs: Vec<(&str, Json)>) -> Json {

@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=OxideFox
+GenericName=Web Browser
+GenericName[fr]=Navigateur web
+Comment=The hardened, low-memory Gecko browser
+Comment[fr]=Le navigateur Gecko durci et léger en mémoire
+Exec=oxidefox-browser %u
+Icon=io.github.Pineapple_Dev_s.OxideFox
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=OxideFox
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[fr]=Nouvelle fenêtre
+Exec=oxidefox-browser

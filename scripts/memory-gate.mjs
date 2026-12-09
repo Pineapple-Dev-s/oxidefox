@@ -27,6 +27,28 @@ export const MEMORY_BUDGET = Object.freeze({
 });
 
 /**
+ * Seconds from the launcher's start to the HUD connected from inside the
+ * engine, at most, in any bench launch (2 s measured in December 2026; the
+ * runners vary, a real regression such as a blocking start-up step or an
+ * add-on cache rebuilt at every start crosses it).
+ */
+export const STARTUP_BUDGET_S = 10;
+
+/**
+ * The slowest start-up of a bench log, in seconds, or null.
+ * @param {string} text
+ * @returns {number | null}
+ */
+export function slowestStartup(text) {
+  let slowest = null;
+  for (const m of String(text).matchAll(/start-up: HUD connected after ([\d.]+) s/g)) {
+    const s = Number(m[1]);
+    if (Number.isFinite(s) && (slowest === null || s > slowest)) slowest = s;
+  }
+  return slowest;
+}
+
+/**
  * The PSS of each configuration in a bench log (the first figure printed
  * for a label: all tabs awake, before any trim).
  * @param {string} text
@@ -72,10 +94,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     text = "";
   }
   const rows = memoryVerdict(parseBench(text));
-  const table = ["| Configuration | PSS | Budget | |", "|---|---:|---:|---|", ...rows.map((r) => `| ${r.label} | ${r.pssMb === null ? "—" : `${r.pssMb} MB`} | ${r.budgetMb} MB | ${{ ok: "✓", over: "✗ over budget", missing: "not measured" }[r.state]} |`)].join("\n");
+  const startup = slowestStartup(text);
+  const slow = startup !== null && startup > STARTUP_BUDGET_S;
+  const table = ["| Configuration | PSS | Budget | |", "|---|---:|---:|---|", ...rows.map((r) => `| ${r.label} | ${r.pssMb === null ? "—" : `${r.pssMb} MB`} | ${r.budgetMb} MB | ${{ ok: "✓", over: "✗ over budget", missing: "not measured" }[r.state]} |`), `| start-up (HUD ready), slowest launch | ${startup === null ? "—" : `${startup} s`} | ${STARTUP_BUDGET_S} s | ${startup === null ? "not measured" : slow ? "✗ over budget" : "✓"} |`].join("\n");
   process.stdout.write(`${table}\n`);
   if (summary) appendFileSync(summary, `### Memory budget\n\n${table}\n`);
   const over = rows.filter((r) => r.state === "over");
   for (const r of over) process.stdout.write(`::error title=Memory budget::${r.label}: ${r.pssMb} MB, budget ${r.budgetMb} MB\n`);
-  process.exitCode = over.length ? 1 : 0;
+  if (slow) process.stdout.write(`::error title=Start-up budget::the HUD was ready after ${startup} s, budget ${STARTUP_BUDGET_S} s\n`);
+  process.exitCode = over.length || slow ? 1 : 0;
 }

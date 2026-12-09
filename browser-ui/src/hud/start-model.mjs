@@ -463,7 +463,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "Image illisible ou trop grande (20 Mo maximum).",
     done: "Terminé",
     resetLook: "Par défaut",
-    backgrounds: { accent: "Mica", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", image: "Photo" },
+    backgrounds: { accent: "Mica", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", oxide: "Oxyde", bloom: "Éclosion", dune: "Dunes", image: "Photo" },
     pin: "Épingler",
     unpin: "Retirer",
     askUrl: "Adresse du site à épingler :",
@@ -557,7 +557,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "The image is unreadable or too large (20 MB max).",
     done: "Done",
     resetLook: "Defaults",
-    backgrounds: { accent: "Mica", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", image: "Photo" },
+    backgrounds: { accent: "Mica", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", oxide: "Oxide", bloom: "Bloom", dune: "Dunes", image: "Photo" },
     pin: "Pin",
     unpin: "Remove",
     askUrl: "Address of the site to pin:",
@@ -1231,8 +1231,36 @@ export const BACKGROUNDS = Object.freeze({
   ocean: "radial-gradient(900px 500px at 50% -10%, #38bdf855, transparent 70%), linear-gradient(180deg, #031525, #0a3a5c)",
   forest: "radial-gradient(900px 500px at 30% -10%, #84cc1640, transparent 70%), linear-gradient(170deg, #06140c, #12301f)",
   ember: "radial-gradient(800px 520px at 50% 120%, #ff4f0070, transparent 70%), linear-gradient(180deg, #0c0a09, #1c1210)",
+  oxide: 'url("/wallpapers/oxide.jpg") center / cover no-repeat fixed',
+  bloom: 'url("/wallpapers/bloom.jpg") center / cover no-repeat fixed',
+  dune: 'url("/wallpapers/dune.jpg") center / cover no-repeat fixed',
   image: "",
 });
+
+/**
+ * OxideFox's own wallpapers (`browser-ui/wallpapers/`, 1920×1080, also
+ * usable on the desktop): their small picture for the Customize panel, so
+ * opening the start page never loads the full images it does not show.
+ */
+export const WALLPAPER_THUMBS = Object.freeze({
+  oxide: 'url("/wallpapers/oxide-thumb.jpg") center / cover',
+  bloom: 'url("/wallpapers/bloom-thumb.jpg") center / cover',
+  dune: 'url("/wallpapers/dune-thumb.jpg") center / cover',
+});
+
+/** Light backgrounds: the page switches to the light theme on them. */
+export const LIGHT_BACKGROUNDS = Object.freeze(["dune"]);
+
+/**
+ * The theme a start page shows: the light theme on a light wallpaper,
+ * whatever the setting or the clock says.
+ * @param {string} background the look's background
+ * @param {"light" | "dark"} theme the theme otherwise
+ * @returns {"light" | "dark"}
+ */
+export function themeOn(background, theme) {
+  return LIGHT_BACKGROUNDS.includes(background) ? "light" : theme;
+}
 
 /** Defaults of the start-page look. */
 export const LOOK_DEFAULTS = Object.freeze({

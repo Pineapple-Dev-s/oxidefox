@@ -1,0 +1,37 @@
+# Maintainer: Pineapple Devs <https://github.com/Pineapple-Dev-s>
+# The published release archive, unpacked in /opt/oxidefox. Update with your
+# AUR helper: the in-browser updater recognises /opt/oxidefox and stands down.
+pkgname=oxidefox-bin
+_tag=v0.11.0-preview.1
+pkgver=0.11.0preview.1
+pkgrel=1
+pkgdesc="Private, low-memory Gecko browser with uBlock Origin built in"
+arch=('x86_64')
+url="https://github.com/Pineapple-Dev-s/oxidefox"
+license=('MPL-2.0')
+depends=('gtk3' 'libxt' 'dbus-glib' 'alsa-lib' 'nss' 'hicolor-icon-theme')
+optdepends=('tor: .onion sites in private windows'
+            'ollama: local AI agents')
+provides=('oxidefox')
+conflicts=('oxidefox')
+options=('!strip' '!debug')
+_name="OxideFox-${_tag}-linux-x64"
+# The AUR repository holds this file with oxidefox.desktop and oxidefox.svg
+# (copies of packaging/linux/oxidefox.desktop and engine/branding/oxidefox.svg).
+source=("${url}/releases/download/${_tag}/${_name}.tar.gz"
+        "oxidefox.desktop"
+        "oxidefox.svg")
+sha256sums=('e116225f2a1d190cdf5b8d6241cc2ca72889e06b0017a9fb2d93da3abed1d8e5'
+            '4c3aac102b755abf82e21162c3819e5bca8b0bdd940bd2d10ec023439688bfa9'
+            '314a7bfa272f9462851c9a7778048a78abd75479f6345777cce82048450fa350')
+
+package() {
+  install -d "${pkgdir}/opt/oxidefox" "${pkgdir}/usr/bin"
+  cp -a "${srcdir}/${_name}/." "${pkgdir}/opt/oxidefox/"
+  ln -s /opt/oxidefox/oxidefox-cli "${pkgdir}/usr/bin/oxidefox"
+  ln -s /opt/oxidefox/OxideFox "${pkgdir}/usr/bin/oxidefox-browser"
+  install -Dm644 "${srcdir}/oxidefox.desktop" \
+    "${pkgdir}/usr/share/applications/io.github.Pineapple_Dev_s.OxideFox.desktop"
+  install -Dm644 "${srcdir}/oxidefox.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/io.github.Pineapple_Dev_s.OxideFox.svg"
+}

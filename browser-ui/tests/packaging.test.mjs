@@ -94,3 +94,30 @@ test("the engine watch flags a release whose Gecko is behind Mozilla's", async (
   assert.match(watch, /schedule:/);
   assert.match(watch, /node scripts\/engine-watch\.mjs/);
 });
+
+test("AUR and Flatpak use the same Linux archive, version and file checksums as each other", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (path) => createHash("sha256").update(readFileSync(new URL(`../../${path}`, import.meta.url))).digest("hex");
+  const version = JSON.parse(read("packaging/scoop/oxidefox.json")).version;
+  const pkgbuild = read("packaging/aur/PKGBUILD");
+  assert.match(pkgbuild, new RegExp(`^_tag=v${version.replace(/\./g, "\\.")}$`, "m"));
+  assert.match(pkgbuild, new RegExp(`^pkgver=${version.replace(/-/g, "").replace(/\./g, "\\.")}$`, "m"), "pkgver: the version without hyphens");
+  const sums = [...pkgbuild.matchAll(/'([0-9a-f]{64})'/g)].map((m) => m[1]);
+  assert.equal(sums.length, 3, "a real SHA-256 for each source, no SKIP");
+  assert.equal(sums[1], sha("packaging/linux/oxidefox.desktop"), "PKGBUILD: oxidefox.desktop checksum");
+  assert.equal(sums[2], sha("engine/branding/oxidefox.svg"), "PKGBUILD: oxidefox.svg checksum");
+  const flatpak = read("packaging/flatpak/io.github.Pineapple_Dev_s.OxideFox.yml");
+  const url = `https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v${version}/OxideFox-v${version}-linux-x64.tar.gz`;
+  assert.ok(flatpak.includes(`url: ${url}`), "Flatpak: the release archive");
+  assert.ok(flatpak.includes(`sha256: ${sums[0]}`), "Flatpak and AUR: the same archive checksum");
+  // The ids line up: desktop file, icon, AppStream id and launchable.
+  const id = "io.github.Pineapple_Dev_s.OxideFox";
+  assert.match(flatpak, new RegExp(`^id: ${id}$`, "m"));
+  assert.match(read("packaging/linux/oxidefox.desktop"), new RegExp(`^Icon=${id}$`, "m"));
+  const meta = read(`packaging/linux/${id}.metainfo.xml`);
+  assert.ok(meta.includes(`<id>${id}</id>`) && meta.includes(`<launchable type="desktop-id">${id}.desktop</launchable>`));
+  assert.ok(meta.includes(`<release version="${version}"`), "AppStream: the packaged version is listed");
+  // The in-browser updater stands down for these installs (update.rs).
+  const update = readFileSync(new URL("../../crates/oxidefox-cli/src/update.rs", import.meta.url), "utf8");
+  for (const marker of ['"/opt/oxidefox/"', '"/app/"', '"/scoop/apps/"', '"/chocolatey/lib/"', '"/winget/packages/"']) assert.ok(update.includes(marker), marker);
+});

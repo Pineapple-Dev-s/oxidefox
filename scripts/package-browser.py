@@ -67,7 +67,7 @@ ARCHIVE = "https://archive.mozilla.org/pub/firefox/releases"
 CANDIDATES = "https://archive.mozilla.org/pub/firefox/candidates"
 ARCHIVE_PLATFORM = {"windows-x64": "win64", "linux-x64": "linux-x86_64"}
 BRANDING = ROOT / "engine" / "branding"
-HUD_RUNTIME = ["manifest.json", "_locales", "background", "sidebar", "devtools", "pages", "icons", "src"]
+HUD_RUNTIME = ["manifest.json", "_locales", "background", "sidebar", "devtools", "pages", "icons", "src", "wallpapers"]
 BRAND = "OxideFox"
 
 # The CLI's name in the package. It must differ from "OxideFox" by more than

@@ -1794,6 +1794,13 @@ pub fn cmd_update(rest: &[String]) -> ExitCode {
     };
     let current = personalize::release_version();
     let data = launch::shared_dir(&launch::data_dir(&env_var));
+    let managed = env::current_exe()
+        .ok()
+        .and_then(|exe| update::managed_by(&exe, env_var("FLATPAK_ID").is_some()));
+    if let (Some(how), None) = (managed, flag(&flags, "--check")) {
+        eprintln!("oxidefox update: this copy is updated by {how}");
+        return ExitCode::FAILURE;
+    }
     if flag(&flags, "--previous").is_some() {
         let release = match update::previous_release(current) {
             Ok(Some(release)) => release,

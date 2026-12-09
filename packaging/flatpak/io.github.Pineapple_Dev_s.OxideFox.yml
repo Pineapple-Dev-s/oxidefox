@@ -1,0 +1,47 @@
+# Flatpak of the published release archive (the same build as the .tar.gz).
+#   flatpak-builder --user --install --force-clean build packaging/flatpak/io.github.Pineapple_Dev_s.OxideFox.yml
+# Updates come from Flatpak: the in-browser updater stands down when FLATPAK_ID
+# is set. Inside Flatpak, Gecko cannot create its own namespaces: its content
+# sandbox keeps seccomp-bpf and relies on Flatpak's for the rest, as Mozilla's
+# own Flatpak does.
+id: io.github.Pineapple_Dev_s.OxideFox
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+base: org.mozilla.firefox.BaseApp
+base-version: "24.08"
+command: oxidefox-browser
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.FileManager1
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --env=MOZ_ENABLE_WAYLAND=1
+modules:
+  - name: oxidefox
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/oxidefox /app/bin
+      - cp -a release/. /app/lib/oxidefox/
+      - ln -s /app/lib/oxidefox/OxideFox /app/bin/oxidefox-browser
+      - ln -s /app/lib/oxidefox/oxidefox-cli /app/bin/oxidefox
+      - install -Dm644 linux/oxidefox.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 linux/${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - install -Dm644 oxidefox.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+    sources:
+      - type: archive
+        url: https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.11.0-preview.1/OxideFox-v0.11.0-preview.1-linux-x64.tar.gz
+        sha256: e116225f2a1d190cdf5b8d6241cc2ca72889e06b0017a9fb2d93da3abed1d8e5
+        dest: release
+        only-arches: [x86_64]
+      - type: dir
+        path: ../linux
+        dest: linux
+      - type: file
+        path: ../../engine/branding/oxidefox.svg

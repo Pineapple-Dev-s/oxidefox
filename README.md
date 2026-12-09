@@ -16,7 +16,8 @@
   <a href="docs/USAGE.md">Full reference</a> ·
   <a href="https://pineapple-dev-s.github.io/oxidefox/">Live workbench</a> ·
   <a href="docs/KNOWN_ISSUES.md">Known issues</a> ·
-  <a href="docs/COMPARISON.md">Compared with other browsers</a>
+  <a href="docs/COMPARISON.md">Compared with other browsers</a> ·
+  <a href="browser-ui/wallpapers/">Wallpapers</a>
 </p>
 
 </div>
@@ -111,6 +112,10 @@ scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/pa
 winget install --manifest packaging\winget
 oxidefox-cli install --desktop      # copy to %LOCALAPPDATA%\Programs, no admin rights
 ```
+
+On Linux, `packaging/aur/PKGBUILD` (Arch, `makepkg -si`) and
+`packaging/flatpak/` (`flatpak-builder --user --install`) build packages
+from the release archive; CI builds and starts both on every change.
 
 An empty `portable.txt` next to `OxideFox.exe` keeps everything in a `data`
 folder beside it (USB stick). Administrators: [ENTERPRISE.md](docs/ENTERPRISE.md)

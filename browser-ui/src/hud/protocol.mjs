@@ -151,6 +151,7 @@ export const PLAN = Object.freeze({
   "screenshot-full": { where: WHERE.BACKGROUND, slot: "m11" },
   "remind-tomorrow": { where: WHERE.BACKGROUND, slot: "m11" },
   "watch-page": { where: WHERE.BACKGROUND, slot: "m11" },
+  "verify-download": { where: WHERE.BACKGROUND, slot: "m11" },
   // A local search result picked in the command bar (not listed itself).
   "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },

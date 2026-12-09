@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { parseBench, memoryVerdict, MEMORY_BUDGET } from "../../scripts/memory-gate.mjs";
+import { parseBench, memoryVerdict, MEMORY_BUDGET, slowestStartup, STARTUP_BUDGET_S } from "../../scripts/memory-gate.mjs";
 
 const LOG = `browser-e2e: memory-bench saver+ublock start-up: HUD connected after 3.1 s, idle {"processes":7,"pssMb":420,"rssMb":900}
 browser-e2e: memory-bench saver+ublock 6 sites {"processes":12,"pssMb":1281,"rssMb":2400}
@@ -26,4 +26,23 @@ test("over budget fails, not measured is only reported", () => {
     const margin = mb / measured[label];
     assert.ok(margin >= 1.25 && margin <= 1.35, `${label}: ${margin.toFixed(2)}`);
   }
+});
+
+test("start-up: the slowest launch is budgeted, and the real gate fails past it", async () => {
+  const { execFileSync, spawnSync } = await import("node:child_process");
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  assert.equal(slowestStartup(LOG), 3.1);
+  assert.equal(slowestStartup(`${LOG}\nbrowser-e2e: memory-bench saver start-up: HUD connected after 4.25 s, idle {}`), 4.25);
+  assert.equal(slowestStartup("nothing"), null);
+  assert.equal(STARTUP_BUDGET_S, 10, "five times the 2 s CI measured in December 2026");
+  const dir = mkdtempSync(join(tmpdir(), "gate-"));
+  const fine = "browser-e2e: memory-bench saver+ublock start-up: HUD connected after 2.0 s, idle {}\n";
+  writeFileSync(join(dir, "ok.log"), fine);
+  assert.match(execFileSync(process.execPath, ["scripts/memory-gate.mjs", join(dir, "ok.log")], { encoding: "utf8" }), /\| start-up \(HUD ready\), slowest launch \| 2 s \| 10 s \| ✓ \|/);
+  writeFileSync(join(dir, "slow.log"), fine.replace("2.0 s", "14.5 s"));
+  const slow = spawnSync(process.execPath, ["scripts/memory-gate.mjs", join(dir, "slow.log")], { encoding: "utf8" });
+  assert.equal(slow.status, 1);
+  assert.match(slow.stdout, /::error title=Start-up budget::the HUD was ready after 14.5 s, budget 10 s/);
 });

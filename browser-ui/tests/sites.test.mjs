@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOP_SITES, SITE_PROBE, siteVerdict, parseSiteLog, siteGate, UBLOCK_ONLY_BUDGET } from "../../scripts/sites.mjs";
+import { TOP_SITES, SITE_PROBE, siteVerdict, parseSiteLog, siteGate, UBLOCK_ONLY_BUDGET, CONSENT_SELECTORS } from "../../scripts/sites.mjs";
 
 const page = (over = {}) => ({ uri: "https://example.com/", title: "Example", ready: "complete", text: 900, head: "Welcome to the example", media: 6, elements: 400, ...over });
 
@@ -53,4 +53,21 @@ test("the gate: broken share per run, and sites only uBlock breaks", () => {
   assert.match(gate.lines[0], /^FAIL sites: 7 ok, 0 blank, 3 error, 10 bot walls \(30% broken/);
 
   assert.equal(siteGate(parseSiteLog("")).ok, false, "no lines means the check did not run");
+});
+
+test("cookie banners are counted without and with uBlock, as information only", () => {
+  assert.ok(SITE_PROBE.includes("#onetrust-banner-sdk"), "the probe carries the consent managers");
+  assert.ok(CONSENT_SELECTORS.every(([name, selector]) => /^[a-z-]+$/.test(name) && selector.length > 2));
+  const line = (label, url, probe) => `browser-e2e: site-check ${label} ${url} ${JSON.stringify({ probe })}`;
+  const log = [
+    line("sites", "https://www.lemonde.fr/", page({ consent: "didomi" })),
+    line("sites", "https://www.bbc.com/", page({ consent: "sourcepoint" })),
+    line("sites", "https://quiet.example/", page({ consent: null })),
+    line("sites+ublock", "https://www.lemonde.fr/", page({ consent: null })),
+    line("sites+ublock", "https://www.bbc.com/", page({ consent: "text" })),
+    line("sites+ublock", "https://quiet.example/", page()),
+  ].join("\n");
+  const gate = siteGate(parseSiteLog(log));
+  assert.equal(gate.ok, true, "banners never fail the check");
+  assert.ok(gate.lines.includes("info cookie banners on screen: 2 without uBlock, 1 with it (1 removed by uBlock; still shown: bbc.com; runners outside the EU see fewer)"), gate.lines.join("\n"));
 });

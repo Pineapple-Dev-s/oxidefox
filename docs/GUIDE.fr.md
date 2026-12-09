@@ -40,8 +40,13 @@ winget install --manifest packaging\winget     # depuis une copie du dépôt, en
 choco pack packaging\choco\oxidefox.nuspec; choco install oxidefox --source .
 ```
 
+Sous Linux, `packaging/aur/PKGBUILD` (Arch : `makepkg -si`) et
+`packaging/flatpak/` (`flatpak-builder --user --install`) construisent un
+paquet à partir de l'archive publiée ; la CI construit et démarre les deux.
+
 Mettez ensuite à jour par le gestionnaire (`scoop update oxidefox`…) ; vos
-profils restent dans `%LOCALAPPDATA%\OxideFox`.
+profils restent dans `%LOCALAPPDATA%\OxideFox` (`~/.local/share/oxidefox`
+sous Linux).
 
 La page d'accueil vous fait choisir le thème, la couleur d'accent, le moteur
 de recherche, et propose de faire d'OxideFox le navigateur par défaut et de

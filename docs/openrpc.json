@@ -473,6 +473,29 @@
       }
     },
     {
+      "name": "browser.download.hash",
+      "summary": "{sha256, bytes}: the SHA-256 of a downloaded file, read in full by the launcher",
+      "description": "{sha256, bytes}: the SHA-256 of a downloaded file, read in full by the launcher (an extension cannot read files). Only an absolute path to a regular file; anything else is an invalid params error. The HUD's *Verify the Last Download* compares it with the hashes shown on the download page",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{path}",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
       "name": "browser.extensions.info",
       "summary": "{extensions: [{id, listed, lastUpdated, version}]} from addons.mozilla.org",
       "description": "{extensions: [{id, listed, lastUpdated, version}]} from addons.mozilla.org; listed: false for an extension AMO does not know",
@@ -604,6 +627,21 @@
           }
         }
       ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
+      "name": "browser.power.get",
+      "summary": "{known, onBattery, percent, saver}: whether the computer runs on battery",
+      "description": "{known, onBattery, percent, saver}: whether the computer runs on battery (percent is null without a battery; saver is Windows' Battery saver). Windows: GetSystemPowerStatus; Linux: /sys/class/power_supply; elsewhere known: false. The HUD's battery mode asks it every 2 minutes",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [],
       "result": {
         "name": "result",
         "schema": {}

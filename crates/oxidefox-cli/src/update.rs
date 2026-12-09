@@ -1145,8 +1145,87 @@ pub fn cleanup(install_dir: &Path) {
     }
 }
 
+/// The package manager that installed OxideFox at `exe`, with the command
+/// that updates it, or `None` for a release unpacked by the user. A managed
+/// copy must not update itself: the in-browser updater would write into the
+/// manager's folder (Scoop, winget, Chocolatey) or cannot write at all
+/// (`/opt` belongs to root, a Flatpak's `/app` is read-only).
+/// `flatpak` is whether `FLATPAK_ID` is set.
+pub fn managed_by(exe: &Path, flatpak: bool) -> Option<&'static str> {
+    if flatpak {
+        return Some("Flatpak: run `flatpak update`");
+    }
+    let path = exe
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    let managers: [(&str, &str); 6] = [
+        ("/scoop/apps/", "Scoop: run `scoop update oxidefox`"),
+        (
+            "/chocolatey/lib/",
+            "Chocolatey: run `choco upgrade oxidefox`",
+        ),
+        (
+            "/winget/packages/",
+            "winget: run `winget upgrade PineappleDevs.OxideFox`",
+        ),
+        (
+            "/opt/oxidefox/",
+            "your Linux package manager (AUR: `oxidefox-bin`)",
+        ),
+        ("/usr/lib/oxidefox/", "your Linux package manager"),
+        ("/app/", "Flatpak: run `flatpak update`"),
+    ];
+    managers
+        .iter()
+        .find(|(marker, _)| {
+            path.contains(marker) && (*marker != "/app/" || path.starts_with("/app/"))
+        })
+        .map(|(_, how)| *how)
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_copy_installed_by_a_package_manager_is_left_to_it() {
+        let scoop = Path::new(r"C:\Users\me\scoop\apps\oxidefox\current\OxideFox.exe");
+        assert_eq!(
+            managed_by(scoop, false),
+            Some("Scoop: run `scoop update oxidefox`")
+        );
+        let winget = Path::new(
+            r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\PineappleDevs.OxideFox_x\OxideFox.exe",
+        );
+        assert!(managed_by(winget, false).unwrap().starts_with("winget"));
+        let choco = Path::new(r"C:\ProgramData\chocolatey\lib\oxidefox\tools\OxideFox.exe");
+        assert!(managed_by(choco, false).unwrap().starts_with("Chocolatey"));
+        assert!(managed_by(Path::new("/opt/oxidefox/OxideFox"), false)
+            .unwrap()
+            .contains("AUR"));
+        assert!(managed_by(Path::new("/app/lib/oxidefox/OxideFox"), false)
+            .unwrap()
+            .starts_with("Flatpak"));
+        assert!(
+            managed_by(Path::new("/home/me/Downloads/OxideFox/OxideFox"), true)
+                .unwrap()
+                .starts_with("Flatpak")
+        );
+        // Unpacked by the user: it updates itself.
+        assert_eq!(
+            managed_by(Path::new(r"D:\Apps\OxideFox\OxideFox.exe"), false),
+            None
+        );
+        assert_eq!(
+            managed_by(Path::new("/home/me/apps/OxideFox/OxideFox"), false),
+            None
+        );
+        assert_eq!(
+            managed_by(Path::new("/home/me/app/OxideFox"), false),
+            None,
+            "a folder named app is not Flatpak"
+        );
+    }
     use super::*;
 
     #[test]

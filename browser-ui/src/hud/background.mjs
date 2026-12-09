@@ -18,6 +18,7 @@ import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, i
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
+import { BATTERY_KEY, POWER_CHECK_MS, batteryMode, batteryPlan } from "./power-model.mjs";
 import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
@@ -26,6 +27,7 @@ import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } fr
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
+import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -556,6 +558,30 @@ export function createBackground(browser, deps = {}) {
         const [report] = (await browser.tabs.executeScript(tab.id, { code: FINGERPRINT_PROBE }).catch(() => [null])) ?? [null];
         const verdict = fingerprintVerdict(report, browser.i18n?.getUILanguage?.() ?? "en");
         return report ? ok({ command: id, report, hint: verdict.line }) : fail(verdict.line);
+      }
+      case "verify-download": {
+        const recent = (await browser.downloads.search({ state: "complete", orderBy: ["-endTime"], limit: 10 }).catch(() => [])) ?? [];
+        const item = latestFinished(recent);
+        if (!item) return fail("No finished download to check.");
+        const answer = await daemon.call("browser.download.hash", { path: item.filename }).catch(() => null);
+        const sha256 = answer?.result?.sha256;
+        if (!sha256) return fail("The launcher could not read the file: start OxideFox with its launcher to check downloads.");
+        // The page the file came from when it is still open, else this tab:
+        // what the user selected there, or its whole text.
+        const open = (await browser.tabs.query({}).catch(() => [])) ?? [];
+        const source = open.find((t) => item.referrer && t.url === item.referrer) ?? tab;
+        let text = "";
+        if (source && isScriptableUrl(source.url)) {
+          const [found] = (await browser.tabs.executeScript(source.id, { code: "String(getSelection()) || document.body.innerText.slice(0, 2000000)" }).catch(() => [""])) ?? [""];
+          text = String(found ?? "");
+        }
+        const file = baseName(item.filename);
+        const verdict = downloadVerdict(sha256, text, file, browser.i18n?.getUILanguage?.() ?? "en");
+        if (verdict.state === "other" || verdict.state === "absent") {
+          await Promise.resolve((deps.clipboard ?? globalThis.navigator?.clipboard)?.writeText?.(sha256)).catch(() => {});
+        }
+        const fields = { command: id, file, sha256, bytes: answer.result.bytes ?? null, state: verdict.state };
+        return verdict.state === "mismatch" ? fail(verdict.line, fields) : ok({ ...fields, hint: verdict.line });
       }
       case "page-note": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to leave a note on it.");
@@ -1122,6 +1148,50 @@ export function createBackground(browser, deps = {}) {
   let sleepAfter = 0;
   let sleepExceptions = [];
   let awakeBudget = 0;
+  /** Battery mode: the setting, and what it asks for right now. */
+  let batterySetting = "off";
+  let lastPower = null;
+  let sleepTimer = null;
+  /** What battery mode asks for right now (follows `tab_sleep` live). */
+  const batteryNow = () => batteryPlan(lastPower, batterySetting, sleepAfter);
+
+  /**
+   * Ask the launcher whether the computer runs on battery and apply battery
+   * mode (nothing changes when it is off or the state is unknown).
+   * @returns {Promise<{ sleepMinutes: number, pauseWatches: boolean, saving: boolean }>}
+   */
+  async function checkPower() {
+    lastPower = batterySetting === "on" ? ((await daemon.call("browser.power.get").catch(() => null))?.result ?? null) : null;
+    ensureSleepTimer();
+    return batteryNow();
+  }
+
+  /** The tab-sleep check runs while anything may put a tab to sleep. */
+  function ensureSleepTimer() {
+    const timers = deps.timers ?? globalThis;
+    const needed = Boolean(sleepAfter || awakeBudget || batteryNow().sleepMinutes);
+    if (needed && !sleepTimer) sleepTimer = timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS) ?? true;
+  }
+
+  /**
+   * Load the battery-mode setting, follow its changes and check the power
+   * state every two minutes while it is on.
+   * @returns {Promise<"off" | "on">}
+   */
+  async function loadBatteryMode() {
+    const got = await browser.storage?.local?.get?.(BATTERY_KEY)?.catch?.(() => ({}));
+    batterySetting = batteryMode(got?.[BATTERY_KEY]);
+    browser.storage?.onChanged?.addListener?.((changes, area) => {
+      if (area !== "local" || !changes?.[BATTERY_KEY]) return;
+      batterySetting = batteryMode(changes[BATTERY_KEY].newValue);
+      checkPower().catch(() => null);
+    });
+    await checkPower().catch(() => null);
+    (deps.timers ?? globalThis).setInterval?.(() => {
+      if (batterySetting === "on") checkPower().catch(() => null);
+    }, POWER_CHECK_MS);
+    return batterySetting;
+  }
   /**
    * Put to sleep the tabs unused for the `tab_sleep` delay and, past the
    * `awake_tabs` budget, the least recently used ones; never a tab holding
@@ -1129,10 +1199,11 @@ export function createBackground(browser, deps = {}) {
    * @returns {Promise<number[]>} the tabs discarded
    */
   async function sleepTabs() {
-    if ((!sleepAfter && !awakeBudget) || !browser.tabs?.discard) return [];
+    const minutes = batteryNow().sleepMinutes;
+    if ((!minutes && !awakeBudget) || !browser.tabs?.discard) return [];
     const now = (deps.now ?? Date.now)();
     const tabs = await browser.tabs.query(awakeBudget ? { discarded: false } : { discarded: false, active: false }).catch(() => []);
-    const timed = sleepAfter ? sleepCandidates(tabs, { now, minutes: sleepAfter, exceptions: sleepExceptions }) : [];
+    const timed = minutes ? sleepCandidates(tabs, { now, minutes, exceptions: sleepExceptions }) : [];
     return sleepNow([...new Set([...timed, ...overBudget(tabs, { limit: awakeBudget, exceptions: sleepExceptions })])]);
   }
 
@@ -1451,6 +1522,28 @@ export function createBackground(browser, deps = {}) {
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
+    // A download cut by the network resumes by itself, a few times, later
+    // each time (download-model.mjs); one resume waits at a time.
+    const resumeAttempts = new Map();
+    const resumeWaiting = new Set();
+    browser.downloads?.onChanged?.addListener((delta) => {
+      if (delta?.state?.current === "complete") resumeAttempts.delete(delta.id);
+      if (delta?.state?.current !== "interrupted" || resumeWaiting.has(delta.id)) return;
+      browser.downloads
+        .search({ id: delta.id })
+        .then(([item]) => {
+          const attempts = resumeAttempts.get(delta.id) ?? 0;
+          const wait = resumeDelay(item, attempts);
+          if (wait === null || resumeWaiting.has(delta.id)) return;
+          resumeAttempts.set(delta.id, attempts + 1);
+          resumeWaiting.add(delta.id);
+          (deps.timers ?? globalThis).setTimeout(() => {
+            resumeWaiting.delete(delta.id);
+            browser.downloads.resume(delta.id).catch(() => {});
+          }, wait);
+        })
+        .catch(() => {});
+    });
     // A download that finishes while OxideFox is in the background gets a
     // system notification; clicking it shows the file in its folder.
     browser.downloads?.onChanged?.addListener((delta) => {
@@ -1539,7 +1632,8 @@ export function createBackground(browser, deps = {}) {
     sleepAfter = sleepMinutes(memory.tabSleepMinutes);
     sleepExceptions = memory.sleepExceptions ?? [];
     awakeBudget = memory.awakeTabs ?? 0;
-    if (sleepAfter || awakeBudget) timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS);
+    ensureSleepTimer();
+    await loadBatteryMode().catch(() => "off");
     // The budget is checked as soon as a tab is opened, not a minute later.
     if (awakeBudget) browser.tabs?.onCreated?.addListener?.(() => timers.setTimeout?.(() => sleepTabs().catch(() => []), 2000));
     const site = await siteSettings();
@@ -1611,6 +1705,8 @@ export function createBackground(browser, deps = {}) {
    * @returns {Promise<string[]>} the addresses that changed
    */
   async function checkWatches() {
+    // Battery mode on battery: the watches wait for the mains.
+    if (batteryNow().pauseWatches) return [];
     const list = (await browser.storage.local.get(KEYS.watches))?.[KEYS.watches] ?? [];
     const now = (deps.now ?? Date.now)();
     const changed = [];
@@ -1791,7 +1887,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
 }
 
 // Auto-start inside the extension's background page only.

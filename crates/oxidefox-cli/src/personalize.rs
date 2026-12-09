@@ -218,6 +218,10 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             // `prefers-reduced-motion` skip their animations (less work for
             // every frame; sites can read this one setting).
             ("ui.prefersReducedMotion", Pref::Int(1)),
+            // Animated images (GIF, APNG, animated WebP) play once and stop
+            // on their last frame, instead of being decoded again in a loop
+            // for as long as the page is open.
+            ("image.animation_mode", Pref::Str("once".into())),
         ]);
     }
     out
@@ -2000,6 +2004,10 @@ mod tests {
         );
         assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
         assert_eq!(
+            pref(&extreme, "image.animation_mode"),
+            Some(&Pref::Str("once".into()))
+        );
+        assert_eq!(
             pref(&extreme, "dom.timeout.throttling_delay"),
             Some(&Pref::Int(10_000))
         );
@@ -2339,6 +2347,10 @@ mod tests {
             Some(&Pref::Int(0))
         );
         assert!(pref(&p, "accessibility.force_disabled").is_none());
+        assert!(
+            pref(&p, "image.animation_mode").is_none(),
+            "saver keeps animated images looping"
+        );
         c.memory = "extreme".into();
         assert_eq!(
             pref(&prefs(&c), "accessibility.force_disabled"),

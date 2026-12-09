@@ -47,7 +47,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **No broken sites, checked weekly:** sixty popular sites (worldwide and
   French) are loaded in the real browser with and without uBlock Origin;
   the run fails when too many show an error or a blank page, or when
-  uBlock alone breaks more than two (`scripts/sites.mjs`).
+  uBlock alone breaks more than two (`scripts/sites.mjs`). The first run:
+  58 of 62 loaded, and uBlock broke none. The same run counts the cookie
+  banners left on screen with and without uBlock (for information: the
+  runners are not in the EU, where most banners show).
 - **Windows contrast themes:** the selected search tab, lens, swatch,
   welcome choice and command-bar entry were marked only with shadows and
   accent colours, which contrast themes remove; they now get an outline in
@@ -65,6 +68,25 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   secrets taken out, ready to paste in the bug report (the form asks for
   it). Nothing is sent; Firefox's crash reporter stays off (it costs a
   process).
+- **Ultra-light: animated images play once** (`image.animation_mode`):
+  a GIF stops on its last frame instead of being decoded again in a loop.
+- **Battery mode** (Settings, off by default): while the PC runs on battery
+  or with Windows' Battery saver on, background tabs unused for 15 minutes
+  go to sleep (never one with unsent text) and watched pages wait for the
+  mains. The launcher reads the power state (`browser.power.get`).
+- **Three OxideFox wallpapers** (Oxide, Bloom, Dunes) on the start page
+  (Customize) and for the desktop, in `browser-ui/wallpapers/` (1920×1080,
+  under 170 KB each); the panel shows small pictures, so the full images
+  load only when chosen. On Dunes, the light one, the page turns light.
+- **Downloads:** a download cut by the network resumes by itself (three
+  tries); *Verify the Last Download* checks the file's SHA-256 against the
+  one published on its page.
+- **AUR and Flatpak:** `packaging/aur/PKGBUILD` and a Flatpak manifest
+  package the Linux release; CI builds and starts both. `oxidefox update`
+  and the in-browser updater now leave a copy installed by Scoop, winget,
+  Chocolatey, the AUR or Flatpak to its package manager.
+- **Start-up budgeted:** CI measures the start to the quarter second and
+  fails a commit whose slowest launch takes over 10 s (2 s today).
 - **Mutation testing:** `scripts/mutate.mjs` (no dependency) flips each
   operator of a module in turn and reruns its tests; CI requires every
   mutant of the lookalike guard, the bank containers and the page notes to

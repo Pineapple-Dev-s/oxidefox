@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Files and folders of browser-ui/ that the extension needs at runtime. */
-export const HUD_RUNTIME = ["manifest.json", "_locales", "background", "sidebar", "devtools", "pages", "icons", "src"];
+export const HUD_RUNTIME = ["manifest.json", "_locales", "background", "sidebar", "devtools", "pages", "icons", "src", "wallpapers"];
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {

@@ -748,7 +748,7 @@ const done = arguments[arguments.length - 1];
     }
   };
   const out = { prefs: {} };
-  for (const name of ["taskbar.grouping.useprofile", "signon.management.page.breach-alerts.enabled", "signon.management.page.vulnerable-passwords.enabled", "browser.urlbar.quickactions.enabled", "privacy.fingerprintingProtection.overrides", "media.hardwaremediakeys.enabled", "widget.windows.mica", "identity.fxaccounts.enabled", "security.sandbox.content.level", "network.http.http3.enable", "security.tls.enable_kyber", "network.dns.echconfig.enabled", "oxidefox.https_exceptions", "oxidefox.autoconfig"]) out.prefs[name] = read(name);
+  for (const name of ["taskbar.grouping.useprofile", "signon.management.page.breach-alerts.enabled", "signon.management.page.vulnerable-passwords.enabled", "browser.urlbar.quickactions.enabled", "privacy.fingerprintingProtection.overrides", "media.hardwaremediakeys.enabled", "widget.windows.mica", "identity.fxaccounts.enabled", "security.sandbox.content.level", "network.http.http3.enable", "security.tls.enable_kyber", "network.dns.echconfig.enabled", "oxidefox.https_exceptions", "oxidefox.autoconfig", "browser.tabs.hoverPreview.enabled", "browser.tabs.hoverPreview.showThumbnails", "sidebar.verticalTabs"]) out.prefs[name] = read(name);
   const perms = Services.perms;
   const principal = (url) => Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(url), {});
   out.httpsException = perms.testPermissionFromPrincipal(principal("http://${E2E_HTTP_HOST}"), "https-only-load-insecure");
@@ -1019,6 +1019,9 @@ async function runEngineChecks(port, daemon, pid) {
     await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const facts = await chrome(ENGINE_FACTS, true);
     console.log(`browser-e2e: engine facts ${JSON.stringify(facts)}`);
+    // Tab previews on hover (vertical tabs included): Gecko's own panel,
+    // with a thumbnail except at Ultra-light.
+    if (facts?.prefs && facts.prefs["browser.tabs.hoverPreview.enabled"] !== true) failures.push(`tab previews on hover are off (${JSON.stringify(facts.prefs["browser.tabs.hoverPreview.enabled"])})`);
     // The bundled language packs: French must be available to the whole
     // browser, DevTools included (their strings ship in the language pack).
     const l10n = await chrome(`

@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Tab previews on hover** (vertical tabs too) are written into the profile
+  instead of relying on Mozilla's default: title, address and a thumbnail
+  (no thumbnail in Ultra-light). Checked in the real browser by CI.
 - **Engine updates as pull requests:** when Mozilla ships a newer Firefox,
   the daily engine watch opens a pull request raising the engine floor
   (`packaging/engine-floor.txt`, the oldest Gecko a release may ship; the

@@ -74,7 +74,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `https_only` · `doh` | HTTPS-Only mode · `off`, `cloudflare`, `quad9` (blocks known malware domains), `mullvad`, `nextdns`, a URL | `true` · `quad9` |
 | `clear_on_exit` · `keep_cookies` | `none`, `cookies`, `history`, `all` · hosts whose cookies survive it, to stay signed in (`google.com, accounts.google.com`) | `none` · `""` |
 | `safe_browsing` · `notifications` · `full_urls` | warnings for dangerous sites and downloads (local lists) · `ask`, `block` · show `https://` and `www.` | `true` · `ask` · `false` |
-| `adblock` · `drm` · `passwords` · `restore_session` · `vertical_tabs` | `true` / `false` | uBlock Origin on, DRM off, the rest on |
+| `adblock` · `drm` · `passwords` · `restore_session` · `vertical_tabs` | `true` / `false` (hovering a tab, vertical or not, shows Gecko's preview with a thumbnail; no thumbnail at `extreme`) | uBlock Origin on, DRM off, the rest on |
 | `blocker` | uBlock Origin lists: `standard` (its defaults) or `max` (adds AdGuard base, URL tracking, LAN intrusion, phishing, cookie notices, social widgets, annoyances and the regional list; re-applied at each start) | `max` |
 | `density` · `bookmarks_bar` | `normal`, `compact`, `touch` · `always`, `newtab`, `never` | `normal` · `newtab` |
 | `font_size` · `smooth_scrolling` | page text size 10–32 px · `true` / `false` | `16` · `true` |

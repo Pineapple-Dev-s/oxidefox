@@ -223,6 +223,8 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             // for as long as the page is open.
             ("image.animation_mode", Pref::Str("once".into())),
         ]);
+    } else {
+        out.push(("browser.tabs.hoverPreview.showThumbnails", Pref::Bool(true)));
     }
     out
 }
@@ -1136,6 +1138,11 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     // Tabs, toolbars, reading comfort.
     out.push(("sidebar.revamp", Pref::Bool(true)));
     out.push(("sidebar.verticalTabs", Pref::Bool(config.vertical_tabs)));
+    // Hovering a tab (vertical ones too) shows Gecko's preview: title,
+    // address and, except at Ultra-light (memory_prefs), a thumbnail drawn
+    // only then. Written here so it never depends on Mozilla's default.
+    out.push(("browser.tabs.hoverPreview.enabled", Pref::Bool(true)));
+    out.push(("browser.tabs.groups.hoverPreview.enabled", Pref::Bool(true)));
     let density = match config.density.as_str() {
         "compact" => 1,
         "touch" => 2,
@@ -2008,6 +2015,18 @@ mod tests {
             Some(&Pref::Str("once".into()))
         );
         assert_eq!(
+            pref(&extreme, "browser.tabs.hoverPreview.showThumbnails"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(
+            extreme
+                .iter()
+                .filter(|(k, _)| *k == "browser.tabs.hoverPreview.showThumbnails")
+                .count(),
+            1,
+            "one value, no contradiction"
+        );
+        assert_eq!(
             pref(&extreme, "dom.timeout.throttling_delay"),
             Some(&Pref::Int(10_000))
         );
@@ -2350,6 +2369,15 @@ mod tests {
         assert!(
             pref(&p, "image.animation_mode").is_none(),
             "saver keeps animated images looping"
+        );
+        // Tab previews on hover: on everywhere, thumbnails except Ultra-light.
+        assert_eq!(
+            pref(&p, "browser.tabs.hoverPreview.enabled"),
+            Some(&Pref::Bool(true))
+        );
+        assert_eq!(
+            pref(&p, "browser.tabs.hoverPreview.showThumbnails"),
+            Some(&Pref::Bool(true))
         );
         c.memory = "extreme".into();
         assert_eq!(

@@ -53,6 +53,16 @@
 //! the user copied since is never touched). The delay is the pref
 //! `oxidefox.clipboard.clear_secs` (0 turns the guard off); the default-branch
 //! pref `oxidefox.clipboard.clears` counts the clears (never saved).
+//!
+//! **Tab memory** ([`TAB_MEMORY`]). Hovering a tab opens Gecko's preview
+//! (title, address, thumbnail); the script adds a line with the memory of
+//! the tab's processes, read with `ChromeUtils.requestProcInfo()` only while
+//! the preview opens (at most once every 2 s), and how many other tabs share
+//! those processes (sites from the same domain do). A sleeping tab reads
+//! "uses no memory". `oxidefox.tab_memory` (default `true`) turns it off;
+//! the default-branch pref `oxidefox.tab_memory.shown` counts the lines
+//! shown (never saved). Freeing one tab is Firefox's own *Unload Tab* in the
+//! tab's context menu.
 
 use std::fs;
 use std::io;
@@ -140,6 +150,74 @@ export class OxideFoxClipboardGuardParent extends JSWindowActorParent {
 }
 "#;
 
+/// The tab-memory line of the tab preview (part of [`cfg_file`]; plain
+/// JavaScript, no braces to escape).
+pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, read only while it opens.
+  defaults.setBoolPref("oxidefox.tab_memory", true);
+  defaults.setIntPref("oxidefox.tab_memory.shown", 0);
+  onWindow.push((win) => {
+    const doc = win.document;
+    const panel = doc.getElementById("tab-preview-panel");
+    const box = panel && panel.querySelector(".tab-preview-text-container");
+    const browser = win.gBrowser;
+    if (!box || typeof browser?.getTabPids !== "function" || typeof ChromeUtils.requestProcInfo !== "function") return;
+    const line = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    line.className = "tab-preview-pid oxidefox-tab-memory";
+    box.append(line);
+    const french = () => String(win.Services.locale.appLocaleAsBCP47).startsWith("fr");
+    // The tab under the mouse (the preview follows it); without a mouse
+    // (tests), the tab the panel is anchored to.
+    let hovered = null;
+    browser.tabContainer.addEventListener("mouseover", (event) => {
+      const tab = event.target?.closest?.("tab");
+      if (tab) hovered = tab;
+    });
+    browser.tabContainer.addEventListener("mouseout", (event) => {
+      if (!browser.tabContainer.contains(event.relatedTarget)) hovered = null;
+    });
+    const allTabs = () => {
+      const tabs = [];
+      const list = win.Services.wm.getEnumerator("navigator:browser");
+      while (list.hasMoreElements()) tabs.push(...(list.getNext().gBrowser?.tabs ?? []));
+      return tabs;
+    };
+    let cache = { at: 0, info: null };
+    let serial = 0;
+    const show = async () => {
+      const mine = ++serial;
+      line.textContent = "";
+      if (!user.getBoolPref("oxidefox.tab_memory", true)) return;
+      const anchored = panel.anchorNode?.closest?.("tab");
+      const tab = hovered?.isConnected ? hovered : anchored;
+      if (!tab) return;
+      const fr = french();
+      let text = "";
+      if (!tab.linkedPanel) {
+        text = fr ? "Endormi : ne prend pas de mémoire" : "Asleep: uses no memory";
+      } else {
+        const pids = browser.getTabPids(tab);
+        if (!pids.length) return;
+        if (!cache.info || Date.now() - cache.at > 2000) cache = { at: Date.now(), info: await ChromeUtils.requestProcInfo() };
+        if (mine !== serial) return;
+        const sizes = new Map(cache.info.children.map((child) => [child.pid, child.memory]));
+        const bytes = pids.reduce((sum, pid) => sum + (sizes.get(pid) || 0), 0);
+        if (!bytes) return;
+        const mb = new win.Intl.NumberFormat(fr ? "fr" : "en").format(Math.max(1, Math.round(bytes / 1048576)));
+        const others = allTabs().filter((t) => t !== tab && t.linkedPanel && browser.getTabPids(t).some((pid) => pids.includes(pid))).length;
+        text = fr ? "Mémoire : " + mb + " Mo" : "Memory: " + mb + " MB";
+        if (others) text += fr ? " · processus partagé avec " + others + (others > 1 ? " autres onglets" : " autre onglet") : " · process shared with " + others + (others > 1 ? " other tabs" : " other tab");
+      }
+      line.textContent = text;
+      defaults.setIntPref("oxidefox.tab_memory.shown", defaults.getIntPref("oxidefox.tab_memory.shown", 0) + 1);
+    };
+    const run = () => show().catch((error) => Components.utils.reportError("OxideFox tab memory: " + error));
+    panel.addEventListener("popupshown", run);
+    // Another tab hovered while the preview is open: Gecko rewrites the title.
+    const title = panel.querySelector(".tab-preview-title");
+    if (title) new win.MutationObserver(() => panel.state === "open" && run()).observe(title, { childList: true, characterData: true, subtree: true });
+  });
+"#;
+
 /// The per-profile settings file the script reads, in the profile folder.
 pub const SETTINGS_FILE: &str = "oxidefox-autoconfig.json";
 
@@ -178,6 +256,7 @@ pub fn cfg_file() -> String {
 // HTTPS-Only exceptions: the sites the user listed in https_exceptions, and no other.
 // Clipboard guard: a login detail copied from about:logins leaves the clipboard after
 // {CLIPBOARD_SECS} s (oxidefox.clipboard.clear_secs) if the clipboard still holds it.
+// Tab memory: a line in the tab preview with the memory of the tab's processes (oxidefox.tab_memory).
 // Delete nothing here: the launcher rewrites it.
 try {{
   const Cc = Components.classes;
@@ -359,7 +438,7 @@ try {{
       }}
     }},
   }};
-  observers.addObserver(windowStarted, "browser-delayed-startup-finished");
+{TAB_MEMORY}  observers.addObserver(windowStarted, "browser-delayed-startup-finished");
   keep.windowStarted = windowStarted;
   const wanted = (settings.httpsExceptions || []).filter((h) => /^[a-z0-9.-]+$/.test(h));
   const previous = user.getStringPref("oxidefox.https_exceptions", "").split(",").filter(Boolean);
@@ -556,6 +635,32 @@ mod tests {
             }
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_tab_preview_shows_the_memory_of_the_tab_processes_on_hover_only() {
+        let cfg = cfg_file();
+        assert!(cfg.contains(TAB_MEMORY));
+        assert!(cfg.contains("panel.addEventListener(\"popupshown\", run);"));
+        assert!(
+            cfg.contains("Date.now() - cache.at > 2000"),
+            "read at most every 2 s"
+        );
+        assert!(
+            cfg.contains("if (!tab.linkedPanel)"),
+            "a sleeping tab costs nothing"
+        );
+        assert!(cfg.contains("line.textContent = text;"));
+        assert!(!TAB_MEMORY.contains("innerHTML"));
+        assert!(
+            !TAB_MEMORY.contains("setInterval"),
+            "nothing runs between hovers"
+        );
+        // Registered before the window observer starts calling onWindow.
+        assert!(
+            cfg.find("oxidefox.tab_memory.shown").unwrap()
+                < cfg.find("observers.addObserver(windowStarted").unwrap()
+        );
     }
 
     #[test]

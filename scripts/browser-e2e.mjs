@@ -854,6 +854,25 @@ async function checkSites(m, label) {
  * Chrome script (async): open a bank's page as a typed address would, then
  * look for it in a container named Bank (or Banque) for up to 10 s.
  */
+/** Chrome script: the tab preview opened on the current tab shows its memory line (engine script). */
+const TAB_MEMORY_CHECK = `
+  const resolve = arguments[arguments.length - 1];
+  const panel = document.getElementById("tab-preview-panel");
+  const tab = gBrowser.selectedTab;
+  const installed = Services.prefs.getDefaultBranch("").getBoolPref("oxidefox.tab_memory", false);
+  if (!panel || !installed) return resolve({ installed, panel: Boolean(panel) });
+  const t0 = Date.now();
+  panel.openPopup(tab, "bottomleft topleft");
+  const look = () => {
+    const line = panel.querySelector(".oxidefox-tab-memory")?.textContent ?? null;
+    if (line || Date.now() - t0 > 8000) {
+      panel.hidePopup();
+      resolve({ installed, line, shown: Services.prefs.getDefaultBranch("").getIntPref("oxidefox.tab_memory.shown", 0) });
+    } else setTimeout(look, 200);
+  };
+  look();
+`;
+
 const BANK_CONTAINER_CHECK = `
   const resolve = arguments[arguments.length - 1];
   const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
@@ -1045,6 +1064,12 @@ async function runEngineChecks(port, daemon, pid) {
     const guard = await clipboardGuardCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: clipboard guard ${JSON.stringify(guard)}`);
     if (guard?.installed && guard.after === guard.secret) failures.push("a password copied from about:logins was still in the clipboard after the guard's delay");
+    // Tab memory in the tab preview (engine script): a hover opens Gecko's
+    // panel; here the panel is opened on the current tab directly.
+    const tabMemory = await chrome(TAB_MEMORY_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));
+    console.log(`browser-e2e: tab memory ${JSON.stringify(tabMemory)}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Tab memory in the tab preview (real engine)::${JSON.stringify(tabMemory).replace(/[\r\n%]/g, " ")}`);
+    if (tabMemory?.installed && !/^(Memory|Mémoire)/.test(String(tabMemory.line ?? ""))) failures.push(`the tab preview did not show the tab's memory (${JSON.stringify(tabMemory)})`);
     // Banks in their own container: a bank opened from the browser itself
     // (no page started it) must come back in the "Bank" container.
     const bank = await chrome(BANK_CONTAINER_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));

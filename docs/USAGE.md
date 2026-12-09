@@ -138,6 +138,7 @@ The engine script (an AutoConfig file the launcher writes next to Gecko) keeps i
 | `oxidefox.search_bar` · `oxidefox.search_bar.placed` | the separate search box asked for (`search_bar` in `config.json`), and whether the script already put it next to the address bar |
 | `oxidefox.firefox_view.removed` | Firefox View's button was taken off the tab strip once (put it back from *Customize toolbar* and it stays) |
 | `oxidefox.https_exceptions` | the sites HTTPS-Only leaves alone (`https_exceptions` in `config.json`) |
+| `oxidefox.tab_memory` · `oxidefox.tab_memory.shown` | the memory line of the tab preview (hover a tab: the memory of its processes and how many other tabs share them; a sleeping tab "uses no memory"), `false` hides it; how many lines were shown. Freeing one tab is Firefox's *Unload Tab* in the tab's context menu |
 | `oxidefox.clipboard.guard` · `oxidefox.clipboard.clear_secs` · `oxidefox.clipboard.clears` | the clipboard guard for login details copied from about:logins: `true` once it is registered, the delay before clearing (`0` turns it off), how many times it cleared | The settings page saves through the daemon's `browser.config.*` methods and can restart the browser itself: the launcher applies the new settings and Gecko restores your tabs.
 
 ### Keep it running

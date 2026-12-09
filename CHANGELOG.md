@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Memory per tab:** hovering a tab adds a line to its preview with the
+  memory of the tab's processes and how many other tabs share them (a
+  sleeping tab "uses no memory"); read only while the preview opens.
+  Firefox's *Unload Tab* (tab context menu) frees one tab.
 - **Tab previews on hover** (vertical tabs too) are written into the profile
   instead of relying on Mozilla's default: title, address and a thumbnail
   (no thumbnail in Ultra-light). Checked in the real browser by CI.

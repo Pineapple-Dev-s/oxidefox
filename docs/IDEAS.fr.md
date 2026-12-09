@@ -31,7 +31,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 11 | Veille intelligente des onglets | ✅ les moins récemment utilisés d'abord ; jamais épinglés, sonores, en partage ou avec un texte non envoyé (la veille par délai ▣ existait) |
-| 12 | Mémoire par onglet dans le HUD + bouton libérer | ◐ *Free Memory Now* ; la mémoire d'un onglet n'est pas lisible par une extension (seul `about:processes` la montre) |
+| 12 | Mémoire par onglet dans le HUD + bouton libérer | ✅ ⚠️ Une extension ne peut pas lire la mémoire d'un onglet, alors c'est le script moteur (AutoConfig, privilégié) qui le fait : au survol d'un onglet, l'aperçu de Gecko gagne une ligne « Mémoire : 182 Mo · processus partagé avec 2 autres onglets » (`ChromeUtils.requestProcInfo()` + `gBrowser.getTabPids`, lu seulement à l'ouverture de l'aperçu, au plus toutes les 2 s ; un onglet endormi « ne prend pas de mémoire »). Libérer : *Free Memory Now* (existait) et *Décharger l'onglet* de Firefox dans le menu de l'onglet. Vérifié par le test en vrai navigateur (aperçu ouvert sur l'onglet courant). ⚠️ C'est la mémoire des **processus** de l'onglet : partagée quand plusieurs onglets du même site vivent dans le même processus, ce que la ligne dit ; pas dans le HUD lui-même |
 | 13 | Budget mémoire | ✅ `awake_tabs` : un budget en onglets chargés (5, 10, 20), pas en Mo, pour la même raison |
 | 14 | Mémoire mesurée à chaque commit en CI | ✅ `scripts/memory-gate.mjs` échoue au-delà du budget |
 | 15 | Compactage des bases au repos | ▣ Gecko le fait : `PlacesDBUtilsIdleMaintenance` lance chaque semaine, sur `idle-daily`, intégrité, *incremental vacuum* et `optimize` de places.sqlite (source vérifiée, branche release). Rien d'ajouté |

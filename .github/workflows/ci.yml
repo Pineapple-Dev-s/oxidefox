@@ -179,8 +179,13 @@ jobs:
         run: |
           grep -q '^rust-version = "1.70"' Cargo.toml
           cargo +1.70 --version
-          cargo +1.70 build --workspace --locked
-          cargo +1.70 test --workspace --locked
+          # Each compiler error also becomes an annotation (logs are long).
+          report() {
+            grep -E '(error|warning: unused manifest key)' "$1" | head -25 | while IFS= read -r line; do echo "::error title=Rust 1.70::$line"; done
+          }
+          cargo +1.70 build --workspace --locked --all-targets --message-format=short > msrv.log 2>&1 || { cat msrv.log; report msrv.log; exit 1; }
+          cargo +1.70 test --workspace --locked > msrv-test.log 2>&1 || { tail -60 msrv-test.log; report msrv-test.log; exit 1; }
+          tail -5 msrv-test.log
 
   repro-windows:
     name: Reproducible build on Windows (two folders, identical bytes)

@@ -255,6 +255,59 @@ async function formSite() {
 }
 
 /**
+ * OxideFox's own tool pages in the real engine (informational): *Compare
+ * JSON* finds the one change between two documents (lists matched by id);
+ * a CSS snippet saved on *Snippets* for the local site, "on every visit",
+ * styles that site's next page; then it is deleted.
+ * @param {object} m the Marionette client
+ * @param {string} startUrl the start page (moz-extension://…/pages/start.html)
+ */
+async function pagesProbe(m, startUrl) {
+  const out = {};
+  if (!startUrl.startsWith("moz-extension://")) return { skipped: "no extension pages" };
+  const page = (name) => startUrl.replace(/pages\/start\.html.*/, `pages/${name}`);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const run = async (script) => (await m.send("WebDriver:ExecuteScript", { script, args: [] }).catch(() => null))?.value ?? null;
+  await m.send("WebDriver:Navigate", { url: page("json-diff.html") }).catch(() => {});
+  await wait(1200);
+  await run(`document.getElementById("left").value = '{"users":[{"id":1,"name":"Ada"},{"id":2}],"v":1}';
+document.getElementById("right").value = '{"users":[{"id":2},{"id":1,"name":"Ada King"}],"v":1}';
+document.getElementById("compare").click(); return true;`);
+  await wait(500);
+  out.jsonDiff = await run('return { summary: document.getElementById("summary").textContent, first: document.querySelector("#changes li")?.textContent ?? "" };');
+  out.jsonDiffOk = /^1 diff/.test(String(out.jsonDiff?.summary ?? "")) && String(out.jsonDiff?.first ?? "").includes("$.users[id=1].name");
+  const site = await formSite();
+  try {
+    await m.send("WebDriver:Navigate", { url: page("snippets.html") }).catch(() => {});
+    await wait(1200);
+    await run(`document.getElementById("name").value = "e2e";
+document.getElementById("site").value = "127.0.0.1:${site.port}";
+document.getElementById("kind").value = "css";
+document.getElementById("auto").checked = true;
+document.getElementById("code").value = "#name { outline: 3px solid rgb(1, 2, 3) !important; }";
+document.getElementById("save").click(); return true;`);
+    await wait(800);
+    out.saved = await run('return document.querySelectorAll("#list li").length;');
+    await m.send("WebDriver:Navigate", { url: `http://127.0.0.1:${site.port}/form` }).catch(() => {});
+    let color = "";
+    for (let i = 0; i < 10 && color !== "rgb(1, 2, 3)"; i++) {
+      await wait(500);
+      color = String((await run('const n = document.getElementById("name"); return n ? getComputedStyle(n).outlineColor : "";')) ?? "");
+    }
+    out.snippetColor = color;
+    out.snippetOk = color === "rgb(1, 2, 3)";
+    // Leave the profile as it was.
+    await m.send("WebDriver:Navigate", { url: page("snippets.html") }).catch(() => {});
+    await wait(1000);
+    await run('const b = [...document.querySelectorAll("#list button")].at(-1); if (b) b.click(); return true;');
+    await wait(500);
+  } finally {
+    site.close();
+  }
+  return out;
+}
+
+/**
  * The macro recorder in the real engine, driven like a user: Ctrl+K,
  * "macros", Enter starts a recording; real (trusted) typing and clicks fill
  * and send a local form; the recording goes on in the next page and is
@@ -640,6 +693,11 @@ async function tour(port, daemon = null) {
     if (results.macro?.ok) results.panels.push("macros");
     if (results.macro?.formOk) results.panels.push("formSteps");
     if (results.macro?.askTabsOk) results.panels.push("askTabs");
+    results.pages = await pagesProbe(m, startUrl).catch((err) => ({ error: err.message }));
+    console.log(`browser-e2e: tool pages ${JSON.stringify(results.pages)}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
+    if (results.pages?.jsonDiffOk) results.panels.push("jsonDiff");
+    if (results.pages?.snippetOk) results.panels.push("snippets");
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });

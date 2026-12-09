@@ -785,6 +785,16 @@ export function createBackground(browser, deps = {}) {
         (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
         return ok({ command: id, downloadId, width: plan.rect.width, height: plan.rect.height, scale: plan.scale });
       }
+      case "annotate-screenshot": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to annotate a screenshot of it.");
+        const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png" });
+        const key = globalThis.crypto.randomUUID();
+        shots.set(key, { dataUrl, title: tab.title ?? "" });
+        // Handed over once; only the few newest wait for their page.
+        for (const old of [...shots.keys()].slice(0, -3)) shots.delete(old);
+        await browser.tabs.create({ url: browser.runtime.getURL(`pages/annotate.html#${key}`), index: (tab.index ?? 0) + 1 });
+        return ok({ command: id, hint: "Screenshot taken: annotate it in the new tab." });
+      }
       case "remind-tomorrow": {
         if (!savableUrl(tab?.url)) return fail("Only web pages and files can come back tomorrow.");
         const due = tomorrowAt((deps.now ?? Date.now)());
@@ -904,6 +914,8 @@ export function createBackground(browser, deps = {}) {
    */
   // --- live connections (the sidebar's Connections panel) ----------------
   const connections = new Map();
+  /** Screenshots waiting for the annotator page, by one-time key. */
+  const shots = new Map();
   let connectionsAsked = 0;
   let connectionsListener = null;
   let connectionsTimer = null;
@@ -985,6 +997,13 @@ export function createBackground(browser, deps = {}) {
         return snippetMessage(message, sender).catch((err) => fail(err));
       case MSG.PASSWORD_FOCUS:
         return passwordFirstVisit(sender).catch(() => ok({ firstVisit: false }));
+      case MSG.ANNOTATE_SHOT: {
+        // A capture of a page is the user's: OxideFox's own pages only.
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may read a screenshot"));
+        const shot = shots.get(String(message.id ?? ""));
+        shots.delete(String(message.id ?? ""));
+        return Promise.resolve(shot ? ok(shot) : fail("This screenshot is no longer here."));
+      }
       case MSG.CONNECTIONS_STOP:
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
         stopConnections();

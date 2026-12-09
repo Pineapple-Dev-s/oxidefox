@@ -100,6 +100,7 @@ export const HUD_FR = Object.freeze({
   "Table to CSV (the selected or biggest table)": "Tableau en CSV (le tableau sélectionné ou le plus grand)",
   "Page Speed (LCP, CLS, FCP, TTFB)": "Vitesse de la page (LCP, CLS, FCP, TTFB)",
   "Full-Page Screenshot": "Capture de la page entière",
+  "Annotate a Screenshot (arrows, text, masks)": "Annoter une capture (flèches, texte, masques)",
   "Remind Me Tomorrow (close now, reopen at 9:00)": "Me le rappeler demain (fermer maintenant, rouvrir à 9 h)",
   "Watch This Page (notify when it changes)": "Surveiller cette page (prévenir quand elle change)",
   "Verify the Last Download (SHA-256 against the page)": "Vérifier le dernier téléchargement (SHA-256 de la page)",

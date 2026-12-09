@@ -87,6 +87,8 @@ export const MSG = Object.freeze({
   SNIPPETS: "oxidefox:snippets",
   /** content → background: the macro recorder of this tab. `{ op, ... }` */
   MACRO: "oxidefox:macro",
+  /** annotator page → background: the capture to annotate, handed over once. `{ id }` → `{ ok, dataUrl, title }` */
+  ANNOTATE_SHOT: "oxidefox:annotate-shot",
 });
 
 /**
@@ -161,6 +163,7 @@ export const PLAN = Object.freeze({
   "fingerprint-check": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-in-editor": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-local-clone": { where: WHERE.BACKGROUND, slot: "m11" },
+  "annotate-screenshot": { where: WHERE.BACKGROUND, slot: "m11" },
   "forget-site": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-to-csv": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-vitals": { where: WHERE.BACKGROUND, slot: "m11" },

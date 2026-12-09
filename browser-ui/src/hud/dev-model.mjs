@@ -41,6 +41,7 @@ export const HUD_COMMANDS = Object.freeze(
     ["page-to-csv", "Table to CSV (the selected or biggest table)", "browser"],
     ["page-vitals", "Page Speed (LCP, CLS, FCP, TTFB)", "power"],
     ["screenshot-full", "Full-Page Screenshot", "browser"],
+    ["annotate-screenshot", "Annotate a Screenshot (arrows, text, masks)", "browser"],
     ["remind-tomorrow", "Remind Me Tomorrow (close now, reopen at 9:00)", "browser"],
     ["watch-page", "Watch This Page (notify when it changes)", "browser"],
     ["verify-download", "Verify the Last Download (SHA-256 against the page)", "browser"],

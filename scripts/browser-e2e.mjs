@@ -301,6 +301,24 @@ document.getElementById("save").click(); return true;`);
     await wait(1000);
     await run('const b = [...document.querySelectorAll("#list button")].at(-1); if (b) b.click(); return true;');
     await wait(500);
+    // The annotator: the command captures a real tab, the page gets it once.
+    // WebDriver waits for a returned promise; the script body itself is not async.
+    out.annotate = await run(`return (async () => {
+const t = await browser.tabs.create({ url: "http://127.0.0.1:${site.port}/form", active: true });
+await new Promise((r) => setTimeout(r, 1500));
+const reply = await browser.runtime.sendMessage({ type: "oxidefox:run", command: "annotate-screenshot", tabId: t.id });
+let view = null;
+for (let i = 0; i < 20 && !(view && view.document.getElementById("canvas").width > 16); i++) {
+  await new Promise((r) => setTimeout(r, 300));
+  view = browser.extension.getViews({ type: "tab" }).find((w) => w.location.pathname.endsWith("/annotate.html")) ?? null;
+}
+const canvas = view?.document.getElementById("canvas");
+const out = { ok: reply?.ok ?? false, error: reply?.error ?? "", width: canvas?.width ?? 0, height: canvas?.height ?? 0, address: view?.location.hash ?? null, tools: view ? view.document.querySelectorAll("#tools button").length : 0 };
+view?.close();
+await browser.tabs.remove(t.id).catch(() => {});
+return out;
+})();`);
+    out.annotateOk = out.annotate?.ok === true && out.annotate.width > 100 && out.annotate.height > 100 && out.annotate.address === "" && out.annotate.tools === 5;
   } finally {
     site.close();
   }
@@ -698,6 +716,7 @@ async function tour(port, daemon = null) {
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
     if (results.pages?.jsonDiffOk) results.panels.push("jsonDiff");
     if (results.pages?.snippetOk) results.panels.push("snippets");
+    if (results.pages?.annotateOk) results.panels.push("annotate");
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });

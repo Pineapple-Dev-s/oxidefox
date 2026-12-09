@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Annotate a Screenshot** (command bar): the visible part of the page in
+  an annotator (arrow, frame, pen, text, opaque masks; undo and redo), saved
+  as a PNG or copied. The capture is handed to the page once, never to a
+  web page; masks are filled boxes, not a reversible blur.
 - **Back to the previous version after a broken update:** the replaced
   version is kept until the new one starts once without crashing; if the new
   one crashes at every start, safe mode included, the launcher puts the
@@ -153,7 +157,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   its name); copy one as a Playwright test. Password, one-time-code and card
   fields are never recorded: replay asks for them, the test reads them from
   `OXIDEFOX_SECRET_1`…
-- **The command bar in French:** OxideFox's own 29 commands now have
+- **The command bar in French:** OxideFox's own 30 commands now have
   French titles too, checked by a test.
 - **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
   (the `daemon_token`) as a bearer token and says so when the daemon

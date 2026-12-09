@@ -4,6 +4,9 @@ OxideFox est un navigateur complet pour Windows (et Linux) : le moteur Gecko
 de Firefox est inclus, rien d'autre à installer, pas besoin de droits
 administrateur. Ce guide va de l'installation aux réglages utiles.
 
+Vous préférez écouter ? La [visite audio](VISITE-AUDIO.fr.md) présente
+l'essentiel en cinq chapitres (4 min 30).
+
 ## 1. Installer
 
 1. Téléchargez `OxideFox-…-windows-x64.zip` sur la

@@ -98,6 +98,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Audio tour in French** (`docs/VISITE-AUDIO.fr.md`, `docs/audio/`): five
+  chapters, 4 min 30, with the exact transcript.
 - **Try OxideFox search** (`browser-ui/workbench/try.html`, linked from the
   workbench): the browser's own instant answers, bangs, operators, result
   fusion (on a fixed sample) and lookalike guard, running in any browser

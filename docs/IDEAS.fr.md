@@ -151,7 +151,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 91 | Site de démo interactif | ✅ ⚠️ `browser-ui/workbench/try.html` (*Essayer la recherche OxideFox*, lié depuis l'atelier) : le vrai code du navigateur tourne dans n'importe quel navigateur, sans réseau — réponses instantanées, bangs, opérateurs, fusion d'un échantillon fixe de résultats (une ligne par page, paramètres de pistage retirés), garde anti-imitation ; anglais et français. Liens vérifiés par `build-site.mjs`, modèle testé ; ⚠️ GitHub Pages n'est pas activé sur le dépôt (le déploiement existe sur `main`, il faut l'activer dans les réglages) : en attendant, `node scripts/build-site.mjs` puis un serveur statique sur `_site`. |
-| 92 | Visite audio | ○ |
+| 92 | Visite audio | ✅ [`docs/VISITE-AUDIO.fr.md`](VISITE-AUDIO.fr.md) : cinq chapitres en français (bienvenue, recherche, barre de commandes, assistant, sécurité), 4 min 30 en tout, MP3 dans `docs/audio/` (voix de synthèse choisie par l'utilisateur), texte lu donné mot pour mot ; chaque affirmation relue contre le code (raccourcis Alt+K et Alt+Maj+H du manifeste, libellés français des réglages). Pas de version anglaise. |
 | 93 | Import Chrome et Edge | ▣ |
 | 94 | Toute la doc en français et en anglais | ◐ ▣ `GUIDE.fr.md`, interface bilingue |
 | 95 | Tutoriel du premier lancement | ▣ page de bienvenue |

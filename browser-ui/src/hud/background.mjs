@@ -23,6 +23,7 @@ import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, ma
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
+import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fitWindow, geckoMajor } from "./device-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
@@ -384,6 +385,55 @@ export function createBackground(browser, deps = {}) {
     return { tabId: tab?.id ?? null, ...reply, denied: reply?.denied ?? 0, allowed: reply?.allowed ?? 0 };
   }
 
+  /** Device windows: window id → its User-Agent listener. */
+  const deviceWindows = new Map();
+  let deviceCleanup = null;
+
+  /**
+   * Open `tab`'s page in a window with the device's viewport, whose requests
+   * (and only those) carry the device's User-Agent.
+   * @param {{ url: string, incognito?: boolean }} tab
+   * @param {string} key
+   */
+  async function viewAsDevice(tab, key) {
+    const device = deviceByKey(key);
+    if (!device || !deviceViewable(tab?.url)) return fail("View as Device works on web pages (http or https).");
+    const ua = deviceUserAgent(device, geckoMajor(globalThis.navigator?.userAgent));
+    const size = firstWindow(device);
+    // Opened empty: the listener is in place before the first request.
+    const win = await browser.windows.create({ url: "about:blank", type: "popup", ...size, ...(tab.incognito ? { incognito: true } : {}) });
+    const pageTab = win?.tabs?.[0];
+    if (!win?.id || !pageTab?.id) return fail("The device window could not be opened.");
+    const listener = (details) => ({ requestHeaders: withUserAgent(details.requestHeaders, ua) });
+    browser.webRequest?.onBeforeSendHeaders?.addListener(listener, { urls: ["<all_urls>"], windowId: win.id }, ["blocking", "requestHeaders"]);
+    deviceWindows.set(win.id, listener);
+    if (!deviceCleanup && browser.windows.onRemoved) {
+      deviceCleanup = (windowId) => {
+        const gone = deviceWindows.get(windowId);
+        if (!gone) return;
+        browser.webRequest?.onBeforeSendHeaders?.removeListener(gone);
+        deviceWindows.delete(windowId);
+      };
+      browser.windows.onRemoved.addListener(deviceCleanup);
+    }
+    await browser.tabs.update(pageTab.id, { url: tab.url });
+    // The frame and toolbars differ by system: measure once, then fit.
+    let fitted = false;
+    try {
+      const loaded = await loadedTab(pageTab.id);
+      const [inner] = (await browser.tabs.executeScript(loaded.id, { code: "({ width: innerWidth, height: innerHeight })" })) ?? [];
+      const outer = await browser.windows.get(win.id);
+      if (inner?.width && outer?.width) {
+        const next = fitWindow(outer, inner, device);
+        if (next.width !== outer.width || next.height !== outer.height) await browser.windows.update(win.id, next);
+        fitted = true;
+      }
+    } catch {
+      // A page that cannot be measured keeps the first size.
+    }
+    return ok({ command: "view-as-device", device: device.key, windowId: win.id, userAgent: ua, fitted, hint: `${device.name}: ${device.width} × ${device.height}` });
+  }
+
   /** The last agent picture being taken (tests wait for it). */
   let lastAgentShot = Promise.resolve(false);
 
@@ -669,6 +719,11 @@ export function createBackground(browser, deps = {}) {
         return sendToPage(tab, "form-steps");
       case "snap-tabs":
         return snapTabs(tab);
+      case "view-as-device":
+        if (!deviceViewable(tab?.url)) return fail("View as Device works on web pages (http or https).");
+        // A device named by the caller opens at once; else the page asks.
+        if (deviceByKey(params?.device)) return viewAsDevice(tab, params.device);
+        return sendToPage(tab, "device-pick", { devices: DEVICES.map(({ key, name, kind, width, height }) => ({ key, name, kind, width, height })) });
       case "snippets":
         return sendToPage(tab, "snippets");
       case "api-sandbox": {
@@ -1031,6 +1086,11 @@ export function createBackground(browser, deps = {}) {
         return macros.message(message, sender);
       case MSG.SNIPPETS:
         return snippetMessage(message, sender).catch((err) => fail(err));
+      case MSG.DEVICE_VIEW:
+        // The page shown is always the sender's own tab, never an address
+        // from the message.
+        if (!sender?.tab) return Promise.resolve(fail("View as Device starts from a tab"));
+        return viewAsDevice(sender.tab, String(message.device ?? "")).catch((err) => fail(err));
       case MSG.PASSWORD_FOCUS:
         return passwordFirstVisit(sender).catch(() => ok({ firstVisit: false }));
       case MSG.ANNOTATE_SHOT: {

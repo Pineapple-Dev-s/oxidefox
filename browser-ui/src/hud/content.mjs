@@ -223,6 +223,46 @@ export function boot(env = {}) {
       });
       return { ok: true };
     },
+    // View as Device: pick a phone or a tablet; the background opens this
+    // tab's page in a window of that size.
+    "device-pick": async ({ devices }) => {
+      const list = Array.isArray(devices) ? devices : [];
+      const group = (kind, title) =>
+        h(
+          doc,
+          "div",
+          { class: "device-group" },
+          h(doc, "p", { class: "hint" }, tr(title)),
+          ...list
+            .filter((d) => d.kind === kind)
+            .map((d) =>
+              h(
+                doc,
+                "button",
+                {
+                  type: "button",
+                  onclick: async () => {
+                    handle.close();
+                    const reply = await send({ type: MSG.DEVICE_VIEW, device: String(d.key) });
+                    if (!reply?.ok) ui.toast(String(reply?.error ?? "error"), "err");
+                  },
+                },
+                `${String(d.name)} · ${Number(d.width)} × ${Number(d.height)}`,
+              ),
+            ),
+        );
+      const handle = ui.panel({
+        title: "View as Device",
+        slot: "m11",
+        body: [
+          h(doc, "p", { class: "hint" }, tr("Opens this page in a window of the device's size; that window's requests carry the device's identification.")),
+          group("phone", "Phones"),
+          group("tablet", "Tablets"),
+          h(doc, "p", { class: "hint" }, tr("Screen density, touch and the identification read by scripts stay those of this PC.")),
+        ],
+      });
+      return { ok: true };
+    },
     // The loader saw a password field on a site the history does not know.
     "first-visit": async ({ domain }) => {
       ui.toast(`First visit to ${String(domain)}: check the address before typing your password`, "warn", 7000);

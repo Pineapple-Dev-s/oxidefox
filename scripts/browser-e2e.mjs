@@ -244,6 +244,11 @@ async function formSite() {
   const server = createHttpServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
+    if (url.pathname === "/ua") {
+      // View as Device: the identification this request carried.
+      res.end(`<!doctype html><title>UA</title><p id="ua">${String(req.headers["user-agent"] ?? "").replace(/[<>&]/g, "")}</p>`);
+      return;
+    }
     if (url.pathname === "/done") {
       res.end(`<!doctype html><title>Done</title><h1 id="done">${url.searchParams.get("name") === "Ada" ? "Thanks Ada" : "Thanks"}</h1><p>Your order of the blue teapot is confirmed for Tuesday.</p>`);
       return;
@@ -319,6 +324,28 @@ await browser.tabs.remove(t.id).catch(() => {});
 return out;
 })();`);
     out.annotateOk = out.annotate?.ok === true && out.annotate.width > 100 && out.annotate.height > 100 && out.annotate.address === "" && out.annotate.tools === 5;
+    // View as Device: the page opens in a Pixel 8 window whose requests say
+    // Android; the tab it came from keeps the PC's identification.
+    out.device = await run(`return (async () => {
+const t = await browser.tabs.create({ url: "http://127.0.0.1:${site.port}/ua", active: true });
+await new Promise((r) => setTimeout(r, 1200));
+const reply = await browser.runtime.sendMessage({ type: "oxidefox:run", command: "view-as-device", tabId: t.id, params: { device: "pixel-8" } });
+let seen = null;
+if (reply?.windowId) {
+  const win = await browser.windows.get(reply.windowId, { populate: true });
+  for (let i = 0; i < 10 && !seen?.ua; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    seen = (await browser.tabs.executeScript(win.tabs[0].id, { code: "({ ua: document.getElementById('ua')?.textContent ?? '', width: innerWidth, height: innerHeight })" }).catch(() => [null]))[0];
+  }
+  await browser.windows.remove(reply.windowId).catch(() => {});
+}
+await browser.tabs.reload(t.id);
+await new Promise((r) => setTimeout(r, 800));
+const own = (await browser.tabs.executeScript(t.id, { code: "document.getElementById('ua')?.textContent ?? ''" }).catch(() => [""]))[0];
+await browser.tabs.remove(t.id).catch(() => {});
+return { ok: reply?.ok ?? false, error: reply?.error ?? "", fitted: reply?.fitted ?? null, ua: seen?.ua ?? "", width: seen?.width ?? 0, height: seen?.height ?? 0, own };
+})();`);
+    out.deviceOk = out.device?.ok === true && /Android 14; Mobile/.test(String(out.device.ua)) && !/Android/.test(String(out.device.own)) && String(out.device.own).length > 0;
   } finally {
     site.close();
   }
@@ -717,6 +744,7 @@ async function tour(port, daemon = null) {
     if (results.pages?.jsonDiffOk) results.panels.push("jsonDiff");
     if (results.pages?.snippetOk) results.panels.push("snippets");
     if (results.pages?.annotateOk) results.panels.push("annotate");
+    if (results.pages?.deviceOk) results.panels.push("device");
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });

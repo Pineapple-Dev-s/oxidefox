@@ -33,6 +33,7 @@ export const OVERLAY_CSS = `
 .panel .macros { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .panel .macro { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .panel .macro-name { flex: 1; min-width: 10em; overflow-wrap: anywhere; }
+.panel .device-group { display: flex; gap: 6px; flex-wrap: wrap; } .panel .device-group .hint { flex-basis: 100%; }
 .panel footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #3a3a3a; flex-wrap: wrap; }
 button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 4px; border: 1px solid #3a3a3a; background: #2b2b2b; color: #ffffff; font-size: 12px; }
 button:hover { border-color: #ff4f00; } button:focus-visible { outline: 2px solid #ff4f00; outline-offset: 1px; }

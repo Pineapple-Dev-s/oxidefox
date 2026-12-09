@@ -199,6 +199,7 @@ jobs:
           node scripts/mutate.mjs browser-ui/src/hud/annotate-model.mjs browser-ui/tests/annotate.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/offline-model.mjs browser-ui/tests/offline.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/agent-shots-model.mjs browser-ui/tests/agent-shots.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/device-model.mjs browser-ui/tests/device.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1

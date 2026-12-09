@@ -89,6 +89,8 @@ export const MSG = Object.freeze({
   MACRO: "oxidefox:macro",
   /** annotator page → background: the capture to annotate, handed over once. `{ id }` → `{ ok, dataUrl, title }` */
   ANNOTATE_SHOT: "oxidefox:annotate-shot",
+  /** content → background: open the sender's tab as this device. `{ device }` */
+  DEVICE_VIEW: "oxidefox:device-view",
 });
 
 /**
@@ -164,6 +166,7 @@ export const PLAN = Object.freeze({
   "open-in-editor": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-local-clone": { where: WHERE.BACKGROUND, slot: "m11" },
   "annotate-screenshot": { where: WHERE.BACKGROUND, slot: "m11" },
+  "view-as-device": { where: WHERE.BACKGROUND, slot: "m11" },
   "forget-site": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-to-csv": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-vitals": { where: WHERE.BACKGROUND, slot: "m11" },

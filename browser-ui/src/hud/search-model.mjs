@@ -23,7 +23,7 @@ export const SOURCE_TIMEOUT_MS = 6000;
  * a specialised source wins when several agree on a page).
  * `optional` sources stay off until the user ticks them; `format: "text"`
  * marks an answer that is not JSON.
- * @type {readonly { id: string, label: string, kind: "web" | "code" | "docs" | "talk", weight: number, host: string, dev: boolean, optional?: boolean, format?: string }[]}
+ * @type {readonly { id: string, label: string, kind: "web" | "code" | "docs" | "talk", weight: number, host: string, dev: boolean, optional?: boolean, format?: string, lookup?: boolean }[]}
  */
 export const SOURCES = Object.freeze([
   { id: "web", label: "DuckDuckGo", kind: "web", weight: 1.0, host: "html.duckduckgo.com", dev: false },
@@ -35,6 +35,11 @@ export const SOURCES = Object.freeze([
   { id: "npm", label: "npm", kind: "code", weight: 0.6, host: "registry.npmjs.org", dev: true },
   // Off until ticked (the query goes to fewer hosts by default).
   { id: "crates", label: "crates.io", kind: "code", weight: 0.6, host: "crates.io", dev: true, optional: true },
+  // docs.rs pages of the crates crates.io finds: no extra host is asked.
+  { id: "docsrs", label: "docs.rs", kind: "docs", weight: 0.55, host: "crates.io", dev: true, optional: true },
+  // PyPI has no search API: the query is looked up as a package name, and
+  // "not found" (404) just means no result.
+  { id: "pypi", label: "PyPI", kind: "code", weight: 0.6, host: "pypi.org", dev: true, optional: true, lookup: true },
   { id: "arxiv", label: "arXiv", kind: "docs", weight: 0.6, host: "export.arxiv.org", dev: false, optional: true, format: "text" },
   { id: "osm", label: "OpenStreetMap", kind: "web", weight: 0.5, host: "nominatim.openstreetmap.org", dev: false, optional: true },
 ]);
@@ -45,7 +50,7 @@ export const SOURCES = Object.freeze([
  */
 export const LENSES = Object.freeze({
   everyday: Object.freeze(["web", "wikipedia", "hackernews"]),
-  dev: Object.freeze(["web", "mdn", "stackoverflow", "github", "npm", "crates"]),
+  dev: Object.freeze(["web", "mdn", "stackoverflow", "github", "npm", "crates", "docsrs", "pypi"]),
   knowledge: Object.freeze(["web", "wikipedia", "arxiv"]),
   places: Object.freeze(["web", "wikipedia", "osm"]),
 });
@@ -166,7 +171,12 @@ export function sourceUrl(id, query, lang = "en", ops = {}) {
     case "npm":
       return `https://registry.npmjs.org/-/v1/search?size=${PER_SOURCE}&text=${q}`;
     case "crates":
+    case "docsrs":
       return `https://crates.io/api/v1/crates?per_page=${PER_SOURCE}&q=${q}`;
+    case "pypi": {
+      const name = pypiName(query);
+      return name ? `https://pypi.org/pypi/${name}/json` : null;
+    }
     case "arxiv":
       return `https://export.arxiv.org/api/query?max_results=${PER_SOURCE}&search_query=all:${q}`;
     case "osm":
@@ -174,6 +184,20 @@ export function sourceUrl(id, query, lang = "en", ops = {}) {
     default:
       return null;
   }
+}
+
+/**
+ * A query as a PyPI package name (PEP 503 normalised: lower case, runs of
+ * spaces, dots and underscores become one dash), or null when it cannot be one.
+ * @param {string} query
+ * @returns {string | null}
+ */
+export function pypiName(query) {
+  const name = String(query ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s._-]+/g, "-");
+  return /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(name) && name.split("-").length <= 4 ? name : null;
 }
 
 /** Source names that read differently in French. */
@@ -196,7 +220,7 @@ export function sourceLabel(id, lang = "en") {
  * @returns {string[]}
  */
 export function sourceOrigins() {
-  return ["https://html.duckduckgo.com", "https://*.wikipedia.org", "https://developer.mozilla.org", "https://api.stackexchange.com", "https://api.github.com", "https://hn.algolia.com", "https://registry.npmjs.org", "https://crates.io", "https://export.arxiv.org", "https://nominatim.openstreetmap.org"];
+  return ["https://html.duckduckgo.com", "https://*.wikipedia.org", "https://developer.mozilla.org", "https://api.stackexchange.com", "https://api.github.com", "https://hn.algolia.com", "https://registry.npmjs.org", "https://crates.io", "https://pypi.org", "https://export.arxiv.org", "https://nominatim.openstreetmap.org"];
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'", "#x27": "'", hellip: "…", mdash: "—", ndash: "–" };
@@ -417,6 +441,29 @@ export function parseSource(id, body, lang = "en") {
           meta: [c?.max_stable_version || c?.max_version ? `v${c.max_stable_version || c.max_version}` : null, c?.downloads !== undefined ? `${Number(c.downloads).toLocaleString(fr ? "fr-FR" : "en-US")} ${fr ? "téléchargements" : "downloads"}` : null].filter(Boolean).join(" · "),
         })),
       );
+    case "docsrs":
+      return keep(
+        list(body?.crates).map((c) => ({
+          title: `${c?.name ?? ""} — docs.rs`,
+          url: `https://docs.rs/${encodeURIComponent(String(c?.name ?? ""))}`,
+          snippet: c?.description ?? "",
+          meta: c?.max_stable_version || c?.max_version ? `v${c.max_stable_version || c.max_version}` : "",
+        })),
+      );
+    case "pypi": {
+      const info = body?.info;
+      if (!info?.name) return [];
+      const docs = info.project_urls?.Documentation ?? info.docs_url ?? null;
+      return keep([
+        {
+          title: info.name,
+          url: info.package_url || `https://pypi.org/project/${encodeURIComponent(String(info.name))}/`,
+          snippet: info.summary ?? "",
+          meta: [info.version ? `v${info.version}` : null, info.requires_python ? `Python ${info.requires_python}` : null].filter(Boolean).join(" · "),
+        },
+        ...(safeUrl(docs) ? [{ title: `${info.name} — ${fr ? "documentation" : "docs"}`, url: docs, snippet: info.summary ?? "", meta: "" }] : []),
+      ]);
+    }
     case "arxiv":
       return keep(parseArxiv(typeof body === "string" ? body : ""));
     case "osm":

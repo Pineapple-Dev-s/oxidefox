@@ -121,11 +121,53 @@ pub fn strip_verbatim(path: &str) -> String {
     }
 }
 
+/// The disk cache pref the memory level sets (256 MB).
+const CACHE_PREF: &str = "browser.cache.disk.capacity";
+
+/// The disk cache for the free space of the profile's disk, in KB: 256 MB
+/// (the memory level's value) normally, 128 MB under 10 GB free, 32 MB
+/// under 2 GB, so a full disk is not filled further by cached pages.
+pub fn disk_cache_kb(free_bytes: Option<u64>) -> i64 {
+    const GB: u64 = 1 << 30;
+    match free_bytes {
+        Some(free) if free < 2 * GB => 32_768,
+        Some(free) if free < 10 * GB => 131_072,
+        _ => 262_144,
+    }
+}
+
+/// The `user.js` line that shrinks the disk cache, when the disk is short
+/// of space (none otherwise: the memory level's 256 MB stands).
+pub fn disk_cache_line(free_bytes: Option<u64>) -> Option<String> {
+    let kb = disk_cache_kb(free_bytes);
+    // No free-space figure in the line: user.js must not change (and be
+    // rewritten) at every launch.
+    (kb < 262_144).then(|| {
+        format!("// Little free disk space: a smaller disk cache.\nuser_pref(\"{CACHE_PREF}\", {kb});\n")
+    })
+}
+
 /// The complete `user.js`: the hardened prefs, the generated ports block,
 /// the personalisation block from `config.json`, then `user-overrides.js`.
 pub fn user_js(options: &ProfileOptions) -> String {
     let mut js = base_user_js(options);
     js.push_str(&personalize::user_js_section(&options.config));
+    // A smaller disk cache on a nearly full disk, unless the user set one.
+    let own = options
+        .config
+        .prefs
+        .iter()
+        .any(|(name, _)| name == CACHE_PREF)
+        || options
+            .overrides
+            .as_deref()
+            .is_some_and(|o| o.contains(CACHE_PREF));
+    if !own {
+        let free = crate::resilience::free_space(&options.target);
+        if let Some(line) = disk_cache_line(free) {
+            js.push_str(&line);
+        }
+    }
     if let Some(overrides) = &options.overrides {
         js.push_str(
             "\n/* =============================================================================\n \
@@ -312,6 +354,36 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_disk_cache_shrinks_on_a_nearly_full_disk() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(disk_cache_kb(None), 262_144, "unknown: the level's value");
+        assert_eq!(disk_cache_kb(Some(50 * GB)), 262_144);
+        assert_eq!(disk_cache_kb(Some(9 * GB)), 131_072);
+        assert_eq!(disk_cache_kb(Some(GB)), 32_768);
+        assert_eq!(disk_cache_line(Some(50 * GB)), None);
+        let line = disk_cache_line(Some(GB)).unwrap();
+        assert!(
+            line.contains("user_pref(\"browser.cache.disk.capacity\", 32768);"),
+            "{line}"
+        );
+        assert_eq!(
+            disk_cache_line(Some(GB + 5)),
+            Some(line.clone()),
+            "stable from one launch to the next"
+        );
+        // The level sets 256 MB; a user-set capacity is never overridden.
+        let dir = std::env::temp_dir().join(format!("oxidefox-cache-{}", std::process::id()));
+        let mut options = ProfileOptions::new(&dir);
+        options.overrides = Some("user_pref(\"browser.cache.disk.capacity\", 1000);\n".into());
+        let js = user_js(&options);
+        assert!(
+            !js.contains("Little free disk space"),
+            "the user's own value stands"
+        );
+        assert_eq!(js.matches("browser.cache.disk.capacity\", 1000").count(), 1);
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

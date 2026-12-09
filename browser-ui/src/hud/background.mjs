@@ -21,7 +21,9 @@ import { rankLocal, openableUrl } from "./local-search.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { lookalikeOf, PHISHED } from "./guard-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction } from "./tools-model.mjs";
+import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
+import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl } from "./tools-model.mjs";
+import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -533,6 +535,19 @@ export function createBackground(browser, deps = {}) {
           // Only allowed from a user gesture; the sidebar shows it next time.
         }
         return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
+      }
+      case "a11y-check": {
+        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to check it.");
+        const [problems] = (await browser.tabs.executeScript(tab.id, { code: A11Y_PROBE }).catch(() => [null])) ?? [null];
+        if (!Array.isArray(problems)) return fail("This page could not be checked.");
+        const summary = a11ySummary(problems, browser.i18n?.getUILanguage?.() ?? "en");
+        return ok({ command: id, problems, counts: summary.counts, hint: summary.line });
+      }
+      case "open-in-editor": {
+        const target = editorUrl(tab?.url ?? "");
+        if (!target) return fail("Open a GitHub or GitLab repository, file or pull request.");
+        await browser.tabs.create({ url: target, index: (tab?.index ?? 0) + 1 });
+        return ok({ command: id, url: target, hint: `Opened in ${new URL(target).hostname}.` });
       }
       case "free-memory": {
         // Every background tab that may sleep, now (not the active, pinned,
@@ -1374,7 +1389,8 @@ export function createBackground(browser, deps = {}) {
             return;
           }
           if (yes) return;
-          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
+          const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
+          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: fr ? `Téléchargement terminé : ${name}` : `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
         })
         .catch(() => {});
     });
@@ -1450,6 +1466,10 @@ export function createBackground(browser, deps = {}) {
       checkWatches().catch(() => []);
     }, 10 * 60_000);
     browser.webRequest?.onBeforeRequest?.addListener(focusGuard, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
+    if (browser.contextualIdentities) {
+      await loadAutoContainers().catch(() => "off");
+      browser.webRequest?.onBeforeRequest?.addListener(isolateSensitive, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
+    }
   }
 
   /**
@@ -1570,6 +1590,57 @@ export function createBackground(browser, deps = {}) {
     return like;
   }
 
+  let autoContainers = containerMode(undefined);
+  /** @type {Record<string, string>} the container of each group, once made */
+  const containerStores = {};
+  /**
+   * The container of a group: the one with its name, or a new one.
+   * @param {"bank" | "mail"} group
+   * @returns {Promise<string | null>} its cookieStoreId
+   */
+  async function containerFor(group) {
+    if (containerStores[group]) return containerStores[group];
+    const ids = browser.contextualIdentities;
+    if (!ids) return null;
+    const look = CONTAINER_GROUPS[group];
+    const name = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr") ? look.name.fr : look.name.en;
+    const found = (await ids.query({ name }).catch(() => []))?.[0] ?? (await ids.create({ name, color: look.color, icon: look.icon }).catch(() => null));
+    if (found?.cookieStoreId) containerStores[group] = found.cookieStoreId;
+    return found?.cookieStoreId ?? null;
+  }
+
+  /**
+   * A bank or webmail page you open yourself is reopened in its container
+   * (container-model.mjs says when); everything else goes through.
+   * @param {{ url: string, originUrl?: string, cookieStoreId?: string, type?: string, method?: string, incognito?: boolean, tabId?: number }} details
+   * @returns {Promise<{ cancel?: boolean }>}
+   */
+  async function isolateSensitive(details) {
+    if (autoContainers === "off" || !(details?.tabId >= 0)) return {};
+    const group = isolationFor(details, autoContainers, containerStores);
+    if (!group) return {};
+    const store = await containerFor(group);
+    if (!store || details.cookieStoreId === store) return {};
+    const tab = await browser.tabs.get(details.tabId).catch(() => null);
+    if (!tab) return {};
+    const opened = await browser.tabs.create({ url: details.url, cookieStoreId: store, index: tab.index + 1, windowId: tab.windowId, active: tab.active !== false }).catch(() => null);
+    if (!opened) return {};
+    // A tab that showed a page keeps it; an empty one (new tab, start page)
+    // is replaced by the container's tab.
+    if (!/^https?:/.test(String(tab.url ?? ""))) await browser.tabs.remove(tab.id).catch(() => {});
+    return { cancel: true };
+  }
+
+  /** Read the auto-containers setting, and follow its changes. */
+  async function loadAutoContainers() {
+    const got = await browser.storage?.local?.get?.(AUTO_CONTAINERS_KEY)?.catch?.(() => ({}));
+    autoContainers = containerMode(got?.[AUTO_CONTAINERS_KEY]);
+    browser.storage?.onChanged?.addListener?.((changes, area) => {
+      if (area === "local" && changes?.[AUTO_CONTAINERS_KEY]) autoContainers = containerMode(changes[AUTO_CONTAINERS_KEY].newValue);
+    });
+    return autoContainers;
+  }
+
   /** Whether an OxideFox window has the focus (true when unknown). */
   async function focused() {
     if (!browser.windows?.getLastFocused) return true;
@@ -1577,7 +1648,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike };
+  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => (sleepAfter = sleepMinutes(m)), setAwakeBudget: (n) => (awakeBudget = awakeLimit(n)), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers };
 }
 
 // Auto-start inside the extension's background page only.

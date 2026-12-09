@@ -11,6 +11,7 @@ import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEnt
 import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
+import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -907,7 +908,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await agentLogRow(), await torRow(), await vaultRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1092,6 +1093,29 @@ async function bangsRow() {
     small.textContent = summary(bangs);
     banner(errors.length ? `${L.bangsRefused} ${errors.join(", ")}` : L.bangsSaved, errors.length ? "error" : "info");
   });
+  return row;
+}
+
+/** Banks (and webmail, if chosen) in containers of their own. */
+async function containersRow() {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.dataset.key = "conteneurs containers banque bank messagerie mail webmail isolation cookies";
+  const label = document.createElement("label");
+  label.htmlFor = "auto-containers";
+  label.textContent = L.containers;
+  const small = document.createElement("small");
+  small.textContent = L.containersHint;
+  label.append(small);
+  const pick = document.createElement("select");
+  pick.id = "auto-containers";
+  for (const mode of AUTO_CONTAINER_MODES) pick.append(new Option(L.containersModes[mode], mode));
+  pick.value = containerMode((await api?.storage?.local?.get(AUTO_CONTAINERS_KEY).catch(() => null))?.[AUTO_CONTAINERS_KEY]);
+  pick.addEventListener("change", async () => {
+    await api?.storage?.local?.set({ [AUTO_CONTAINERS_KEY]: containerMode(pick.value) });
+    banner(L.containersSaved, "info");
+  });
+  row.append(label, pick);
   return row;
 }
 

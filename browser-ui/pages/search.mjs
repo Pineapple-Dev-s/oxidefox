@@ -184,8 +184,10 @@ async function ask(id, lang, gen, done) {
   const timer = setTimeout(() => controller.abort(), SOURCE_TIMEOUT_MS);
   try {
     const response = await fetch(url, { signal: controller.signal, credentials: "omit", referrerPolicy: "no-referrer", headers: { Accept: format === "text" ? "text/html, application/atom+xml" : "application/json" } });
-    if (!response.ok) throw new Error(String(response.status));
-    const body = format === "text" ? await response.text() : await response.json();
+    // A name lookup (PyPI) that finds nothing answers 404: no result, no error.
+    const missing = response.status === 404 && SOURCES.find((x) => x.id === id)?.lookup;
+    if (!response.ok && !missing) throw new Error(String(response.status));
+    const body = missing ? null : format === "text" ? await response.text() : await response.json();
     if (gen !== generation) return;
     bySource[id] = parseSource(id, body, ops.lang || lang);
     set("ok", `${bySource[id].length} · ${Date.now() - t0} ms`);

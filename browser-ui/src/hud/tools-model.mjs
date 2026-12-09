@@ -242,3 +242,33 @@ export function isDistraction(url, sites = DISTRACTIONS) {
   }
   return sites.some((s) => host === s || host.endsWith(`.${s}`));
 }
+
+/**
+ * The online editor for a code-hosting page: a GitHub repository, file or
+ * pull request opens in github.dev (VS Code in the browser, same path), a
+ * GitLab one in its Web IDE. Null elsewhere.
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function editorUrl(url) {
+  let u;
+  try {
+    u = new URL(String(url));
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (u.hostname === "github.com" && parts.length >= 2 && !["settings", "orgs", "marketplace", "explore", "notifications", "login", "search", "sponsors", "topics"].includes(parts[0])) {
+    return `https://github.dev${u.pathname}`;
+  }
+  if (u.hostname === "gitlab.com" && parts.length >= 2) {
+    const dash = parts.indexOf("-");
+    const project = (dash > 0 ? parts.slice(0, dash) : parts).join("/");
+    const rest = dash > 0 ? parts.slice(dash + 1) : [];
+    // /-/blob/<ref>/<path> or /-/tree/<ref>/<path>
+    if ((rest[0] === "blob" || rest[0] === "tree") && rest[1]) return `https://gitlab.com/-/ide/project/${project}/edit/${rest[1]}/-/${rest.slice(2).join("/")}`;
+    return `https://gitlab.com/-/ide/project/${project}/edit`;
+  }
+  return null;
+}

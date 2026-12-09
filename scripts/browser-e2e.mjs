@@ -43,6 +43,9 @@
  * `--compare <chromium binary> [--compare-name Chrome]` measures another
  * Chromium-based browser (Chrome, Brave) on the same workload, headless,
  * the same way, for a like-for-like comparison (Linux).
+ * `--site-check` (Linux) opens the sixty popular sites of scripts/sites.mjs
+ * one by one instead, with or without uBlock (`--adblock`), and prints what
+ * each page shows; `node scripts/sites.mjs` judges the log.
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -52,6 +55,8 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSyn
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
+import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -64,7 +69,10 @@ const addon = opt("addon", "auto");
 const timeoutMs = Number(opt("timeout", "120")) * 1000;
 const shotsDir = opt("screenshots", null);
 const expectStart = args.includes("--expect-start-page");
-const memoryBench = args.includes("--memory-bench");
+// --site-check: the popular sites of scripts/sites.mjs, each loaded and
+// probed (error page, blank page, bot wall), instead of the memory figures.
+const siteCheck = args.includes("--site-check");
+const memoryBench = args.includes("--memory-bench") || siteCheck;
 // --engine-checks: what only the real engine can prove (HTTPS-Only
 // exceptions written by the engine script, prefs as Gecko read them, the
 // content sandbox, software rendering, uBlock's lists, HTTP/3, a crashed
@@ -575,6 +583,64 @@ async function clipboardGuardCheck(m, chrome) {
   return { installed, secret, copied: before === secret, after, cleared: after !== secret, clears };
 }
 
+/**
+ * --site-check: every popular site in a tab of its own, probed, then closed
+ * (sixty sites at once would measure memory, not breakage).
+ * @param {Marionette} m
+ * @param {string} label
+ * @returns {Promise<Record<string, number>>} the verdicts counted
+ */
+async function checkSites(m, label) {
+  await m.send("WebDriver:SetTimeouts", { pageLoad: 25000, script: 10000 }).catch(() => {});
+  const counts = { ok: 0, blank: 0, error: 0, wall: 0 };
+  for (const url of TOP_SITES) {
+    const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+    await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+    const t0 = Date.now();
+    let error = "";
+    await m.send("WebDriver:Navigate", { url }).catch((err) => (error = String(err?.message ?? err).trim().split("\n")[0].slice(0, 160)));
+    // Let late scripts draw the page (and a broken one stay blank).
+    await new Promise((r) => setTimeout(r, 2500));
+    const probe = await m
+      .send("WebDriver:ExecuteScript", { script: SITE_PROBE, args: [] })
+      .then((r) => r?.value ?? null)
+      .catch(() => null);
+    const verdict = siteVerdict(probe, error);
+    counts[verdict] += 1;
+    console.log(`browser-e2e: site-check ${label} ${url} ${JSON.stringify({ verdict, ms: Date.now() - t0, error: error || undefined, probe })}`);
+    await m.send("WebDriver:CloseWindow", {}).catch(() => {});
+    const handles = await m.send("WebDriver:GetWindowHandles", {}).catch(() => null);
+    const first = Array.isArray(handles) ? handles[0] : handles?.value?.[0];
+    if (first) await m.send("WebDriver:SwitchToWindow", { handle: first, focus: true }).catch(() => {});
+  }
+  console.log(`browser-e2e: site-check ${label} done ${JSON.stringify(counts)}`);
+  return counts;
+}
+
+/**
+ * Chrome script (async): open a bank's page as a typed address would, then
+ * look for it in a container named Bank (or Banque) for up to 10 s.
+ */
+const BANK_CONTAINER_CHECK = `
+  const resolve = arguments[arguments.length - 1];
+  const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
+  const before = gBrowser.tabs.length;
+  gBrowser.addTrustedTab("https://www.labanquepostale.fr/", { inBackground: false });
+  const t0 = Date.now();
+  const look = () => {
+    const names = ContextualIdentityService.getPublicIdentities().filter((i) => i.name).map((i) => [i.userContextId, i.name]);
+    const bank = names.find(([, name]) => name === "Bank" || name === "Banque");
+    const tab = bank && gBrowser.tabs.find((t) => t.userContextId === bank[0]);
+    if (tab || Date.now() - t0 > 10000) {
+      const result = { isolated: Boolean(tab), container: bank ? bank[1] : null, containers: names.map(([, n]) => n), tabs: [before, gBrowser.tabs.length] };
+      if (tab) gBrowser.removeTab(tab);
+      for (const t of [...gBrowser.tabs]) if (t.linkedBrowser.currentURI?.spec?.includes("labanquepostale")) gBrowser.removeTab(t);
+      resolve(result);
+    } else setTimeout(look, 250);
+  };
+  look();
+`;
+
 /** Chrome script: the engine script's toolbar work and the remote-change locks. */
 const ENGINE_SCRIPT_CHECK = `
 const done = arguments[arguments.length - 1];
@@ -743,6 +809,11 @@ async function runEngineChecks(port, daemon, pid) {
     const guard = await clipboardGuardCheck(m, chrome).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: clipboard guard ${JSON.stringify(guard)}`);
     if (guard?.installed && guard.after === guard.secret) failures.push("a password copied from about:logins was still in the clipboard after the guard's delay");
+    // Banks in their own container: a bank opened from the browser itself
+    // (no page started it) must come back in the "Bank" container.
+    const bank = await chrome(BANK_CONTAINER_CHECK, true).catch((err) => ({ error: String(err.message ?? err) }));
+    console.log(`browser-e2e: bank container ${JSON.stringify(bank)}`);
+    if (bank && !bank.error && !bank.isolated) failures.push(`a bank opened from the browser did not move to the Bank container (${JSON.stringify(bank)})`);
     // Engine script: the separate search bar placed and removed live, a
     // memory pass when OxideFox goes to the background, Mozilla's remote
     // rollouts and trackers' local-network access blocked.
@@ -931,62 +1002,6 @@ async function runEngineChecks(port, daemon, pid) {
   return failures;
 }
 
-/**
- * Content script: an accessibility audit of the page in the real engine
- * (the rules axe calls name, label, image-alt, aria-roles, tabindex,
- * duplicate-id and html-lang). Returns the problems found, at most 30.
- */
-const A11Y_AUDIT = `
-  const problems = [];
-  const say = (rule, el) => {
-    if (problems.length < 30) problems.push(rule + " " + (el.id ? "#" + el.id : el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/)[0] : "")));
-  };
-  const visible = (el) => {
-    if (el.closest("[hidden], [aria-hidden=true], template, dialog:not([open])")) return false;
-    const s = getComputedStyle(el);
-    return s.display !== "none" && s.visibility !== "hidden";
-  };
-  const textOf = (el) => (el.textContent || "").replace(/\\s+/g, " ").trim();
-  const nameOf = (el) => {
-    const label = el.getAttribute("aria-label");
-    if (label && label.trim()) return label.trim();
-    const by = el.getAttribute("aria-labelledby");
-    if (by) {
-      const text = by.split(/\\s+/).map((id) => textOf(document.getElementById(id) || document.createElement("i"))).join(" ").trim();
-      if (text) return text;
-    }
-    if (el.id) {
-      const lab = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-      if (lab && textOf(lab)) return textOf(lab);
-    }
-    const wrap = el.closest("label");
-    if (wrap && textOf(wrap)) return textOf(wrap);
-    if (["BUTTON", "A", "SUMMARY", "OPTION"].includes(el.tagName) || el.getAttribute("role")) {
-      const text = textOf(el) || [...el.querySelectorAll("img[alt]")].map((i) => i.alt).join(" ").trim();
-      if (text) return text;
-    }
-    if (el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type) && el.value) return el.value;
-    return (el.getAttribute("title") || el.getAttribute("placeholder") || "").trim();
-  };
-  if (!document.documentElement.lang) problems.push("html-lang");
-  if (!document.title.trim()) problems.push("document-title");
-  const interactive = document.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=switch], [role=tab], [role=option], [role=menuitem], [contenteditable=true]");
-  for (const el of interactive) {
-    if (!visible(el)) continue;
-    if (!nameOf(el)) say("name", el);
-    if (el.tabIndex < 0 && !el.disabled && !el.closest("[role=listbox], [role=tablist], [role=menu]")) say("not-focusable", el);
-  }
-  for (const el of document.querySelectorAll("[tabindex]")) if (Number(el.getAttribute("tabindex")) > 0) say("positive-tabindex", el);
-  for (const img of document.querySelectorAll("img")) if (!img.hasAttribute("alt") && visible(img)) say("image-alt", img);
-  const ROLES = new Set("alert alertdialog application article banner button cell checkbox columnheader combobox complementary contentinfo definition dialog directory document feed figure form grid gridcell group heading img link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status switch tab table tablist tabpanel term textbox timer toolbar tooltip tree treegrid treeitem".split(" "));
-  for (const el of document.querySelectorAll("[role]")) for (const role of el.getAttribute("role").trim().split(/\\s+/)) if (!ROLES.has(role)) say("aria-role(" + role + ")", el);
-  const seen = new Set();
-  for (const el of document.querySelectorAll("[id]")) {
-    if (seen.has(el.id)) say("duplicate-id", el);
-    seen.add(el.id);
-  }
-  return problems;
-`;
 
 /** Chrome script: the protection prefs that Strict (the default) sets. */
 const PROTECTION_PREFS = `
@@ -1351,54 +1366,59 @@ try {
           console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
           await new Promise((r) => setTimeout(r, 3000));
         }
-        // How long a new tab (the OxideFox start page) takes to open.
-        const newTabMs = await chromeScript(`
-          const t0 = performance.now();
-          const tab = gBrowser.addTrustedTab("about:newtab");
-          return new Promise((resolve) => {
-            // The page runs in another process: done when the tab stops
-            // being busy with the start page loaded (10 s at most).
-            const check = () => {
-              const ms = performance.now() - t0;
-              const loaded = !tab.hasAttribute("busy") && tab.linkedBrowser.currentURI?.spec !== "about:blank";
-              if (loaded || ms > 10000) {
-                gBrowser.removeTab(tab);
-                resolve(loaded ? Math.round(ms) : null);
-              } else setTimeout(check, 10);
-            };
-            check();
-          });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
-        console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
-        for (const url of workload) {
-          const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
-          await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
-          await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
-        }
-        await new Promise((r) => setTimeout(r, 15000));
-        const usage = treeMemory(child.pid);
-        const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
-        console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
-        console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
-        // The reference workload also waits for the launcher's automatic
-        // trim (AutoConfig, 120 s after the start), every tab still loaded.
-        if (workload === MIXED_20) {
-          const due = launchedAt + 140000 - Date.now();
-          if (due > 0) await new Promise((r) => setTimeout(r, due));
-          const trims = await chromeScript('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.memory.trims", -1);').catch(() => -1);
-          console.log(`browser-e2e: memory-bench ${label} after the automatic trim (${trims} passes), all awake ${JSON.stringify(treeMemory(child.pid))}`);
-        }
-        // Every tab still awake, after Gecko's "Minimize memory usage"
-        // (about:memory): what a heap-minimize pass could give back.
-        const minimized = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
-        if (minimized) {
-          await new Promise((r) => setTimeout(r, 8000));
-          console.log(`browser-e2e: memory-bench ${label} after heap-minimize, all awake ${JSON.stringify(treeMemory(child.pid))}`);
-        }
-        // Sleeping tabs: discard every background tab, as tabs.discard does.
-        const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
-        if (slept !== null) {
-          await new Promise((r) => setTimeout(r, 8000));
-          console.log(`browser-e2e: memory-bench ${label} after ${slept} tabs slept ${JSON.stringify(treeMemory(child.pid))}`);
+        if (siteCheck) {
+          const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
+          if (counts.ok === 0) ok = false;
+        } else {
+          // How long a new tab (the OxideFox start page) takes to open.
+          const newTabMs = await chromeScript(`
+            const t0 = performance.now();
+            const tab = gBrowser.addTrustedTab("about:newtab");
+            return new Promise((resolve) => {
+              // The page runs in another process: done when the tab stops
+              // being busy with the start page loaded (10 s at most).
+              const check = () => {
+                const ms = performance.now() - t0;
+                const loaded = !tab.hasAttribute("busy") && tab.linkedBrowser.currentURI?.spec !== "about:blank";
+                if (loaded || ms > 10000) {
+                  gBrowser.removeTab(tab);
+                  resolve(loaded ? Math.round(ms) : null);
+                } else setTimeout(check, 10);
+              };
+              check();
+            });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+          console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
+          for (const url of workload) {
+            const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+            await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+            await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
+          }
+          await new Promise((r) => setTimeout(r, 15000));
+          const usage = treeMemory(child.pid);
+          const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
+          console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
+          console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
+          // The reference workload also waits for the launcher's automatic
+          // trim (AutoConfig, 120 s after the start), every tab still loaded.
+          if (workload === MIXED_20) {
+            const due = launchedAt + 140000 - Date.now();
+            if (due > 0) await new Promise((r) => setTimeout(r, due));
+            const trims = await chromeScript('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.memory.trims", -1);').catch(() => -1);
+            console.log(`browser-e2e: memory-bench ${label} after the automatic trim (${trims} passes), all awake ${JSON.stringify(treeMemory(child.pid))}`);
+          }
+          // Every tab still awake, after Gecko's "Minimize memory usage"
+          // (about:memory): what a heap-minimize pass could give back.
+          const minimized = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
+          if (minimized) {
+            await new Promise((r) => setTimeout(r, 8000));
+            console.log(`browser-e2e: memory-bench ${label} after heap-minimize, all awake ${JSON.stringify(treeMemory(child.pid))}`);
+          }
+          // Sleeping tabs: discard every background tab, as tabs.discard does.
+          const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
+          if (slept !== null) {
+            await new Promise((r) => setTimeout(r, 8000));
+            console.log(`browser-e2e: memory-bench ${label} after ${slept} tabs slept ${JSON.stringify(treeMemory(child.pid))}`);
+          }
         }
         m.close();
       } catch (err) {

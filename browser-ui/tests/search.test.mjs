@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel } from "../src/hud/search-model.mjs";
+import { SOURCES, FILTERS, SEARCH_STRINGS, sourceUrl, sourceOrigins, parseSource, parseDuckDuckGo, mergeResults, filterResults, canonicalUrl, enabledSources, queryOf, highlight, breadcrumb, plainText, safeUrl, searchPageQuery, searchPageRedirect, PER_SOURCE, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, pypiName, LENSES } from "../src/hud/search-model.mjs";
 
 const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
 
@@ -11,7 +11,7 @@ test("search: every source has an address, and the CSP allows exactly those host
   for (const { id } of SOURCES) {
     const url = sourceUrl(id, "rust async", "fr");
     assert.ok(url?.startsWith("https://"), id);
-    assert.ok(url.includes("rust%20async"), id);
+    assert.ok(url.includes(id === "pypi" ? "/pypi/rust-async/json" : "rust%20async"), id);
   }
   for (const origin of sourceOrigins()) assert.ok(csp.includes(origin), `CSP misses ${origin}`);
   assert.equal(sourceUrl("web", "   "), null);
@@ -215,6 +215,26 @@ test("result counts are singular for one result", () => {
   assert.match(SEARCH_STRINGS.fr.results(3, 5), /^3 résultats ·/);
 });
 
+test("PyPI is a name lookup and docs.rs reuses the crates.io answer", () => {
+  assert.equal(pypiName("  Fast_API "), "fast-api");
+  assert.equal(pypiName("requests"), "requests");
+  assert.equal(pypiName("how do I parse json in python today"), null, "a sentence is not a package");
+  assert.equal(pypiName("c++"), null);
+  assert.equal(sourceUrl("pypi", "zope.interface"), "https://pypi.org/pypi/zope-interface/json");
+  assert.equal(sourceUrl("pypi", "what is this?"), null);
+  assert.equal(sourceUrl("docsrs", "serde"), sourceUrl("crates", "serde"));
+  const pypi = parseSource("pypi", { info: { name: "requests", summary: "Python HTTP for Humans.", version: "2.34.2", requires_python: ">=3.9", package_url: "https://pypi.org/project/requests/", project_urls: { Documentation: "https://requests.readthedocs.io" } } }, "fr");
+  assert.deepEqual(pypi.map((r) => [r.title, r.url, r.meta]), [
+    ["requests", "https://pypi.org/project/requests/", "v2.34.2 · Python >=3.9"],
+    ["requests — documentation", "https://requests.readthedocs.io/", ""],
+  ]);
+  assert.deepEqual(parseSource("pypi", null, "en"), [], "a 404 lookup is no result");
+  assert.deepEqual(parseSource("pypi", { info: { name: "x", project_urls: { Documentation: "javascript:alert(1)" } } }, "en").length, 1);
+  const docs = parseSource("docsrs", { crates: [{ name: "tokio", description: "Runtime", max_stable_version: "1.48.0" }] }, "en");
+  assert.deepEqual(docs[0], { title: "tokio — docs.rs", url: "https://docs.rs/tokio", snippet: "Runtime", meta: "v1.48.0" });
+  assert.ok(LENSES.dev.includes("pypi") && LENSES.dev.includes("docsrs"));
+});
+
 test("optional sources: crates.io, arXiv and OpenStreetMap are read", async () => {
   const { parseArxiv } = await import("../src/hud/search-model.mjs");
   const crates = parseSource("crates", { crates: [{ name: "tokio", description: "An event-driven runtime", max_stable_version: "1.48.0", downloads: 1234 }] }, "en");
@@ -246,7 +266,7 @@ test("operators: type:, after: and lang: reach the sources that understand them"
 });
 
 test("lenses pick known sources, and the current one is recognised", async () => {
-  const { LENSES, lensSources, currentLens } = await import("../src/hud/search-model.mjs");
+  const { lensSources, currentLens } = await import("../src/hud/search-model.mjs");
   const known = new Set(SOURCES.map((s) => s.id));
   for (const [id, list] of Object.entries(LENSES)) {
     for (const s of list) assert.ok(known.has(s), `${id}: ${s}`);

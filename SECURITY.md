@@ -161,8 +161,12 @@ checks on every push:
   through Sigstore. Check a download with
   `gh attestation verify OxideFox-<version>-windows-x64.zip -R Pineapple-Dev-s/oxidefox`:
   it proves the file was built by this repository's release workflow from
-  the tagged commit. `oxidefox update` itself checks the checksums only, not
-  the attestation.
+  the tagged commit. `oxidefox update` also asks GitHub, after the checksum,
+  whether this repository holds a build provenance for exactly that
+  archive's SHA-256, and refuses one without (from 0.12.0-preview.1, the
+  first attested release; GitHub out of reach is only a warning). It does
+  not check the Sigstore signature itself, which needs a TLS and X.509
+  stack the launcher does not carry: `gh attestation verify` does.
 - **SBOM:** `oxidefox-<version>.cdx.json` (CycloneDX 1.5) lists what a
   release contains: the Rust crates from `Cargo.lock` (none from third
   parties today), the HUD, the Gecko engine and uBlock Origin with their
@@ -197,6 +201,8 @@ its features use, and nothing else:
 | `browserSettings` | the light/dark toggle for sites (`overrideContentColorScheme`) |
 | `browsingData` | the "nuke this origin" command (cookies and storage of one site) |
 | `clipboardWrite` | copy captures, prompts and reports from the HUD |
+| `contextualIdentities` | the *Bank* and *Mail* containers: a bank's (and, if you choose, a webmail's) page you open yourself is reopened in a container of its own, its cookies apart from every other site |
+| `cookies` | needed by Firefox for the containers above: it tells which container a page loads in; OxideFox reads and changes no cookie with it |
 | `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
 | `history` | `history_days` (erase history older than the chosen days) and the command bar's local search (history) |
 | `management` | the extensions check in the sidebar (extensions without an update for a long time, turning one off for this profile) |

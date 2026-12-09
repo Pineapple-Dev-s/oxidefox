@@ -241,8 +241,9 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   no tab warming, no page thumbnails, no local AI engine or Firefox Suggest
   data, a back/forward cache of two pages, shorter undo lists, no process
   kept alive for closed sites, no link prefetching or speculative
-  connections, the refresh driver at the display's rate, a fixed 256 MB disk
-  cache, session saves every 30 s, tabs restored only when shown (pinned
+  connections, the refresh driver at the display's rate, a 256 MB disk
+  cache (128 MB when the profile's disk has under 10 GB free, 32 MB under
+  2 GB, unless you set `browser.cache.disk.capacity` yourself), session saves every 30 s, tabs restored only when shown (pinned
   ones too), a 25-entry per-tab history, a 16 MB media memory cache, a
   smaller history database, decoded images capped at 512 MB (Gecko allows a
   quarter of the RAM, up to 2 GB) and a JavaScript heap that grows 1.2x
@@ -314,6 +315,15 @@ The results are in the step's notice. The next step,
 `scripts/memory-gate.mjs`, fails the commit when a configuration goes over
 its budget (about 30 % above the figures CI measured in December 2026, so that daily changes in the
 sites do not trip it) and writes the table to the job summary.
+
+**No broken sites.** The weekly *Popular sites* workflow
+(`.github/workflows/sites.yml`) loads sixty popular sites, worldwide and
+French (Google, YouTube, Amazon, Le Monde, impots.gouv.fr, Doctolib…), in
+the standalone browser, once with uBlock Origin as shipped and once
+without. `scripts/sites.mjs` sorts each page into ok, blank, error page or
+bot wall (a "Just a moment…" check, common from a data centre, reported but
+not counted), and fails when more than 15 % are broken or when more than
+two break only with uBlock, the sign of a filter that breaks a site.
 
 The HUD itself costs almost nothing per tab: the background page registers a
 small loader (`content-loader.js`) that imports the HUD modules only on

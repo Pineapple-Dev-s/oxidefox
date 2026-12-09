@@ -26,7 +26,7 @@ shows them).
 | Update download | `github.com` / `objects.githubusercontent.com` | only when you click Update, or with `auto_update` on | the new release | do not click it; keep `auto_update` off |
 | Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
 | AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
-| OxideFox Search | the sources you leave ticked: `html.duckduckgo.com` (web results), `fr.wikipedia.org` or `en.wikipedia.org`, `developer.mozilla.org` (MDN), `api.stackexchange.com` (Stack Overflow), `api.github.com`, `hn.algolia.com` (Hacker News), `registry.npmjs.org`; only once you tick them: `crates.io`, `export.arxiv.org` (arXiv), `nominatim.openstreetmap.org` (OpenStreetMap places). Calculations, unit conversions and the time in a city are answered on the computer and sent nowhere | only when you search with `!all` (start page or address bar) or on the search page | your words, sent straight from the browser to each source, without cookies or referrer; nothing goes through OxideFox. Your matching tabs, bookmarks and history are looked up on the computer | untick sources on the search page, or do not use `!all` |
+| OxideFox Search | the sources you leave ticked: `html.duckduckgo.com` (web results), `fr.wikipedia.org` or `en.wikipedia.org`, `developer.mozilla.org` (MDN), `api.stackexchange.com` (Stack Overflow), `api.github.com`, `hn.algolia.com` (Hacker News), `registry.npmjs.org`; only once you tick them: `crates.io` (crates, and the docs.rs source, which links to docs.rs from the same answer), `pypi.org` (PyPI: your words looked up as a package name), `export.arxiv.org` (arXiv), `nominatim.openstreetmap.org` (OpenStreetMap places). Calculations, unit conversions and the time in a city are answered on the computer and sent nowhere | only when you search with `!all` (start page or address bar) or on the search page | your words, sent straight from the browser to each source, without cookies or referrer; nothing goes through OxideFox. Your matching tabs, bookmarks and history are looked up on the computer | untick sources on the search page, or do not use `!all` |
 | Watch This Page | the pages you chose to watch (Alt+K → *Watch This Page*) | every 6 hours, only for pages you watch (20 at most) | a plain request for the page, without cookies or referrer, as a visitor who is not signed in; only a fingerprint of its text is kept, to tell whether it changed | run the command again on the page, or never use it |
 | Network check | `dns.quad9.net`, `addons.mozilla.org`, `api.github.com` | only when you run `oxidefox doctor` or press *Check* in Settings > System | a TCP connection to port 443 of each, closed at once (nothing is sent), to tell offline from a blocked server | do not run it |
 | Firefox Sync | `accounts.firefox.com` and `sync.services.mozilla.com`, or your own token server | only with `sync` set to `mozilla` or a URL (off by default) | bookmarks, history, passwords and open tabs, end-to-end encrypted with a key only your devices know | `config set sync off` (the default) |
@@ -81,6 +81,21 @@ The paranoid level also turns off the connectivity checks and WebRTC.
   employer's network, the DNS resolver and the sites themselves still see
   the visits. For that, use a VPN or Tor Browser (see the threat model in
   [SECURITY.md](../SECURITY.md)).
+
+## Banks and webmail in containers
+
+A bank's page you open yourself (typed address, bookmark, start page, a
+search result) is reopened in a Firefox container named *Bank*: its
+cookies, storage and cache are kept apart from every other site, so no
+tracker cookie follows you there and no other page can use the bank's
+session. A bank reached in the middle of another site's flow (a card
+payment's 3-D Secure step, a form sent with POST) is left where it is, so
+payments keep working, and a tab you put in a container yourself is never
+moved. *Settings > Banks and webmail kept apart* chooses *Off*, *Banks* (the
+default) or *Banks and webmail* (Gmail, Outlook, Proton Mail, La Poste,
+Orange…; not the default because it signs you out of your webmail once,
+in the normal tabs). The list of sites is in
+`browser-ui/src/hud/container-model.mjs`; nothing is sent anywhere.
 
 ## Firefox Sync, when you turn it on
 

@@ -32,6 +32,8 @@ export const HUD_COMMANDS = Object.freeze(
     ["read-later", "Read Later (add this tab to the reading list)", "browser"],
     ["open-library", "Open Library (reading list, sessions, bookmarks, extensions)", "browser"],
     ["free-memory", "Free Memory Now (put background tabs to sleep)", "browser"],
+    ["a11y-check", "Accessibility Check (names, alt text, keyboard, roles)", "power"],
+    ["open-in-editor", "Open in Editor (github.dev, GitLab Web IDE)", "power"],
     ["forget-site", "Forget This Site (cookies, storage, cache, history)", "browser"],
     ["page-to-csv", "Table to CSV (the selected or biggest table)", "browser"],
     ["page-vitals", "Page Speed (LCP, CLS, FCP, TTFB)", "power"],

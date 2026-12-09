@@ -8,7 +8,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **OxideFox Search answers and finds more:**
   - calculations, unit conversions and the time in a city are answered on the computer, without sending anything;
   - an *In short* card shows the Wikipedia or MDN summary when the query is the page title;
-  - three optional sources (crates.io, arXiv, OpenStreetMap) and four lenses (Everyday, Developer, Knowledge, Places);
+  - five optional sources (crates.io, docs.rs, PyPI, arXiv, OpenStreetMap) and four lenses (Everyday, Developer, Knowledge, Places); PyPI has no search API, so the words are looked up as a package name;
   - `type:pdf`, `after:2024`, `lang:fr` and `-site:` join `-word` and `site:`;
   - your own bangs (Settings → *Your bangs*, `!word https://…{q}…`) work on the start page, in Search and in the command bar;
   - loaded tabs are found by the text on the page (sleeping tabs are not woken), and a typo still finds a tab or a bookmark;
@@ -19,6 +19,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   *Full-Page Screenshot*, *Remind Me Tomorrow* and *Watch This Page*
   (fetched without cookies every 6 hours, notified when its text changes).
   Zen's 25-minute focus timer now keeps distracting sites closed.
+  For developers: *Accessibility Check* runs CI's audit (names, alt text,
+  keyboard reach, ARIA roles, duplicate ids) on any page, and *Open in
+  Editor* opens a GitHub page in github.dev or a GitLab one in its Web IDE.
+- **Banks in a container of their own:** a bank you open yourself
+  (typed address, bookmark, search result) is reopened in the *Bank*
+  container, its cookies apart from every other site; a card payment's
+  3-D Secure step and posted forms are never moved. Webmail can join
+  (Settings → *Banks and webmail kept apart*). Checked in the real engine
+  in CI.
 - **Lookalike sites are flagged:** an address that imitates a site you visit
   often or a much-phished brand (`paypa1.com`, `ameli-remboursement.fr`)
   brings a warning, once per site.
@@ -30,8 +39,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs to sleep first (never pinned, playing, sharing or holding unsent
   text); *Free Memory Now* in the command bar sleeps them all at once. CI
   now fails a commit whose memory on six real sites goes over budget.
+- **No broken sites, checked weekly:** sixty popular sites (worldwide and
+  French) are loaded in the real browser with and without uBlock Origin;
+  the run fails when too many show an error or a blank page, or when
+  uBlock alone breaks more than two (`scripts/sites.mjs`).
+- **Disk cache sized to the free space:** 256 MB as before, 128 MB when the
+  profile's disk has under 10 GB free and 32 MB under 2 GB, so a nearly
+  full disk is not filled further by cached pages.
 - **Supply chain:** releases carry a CycloneDX SBOM and Sigstore build
-  provenance (`gh attestation verify`); CI checks that two builds of the
+  provenance (`gh attestation verify`), and `oxidefox update` refuses an
+  archive GitHub holds no provenance for; CI checks that two builds of the
   launcher are byte-for-byte identical, audits crates against RustSec and
   fuzzes the daemon's inputs (200 000 cases per target). The fuzzer found
   that a huge number (`1e999`) was printed as `inf`, which is not JSON: it

@@ -124,6 +124,11 @@ et un bouton « Rétablir ».
   presse-papiers 30 secondes plus tard, sauf si vous avez copié autre chose
   entre-temps (délai : `oxidefox.clipboard.clear_secs` dans about:config,
   `0` pour désactiver).
+  Votre banque s'ouvre dans un conteneur « Banque » (onglet souligné de
+  vert) : ses cookies ne voient aucun autre site. Cela vaut pour une banque
+  que vous ouvrez vous-même (adresse, favori, résultat de recherche), jamais
+  au milieu d'un paiement (3-D Secure). *Réglages > Banques et messageries
+  à part* : *Non*, *Banques* (par défaut) ou *Banques et messageries*.
 - **Recherche :** tapez un raccourci `@` puis votre recherche dans la barre
   d'adresse : `@gh` (GitHub), `@ghi` (tickets GitHub), `@grep` (code),
   `@mdn`, `@so`, `@crates`, `@std`, `@npm`, `@pypi`, `@py`, `@go`,

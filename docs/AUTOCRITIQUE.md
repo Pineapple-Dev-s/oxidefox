@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 129 faits** (cochés) et **371 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 132 faits** (cochés) et **368 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -13,7 +13,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Sécurité réseau et TLS | 6 | 20 |
 | Vie privée | 6 | 20 |
 | Bloqueur et anti-pistage | 1 | 20 |
-| Recherche OxideFox | 10 | 20 |
+| Recherche OxideFox | 13 | 20 |
 | Page de démarrage | 2 | 20 |
 | Réglages | 5 | 20 |
 | HUD et outils m01–m15 | 6 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 1 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **129** | **500** |
+| **Total** | **132** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -208,9 +208,9 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [x] **R09** Opérateur `-mot` (exclure un mot) appliqué aux résultats fusionnés — *`applyOperators`, test search*
 - [ ] **R10** Opérateur `"phrase exacte"` respecté par le filtrage
 - [x] **R11** Source MDN dans la langue de l'interface — *MDN avec `locale=fr` en français*
-- [ ] **R12** Source docs.rs pour les crates Rust
-- [ ] **R13** Source crates.io
-- [ ] **R14** Source PyPI
+- [x] **R12** Source docs.rs pour les crates Rust — *source docs.rs (liens docs.rs des crates trouvées, sans autre hôte), test search*
+- [x] **R13** Source crates.io — *source crates.io (cochable, lentille Développeur), test search*
+- [x] **R14** Source PyPI — *source PyPI (recherche par nom de paquet, 404 = aucun résultat), test search + appel réel à pypi.org*
 - [x] **R15** Source Wikipédia : extraits sans balises — *`plainText`, test search*
 - [ ] **R16** Résultats d'images (sans pistage) : étudier une source sans clé
 - [ ] **R17** Actualités : étudier une source sans clé ni pistage

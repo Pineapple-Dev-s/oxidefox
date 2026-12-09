@@ -5,6 +5,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **No memory pass while a download runs** (counted in
+  `oxidefox.memory.skipped_downloading`; the background pass tries again
+  later). Not yet checked with a real download.
 - **Start-page shortcuts never contact a site for their icon**: only an
   icon Firefox already holds (a `data:` image) is shown, otherwise the
   letter.

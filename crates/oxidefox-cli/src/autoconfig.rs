@@ -328,6 +328,7 @@ try {{
   defaults.setIntPref("oxidefox.memory.trims", 0);
   defaults.setIntPref("oxidefox.memory.background_requests", 0);
   defaults.setIntPref("oxidefox.memory.skipped_playing", 0);
+  defaults.setIntPref("oxidefox.memory.skipped_downloading", 0);
   defaults.setIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
   defaults.setStringPref("oxidefox.memory.last_trim", "");
   defaults.setBoolPref("oxidefox.search_bar", false);
@@ -397,11 +398,27 @@ try {{
     // A pass collects garbage in every process: not while a tab plays sound
     // (music, a call), where a pause could be heard.
     const playing = () => [...windows].some((win) => win.gBrowser?.tabs?.some((tab) => tab.soundPlaying));
+    // Nor while a download runs: the pass would compete with it.
+    const downloading = new Set();
+    onWindow.push(() => {{
+      if (keep.downloadsView) return;
+      keep.downloadsView = {{
+        onDownloadAdded: (d) => (d.stopped ? downloading.delete(d) : downloading.add(d)),
+        onDownloadChanged: (d) => (d.stopped ? downloading.delete(d) : downloading.add(d)),
+        onDownloadRemoved: (d) => downloading.delete(d),
+      }};
+      const {{ Downloads }} = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+      Downloads.getList(Downloads.ALL).then((list) => list.addView(keep.downloadsView));
+    }});
     const trim = (reason) => {{
       const now = Date.now();
       if (now - last < {MIN_GAP_SECS} * 1000) return false;
       if (playing()) {{
         defaults.setIntPref("oxidefox.memory.skipped_playing", defaults.getIntPref("oxidefox.memory.skipped_playing", 0) + 1);
+        return false;
+      }}
+      if (downloading.size) {{
+        defaults.setIntPref("oxidefox.memory.skipped_downloading", defaults.getIntPref("oxidefox.memory.skipped_downloading", 0) + 1);
         return false;
       }}
       last = now;
@@ -422,8 +439,8 @@ try {{
       notify() {{
         if (active > 0) return;
         defaults.setIntPref("oxidefox.memory.background_requests", defaults.getIntPref("oxidefox.memory.background_requests", 0) + 1);
-        // Sound still playing: try again after the same delay.
-        if (!trim("background") && playing()) arm();
+        // Sound still playing or a download running: try again after the same delay.
+        if (!trim("background") && (playing() || downloading.size)) arm();
       }},
     }};
     const arm = () => {{
@@ -779,6 +796,24 @@ mod tests {
         assert!(
             cfg.find("oxidefox.tab_memory.shown").unwrap()
                 < cfg.find("observers.addObserver(windowStarted").unwrap()
+        );
+    }
+
+    #[test]
+    fn no_memory_pass_while_a_download_runs() {
+        let cfg = cfg_file();
+        assert!(cfg.contains("if (downloading.size) {"));
+        assert!(cfg.contains("oxidefox.memory.skipped_downloading"));
+        // Running downloads are followed through Gecko's list, both kinds
+        // (normal and private).
+        assert!(cfg.contains("Downloads.getList(Downloads.ALL)"));
+        assert!(cfg.contains("d.stopped ? downloading.delete(d) : downloading.add(d)"));
+        // The background pass tries again later rather than being lost.
+        assert!(cfg.contains("(playing() || downloading.size)) arm();"));
+        assert!(
+            cfg.find("if (downloading.size) {").unwrap()
+                < cfg.find("memory.minimizeMemoryUsage").unwrap(),
+            "checked before the pass"
         );
     }
 

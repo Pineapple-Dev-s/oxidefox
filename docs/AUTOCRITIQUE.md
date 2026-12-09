@@ -63,7 +63,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **E02** Le nombre de passes mémoire en arrière-plan affiché dans Réglages > Mémoire
 - [ ] **E03** Délai d'arrière-plan réglable depuis les Réglages (aujourd'hui about:config)
 - [x] **E04** Ne pas lancer la passe en arrière-plan pendant une lecture audio ou un appel — *passe sautée tant qu'un onglet joue du son (`oxidefox.memory.skipped_playing`), test autoconfig.rs*
-- [ ] **E05** Ne pas lancer de passe pendant un téléchargement actif (ralentissement disque)
+- [ ] **E05** Ne pas lancer de passe pendant un téléchargement actif (ralentissement disque) — *en partie : fait dans le script (`oxidefox.memory.skipped_downloading`), test du texte seulement ; pas encore vérifié avec un vrai téléchargement*
 - [ ] **E06** Journal : chaque passe et sa raison dans `launch.log` (aujourd'hui des préférences invisibles)
 - [ ] **E07** Mesurer en CI le gain de la passe en arrière-plan sur 20 onglets
 - [x] **E08** Le script réécrit seulement s'il a changé (vérifié par un test) — *test « an unchanged script is not written again »*

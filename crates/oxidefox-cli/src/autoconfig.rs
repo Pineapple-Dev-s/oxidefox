@@ -155,16 +155,21 @@ export class OxideFoxClipboardGuardParent extends JSWindowActorParent {
 pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, read only while it opens.
   defaults.setBoolPref("oxidefox.tab_memory", true);
   defaults.setIntPref("oxidefox.tab_memory.shown", 0);
+  // Why the last opening showed no line (or "shown"): read by the tests.
+  defaults.setStringPref("oxidefox.tab_memory.last", "");
+  const note = (why) => defaults.setStringPref("oxidefox.tab_memory.last", String(why).slice(0, 300));
+  const locales = Cc["@mozilla.org/intl/localeservice;1"].getService(Ci.mozILocaleService);
+  const windowMediator = Cc["@mozilla.org/appshell/window-mediator;1"].getService(Ci.nsIWindowMediator);
   onWindow.push((win) => {
     const doc = win.document;
     const panel = doc.getElementById("tab-preview-panel");
     const box = panel && panel.querySelector(".tab-preview-text-container");
     const browser = win.gBrowser;
-    if (!box || typeof browser?.getTabPids !== "function" || typeof ChromeUtils.requestProcInfo !== "function") return;
+    if (!box || typeof browser?.getTabPids !== "function" || typeof ChromeUtils.requestProcInfo !== "function") return note("not installed in this window");
     const line = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
     line.className = "tab-preview-pid oxidefox-tab-memory";
     box.append(line);
-    const french = () => String(win.Services.locale.appLocaleAsBCP47).startsWith("fr");
+    const french = () => String(locales.appLocaleAsBCP47).startsWith("fr");
     // The tab under the mouse (the preview follows it); without a mouse
     // (tests), the tab the panel is anchored to.
     let hovered = null;
@@ -177,7 +182,7 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
     });
     const allTabs = () => {
       const tabs = [];
-      const list = win.Services.wm.getEnumerator("navigator:browser");
+      const list = windowMediator.getEnumerator("navigator:browser");
       while (list.hasMoreElements()) tabs.push(...(list.getNext().gBrowser?.tabs ?? []));
       return tabs;
     };
@@ -186,22 +191,22 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
     const show = async () => {
       const mine = ++serial;
       line.textContent = "";
-      if (!user.getBoolPref("oxidefox.tab_memory", true)) return;
+      if (!user.getBoolPref("oxidefox.tab_memory", true)) return note("off");
       const anchored = panel.anchorNode?.closest?.("tab");
       const tab = hovered?.isConnected ? hovered : anchored;
-      if (!tab) return;
+      if (!tab) return note("no tab");
       const fr = french();
       let text = "";
       if (!tab.linkedPanel) {
         text = fr ? "Endormi : ne prend pas de mémoire" : "Asleep: uses no memory";
       } else {
         const pids = browser.getTabPids(tab);
-        if (!pids.length) return;
+        if (!pids.length) return note("no process");
         if (!cache.info || Date.now() - cache.at > 2000) cache = { at: Date.now(), info: await ChromeUtils.requestProcInfo() };
-        if (mine !== serial) return;
+        if (mine !== serial) return note("superseded");
         const sizes = new Map(cache.info.children.map((child) => [child.pid, child.memory]));
         const bytes = pids.reduce((sum, pid) => sum + (sizes.get(pid) || 0), 0);
-        if (!bytes) return;
+        if (!bytes) return note("no memory for " + pids.join(",") + " among " + cache.info.children.length + " processes");
         const mb = new win.Intl.NumberFormat(fr ? "fr" : "en").format(Math.max(1, Math.round(bytes / 1048576)));
         const others = allTabs().filter((t) => t !== tab && t.linkedPanel && browser.getTabPids(t).some((pid) => pids.includes(pid))).length;
         text = fr ? "Mémoire : " + mb + " Mo" : "Memory: " + mb + " MB";
@@ -209,8 +214,14 @@ pub const TAB_MEMORY: &str = r#"  // Tab memory: a line in Gecko's tab preview, 
       }
       line.textContent = text;
       defaults.setIntPref("oxidefox.tab_memory.shown", defaults.getIntPref("oxidefox.tab_memory.shown", 0) + 1);
+      note("shown");
     };
-    const run = () => show().catch((error) => Components.utils.reportError("OxideFox tab memory: " + error));
+    const run = () =>
+      show().catch((error) => {
+        note("error: " + error);
+        Components.utils.reportError("OxideFox tab memory: " + error);
+      });
+    panel.addEventListener("popupshowing", () => note("opening"));
     panel.addEventListener("popupshown", run);
     // Another tab hovered while the preview is open: Gecko rewrites the title.
     const title = panel.querySelector(".tab-preview-title");
@@ -651,6 +662,14 @@ mod tests {
             "a sleeping tab costs nothing"
         );
         assert!(cfg.contains("line.textContent = text;"));
+        // Every way out without a line leaves its reason for the tests.
+        for why in ["no tab", "no process", "no memory for ", "error: ", "shown"] {
+            assert!(TAB_MEMORY.contains(&format!("note(\"{why}")), "{why}");
+        }
+        assert!(
+            !TAB_MEMORY.contains("win.Services"),
+            "services come from Cc, not the window"
+        );
         assert!(!TAB_MEMORY.contains("innerHTML"));
         assert!(
             !TAB_MEMORY.contains("setInterval"),

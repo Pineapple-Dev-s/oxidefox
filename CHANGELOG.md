@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Memory bench against Edge and stock Firefox:** CI now also measures
+  Microsoft Edge and Mozilla's own Firefox (fresh profile, its defaults) on
+  the same sites, and the job summary puts each next to OxideFox.
 - **The privacy page and the known issues in French** (`docs/PRIVACY.fr.md`,
   `docs/KNOWN_ISSUES.fr.md`), kept in step with the English ones by a test;
   the memory figures of the known issues are those CI measures now (2.4 GB
@@ -115,7 +118,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   with the viewport of an iPhone, a Pixel, a Galaxy or an iPad, whose
   requests (only that window's) carry the device's identification; the
   window size is measured and fitted. Density, touch and the identification
-  read by scripts stay the PC's.
+  read by scripts stay the PC's. Proven in the real browser on Linux and
+  Windows by CI.
 - **Illustrated agent log** (opt-in, Settings › AI agent log › *Pictures in
   the log*): a small picture of the tab after each agent request, 30 at
   most, on this PC only; never a private window, never exported, only the
@@ -123,7 +127,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Memory per tab:** hovering a tab adds a line to its preview with the
   memory of the tab's processes and how many other tabs share them (a
   sleeping tab "uses no memory"); read only while the preview opens.
-  Firefox's *Unload Tab* (tab context menu) frees one tab.
+  Firefox's *Unload Tab* (tab context menu) frees one tab. Not yet seen
+  working in CI's real browser (the line stays empty there); the engine
+  script now notes why (`oxidefox.tab_memory.last`).
 - **Tab previews on hover** (vertical tabs too) are written into the profile
   instead of relying on Mozilla's default: title, address and a thumbnail
   (no thumbnail in Ultra-light). Checked in the real browser by CI.

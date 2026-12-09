@@ -71,6 +71,40 @@ export function parseBench(text) {
 }
 
 /**
+ * The other browsers measured on the same sites (`--compare`: Chrome, Edge,
+ * Brave, stock Firefox), next to OxideFox as shipped (Saver with uBlock
+ * Origin) on the same number of sites. Information only: nothing fails on
+ * it. A figure the bench itself flagged ("do not compare": too few
+ * processes counted) is left out.
+ * @param {string} text
+ * @returns {{ name: string, sites: number, pssMb: number, oxidefoxMb: number | null }[]}
+ */
+export function otherBrowsers(text) {
+  const lines = String(text).split(/\r?\n/);
+  const flagged = new Set();
+  for (const line of lines) {
+    const m = /memory-bench (\S+): only \d+ processes for \d+ (?:tabs|sites)/.exec(line);
+    if (m) flagged.add(m[1]);
+  }
+  const ours = parseBench(text);
+  const rows = [];
+  for (const line of lines) {
+    const m = /memory-bench (\S+) (\d+) sites \((?:\d+ tabs|stock profile)\) (\{.*\})\s*$/.exec(line);
+    if (!m || flagged.has(m[1])) continue;
+    try {
+      const { pssMb } = JSON.parse(m[3]);
+      const sites = Number(m[2]);
+      if (!Number.isFinite(pssMb) || rows.some((r) => r.name === m[1] && r.sites === sites)) continue;
+      const oxidefoxMb = ours[`saver+ublock ${sites} sites`] ?? null;
+      rows.push({ name: m[1], sites, pssMb, oxidefoxMb });
+    } catch {
+      // A cut line: skipped.
+    }
+  }
+  return rows;
+}
+
+/**
  * Each budgeted configuration with its state.
  * @param {Record<string, number>} measured
  * @param {Record<string, number>} [budget]
@@ -99,6 +133,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const table = ["| Configuration | PSS | Budget | |", "|---|---:|---:|---|", ...rows.map((r) => `| ${r.label} | ${r.pssMb === null ? "—" : `${r.pssMb} MB`} | ${r.budgetMb} MB | ${{ ok: "✓", over: "✗ over budget", missing: "not measured" }[r.state]} |`), `| start-up (HUD ready), slowest launch | ${startup === null ? "—" : `${startup} s`} | ${STARTUP_BUDGET_S} s | ${startup === null ? "not measured" : slow ? "✗ over budget" : "✓"} |`].join("\n");
   process.stdout.write(`${table}\n`);
   if (summary) appendFileSync(summary, `### Memory budget\n\n${table}\n`);
+  const others = otherBrowsers(text);
+  if (others.length) {
+    const versus = [
+      "| Browser | Sites | PSS | OxideFox (Saver + uBlock) |",
+      "|---|---:|---:|---:|",
+      ...others.map((r) => `| ${r.name} | ${r.sites} | ${r.pssMb} MB | ${r.oxidefoxMb === null ? "—" : `${r.oxidefoxMb} MB`} |`),
+    ].join("\n");
+    process.stdout.write(`${versus}\n`);
+    if (summary) appendFileSync(summary, `\n### Other browsers, same sites (information only)\n\n${versus}\n`);
+  }
   const over = rows.filter((r) => r.state === "over");
   for (const r of over) process.stdout.write(`::error title=Memory budget::${r.label}: ${r.pssMb} MB, budget ${r.budgetMb} MB\n`);
   if (slow) process.stdout.write(`::error title=Start-up budget::the HUD was ready after ${startup} s, budget ${STARTUP_BUDGET_S} s\n`);

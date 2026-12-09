@@ -40,9 +40,12 @@
  * `--profile-dir <dir>` keeps the profile in `<dir>` and leaves it there,
  * so a second run measures a warm start (uBlock's lists already compiled,
  * caches filled); `--run-label <text>` tags its lines ("2nd launch").
- * `--compare <chromium binary> [--compare-name Chrome]` measures another
- * Chromium-based browser (Chrome, Brave) on the same workload, headless,
- * the same way, for a like-for-like comparison (Linux).
+ * `--compare <binary> [--compare-name Chrome]` measures another browser on
+ * the same workload, headless, the same way, for a like-for-like comparison
+ * (Linux): Chromium-based ones (Chrome, Edge, Brave) through their DevTools
+ * port, and stock Firefox (a binary named `firefox`, or `--compare-kind
+ * gecko`) with a fresh profile and its own defaults, the sites given on the
+ * command line.
  * `--site-check` (Linux) opens the sixty popular sites of scripts/sites.mjs
  * one by one instead, with or without uBlock (`--adblock`), and prints what
  * each page shows; `node scripts/sites.mjs` judges the log.
@@ -88,6 +91,18 @@ if (benchBlocker && !["standard", "max"].includes(benchBlocker)) {
   console.error(`browser-e2e: --blocker must be standard or max, not ${benchBlocker}`);
   process.exit(2);
 }
+/**
+ * The only settings a stock Firefox gets in the comparison: its first-run
+ * pages off, so that no welcome or privacy-notice tab is measured too.
+ * @type {[string, string | boolean][]}
+ */
+const FIRST_RUN_OFF = [
+  ["browser.aboutwelcome.enabled", false],
+  ["datareporting.policy.firstRunURL", ""],
+  ["browser.shell.checkDefaultBrowser", false],
+  ["browser.startup.homepage_override.mstone", "ignore"],
+];
+
 /** The memory benchmark's workload: six everyday sites, one per tab. */
 const BENCH_SITES = [
   "https://en.wikipedia.org/wiki/Firefox",
@@ -879,28 +894,47 @@ async function checkSites(m, label) {
 }
 
 /**
- * Chrome script (async): open a bank's page as a typed address would, then
- * look for it in a container named Bank (or Banque) for up to 10 s.
+ * Chrome script (async): the tab preview opened on the current tab shows its
+ * memory line (engine script). Without the line, it says why: the panel's
+ * state, the engine script's own reason (`oxidefox.tab_memory.last`), the
+ * tab's processes and whether Gecko reports a memory figure for them.
  */
-/** Chrome script: the tab preview opened on the current tab shows its memory line (engine script). */
 const TAB_MEMORY_CHECK = `
   const resolve = arguments[arguments.length - 1];
+  const d = Services.prefs.getDefaultBranch("");
   const panel = document.getElementById("tab-preview-panel");
   const tab = gBrowser.selectedTab;
-  const installed = Services.prefs.getDefaultBranch("").getBoolPref("oxidefox.tab_memory", false);
+  const installed = d.getBoolPref("oxidefox.tab_memory", false);
   if (!panel || !installed) return resolve({ installed, panel: Boolean(panel) });
   const t0 = Date.now();
   panel.openPopup(tab, "bottomleft topleft");
-  const look = () => {
+  const look = async () => {
     const line = panel.querySelector(".oxidefox-tab-memory")?.textContent ?? null;
     if (line || Date.now() - t0 > 8000) {
+      const out = { installed, line, shown: d.getIntPref("oxidefox.tab_memory.shown", 0), last: d.getStringPref("oxidefox.tab_memory.last", "?"), state: panel.state };
+      if (!line) {
+        try {
+          out.url = String(tab.linkedBrowser?.currentURI?.spec ?? "").slice(0, 80);
+          out.anchor = panel.anchorNode?.localName ?? null;
+          out.pids = gBrowser.getTabPids(tab);
+          const info = await ChromeUtils.requestProcInfo();
+          out.children = info.children.length;
+          out.memory = info.children.filter((c) => out.pids.includes(c.pid)).map((c) => [c.pid, c.memory]);
+        } catch (error) {
+          out.error = String(error);
+        }
+      }
       panel.hidePopup();
-      resolve({ installed, line, shown: Services.prefs.getDefaultBranch("").getIntPref("oxidefox.tab_memory.shown", 0) });
+      resolve(out);
     } else setTimeout(look, 200);
   };
   look();
 `;
 
+/**
+ * Chrome script (async): open a bank's page as a typed address would, then
+ * look for it in a container named Bank (or Banque) for up to 10 s.
+ */
 const BANK_CONTAINER_CHECK = `
   const resolve = arguments[arguments.length - 1];
   const { ContextualIdentityService } = ChromeUtils.importESModule("resource://gre/modules/ContextualIdentityService.sys.mjs");
@@ -1417,8 +1451,9 @@ function treeMemory(pgid, descendants = false) {
   // process: with `descendants`, any process run from the same program
   // folder as one below `pgid` counts too (nothing else runs it in CI).
   const folders = new Set();
-  // Only a browser's own folder (/opt/brave.com/brave), never /usr/bin.
-  if (descendants) for (const pid of parents.keys()) if (below(pid) && /\/(brave|chrome|chromium)[^/]*$/i.test(exe(pid))) folders.add(exe(pid).replace(/\/[^/]*$/, ""));
+  // Only a browser's own folder (/opt/brave.com/brave, /opt/microsoft/msedge),
+  // never /usr/bin.
+  if (descendants) for (const pid of parents.keys()) if (below(pid) && /\/(brave|chrome|chromium|msedge)[^/]*$/i.test(exe(pid))) folders.add(exe(pid).replace(/\/[^/]*$/, ""));
   for (const shared of ["/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin"]) folders.delete(shared);
   folders.delete("");
   const ours = (pid) => {
@@ -1480,6 +1515,43 @@ const health = (port) =>
     req.on("timeout", () => req.destroy());
     req.end();
   });
+
+if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) ? "gecko" : "chromium") === "gecko") {
+  // Stock Firefox on the same sites: a fresh profile with Firefox's own
+  // defaults (no OxideFox setting, no blocker), the sites as command-line
+  // tabs, 15 s to settle, then the proportional memory of its process group.
+  // Only the first-run pages are turned off, so that no extra tab is counted.
+  const name = opt("compare-name", "Firefox");
+  const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  writeFileSync(join(dir, "user.js"), FIRST_RUN_OFF.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+  let version = "";
+  try {
+    version = execFileSync(compareBinary, ["--version"], { encoding: "utf8", timeout: 20000 }).trim();
+  } catch {
+    version = "";
+  }
+  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, ...workload], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1" } });
+  let code = 1;
+  await new Promise((r) => setTimeout(r, 3000));
+  if (version && other.exitCode === null) {
+    console.log(`browser-e2e: memory-bench ${name} is ${version}`);
+    await new Promise((r) => setTimeout(r, 15000));
+    const usage = treeMemory(other.pid, true);
+    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (stock profile) ${JSON.stringify(usage)}`);
+    if (usage.processes < workload.length / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${workload.length} sites; do not compare this figure`);
+    code = 0;
+  } else {
+    console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
+  }
+  try {
+    process.kill(-other.pid, "SIGTERM");
+  } catch {
+    /* already gone */
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  rmSync(dir, { recursive: true, force: true });
+  process.exit(code);
+}
 
 if (compareBinary) {
   // Another browser on the same sites: one tab each, 15 s to settle, then

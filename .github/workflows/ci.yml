@@ -597,6 +597,17 @@ jobs:
             node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome 2>&1 | tee -a bench.log || true
             node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome --workload mixed20 2>&1 | tee -a bench.log || true
           fi
+          # Microsoft Edge comes with the Ubuntu runners.
+          edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
+          if [ -n "$edge" ]; then
+            node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge 2>&1 | tee -a bench.log || true
+            node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge --workload mixed20 2>&1 | tee -a bench.log || true
+          fi
+          # Stock Firefox: Mozilla's own release, a fresh profile, its defaults.
+          if curl -fsSL -o /tmp/firefox.tar "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" && tar -xf /tmp/firefox.tar -C /tmp; then
+            node scripts/browser-e2e.mjs --compare /tmp/firefox/firefox --compare-name Firefox 2>&1 | tee -a bench.log || true
+            node scripts/browser-e2e.mjs --compare /tmp/firefox/firefox --compare-name Firefox --workload mixed20 2>&1 | tee -a bench.log || true
+          fi
           if curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg; then
             sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
             echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null

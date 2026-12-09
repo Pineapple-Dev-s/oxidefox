@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { parseBench, memoryVerdict, MEMORY_BUDGET, slowestStartup, STARTUP_BUDGET_S } from "../../scripts/memory-gate.mjs";
+import { parseBench, memoryVerdict, MEMORY_BUDGET, slowestStartup, STARTUP_BUDGET_S, otherBrowsers } from "../../scripts/memory-gate.mjs";
 
 const LOG = `browser-e2e: memory-bench saver+ublock start-up: HUD connected after 3.1 s, idle {"processes":7,"pssMb":420,"rssMb":900}
 browser-e2e: memory-bench saver+ublock 6 sites {"processes":12,"pssMb":1281,"rssMb":2400}
@@ -14,6 +14,25 @@ garbage memory-bench saver 6 sites {"pssMb":`;
 
 test("bench lines: the first all-awake figure of each configuration", () => {
   assert.deepEqual(parseBench(LOG), { "saver+ublock 6 sites": 1281, "extreme+ublock 6 sites": 1702, "saver+ublock 20 sites": 2281 });
+});
+
+test("other browsers: each next to OxideFox on as many sites; flagged figures left out", () => {
+  const log = `${LOG}
+browser-e2e: memory-bench Edge 6 sites (7 tabs) {"processes":40,"pssMb":1100,"rssMb":4000}
+browser-e2e: memory-bench Firefox 6 sites (stock profile) {"processes":12,"pssMb":1300,"rssMb":2600}
+browser-e2e: memory-bench Firefox 20 sites (stock profile) {"processes":22,"pssMb":2500,"rssMb":5000}
+browser-e2e: memory-bench Brave 6 sites (7 tabs) {"processes":2,"pssMb":290,"rssMb":800}
+browser-e2e: memory-bench Brave: only 2 processes for 7 tabs; its renderers are probably not all counted, do not compare this figure
+browser-e2e: memory-bench Chrome 6 sites (6 tabs) {"processes":14,"pssMb":9999,"rssMb":3000}`;
+  assert.deepEqual(otherBrowsers(log), [
+    { name: "Chrome", sites: 6, pssMb: 1184, oxidefoxMb: 1281 },
+    { name: "Edge", sites: 6, pssMb: 1100, oxidefoxMb: 1281 },
+    { name: "Firefox", sites: 6, pssMb: 1300, oxidefoxMb: 1281 },
+    { name: "Firefox", sites: 20, pssMb: 2500, oxidefoxMb: 2281 },
+  ]);
+  assert.deepEqual(otherBrowsers("nothing here"), []);
+  // OxideFox not measured on that many sites: shown as unknown.
+  assert.equal(otherBrowsers('browser-e2e: memory-bench Edge 9 sites (9 tabs) {"pssMb":1}')[0].oxidefoxMb, null);
 });
 
 test("over budget fails, not measured is only reported", () => {

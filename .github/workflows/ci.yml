@@ -180,13 +180,17 @@ jobs:
 
       # Every operator of the guard modules is flipped in turn; the tests
       # must notice each one (a surviving mutant is a line nothing checks).
-      - name: Mutation testing (guard, containers, notes, API sandbox, macros, reading memory, battery, downloads, connections)
+      - name: Mutation testing (guard, containers, notes, API sandbox, macros, AI assistant, forms, snap, snippets, reading memory, battery, downloads, connections)
         run: |
           node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/notes-model.mjs browser-ui/tests/notes.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/api-model.mjs browser-ui/tests/api-sandbox.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/macro-model.mjs browser-ui/tests/macro.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/ai-model.mjs browser-ui/tests/ai.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/form-model.mjs browser-ui/tests/form.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/snap-model.mjs browser-ui/tests/snap.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/snippet-model.mjs browser-ui/tests/snippets.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1

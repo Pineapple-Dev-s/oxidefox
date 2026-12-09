@@ -245,7 +245,7 @@ async function formSite() {
     const url = new URL(req.url, "http://127.0.0.1");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     if (url.pathname === "/done") {
-      res.end(`<!doctype html><title>Done</title><h1 id="done">${url.searchParams.get("name") === "Ada" ? "Thanks Ada" : "Thanks"}</h1>`);
+      res.end(`<!doctype html><title>Done</title><h1 id="done">${url.searchParams.get("name") === "Ada" ? "Thanks Ada" : "Thanks"}</h1><p>Your order of the blue teapot is confirmed for Tuesday.</p>`);
       return;
     }
     res.end('<!doctype html><title>Form</title><form action="/done"><label for="name">Name</label> <input id="name" name="name"> <input type="checkbox" id="agree" name="agree"><label for="agree">I agree</label> <button id="go">Send</button></form>');
@@ -261,7 +261,7 @@ async function formSite() {
  * saved; then the macro is played on a fresh form and must send it again
  * with the same values. Informational: never fails the run.
  */
-async function macroProbe(m) {
+async function macroProbe(m, startUrl = "") {
   const out = { recorded: null, replayed: null };
   const site = await formSite();
   const base = `http://127.0.0.1:${site.port}`;
@@ -311,6 +311,51 @@ async function macroProbe(m) {
     await wait(1000);
     out.replayed = await here();
     out.thanks = String((await m.send("WebDriver:ExecuteScript", { script: 'return document.getElementById("done")?.textContent ?? null;', args: [] }).catch(() => null))?.value ?? "");
+    // Fill This Form Step by Step: the panel's field takes the typing, Enter
+    // fills the page's field; the form must not be sent.
+    await m.send("WebDriver:Navigate", { url: `${base}/form` });
+    await wait(2500);
+    await press([KEY.ctrl, "k"]);
+    await wait(500);
+    await typeText("form step");
+    await press([KEY.enter]);
+    await wait(1200);
+    await typeText("Grace");
+    await press([KEY.enter]);
+    await wait(1000);
+    out.formSteps = (await m.send("WebDriver:ExecuteScript", { script: 'return { value: document.getElementById("name").value, path: location.pathname };', args: [] }).catch(() => null))?.value ?? null;
+    // Ask your tabs, without AI: a second tab holds the answer; the
+    // sidebar page (in the first tab) finds its passage on the PC.
+    if (startUrl.startsWith("moz-extension://")) {
+      const first = (await m.send("WebDriver:GetWindowHandle"))?.value;
+      const opened = await m.send("WebDriver:NewWindow", { type: "tab" });
+      const second = opened?.value?.handle ?? opened?.handle;
+      await m.send("WebDriver:SwitchToWindow", { handle: second });
+      await m.send("WebDriver:Navigate", { url: `${base}/done?name=Ada` });
+      await wait(1500);
+      await m.send("WebDriver:SwitchToWindow", { handle: first });
+      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "sidebar/sidebar.html") });
+      await wait(2500);
+      await m.send("WebDriver:ExecuteScript", {
+        script: `const box = [...document.querySelectorAll("label")].find((l) => /All tabs|Tous les onglets/.test(l.textContent))?.querySelector("input");
+          if (!box) return false;
+          box.checked = true;
+          const area = [...document.querySelectorAll("textarea")].find((t) => /Your question|Votre question/.test(t.placeholder));
+          area.value = "When is the blue teapot order?";
+          [...document.querySelectorAll("button")].find((b) => /^(Ask|Demander)$/.test(b.textContent.trim())).click();
+          return true;`,
+        args: [],
+      });
+      let answer = null;
+      for (let i = 0; i < 12 && !answer; i++) {
+        await wait(500);
+        answer = (await m.send("WebDriver:ExecuteScript", { script: 'return document.querySelector(".ai-local")?.textContent ?? null;', args: [] }).catch(() => null))?.value ?? null;
+      }
+      out.askTabs = answer ? String(answer).slice(0, 300) : null;
+      await m.send("WebDriver:SwitchToWindow", { handle: second });
+      await m.send("WebDriver:CloseWindow").catch(() => {});
+      await m.send("WebDriver:SwitchToWindow", { handle: first });
+    }
   } catch (err) {
     out.error = err.message.trim().slice(0, 200);
   } finally {
@@ -321,6 +366,8 @@ async function macroProbe(m) {
   out.recorded = strip(out.recorded);
   out.replayed = strip(out.replayed);
   out.ok = /\/done\?name=Ada&agree=on/.test(out.recorded) && /\/done\?name=Ada&agree=on/.test(out.replayed) && out.thanks === "Thanks Ada";
+  out.formOk = out.formSteps?.value === "Grace" && out.formSteps?.path === "/form";
+  out.askTabsOk = /blue teapot is confirmed for Tuesday/.test(String(out.askTabs ?? ""));
   return out;
 }
 
@@ -553,6 +600,7 @@ async function tour(port, daemon = null) {
       // API sandbox: a real request from the page, through the background,
       // the daemon and curl, to the daemon's own liveness probe.
       if (daemon) {
+        results.apiSandboxTried = true;
         await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/api.html") }).catch(() => {});
         await new Promise((r) => setTimeout(r, 1200));
         await run(`document.getElementById("url").value = "http://127.0.0.1:${daemon}/health"; document.getElementById("send").click(); return true;`);
@@ -586,10 +634,12 @@ async function tour(port, daemon = null) {
       }
     }
     // The macro recorder, record then replay (informational).
-    results.macro = await macroProbe(m).catch((err) => ({ ok: false, error: err.message }));
+    results.macro = await macroProbe(m, startUrl).catch((err) => ({ ok: false, error: err.message }));
     console.log(`browser-e2e: macro recorder ${JSON.stringify(results.macro)}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Macro recorder (real engine)::${JSON.stringify(results.macro).replace(/[\r\n%]/g, " ")}`);
     if (results.macro?.ok) results.panels.push("macros");
+    if (results.macro?.formOk) results.panels.push("formSteps");
+    if (results.macro?.askTabsOk) results.panels.push("askTabs");
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });
@@ -1568,7 +1618,7 @@ try {
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
         if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
-        if (!t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
+        if (t.apiSandboxTried && !t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
         const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
         for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
@@ -1577,7 +1627,7 @@ try {
         const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.panels.includes("apiSandbox") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

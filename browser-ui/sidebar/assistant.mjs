@@ -13,7 +13,7 @@
 
 import { h } from "../src/hud/overlay.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
-import { PROVIDERS, SESSION_MINUTES, aiLabels, buildMessages, isLocalEndpoint, looksInjected, providerFor } from "../src/hud/ai-model.mjs";
+import { PROVIDERS, SESSION_MINUTES, aiLabels, buildMessages, citedTabs, isLocalEndpoint, looksInjected, providerFor, rankPassages } from "../src/hud/ai-model.mjs";
 
 /**
  * Mount the assistant into `root`.
@@ -21,7 +21,7 @@ import { PROVIDERS, SESSION_MINUTES, aiLabels, buildMessages, isLocalEndpoint, l
  * @param {{ send: (message: object) => Promise<any>, lang?: string, clipboard?: { writeText: (s: string) => Promise<void> } }} deps
  * @returns {{ refresh: () => Promise<void>, prefill: (text: string) => void }}
  */
-export function mountAssistant(root, { send, lang = "en", clipboard = globalThis.navigator?.clipboard }) {
+export function mountAssistant(root, { send, lang = "en", clipboard = globalThis.navigator?.clipboard, tabsApi = globalThis.browser?.tabs, windowsApi = globalThis.browser?.windows }) {
   const doc = root.ownerDocument;
   const el = (tag, attrs, ...children) => h(doc, tag, attrs, ...children);
   const L = aiLabels(lang);
@@ -84,6 +84,7 @@ export function mountAssistant(root, { send, lang = "en", clipboard = globalThis
   const explain = el("button", { type: "button" }, L.explain);
   const question = el("textarea", { rows: 3, placeholder: L.placeholder, "aria-label": L.placeholder });
   const attach = el("input", { type: "checkbox" });
+  const allTabs = el("input", { type: "checkbox" });
   const ask = el("button", { type: "button", class: "primary" }, L.ask);
   const status = el("p", { class: "hint", "aria-live": "polite" });
   const log = el("ul", { class: "list ai-log" });
@@ -94,7 +95,7 @@ export function mountAssistant(root, { send, lang = "en", clipboard = globalThis
     consent,
     el("div", { class: "row" }, summarize, explain),
     question,
-    el("div", { class: "row" }, el("label", { class: "ctl" }, attach, ` ${L.attach}`), ask),
+    el("div", { class: "row" }, el("label", { class: "ctl" }, attach, ` ${L.attach}`), el("label", { class: "ctl" }, allTabs, ` ${L.allTabs}`), ask),
     status,
     log,
     el("p", { class: "hint" }, L.logged, " ", revoke),
@@ -164,14 +165,90 @@ export function mountAssistant(root, { send, lang = "en", clipboard = globalThis
     await refresh();
   });
 
-  function addTurn(role, text) {
+  /**
+   * One turn of the conversation; `sources` (tabs) become buttons that
+   * bring their tab forward.
+   * @param {string} role
+   * @param {string} text
+   * @param {{ n: number, id: number, title: string, url: string }[]} [sources]
+   */
+  function addTurn(role, text, sources = []) {
     const copy = el("button", { type: "button", class: "mini", onclick: () => clipboard?.writeText(text) }, L.copy);
-    const item = el("li", { class: `ai-${role}` }, el("div", { class: "ai-text" }, text), role === "assistant" ? copy : null);
+    const links = sources.length
+      ? el(
+          "div",
+          { class: "ai-sources", role: "group", "aria-label": L.sources },
+          ...sources.map((src) => el("button", { type: "button", class: "mini", title: src.url, onclick: () => tabsApi?.update?.(src.id, { active: true })?.catch?.(() => {}) }, `[${src.n}] ${src.title || src.url}`)),
+        )
+      : null;
+    const item = el("li", { class: `ai-${role}` }, el("div", { class: "ai-text" }, text), links, role === "assistant" || role === "local" ? copy : null);
     log.append(item);
     item.scrollIntoView?.({ block: "nearest" });
   }
 
+  /** "Ask your tabs": the question over the window's tabs, by AI or locally. */
+  async function askTabs(typed) {
+    const windowId = (await windowsApi?.getCurrent?.()?.catch?.(() => null))?.id;
+    const read = await send({ type: MSG.TABS_TEXT, windowId }).catch(() => null);
+    const tabs = read?.ok ? read.tabs ?? [] : [];
+    if (tabs.length === 0) {
+      status.textContent = L.noTabs;
+      return;
+    }
+    const counted = L.tabsRead(tabs.length, read.skipped ?? 0, read.asleep ?? 0);
+    const source = (i) => ({ n: i + 1, id: tabs[i].id, title: tabs[i].title, url: tabs[i].url });
+    const configured = state && state.endpoint && state.model;
+    if (!configured) {
+      // No AI set up (or no launcher): the passages that hold the words.
+      const hits = rankPassages(tabs, typed);
+      addTurn("user", typed);
+      addTurn("local", hits.length ? [L.localAnswer, ...hits.map((h) => `[${h.tab + 1}] ${h.passage}`)].join("\n\n") : L.nothingFound, [...new Set(hits.map((h) => h.tab))].map(source));
+      question.value = "";
+      status.textContent = counted;
+      return;
+    }
+    const built = buildMessages({ task: "ask", question: typed, tabs, history, lang });
+    if (looksInjected(tabs.map((t) => t.text).join("\n")) && !(await confirm(L.injected))) return;
+    const needsKey = state.keyStored && !isLocalEndpoint(state.endpoint);
+    if (needsKey && !(state.allowedSeconds > 0)) {
+      if (!(await confirm(L.consent(state.host, built.pageChars)))) return;
+      const allowed = await rpc("browser.ai.allow", { minutes: SESSION_MINUTES });
+      if (!allowed.ok) {
+        status.textContent = String(allowed.error ?? "");
+        return;
+      }
+    } else if (!isLocalEndpoint(state.endpoint) && !(await confirm(L.sendTabs(state.host, tabs.length, built.pageChars)))) {
+      // Several pages leave the PC: asked every time.
+      return;
+    }
+    addTurn("user", `${typed} — ${counted}`);
+    status.textContent = built.masked ? `${L.masked(built.masked)} ${L.thinking}` : L.thinking;
+    for (const b of [summarize, explain, ask]) b.disabled = true;
+    try {
+      const reply = await rpc("browser.ai.chat", { messages: built.messages });
+      if (!reply.ok) {
+        status.textContent = String(reply.error ?? "");
+        return;
+      }
+      const text = String(reply.result?.reply ?? "");
+      history.push({ role: "user", content: typed.slice(0, 8000) }, { role: "assistant", content: text });
+      addTurn("assistant", text, citedTabs(text, tabs.length).map((n) => source(n - 1)));
+      question.value = "";
+      status.textContent = built.masked ? `${L.masked(built.masked)} ${counted}` : counted;
+    } finally {
+      for (const b of [summarize, explain, ask]) b.disabled = false;
+      await refresh();
+    }
+  }
+
   async function run(task) {
+    if (task === "ask" && allTabs.checked) {
+      const typed = question.value.trim();
+      if (!typed) return;
+      await refresh().catch(() => null);
+      await askTabs(typed);
+      return;
+    }
     await refresh();
     if (!state) return;
     if (!state.endpoint || !state.model) {

@@ -16,7 +16,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -208,9 +208,9 @@ pub fn send(request: &Request) -> Result<Json, String> {
 
 fn run(
     request: &Request,
-    body_in: &PathBuf,
-    head_out: &PathBuf,
-    body_out: &PathBuf,
+    body_in: &Path,
+    head_out: &Path,
+    body_out: &Path,
 ) -> Result<Json, String> {
     let mut command = crate::ai::curl();
     crate::update::with_proxy(&mut command);

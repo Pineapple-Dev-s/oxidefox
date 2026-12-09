@@ -92,13 +92,34 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   or `fetch`. The launcher sends them through `curl`, outside the browser:
   no cookies, no session. The last 20 are kept with their secrets masked.
   New daemon method `browser.http.send`.
+- **Ask your tabs:** the assistant's *All tabs of this window* asks a
+  question over up to 12 tabs (never private windows, sleeping tabs, banks
+  or webmail); the answer cites [1], [2] with buttons to each tab, and the
+  tabs leave the PC only after a question naming the provider and the size.
+  Without a provider, it finds the passages of those tabs that hold the
+  question's words, on the PC.
+- **Try OxideFox search** (`browser-ui/workbench/try.html`, linked from the
+  workbench): the browser's own instant answers, bangs, operators, result
+  fusion (on a fixed sample) and lookalike guard, running in any browser
+  with no network, in English and French.
+- **Snippets for This Site** (command bar, page *Snippets*): your CSS or
+  JavaScript per site (host, subdomains, or every site), run from the panel
+  or on every visit; kept locally, never fetched.
+- **Snap Tabs Side by Side** (command bar): two to four selected tabs (or
+  the current one and the next) in windows laid out like Windows 11's Snap
+  over the current window; run again to put them back.
+- **Fill This Form Step by Step** (command bar): each field of the form is
+  shown and outlined in turn with a proposed value (your details, kept on
+  this computer, matched by `autocomplete`, name or English or French
+  label); nothing is written before *Fill*, passwords, one-time codes,
+  cards and files are never visited, and the form is never sent for you.
 - **Macros** (command bar › *Macros*): record clicks, typed values,
   choices and Enter on a site, also across its page loads; play them again
   (each element awaited up to 5 s, a stop at the first step that fails, with
   its name); copy one as a Playwright test. Password, one-time-code and card
   fields are never recorded: replay asks for them, the test reads them from
   `OXIDEFOX_SECRET_1`…
-- **The command bar in French:** OxideFox's own 23 commands now have
+- **The command bar in French:** OxideFox's own 26 commands now have
   French titles too, checked by a test.
 - **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
   (the `daemon_token`) as a bearer token and says so when the daemon

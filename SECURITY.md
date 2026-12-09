@@ -237,6 +237,19 @@ The extension talks only to `https://api.github.com` (update check, once a
 day at most) and to the local daemon on `127.0.0.1` (its CSP enforces both).
 The AI assistant does not widen this: requests to the provider are sent by
 the launcher with the system `curl`, so the extension never holds the key.
+*All tabs of this window* reads the tabs with a small page script run by
+the background (only OxideFox's own pages may ask for it); private windows,
+sleeping tabs, banks and webmail are never read, key-like words are masked,
+and phrasing that looks like a prompt injection in any tab is flagged
+before anything is sent.
+
+*Snippets* run code you wrote (CSS with `tabs.insertCSS`, JavaScript with
+`tabs.executeScript`, in the content-script world: the page's DOM, not its
+script variables) in pages whose host matches the snippet's site. Only the
+snippets page (an extension page) writes them; a web page's panel can list
+the names of its own site's snippets and ask to run one of them by id, and
+the background checks that the id belongs to that site. A JavaScript
+snippet has the power of an extension on its site, which the page says.
 
 ## Credentials
 

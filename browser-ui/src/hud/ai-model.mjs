@@ -11,9 +11,22 @@
  */
 
 import { INJECTION_PHRASES, hasPhrase, isSecretWord } from "../capabilities/m10-agent-tab-pilot/index.mjs";
+import { containerGroupOf } from "./container-model.mjs";
 
 /** Characters of page text sent at most (the launcher accepts 200,000 in all). */
 export const PAGE_MAX_CHARS = 60000;
+/** Tabs read at most for "ask your tabs". */
+export const TABS_MAX = 12;
+/** Characters read per tab at most (before the budget is shared). */
+export const TAB_TEXT_MAX = 30000;
+/**
+ * Page script for "ask your tabs": the main text of a page, or the
+ * selection, cut. Run with `tabs.executeScript` (no HUD loaded in the tab).
+ */
+export const TAB_TEXT_PROBE = `(() => {
+  const root = document.querySelector("main, article, [role=main]") || document.body;
+  return { text: String((root && root.innerText) || "").replace(/\\n{3,}/g, "\\n\\n").slice(0, ${TAB_TEXT_MAX}) };
+})()`;
 /** Minutes a session authorization lasts. */
 export const SESSION_MINUTES = 60;
 /** What replaces a secret-looking word in page text. */
@@ -92,11 +105,121 @@ const TASKS = {
 };
 
 /**
+ * Which tabs of a window "ask your tabs" reads: web pages only, never
+ * private windows, sleeping tabs, banks or webmail (whatever the container
+ * setting); the active tab first, then the most recently used, at most
+ * {@link TABS_MAX}. `skipped` counts banks and webmail left out.
+ * @param {{ id: number, url?: string, title?: string, incognito?: boolean, discarded?: boolean, active?: boolean, lastAccessed?: number }[]} tabs
+ * @returns {{ read: typeof tabs, skipped: number, asleep: number }}
+ */
+export function tabsToRead(tabs) {
+  let skipped = 0;
+  let asleep = 0;
+  const web = (Array.isArray(tabs) ? tabs : []).filter((t) => {
+    if (!t || t.incognito || !/^https?:\/\//.test(String(t.url ?? ""))) return false;
+    if (containerGroupOf(String(t.url), "all") !== null) {
+      skipped++;
+      return false;
+    }
+    if (t.discarded) {
+      asleep++;
+      return false;
+    }
+    return true;
+  });
+  web.sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+  return { read: web.slice(0, TABS_MAX), skipped, asleep };
+}
+
+/**
+ * Characters each of `count` tabs may send so that all of them fit in
+ * {@link PAGE_MAX_CHARS} (at least 2,000 each).
+ * @param {number} count
+ */
+export function tabBudget(count) {
+  return count > 0 ? Math.max(2000, Math.floor(PAGE_MAX_CHARS / count)) : PAGE_MAX_CHARS;
+}
+
+const STOP_WORDS = new Set("a an and are as at be by de des du est et for from how il in is it la le les of on or que qui the to un une what when where which who why with".split(" "));
+
+/**
+ * The words of `text` worth matching: lower case, without accents, without
+ * the most common English and French words.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function terms(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 1 && !STOP_WORDS.has(w));
+}
+
+/**
+ * Passages of the tabs that answer `question`, without any AI: paragraphs
+ * scored by the question's words they hold (rarer words count more), best
+ * first, at most one per tab first, then `limit` in all.
+ * @param {{ title?: string, url?: string, text?: string }[]} tabs
+ * @param {string} question
+ * @param {{ limit?: number }} [options]
+ * @returns {{ tab: number, passage: string, score: number }[]} `tab` is the index in `tabs`
+ */
+export function rankPassages(tabs, question, { limit = 5 } = {}) {
+  const wanted = [...new Set(terms(question))];
+  if (wanted.length === 0) return [];
+  const passages = [];
+  (Array.isArray(tabs) ? tabs : []).forEach((tab, index) => {
+    const paragraphs = String(tab?.text ?? "")
+      .split(/\n\s*\n|\n(?=[-*#] )/)
+      .map((p) => p.replace(/\s+/g, " ").trim())
+      .filter((p) => p.length >= 20);
+    // The title counts as a short passage too.
+    if (tab?.title) paragraphs.unshift(String(tab.title));
+    for (const passage of paragraphs) passages.push({ tab: index, passage: passage.slice(0, 600), words: new Set(terms(passage)) });
+  });
+  const df = new Map(wanted.map((w) => [w, passages.filter((p) => p.words.has(w)).length]));
+  const scored = passages
+    .map((p) => {
+      let score = 0;
+      for (const w of wanted) if (p.words.has(w)) score += Math.log(1 + passages.length / df.get(w));
+      return { tab: p.tab, passage: p.passage, score: Math.round(score * 1000) / 1000 };
+    })
+    .filter((p) => p.score > 0)
+    .sort((a, b) => b.score - a.score || a.tab - b.tab);
+  const seen = new Set();
+  const first = scored.filter((p) => !seen.has(p.tab) && seen.add(p.tab));
+  const rest = scored.filter((p) => !first.includes(p));
+  return [...first, ...rest].slice(0, limit);
+}
+
+/**
+ * The tab numbers an answer cites as \`[1]\`, \`[2, 3]\`… (1-based, in
+ * the order first cited, only those that exist).
+ * @param {string} text
+ * @param {number} count how many tabs were sent
+ * @returns {number[]}
+ */
+export function citedTabs(text, count) {
+  const out = [];
+  for (const m of String(text ?? "").matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)) {
+    for (const n of m[1].split(",").map((x) => Number(x.trim()))) if (n >= 1 && n <= count && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+const TABS_RULE = {
+  fr: "Réponds à partir de ces onglets et cite chaque fait par le numéro de son onglet, par exemple [2]. Si les onglets ne contiennent pas la réponse, dis-le.",
+  en: "Answer from these tabs and cite each fact with its tab number, for example [2]. If the tabs do not hold the answer, say so.",
+};
+
+/**
  * The chat messages for a task.
- * @param {{ task?: "summarize" | "explain" | "ask", question?: string, page?: { title?: string, url?: string, markdown?: string, selection?: string } | null, history?: { role: string, content: string }[], lang?: string }} input
+ * @param {{ task?: "summarize" | "explain" | "ask", question?: string, page?: { title?: string, url?: string, markdown?: string, selection?: string } | null, tabs?: { title?: string, url?: string, text?: string }[] | null, history?: { role: string, content: string }[], lang?: string }} input
  * @returns {{ messages: { role: string, content: string }[], masked: number, pageChars: number }}
  */
-export function buildMessages({ task = "ask", question = "", page = null, history = [], lang = "en" } = {}) {
+export function buildMessages({ task = "ask", question = "", page = null, tabs = null, history = [], lang = "en" } = {}) {
   const l = String(lang).toLowerCase().startsWith("fr") ? "fr" : "en";
   const messages = [{ role: "system", content: SYSTEM[l] }];
   for (const turn of Array.isArray(history) ? history.slice(-6) : []) {
@@ -115,6 +238,17 @@ export function buildMessages({ task = "ask", question = "", page = null, histor
       masked += sel.masked;
       parts.push("<selection>", sel.text, "</selection>");
     }
+  }
+  if (Array.isArray(tabs) && tabs.length) {
+    // "Ask your tabs": each tab numbered, the budget shared between them.
+    const share = tabBudget(tabs.length);
+    tabs.forEach((tab, i) => {
+      const body = maskSecrets(String(tab?.text ?? "").slice(0, share));
+      masked += body.masked;
+      pageChars += body.text.length;
+      parts.push(`<tab n="${i + 1}">`, `${tab?.title ?? ""} <${tab?.url ?? ""}>`, body.text, "</tab>");
+    });
+    parts.push(TABS_RULE[l]);
   }
   const ask = String(question ?? "").trim() || TASKS[task]?.[l] || "";
   parts.push(ask);
@@ -140,6 +274,13 @@ export const AI_LABELS = Object.freeze({
     summarize: "Résumer la page",
     explain: "Expliquer la sélection",
     attach: "Joindre la page",
+    allTabs: "Tous les onglets de la fenêtre",
+    tabsRead: (n, skipped, asleep) => `${n} onglet${n > 1 ? "s" : ""} lu${n > 1 ? "s" : ""}${skipped ? `, ${skipped} banque${skipped > 1 ? "s" : ""} ou messagerie${skipped > 1 ? "s" : ""} laissée${skipped > 1 ? "s" : ""} de côté` : ""}${asleep ? `, ${asleep} endormi${asleep > 1 ? "s" : ""}` : ""}.`,
+    sendTabs: (host, n, chars) => `Envoyer ${n} onglet${n > 1 ? "s" : ""} (${chars} caractères) à ${host} ?`,
+    noTabs: "Aucun onglet lisible dans cette fenêtre (pages web seulement ; jamais les banques, messageries ou fenêtres privées).",
+    localAnswer: "Sans IA, les passages de vos onglets qui contiennent ces mots :",
+    nothingFound: "Aucun passage de vos onglets ne contient ces mots.",
+    sources: "Sources",
     ask: "Demander",
     placeholder: "Votre question…",
     thinking: "L'assistant réfléchit…",
@@ -174,6 +315,13 @@ export const AI_LABELS = Object.freeze({
     summarize: "Summarize the page",
     explain: "Explain the selection",
     attach: "Attach the page",
+    allTabs: "All tabs of this window",
+    tabsRead: (n, skipped, asleep) => `${n} tab${n > 1 ? "s" : ""} read${skipped ? `, ${skipped} bank or webmail tab${skipped > 1 ? "s" : ""} left out` : ""}${asleep ? `, ${asleep} asleep` : ""}.`,
+    sendTabs: (host, n, chars) => `Send ${n} tab${n > 1 ? "s" : ""} (${chars} characters) to ${host}?`,
+    noTabs: "No readable tab in this window (web pages only; never banks, webmail or private windows).",
+    localAnswer: "Without AI, the passages of your tabs that hold these words:",
+    nothingFound: "No passage of your tabs holds these words.",
+    sources: "Sources",
     ask: "Ask",
     placeholder: "Your question…",
     thinking: "The assistant is thinking…",

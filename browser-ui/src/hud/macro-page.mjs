@@ -51,6 +51,8 @@ export function createMacroPage({ win, doc, ui, send, storage }) {
   const macro = (op, extra = {}) => send({ type: MSG.MACRO, op, ...extra });
   let stopRecording = null;
   let playing = false;
+  /** Set while a replay asks for a secret (its panel replaces the replay's). */
+  let asking = false;
 
   /** The macros kept for this site. */
   async function list() {
@@ -128,6 +130,7 @@ export function createMacroPage({ win, doc, ui, send, storage }) {
 
   /** Ask for a secret a step needs (never stored). */
   function askSecret(step) {
+    asking = true;
     return new Promise((resolve) => {
       const input = h(doc, "input", { type: "password", autocomplete: "off", "aria-label": tr("Value") });
       const done = (value) => {
@@ -204,12 +207,14 @@ export function createMacroPage({ win, doc, ui, send, storage }) {
     const steps = saved.steps;
     const status = h(doc, "p", { role: "status" }, "");
     let stopped = false;
+    // Closing the replay's panel stops it; a secret's panel replacing it does not.
+    const showPanel = () => ui.panel({ title: "Macros", slot: "m11", body: [h(doc, "h3", {}, saved.name), status], actions: [{ label: "Stop", onClick: () => (stopped = true) }], onClose: () => (stopped ||= !asking) });
     // A step that loads another page: this page stops here and the
     // background resumes the macro in the new one.
     let leaving = false;
     const onLeave = () => (leaving = true);
     win.addEventListener("beforeunload", onLeave);
-    ui.panel({ title: "Macros", slot: "m11", body: [h(doc, "h3", {}, saved.name), status], actions: [{ label: "Stop", onClick: () => (stopped = true) }], onClose: () => (stopped = true) });
+    showPanel();
     try {
       // The first page: open it when the macro starts elsewhere.
       if (index === 0 && steps[0]?.type === "goto" && win.location.href !== steps[0].url) {
@@ -227,6 +232,10 @@ export function createMacroPage({ win, doc, ui, send, storage }) {
         // Where to go on if this step loads another page.
         await macro("progress", { index: i + 1 });
         const result = await perform(steps[i]);
+        if (asking) {
+          asking = false;
+          showPanel();
+        }
         if (!result.ok) {
           await macro("done");
           ui.toast(tr(`Macro stopped at step ${i + 1}: ${result.error}`), "warn", 6000);

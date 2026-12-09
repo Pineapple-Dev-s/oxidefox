@@ -60,6 +60,8 @@ export const MSG = Object.freeze({
    * the AI assistant. → `{ ok, markdown, selection, title, url, truncated }`
    */
   PAGE_TEXT: "oxidefox:page-text",
+  /** sidebar → background: the text of the window's tabs ("ask your tabs"). `{ windowId? }` */
+  TABS_TEXT: "oxidefox:tabs-text",
   /** content script → background: bring this tab forward (an agent prompt). */
   SHOW_TAB: "oxidefox:show-tab",
   /**
@@ -79,6 +81,8 @@ export const MSG = Object.freeze({
   CONNECTIONS: "oxidefox:connections",
   /** sidebar → background: stop recording connections now (panel closed). */
   CONNECTIONS_STOP: "oxidefox:connections-stop",
+  /** content → background: this site's snippets. `{ op: "list" | "run" | "manage", id? }` */
+  SNIPPETS: "oxidefox:snippets",
   /** content → background: the macro recorder of this tab. `{ op, ... }` */
   MACRO: "oxidefox:macro",
 });
@@ -163,6 +167,9 @@ export const PLAN = Object.freeze({
   "verify-download": { where: WHERE.BACKGROUND, slot: "m11" },
   "api-sandbox": { where: WHERE.BACKGROUND, slot: "m11" },
   macros: { where: WHERE.BACKGROUND, slot: "m11" },
+  "form-steps": { where: WHERE.BACKGROUND, slot: "m14" },
+  "snap-tabs": { where: WHERE.BACKGROUND, slot: "m15" },
+  snippets: { where: WHERE.BACKGROUND, slot: "m11" },
   // A local search result picked in the command bar (not listed itself).
   "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },

@@ -418,6 +418,20 @@ button:focus-visible {
   color: var(--ox-muted);
 }
 
+/* "Ask your tabs": the tabs an answer comes from. */
+.ai-log .ai-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ai-log .ai-sources button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Connections (live, while open) */
 #connections > summary {
   cursor: pointer;

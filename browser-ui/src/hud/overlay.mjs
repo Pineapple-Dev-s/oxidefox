@@ -30,6 +30,9 @@ export const OVERLAY_CSS = `
 .panel header .slot { font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #000; background: #ff4f00; border-radius: 4px; padding: 1px 6px; }
 .panel header h2 { all: unset; font-weight: 600; font-size: 13px; flex: 1; }
 .panel .body { padding: 12px; overflow: auto; flex: 1; display: grid; gap: 10px; align-content: start; }
+.panel .macros { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.panel .macro { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.panel .macro-name { flex: 1; min-width: 10em; overflow-wrap: anywhere; }
 .panel footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #3a3a3a; flex-wrap: wrap; }
 button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 4px; border: 1px solid #3a3a3a; background: #2b2b2b; color: #ffffff; font-size: 12px; }
 button:hover { border-color: #ff4f00; } button:focus-visible { outline: 2px solid #ff4f00; outline-offset: 1px; }

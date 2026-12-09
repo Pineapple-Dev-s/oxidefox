@@ -77,7 +77,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 |---|---|---|
 | 41 | Mica | ⚠️ ▣ jetons de style ; non vérifié sur un vrai Windows |
 | 42 | Couleur d'accent | ▣ |
-| 43 | Groupe d'onglets Snap | ○ |
+| 43 | Groupe d'onglets Snap | ✅ ⚠️ barre de commandes › *Onglets côte à côte* : 2 à 4 onglets sélectionnés (Ctrl+clic), sinon l'onglet actif et le suivant, chacun dans sa fenêtre, disposés comme les dispositions Snap de Windows 11 (deux moitiés ; une moitié et deux quarts ; quatre quarts) sur la zone de la fenêtre ; relancée depuis l'un d'eux, ils reviennent dans la première fenêtre, qui retrouve sa taille. Modèle à 100 % en mutation, regroupement testé ; ⚠️ ce n'est pas un « groupe Snap » de la barre des tâches Windows (pas d'API pour une extension), et pas essayé sur un vrai Windows. |
 | 44 | Palette Ctrl+K | ▣ barre de commandes Alt+K |
 | 45 | Thème en direct et contraste élevé | ✅ ⚠️ thème clair/sombre suivi en direct (▣ `prefers-color-scheme`, thème selon l'heure) ; contrastes élevés de Windows : la sélection (onglet, lentille, choix, barre de commandes) est maintenant tracée en couleur système, sinon elle disparaissait (test statique ; pas vu sur un vrai Windows) |
 | 46 | Onglets verticaux avec aperçu | ◐ ▣ onglets verticaux ; pas d'aperçu |
@@ -90,11 +90,11 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 
 | # | Idée | État |
 |---|---|---|
-| 51 | Remplissage de formulaire pas à pas | ○ |
+| 51 | Remplissage de formulaire pas à pas | ✅ ⚠️ barre de commandes › *Remplir ce formulaire pas à pas* : le formulaire du champ actif (sinon le plus grand), champ par champ, encadré, avec une valeur proposée (ce qu'il contient, ou mes coordonnées : nom, e-mail, téléphone, société, adresse, code postal, ville, pays, date de naissance, reconnues par `autocomplete`, le nom ou l'étiquette en français ou en anglais) ; *Remplir* / *Passer* / *Arrêter* ; *Retenir comme…* garde la valeur sur ce PC. Jamais mots de passe, codes à usage unique, cartes ni fichiers ; jamais envoyé à votre place. Sans IA : une page web ne peut pas utiliser la clé (par conception). Modèle à 100 % en mutation (CI) ; ⚠️ pas encore essayé dans le vrai Firefox. |
 | 52 | Résumé par Ollama | ◐ ▣ fournisseur Ollama ; pas de commande « résumer » dédiée |
-| 53 | Interroger ses onglets | ○ |
+| 53 | Interroger ses onglets | ✅ ⚠️ Assistant de la barre latérale › *Tous les onglets de la fenêtre* : la question porte sur 12 onglets au plus (jamais fenêtres privées, onglets endormis, banques ni messageries), texte lu par un petit script (aucun HUD chargé dans les onglets), budget partagé ; la réponse cite [1], [2] avec des boutons vers les onglets ; envoi seulement après une question nommant le fournisseur, le nombre d'onglets et la taille. Sans fournisseur : les passages des onglets qui contiennent les mots de la question, calculés sur le PC. Modèle à 100 % en mutation (CI) ; ⚠️ pas essayé avec un vrai fournisseur d'IA ni dans le vrai Firefox. |
 | 54 | Serveur MCP avec permission par site | ✅ ⚠️ le serveur MCP (`examples/mcp`) pilote de vrais onglets (`oxidefox_browse` → `browser.agent.act`) avec votre accord par page et vos règles par site `agent_permissions` (deny, read, confirm_all, ask) appliquées par le lanceur ; `oxidefox_site_permission` dit à l'agent ce qu'il peut faire ; chaque client a son nom (`mcp-claude-desktop`) ; aucun outil ne change les réglages. Testé avec un faux démon, pas avec un vrai client MCP |
-| 55 | Enregistreur de macros | ✅ ⚠️ barre de commandes › *Macros* : *Enregistrer*, puis clics, valeurs tapées, choix, cases et Entrée deviennent des étapes, même après un changement de page sur le même site ; *Rejouer* (chaque élément attendu 5 s, arrêt à la première étape impossible, nommée) ; 20 macros par site, dans ce navigateur seulement. Mots de passe, codes à usage unique et cartes jamais enregistrés (demandés au moment de rejouer) ; seuls les vrais clics et touches comptent ; la macro s'arrête si l'onglet change de site. Modèle testé à 100 % en mutation (CI) ; ⚠️ enregistrement et lecture dans le vrai Firefox : étape e2e informative (annotation CI), prouvée seulement quand elle passe. |
+| 55 | Enregistreur de macros | ✅ barre de commandes › *Macros* : *Enregistrer*, puis clics, valeurs tapées, choix, cases et Entrée deviennent des étapes, même après un changement de page sur le même site ; *Rejouer* (chaque élément attendu 5 s, arrêt à la première étape impossible, nommée) ; 20 macros par site, dans ce navigateur seulement. Mots de passe, codes à usage unique et cartes jamais enregistrés (demandés au moment de rejouer) ; seuls les vrais clics et touches comptent ; la macro s'arrête si l'onglet change de site. Modèle testé à 100 % en mutation (CI) ; enregistrement puis lecture prouvés dans le vrai Firefox, sous Linux et sous Windows (CI 48362573755 : formulaire rempli, envoyé, même page d'arrivée). |
 | 56 | Génération Playwright | ✅ ⚠️ *Copier en test Playwright* sur une macro : fichier `@playwright/test` avec `getByTestId`, `getByRole` + nom, `getByLabel`, `getByPlaceholder`, sinon le sélecteur CSS ; secrets lus dans `OXIDEFOX_SECRET_1`… Testé sur le code généré ; ⚠️ pas exécuté avec Playwright dans la CI. |
 | 57 | Journal d'agent illustré | ◐ ▣ journal ; sans images |
 | 58 | Jamais de paiement ou d'envoi sans confirmation | ▣ confirmation obligatoire |
@@ -106,13 +106,13 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 61 | Inspecteur réseau | ◐ ▣ m08 (réseau → code) |
-| 62 | Bac à sable d'API | ✅ ⚠️ barre de commandes › *Bac à sable d'API* (`pages/api.html`) : méthode, adresse, en-têtes, corps, redirections ; statut, temps, taille, en-têtes, corps (JSON indenté) ; copier en `curl`/`fetch` ; 20 dernières requêtes, secrets masqués. Envoyées par le lanceur via `curl` (`browser.http.send`, nouveau) hors du navigateur : sans cookies ni session, http/https seulement, réservé aux pages d'OxideFox. Testé : vrai curl contre un serveur local (Rust) ; la page dans le vrai Firefox via la CI (requête réelle vers `/health` du démon) au prochain passage |
+| 62 | Bac à sable d'API | ✅ ⚠️ barre de commandes › *Bac à sable d'API* (`pages/api.html`) : méthode, adresse, en-têtes, corps, redirections ; statut, temps, taille, en-têtes, corps (JSON indenté) ; copier en `curl`/`fetch` ; 20 dernières requêtes, secrets masqués. Envoyées par le lanceur via `curl` (`browser.http.send`, nouveau) hors du navigateur : sans cookies ni session, http/https seulement, réservé aux pages d'OxideFox. Testé : vrai curl contre un serveur local (Rust) ; la page dans le vrai Firefox, sous Linux et sous Windows (CI 48362573755 : requête réelle vers `/health` du démon, `200 OK`, ajoutée à l'historique) |
 | 63 | Serveurs locaux | ▣ |
 | 64 | Capture annotée | ◐ capture pleine page ; pas d'annotation |
 | 65 | Audit d'accessibilité | ✅ commande *Accessibility Check* sur n'importe quelle page, avec le même script que la CI (`a11y-model.mjs`). Ce sont des règles de base, pas axe complet |
 | 66 | Core Web Vitals | ✅ *Page Speed* |
 | 67 | Visionneuse et diff JSON | ◐ ▣ visionneuse JSON de Gecko (`devtools.jsonview.enabled`, vraie par défaut dans all.js) ; le diff reste à faire |
-| 68 | Extraits de code par site | ○ |
+| 68 | Extraits de code par site | ✅ ⚠️ barre de commandes › *Extraits de code pour ce site* + page *Extraits de code* : CSS ou JavaScript à vous, par site (hôte et sous-domaines, `localhost:3000`, ou `*`), lancé depuis le panneau ou à chaque visite ; gardé dans le stockage local de l'extension, aucun site ne peut en ajouter ni lire le code ; le JavaScript tourne comme un script de contenu (le DOM, pas les variables de la page). Modèle à 100 % en mutation ; ⚠️ pas encore essayé dans un vrai Firefox. |
 | 69 | Lien GitHub vers l'éditeur | ◐ commande *Open in Editor* : dépôt, fichier ou PR GitHub dans github.dev, GitLab dans son Web IDE. Ouvrir un clone local dans VS Code reste à faire |
 | 70 | Choix d'appareil | ◐ ▣ m06 (mur responsive) |
 
@@ -150,7 +150,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 
 | # | Idée | État |
 |---|---|---|
-| 91 | Site de démo interactif | ○ |
+| 91 | Site de démo interactif | ✅ ⚠️ `browser-ui/workbench/try.html` (*Essayer la recherche OxideFox*, lié depuis l'atelier) : le vrai code du navigateur tourne dans n'importe quel navigateur, sans réseau — réponses instantanées, bangs, opérateurs, fusion d'un échantillon fixe de résultats (une ligne par page, paramètres de pistage retirés), garde anti-imitation ; anglais et français. Liens vérifiés par `build-site.mjs`, modèle testé ; ⚠️ GitHub Pages n'est pas activé sur le dépôt (le déploiement existe sur `main`, il faut l'activer dans les réglages) : en attendant, `node scripts/build-site.mjs` puis un serveur statique sur `_site`. |
 | 92 | Visite audio | ○ |
 | 93 | Import Chrome et Edge | ▣ |
 | 94 | Toute la doc en français et en anglais | ◐ ▣ `GUIDE.fr.md`, interface bilingue |

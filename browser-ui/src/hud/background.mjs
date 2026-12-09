@@ -30,6 +30,9 @@ import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
 import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
+import { TAB_TEXT_PROBE, tabsToRead } from "./ai-model.mjs";
+import { snapArea, snapRects, tabsToSnap } from "./snap-model.mjs";
+import { SNIPPETS_KEY, snippetsFor, wrapScript } from "./snippet-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -430,6 +433,118 @@ export function createBackground(browser, deps = {}) {
     }
   }
 
+  /**
+   * "Ask your tabs": the main text of the web pages of a window, read by a
+   * small page script (no HUD loaded in them); never private windows,
+   * sleeping tabs, banks or webmail (ai-model.mjs `tabsToRead`). A tab that
+   * does not answer within 4 s is left out.
+   * @param {number} [windowId] the sidebar's window; else the last focused one
+   */
+  async function readTabs(windowId) {
+    const all = await browser.tabs.query(Number.isInteger(windowId) ? { windowId } : { lastFocusedWindow: true });
+    const { read, skipped, asleep } = tabsToRead(all);
+    const timers = deps.timers ?? globalThis;
+    const texts = await Promise.all(
+      read.map((tab) =>
+        Promise.race([browser.tabs.executeScript(tab.id, { code: TAB_TEXT_PROBE, runAt: "document_idle" }), new Promise((resolve) => timers.setTimeout(() => resolve(null), 4000))])
+          .then((result) => {
+            const text = String(result?.[0]?.text ?? "");
+            return text.trim() ? { id: tab.id, title: String(tab.title ?? ""), url: String(tab.url), text } : null;
+          })
+          .catch(() => null),
+      ),
+    );
+    return ok({ tabs: texts.filter(Boolean), skipped, asleep });
+  }
+
+  /** The stored snippets (snippet-model.mjs), read once, then kept fresh. */
+  let snippetCache = null;
+  async function storedSnippets() {
+    snippetCache ??= (await browser.storage.local.get(SNIPPETS_KEY).catch(() => null))?.[SNIPPETS_KEY] ?? [];
+    return snippetCache;
+  }
+  /** Run one snippet in a tab: CSS as a style sheet, JavaScript in its own function. */
+  function runSnippet(tabId, snippet) {
+    return snippet.kind === "css"
+      ? browser.tabs.insertCSS(tabId, { code: snippet.code, cssOrigin: "author", runAt: "document_idle" })
+      : browser.tabs.executeScript(tabId, { code: wrapScript(snippet), runAt: "document_idle" });
+  }
+  /** A page finished loading: its snippets marked "on every visit". */
+  async function runAutoSnippets(tabId, tab) {
+    const list = snippetsFor(await storedSnippets(), String(tab?.url ?? ""), { autoOnly: true });
+    for (const snippet of list) await runSnippet(tabId, snippet).catch(() => null);
+    return list.length;
+  }
+  /** The page's panel: list this site's snippets, run one, or open the editor. */
+  async function snippetMessage(message, sender) {
+    const tab = sender?.tab;
+    if (!tab || fromExtensionPage(sender)) return fail("snippets run in a web page's tab");
+    const mine = snippetsFor(await storedSnippets(), String(tab.url ?? ""));
+    switch (message.op) {
+      case "list":
+        return ok({ snippets: mine.map(({ id, name, kind, auto, site }) => ({ id, name, kind, auto, site })) });
+      case "run": {
+        // Only a snippet written for this site runs here.
+        const snippet = mine.find((s) => s.id === message.id);
+        if (!snippet) return fail("no such snippet for this site");
+        await runSnippet(tab.id, snippet);
+        return ok({ ran: snippet.name });
+      }
+      case "manage": {
+        let site = "";
+        try {
+          site = new URL(String(tab.url)).host;
+        } catch {
+          site = "";
+        }
+        await browser.tabs.create({ url: browser.runtime.getURL(`pages/snippets.html${site ? `?site=${encodeURIComponent(site)}` : ""}`) });
+        return ok();
+      }
+      default:
+        return fail("unknown snippets operation");
+    }
+  }
+
+  /** The last snapped group: `{ home, tabs, windows, before }` (to put it back). */
+  let snapped = null;
+  /**
+   * *Snap Tabs Side by Side*: the selected tabs (or the current one and the
+   * next) each in a window, laid out like Windows 11's Snap over the
+   * current window's area; run again from one of them, they go back.
+   * @param {{ id: number, windowId: number }} tab the active tab
+   */
+  async function snapTabs(tab) {
+    if (!tab || !browser.windows?.create) return fail("no window");
+    if (snapped && snapped.tabs.includes(tab.id)) {
+      const group = snapped;
+      snapped = null;
+      const home = await browser.windows.get(group.home).catch(() => null);
+      const target = home ? group.home : (await browser.windows.create({ tabId: group.tabs[0] })).id;
+      const back = group.tabs.filter((id) => id !== (home ? -1 : group.tabs[0]));
+      if (back.length) await browser.tabs.move(back, { windowId: target, index: -1 }).catch(() => null);
+      const before = group.before;
+      await browser.windows.update(target, before.state === "normal" ? { left: before.left, top: before.top, width: before.width, height: before.height } : { state: before.state }).catch(() => null);
+      await browser.tabs.update(tab.id, { active: true }).catch(() => null);
+      return ok({ snapped: false, tabs: group.tabs.length });
+    }
+    const win = await browser.windows.get(tab.windowId, { populate: true });
+    const ids = tabsToSnap(win.tabs);
+    if (ids.length < 2) return fail("Select two to four tabs with Ctrl+Click on the tab strip, or open a second tab");
+    const before = { left: win.left, top: win.top, width: win.width, height: win.height, state: win.state ?? "normal" };
+    const rects = snapRects(ids.length, snapArea(win));
+    // The first tab stays in this window (with the tabs not snapped).
+    await browser.windows.update(win.id, { state: "normal" }).catch(() => null);
+    await browser.windows.update(win.id, rects[0]);
+    await browser.tabs.update(ids[0], { active: true }).catch(() => null);
+    const windows = [];
+    for (let i = 1; i < ids.length; i++) {
+      const created = await browser.windows.create({ tabId: ids[i], ...rects[i] });
+      windows.push(created.id);
+    }
+    snapped = { home: win.id, tabs: ids, windows, before };
+    return ok({ snapped: true, tabs: ids.length, layout: rects });
+  }
+
   /** Decode a `data:` URL into a blob URL (the CSP keeps `fetch(data:)` off). */
   function blobUrlOf(dataUrl) {
     const [head, payload = ""] = String(dataUrl).split(",", 2);
@@ -521,6 +636,12 @@ export function createBackground(browser, deps = {}) {
       }
       case "macros":
         return sendToPage(tab, "macros");
+      case "form-steps":
+        return sendToPage(tab, "form-steps");
+      case "snap-tabs":
+        return snapTabs(tab);
+      case "snippets":
+        return sendToPage(tab, "snippets");
       case "api-sandbox": {
         // From a web page, the sandbox starts from its address.
         const page = browser.runtime.getURL("pages/api.html");
@@ -832,6 +953,9 @@ export function createBackground(browser, deps = {}) {
         return activeTab().then((tab) =>
           sendToPage(tab, "page-markdown", { copy: false }).then((reply) => (reply?.ok === false ? reply : { ...reply, title: tab?.title ?? "", url: tab?.url ?? "" })),
         );
+      case MSG.TABS_TEXT:
+        if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may read the tabs"));
+        return readTabs(message.windowId).catch((err) => fail(err));
       case MSG.LOCAL_SEARCH:
         return localSearch(String(message.query ?? "")).then((results) => ({ ok: true, results }));
       case MSG.CONNECTIONS:
@@ -840,6 +964,8 @@ export function createBackground(browser, deps = {}) {
         return Promise.resolve(watchConnections(Number.isInteger(message.tabId) ? message.tabId : undefined));
       case MSG.MACRO:
         return macros.message(message, sender);
+      case MSG.SNIPPETS:
+        return snippetMessage(message, sender).catch((err) => fail(err));
       case MSG.CONNECTIONS_STOP:
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
         stopConnections();
@@ -1637,7 +1763,12 @@ export function createBackground(browser, deps = {}) {
 
   async function install() {
     browser.tabs.onUpdated?.addListener?.((tabId, change, tab) => {
-      if (change?.status === "complete") Promise.resolve(macros.loaded(tabId, tab)).catch(() => null);
+      if (change?.status !== "complete") return;
+      Promise.resolve(macros.loaded(tabId, tab)).catch(() => null);
+      runAutoSnippets(tabId, tab).catch(() => 0);
+    });
+    browser.storage?.onChanged?.addListener?.((changes, area) => {
+      if (area === "local" && changes?.[SNIPPETS_KEY]) snippetCache = changes[SNIPPETS_KEY].newValue ?? [];
     });
     browser.tabs.onRemoved?.addListener?.((tabId) => macros.forget(tabId));
     browser.runtime.onStartup?.addListener(() => {
@@ -2034,7 +2165,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { macros, daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
+  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
 }
 
 // Auto-start inside the extension's background page only.

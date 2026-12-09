@@ -25,7 +25,7 @@ shows them).
 | OxideFox update check | `api.github.com` (releases of Pineapple-Dev-s/oxidefox) | on the start page, at most once a day | tells you a release is out; nothing downloads unless you ask (`auto_update` is off) | `config set check_updates false` |
 | Update download | `github.com` / `objects.githubusercontent.com` | only when you click Update, or with `auto_update` on | the new release | do not click it; keep `auto_update` off |
 | Translations | `firefox.settings.services.mozilla.com` | the first time you translate a language | downloads the on-device language model; the page itself never leaves the computer | `config set translations false` |
-| AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
+| AI assistant | the provider you chose (`ai_endpoint`: OpenRouter, OpenAI, Mistral…; nothing by default) | only when you press *Summarize*, *Explain* or *Ask* in the sidebar, or run `oxidefox ai ask` | your question and, when you ask for it, the page's main text (hidden text, menus and forms left out, key-like words masked) go to that provider; with *All tabs of this window*, the main text of up to 12 tabs of the window (never private windows, sleeping tabs, banks or webmail), after a question every time naming the provider, the number of tabs and characters; without a provider, *Ask* searches those tabs on the PC and sends nothing, which keeps them under its own policy; a local model (`http://localhost…`, Ollama) keeps everything on the PC | leave `ai_endpoint` empty (the default) |
 | OxideFox Search | the sources you leave ticked: `html.duckduckgo.com` (web results), `fr.wikipedia.org` or `en.wikipedia.org`, `developer.mozilla.org` (MDN), `api.stackexchange.com` (Stack Overflow), `api.github.com`, `hn.algolia.com` (Hacker News), `registry.npmjs.org`; only once you tick them: `crates.io` (crates, and the docs.rs source, which links to docs.rs from the same answer), `pypi.org` (PyPI: your words looked up as a package name), `export.arxiv.org` (arXiv), `nominatim.openstreetmap.org` (OpenStreetMap places). Calculations, unit conversions and the time in a city are answered on the computer and sent nowhere | only when you search with `!all` (start page or address bar) or on the search page | your words, sent straight from the browser to each source, without cookies or referrer; nothing goes through OxideFox. Your matching tabs, bookmarks and history are looked up on the computer | untick sources on the search page, or do not use `!all` |
 | Watch This Page | the pages you chose to watch (Alt+K → *Watch This Page*) | every 6 hours, only for pages you watch (20 at most) | a plain request for the page, without cookies or referrer, as a visitor who is not signed in; only a fingerprint of its text is kept, to tell whether it changed | run the command again on the page, or never use it |
 | Network check | `dns.quad9.net`, `addons.mozilla.org`, `api.github.com` | only when you run `oxidefox doctor` or press *Check* in Settings > System | a TCP connection to port 443 of each, closed at once (nothing is sent), to tell offline from a blocked server | do not run it |
@@ -106,6 +106,15 @@ storage in the profile, per site (20 at most), and never sent anywhere.
 They hold the addresses, the elements clicked and the values typed, except
 in password, one-time-code, card and similar fields, which are never
 recorded. *Delete* removes a macro; *Forget This Site* does not.
+
+**My details** (*Fill This Form Step by Step* › *Remember as my…*) are kept
+in the HUD's extension storage in the profile, only the ones you chose to
+remember, and are written into a page only when you press *Fill*.
+
+**Snippets** (*Snippets for This Site*, page *Extraits de code* /
+*Snippets*) are kept in the same extension storage; they are written by
+you, never fetched from anywhere, and a site cannot add, read or list them
+(its page only sees the names of its own snippets when you open the panel).
 
 ## Banks and webmail in containers
 

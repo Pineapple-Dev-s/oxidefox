@@ -45,6 +45,9 @@ export const HUD_COMMANDS = Object.freeze(
     ["verify-download", "Verify the Last Download (SHA-256 against the page)", "browser"],
     ["api-sandbox", "API Sandbox (send HTTP requests, no cookies)", "power"],
     ["macros", "Macros (record, play again, Playwright test)", "power"],
+    ["form-steps", "Fill This Form Step by Step (from my details, never sent for you)", "power"],
+    ["snap-tabs", "Snap Tabs Side by Side (again to put them back)", "power"],
+    ["snippets", "Snippets for This Site (your CSS and JavaScript)", "power"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 

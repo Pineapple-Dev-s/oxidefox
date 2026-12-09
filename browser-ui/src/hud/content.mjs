@@ -24,7 +24,7 @@
 import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
 import { loadCustomBangs } from "./start-model.mjs";
 import { MSG } from "./protocol.mjs";
-import { setHudLanguage } from "./hud-i18n.mjs";
+import { setHudLanguage, translate as tr } from "./hud-i18n.mjs";
 
 /** `storage.local` key of the command bar's recently run commands. */
 const RECENT_KEY = "oxidefox.recentCommands";
@@ -40,6 +40,7 @@ import { elementsByIndex, targetIndex, pendingConfirmations, applyAction } from 
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { pageMarkdown } from "./page-markdown.mjs";
 import { createMacroPage } from "./macro-page.mjs";
+import { createFormPage } from "./form-page.mjs";
 import { scanPage, audit, watchAudit, reportMarkdown, passwordAdvice, scanPasswordFields } from "../capabilities/m12-anti-slop-xray/index.mjs";
 import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
 
@@ -187,10 +188,44 @@ export function boot(env = {}) {
     );
 
   const macroPage = createMacroPage({ win, doc, ui, send, storage: browser.storage?.local });
+  const formPage = createFormPage({ win, doc, ui, storage: browser.storage?.local, lang: browser?.i18n?.getUILanguage?.() ?? "" });
 
   // --- page actions ---------------------------------------------------------------
   const actions = {
     macros: () => macroPage.open(),
+    "form-steps": () => formPage.open(),
+    snippets: async () => {
+      const reply = await send({ type: MSG.SNIPPETS, op: "list" });
+      if (!reply?.ok) return reply;
+      const rows = reply.snippets.map((s) =>
+        h(
+          doc,
+          "li",
+          { class: "macro" },
+          h(doc, "span", { class: "macro-name" }, `${s.name} · ${s.kind === "js" ? "JavaScript" : "CSS"}${s.auto ? ` · ${tr("every visit")}` : ""}`),
+          h(
+            doc,
+            "button",
+            {
+              type: "button",
+              onclick: async () => {
+                const ran = await send({ type: MSG.SNIPPETS, op: "run", id: s.id });
+                ui.toast(ran?.ok ? `Snippet “${s.name}” run` : ran?.error ?? "error", ran?.ok ? "ok" : "warn");
+              },
+            },
+            tr("Run"),
+          ),
+        ),
+      );
+      ui.panel({
+        title: "Snippets",
+        slot: "m11",
+        autofocus: rows.length === 0,
+        body: [rows.length ? h(doc, "ul", { class: "macros" }, rows) : h(doc, "p", {}, tr("No snippet for this site yet."))],
+        actions: [{ label: "Manage snippets", primary: true, onClick: () => send({ type: MSG.SNIPPETS, op: "manage" }) }],
+      });
+      return { ok: true, snippets: rows.length };
+    },
     "macro-resume": (params) => macroPage.resume(params),
     "command-bar": async () => {
       const store = browser.storage?.local;

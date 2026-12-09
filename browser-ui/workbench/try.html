@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Try OxideFox search</title>
+    <meta name="description" content="OxideFox's own search code running in your browser: instant answers, bangs, operators, merged results and the lookalike guard. Nothing is sent anywhere." />
+    <link rel="icon" href="../../assets/brand/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="./try.css" />
+    <script type="module" src="./try.mjs"></script>
+  </head>
+  <body>
+    <main class="try">
+      <header>
+        <img src="../../assets/brand/logo.svg" alt="" width="44" height="44" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="muted"></p>
+        </div>
+        <span class="spacer"></span>
+        <div class="langs" role="group" aria-label="Language / Langue">
+          <button type="button" data-lang="en" lang="en">English</button>
+          <button type="button" data-lang="fr" lang="fr">Français</button>
+        </div>
+      </header>
+      <section class="card" aria-labelledby="query-label">
+        <label id="query-label" for="query"></label>
+        <input id="query" type="search" spellcheck="false" autocomplete="off" value="rust async runtime -site:reddit.com" />
+        <p id="examples" class="muted small"></p>
+        <h2 id="becomes-title"></h2>
+        <div id="becomes" aria-live="polite"></div>
+      </section>
+      <section class="card" aria-labelledby="results-title">
+        <h2 id="results-title"></h2>
+        <p id="results-note" class="muted small"></p>
+        <ol id="results"></ol>
+      </section>
+      <section class="card" aria-labelledby="guard-title">
+        <h2 id="guard-title"></h2>
+        <p id="guard-note" class="muted small"></p>
+        <label id="host-label" for="host"></label>
+        <input id="host" type="text" spellcheck="false" autocomplete="off" value="paypa1.com" />
+        <p id="verdict" aria-live="polite"></p>
+      </section>
+      <footer class="muted small">
+        <a href="./">Workbench</a> · <a href="https://github.com/Pineapple-Dev-s/oxidefox">GitHub</a>
+      </footer>
+    </main>
+  </body>
+</html>

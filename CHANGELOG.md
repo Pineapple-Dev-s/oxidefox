@@ -102,6 +102,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Engine updates as pull requests:** when Mozilla ships a newer Firefox,
+  the daily engine watch opens a pull request raising the engine floor
+  (`packaging/engine-floor.txt`, the oldest Gecko a release may ship; the
+  packager refuses an older download) with its CHANGELOG line, and starts
+  CI on it so the real-browser tests run on the new engine first.
 - **Read later, offline:** a page added to the reading list keeps its main
   text; *Offline* in the Library opens it in a reader page without the
   network (text, headings, lists, code, tables; links kept, images named;

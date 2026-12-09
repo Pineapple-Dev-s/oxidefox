@@ -141,6 +141,12 @@ prints it), so rename `## Unreleased` to the version before tagging. The
 Release workflow only builds a tag whose commit passed CI, and appends the
 memory that CI measured on that commit and `docs/KNOWN_ISSUES.md`.
 
+**New engine.** The packager takes Mozilla's latest Firefox, never older
+than `packaging/engine-floor.txt`. When Mozilla ships a newer one, the daily
+engine watch opens an issue and a pull request `Engine: Gecko <version>`
+that raises the floor and adds the CHANGELOG line, and starts CI on it:
+merge it when the real-browser jobs are green, then release.
+
 **Releasing, step by step:**
 
 1. Bump the version (`Cargo.toml`, `browser-ui/manifest.json`, packaging

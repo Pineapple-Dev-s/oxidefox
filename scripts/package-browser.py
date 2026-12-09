@@ -380,6 +380,27 @@ def write_engine_sums(gecko: Path) -> None:
     log(f"integrity: {len(lines)} engine files listed in {ENGINE_SUMS}")
 
 
+ENGINE_FLOOR = ROOT / "packaging" / "engine-floor.txt"
+
+
+def version_tuple(version: str) -> tuple:
+    """(163, 0, 1) for "163.0.1"; an "esr" suffix is ignored."""
+    parts = []
+    for piece in version.strip().lower().removesuffix("esr").split("."):
+        digits = "".join(c for c in piece if c.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts + [0] * (3 - len(parts)))
+
+
+def engine_floor() -> str | None:
+    """The oldest Gecko a release may ship (packaging/engine-floor.txt)."""
+    try:
+        first = ENGINE_FLOOR.read_text(encoding="utf-8").splitlines()[0].strip()
+    except (OSError, IndexError):
+        return None
+    return first or None
+
+
 def engine_version(gecko: Path) -> str:
     ini = (gecko / "application.ini").read_text(encoding="utf-8", errors="replace")
     match = re.search(r"(?m)^Version=(.+)$", ini)
@@ -420,6 +441,13 @@ def main() -> int:
     gecko = stage / "gecko"
     version = engine_version(gecko)
     log(f"engine: Gecko {version} from {engine_source}")
+    floor = engine_floor()
+    if floor and version_tuple(version) < version_tuple(floor):
+        message = f"engine Gecko {version} is older than the floor in packaging/engine-floor.txt ({floor})"
+        if args.gecko_archive is None:
+            # A stale mirror or cache must not put an old engine in a release.
+            raise SystemExit(f"error: {message}")
+        log(f"warning: {message} (local archive, allowed)")
 
     omni = gecko / "browser" / "omni.ja"
     try:

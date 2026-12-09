@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The engine watch starts it on its pull request (a pull request opened
+  # with the workflow token does not start CI by itself).
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

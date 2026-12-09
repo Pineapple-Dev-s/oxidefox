@@ -243,6 +243,12 @@ sleeping tabs, banks and webmail are never read, key-like words are masked,
 and phrasing that looks like a prompt injection in any tab is flagged
 before anything is sent.
 
+*First visit* notices: the HUD loader (in every page) sends one message
+when a trusted focus lands on a password field; the background answers only
+whether the site's registrable domain appears in the history before
+yesterday (never the history itself), at most once per site per session,
+never for private windows, local or IP addresses, or an empty history.
+
 *Snippets* run code you wrote (CSS with `tabs.insertCSS`, JavaScript with
 `tabs.executeScript`, in the content-script world: the page's DOM, not its
 script variables) in pages whose host matches the snippet's site. Only the

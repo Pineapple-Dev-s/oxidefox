@@ -111,6 +111,12 @@ recorded. *Delete* removes a macro; *Forget This Site* does not.
 in the HUD's extension storage in the profile, only the ones you chose to
 remember, and are written into a page only when you press *Fill*.
 
+**First password on a new site:** when a password field gets focus, the
+background looks up that site in your Firefox history (`history.search`,
+`history.getVisits`, on this computer) to see whether you visited it more
+than a day ago. Nothing is stored or sent; private windows are never
+checked.
+
 **Snippets** (*Snippets for This Site*, page *Extraits de code* /
 *Snippets*) are kept in the same extension storage; they are written by
 you, never fetched from anywhere, and a site cannot add, read or list them

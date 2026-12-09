@@ -81,6 +81,8 @@ export const MSG = Object.freeze({
   CONNECTIONS: "oxidefox:connections",
   /** sidebar → background: stop recording connections now (panel closed). */
   CONNECTIONS_STOP: "oxidefox:connections-stop",
+  /** content → background: a password field got focus; is this site new? → `{ firstVisit, domain? }` */
+  PASSWORD_FOCUS: "oxidefox:password-focus",
   /** content → background: this site's snippets. `{ op: "list" | "run" | "manage", id? }` */
   SNIPPETS: "oxidefox:snippets",
   /** content → background: the macro recorder of this tab. `{ op, ... }` */

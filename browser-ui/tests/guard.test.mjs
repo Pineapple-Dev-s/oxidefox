@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { registrable, skeleton, lookalikeOf, PHISHED } from "../src/hud/guard-model.mjs";
+import { registrable, skeleton, lookalikeOf, PHISHED, KNOWN_AFTER_MS, passwordSite, onSite, visitedBefore } from "../src/hud/guard-model.mjs";
 
 test("registrable names, two-part suffixes included", () => {
   assert.deepEqual(registrable("www.impots.gouv.fr"), { domain: "impots.gouv.fr", label: "impots" });
@@ -61,4 +61,21 @@ test("the background warns once per lookalike site, and trusts the user's freque
   assert.equal(await bg.guardLookalike("https://mabanque-en-1igne.example/"), "mabanque-en-ligne.example", "and its lookalikes are caught");
   assert.equal(await bg.guardLookalike("about:blank"), null);
   assert.equal(notes.length, 2);
+});
+
+test("which site a password field belongs to; which pages are of that site", () => {
+  assert.equal(passwordSite("https://login.example.co.uk/x"), "example.co.uk");
+  assert.equal(passwordSite("http://www.shop.test/"), "shop.test");
+  for (const none of ["https://localhost/", "http://192.168.1.1/", "https://[::1]/", "file:///x", "about:blank", "moz-extension://u/p.html", "nope"]) assert.equal(passwordSite(none), null, none);
+  assert.equal(onSite("https://a.example.com/x", "example.com"), true);
+  assert.equal(onSite("https://example.com", "example.com"), true);
+  assert.equal(onSite("https://badexample.com", "example.com"), false);
+  assert.equal(onSite("https://example.com.evil.net", "example.com"), false);
+  assert.equal(onSite("not a url", "example.com"), false);
+  const now = 10 * KNOWN_AFTER_MS;
+  assert.equal(visitedBefore([now - 1000, now - KNOWN_AFTER_MS + 1], now), false);
+  assert.equal(visitedBefore([now - KNOWN_AFTER_MS - 1], now), true);
+  assert.equal(visitedBefore([now - KNOWN_AFTER_MS], now), false);
+  assert.equal(visitedBefore([NaN, undefined, "x"], now), false);
+  assert.equal(visitedBefore([], now), false);
 });

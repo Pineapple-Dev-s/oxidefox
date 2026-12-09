@@ -194,6 +194,11 @@ export function boot(env = {}) {
   const actions = {
     macros: () => macroPage.open(),
     "form-steps": () => formPage.open(),
+    // The loader saw a password field on a site the history does not know.
+    "first-visit": async ({ domain }) => {
+      ui.toast(`First visit to ${String(domain)}: check the address before typing your password`, "warn", 7000);
+      return { ok: true };
+    },
     snippets: async () => {
       const reply = await send({ type: MSG.SNIPPETS, op: "list" });
       if (!reply?.ok) return reply;

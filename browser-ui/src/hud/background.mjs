@@ -22,7 +22,7 @@ import { BATTERY_KEY, POWER_CHECK_MS, batteryMode, batteryPlan } from "./power-m
 import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
-import { lookalikeOf, PHISHED } from "./guard-model.mjs";
+import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
@@ -970,6 +970,8 @@ export function createBackground(browser, deps = {}) {
         return macros.message(message, sender);
       case MSG.SNIPPETS:
         return snippetMessage(message, sender).catch((err) => fail(err));
+      case MSG.PASSWORD_FOCUS:
+        return passwordFirstVisit(sender).catch(() => ok({ firstVisit: false }));
       case MSG.CONNECTIONS_STOP:
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
         stopConnections();
@@ -2070,6 +2072,31 @@ export function createBackground(browser, deps = {}) {
       iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
     })?.catch?.(() => {});
     return like;
+  }
+
+  /** Sites already flagged as new in this session (once per site). */
+  const newSitesWarned = new Set();
+  /**
+   * A password field got focus: is this the first time on this site? Known
+   * when one of its pages was visited more than a day ago (history visit
+   * times). Never for private windows, an empty history (history off: no
+   * way to tell), local or IP addresses, or a site flagged already.
+   * @param {{ tab?: { url?: string, incognito?: boolean } }} sender
+   */
+  async function passwordFirstVisit(sender) {
+    const tab = sender?.tab;
+    const domain = passwordSite(String(tab?.url ?? ""));
+    if (!tab || tab.incognito || !domain || newSitesWarned.has(domain) || !browser.history?.search) return ok({ firstVisit: false });
+    const now = (deps.now ?? Date.now)();
+    const pages = ((await browser.history.search({ text: domain, startTime: 0, maxResults: 50 })) ?? []).filter((p) => onSite(p.url, domain));
+    if (visitedBefore(pages.map((p) => p.lastVisitTime), now)) return ok({ firstVisit: false });
+    for (const page of pages.slice(0, 10)) {
+      const visits = (await browser.history.getVisits({ url: page.url }).catch(() => [])) ?? [];
+      if (visitedBefore(visits.map((v) => v.visitTime), now)) return ok({ firstVisit: false });
+    }
+    if (!pages.length && !((await browser.history.search({ text: "", startTime: 0, maxResults: 1 })) ?? []).length) return ok({ firstVisit: false });
+    newSitesWarned.add(domain);
+    return ok({ firstVisit: true, domain });
   }
 
   let autoContainers = containerMode(undefined);

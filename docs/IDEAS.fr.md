@@ -46,7 +46,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 21 | Anti-hameçonnage par domaines sosies | ✅ `guard-model.mjs` : `paypa1.com`, `ameli-remboursement.fr`… ; un avertissement par site |
-| 22 | Avertissement mot de passe sur http ou site inconnu | ◐ ▣ http : HTTPS-Only et l’avertissement natif de Gecko dans le champ ; site sosie : avertissement à l’ouverture (21) ; pas d’alerte « site jamais visité » |
+| 22 | Avertissement mot de passe sur http ou site inconnu | ✅ ▣ ⚠️ http : HTTPS-Only et l’avertissement natif de Gecko dans le champ ; site sosie : avertissement à l’ouverture (21) ; nouveau : au premier champ mot de passe d'un site dont aucune page n'a été visitée avant hier (historique Firefox, lu sur l'ordinateur), le HUD affiche « Première visite sur … : vérifiez l'adresse » ; une fois par site et par session, jamais en navigation privée, sur une adresse locale ou IP, ni avec un historique vide (historique coupé : impossible de savoir). Testé (modèle à 100 % en mutation, historique simulé) ; ⚠️ pas encore vu dans un vrai Firefox. |
 | 23 | Conteneurs automatiques banque et courriel | ✅ `container-model.mjs` : une banque ouverte par vous passe dans le conteneur « Banque » (jamais au milieu d'un paiement 3-D Secure ni d'un POST) ; messageries en option (Réglages) |
 | 24 | `oxidefox doctor --security` | ✅ note sur 100, coût et commande de réparation |
 | 25 | Audit des extensions | ✅ ▣ abandon et origine existaient ; les permissions à risque sont ajoutées |

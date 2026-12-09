@@ -146,6 +146,8 @@ const PATTERNS = [
   [/^Page copied as Markdown \((\d+) characters, (\d+) links(, cut)?\)$/, (m) => `Page copiée en Markdown (${m[1]} caractères, ${m[2]} liens${m[3] ? ", tronquée" : ""})`],
   [/^Saved “(.*)” to the vault( \(and the daemon\))?$/s, (m) => `« ${m[1]} » enregistré dans le coffre${m[2] ? " (et dans le démon)" : ""}`],
   [/^Not saved: (.*)$/s, (m) => `Non enregistré : ${m[1]}`],
+  // First password on a new site.
+  [/^First visit to (.+): check the address before typing your password$/, (m) => `Première visite sur ${m[1]} : vérifiez l'adresse avant de taper votre mot de passe`],
   // Snippets.
   [/^Snippet “(.*)” run$/s, (m) => `Extrait « ${m[1]} » lancé`],
   // Form, step by step (form-page.mjs).

@@ -60,6 +60,22 @@
   });
 
   const host = location.hostname.toLowerCase();
+
+  // The first password field that gets focus: if the site is new to you
+  // (the background checks the history), the HUD says so. Even where the
+  // HUD is off: it is a safety notice, and loads the HUD only then.
+  const onPassword = (event) => {
+    const t = event.target;
+    if (!event.isTrusted || !t || t.tagName !== "INPUT" || String(t.type).toLowerCase() !== "password") return;
+    removeEventListener("focusin", onPassword, true);
+    browser.runtime.sendMessage({ type: "oxidefox:password-focus" }).then(
+      (reply) => {
+        if (reply && reply.firstVisit) load().then((hud) => hud.handle({ type: ACTION, action: "first-visit", params: { domain: reply.domain } }), () => {});
+      },
+      () => {},
+    );
+  };
+  addEventListener("focusin", onPassword, true);
   // Sites where the user turned the HUD off (context menu): only explicit
   // actions (shortcuts, menus, command bar) load it.
   browser.storage.local.get("oxidefox:hud:off").then(

@@ -33,6 +33,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   3-D Secure step and posted forms are never moved. Webmail can join
   (Settings → *Banks and webmail kept apart*). Checked in the real engine
   in CI.
+- **A word before a password on a new site:** the first password field you
+  click on a site whose pages you never visited before today (browser
+  history, read on this computer) shows *First visit to …: check the
+  address*; once per site, never in private windows or on local addresses.
 - **Lookalike sites are flagged:** an address that imitates a site you visit
   often or a much-phished brand (`paypa1.com`, `ameli-remboursement.fr`)
   brings a warning, once per site.

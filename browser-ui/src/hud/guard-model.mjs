@@ -89,3 +89,47 @@ export function lookalikeOf(host, known) {
   }
   return null;
 }
+
+/** A site seen less recently than this is "known" (a visit today is this visit). */
+export const KNOWN_AFTER_MS = 24 * 3600_000;
+
+/**
+ * The site to check before a password is typed on `url`: its registrable
+ * domain, or null when there is nothing to check (not http(s), an IP
+ * address, `localhost`, a single-label name).
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function passwordSite(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  return registrable(u.hostname)?.domain ?? null;
+}
+
+/**
+ * Whether `url` is a page of the site `domain` (the domain or a subdomain).
+ * @param {string} url
+ * @param {string} domain
+ */
+export function onSite(url, domain) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === domain || host.endsWith(`.${domain}`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether one of these visit times (ms) is older than {@link KNOWN_AFTER_MS}.
+ * @param {number[]} times
+ * @param {number} now
+ */
+export function visitedBefore(times, now) {
+  return times.some((t) => Number.isFinite(t) && t < now - KNOWN_AFTER_MS);
+}

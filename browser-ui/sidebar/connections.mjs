@@ -23,6 +23,8 @@ export function mountConnections(root, { send, browser, timers = globalThis }) {
   const summary = el("p", { class: "hint", "aria-live": "polite" });
   const list = el("ul", { class: "list", id: "connections-tab" });
   const outsideList = el("ul", { class: "list", id: "connections-outside" });
+  const heavyList = el("ul", { class: "list", id: "connections-heavy" });
+  const failedList = el("ul", { class: "list", id: "connections-failed" });
   const reload = el("button", { type: "button", class: "mini" }, "Reload the page");
   const details = el(
     "details",
@@ -32,6 +34,10 @@ export function mountConnections(root, { send, browser, timers = globalThis }) {
     el("div", { class: "row" }, reload),
     summary,
     list,
+    el("h3", {}, "Heaviest requests"),
+    heavyList,
+    el("h3", {}, "Failed or blocked requests"),
+    failedList,
     el("h3", {}, "Outside tabs (the browser, extensions)"),
     outsideList,
   );
@@ -54,6 +60,16 @@ export function mountConnections(root, { send, browser, timers = globalThis }) {
     target.replaceChildren(...(items.length ? items : [el("li", { class: "muted" }, empty)]));
   };
 
+  // One request: host and path (never the query), what it is, the outcome.
+  const request = (r) =>
+    el(
+      "li",
+      {},
+      el("code", { class: "path" }, r.path),
+      el("div", { class: "muted" }, [r.type.replace(/_/g, " "), r.status ? `HTTP ${r.status}` : "", r.error ?? "", r.bytes ? formatBytes(r.bytes) : ""].filter(Boolean).join(" · ")),
+    );
+  const paintRequests = (target, items, empty) => target.replaceChildren(...(items?.length ? items.map(request) : [el("li", { class: "muted" }, empty)]));
+
   let timer = null;
   const refresh = async () => {
     const tab = await activeTab();
@@ -68,6 +84,8 @@ export function mountConnections(root, { send, browser, timers = globalThis }) {
       ? `${view.page || "This tab"}: ${view.rows.length} hosts, ${view.sites} ${view.sites === 1 ? "site" : "sites"}, ${others} from other sites, ${view.trackers} classed as trackers by Firefox.`
       : "Nothing recorded for this tab yet.";
     paint(list, view, "No request since the panel opened: reload the page.");
+    paintRequests(heavyList, view.heavy, "None yet.");
+    paintRequests(failedList, view.failed, "None: every request succeeded.");
     paint(outsideList, reply.outside, "None since the panel opened.");
   };
   const open = (yes) => {

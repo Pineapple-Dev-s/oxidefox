@@ -97,6 +97,10 @@ export const SIDEBAR_FR = Object.freeze({
   "No request since the panel opened: reload the page.": "Aucune requête depuis l'ouverture du panneau : rechargez la page.",
   "None since the panel opened.": "Aucune depuis l'ouverture du panneau.",
   "Connections are not available.": "Connexions indisponibles.",
+  "Heaviest requests": "Requêtes les plus lourdes",
+  "Failed or blocked requests": "Requêtes en échec ou bloquées",
+  "None yet.": "Aucune pour l'instant.",
+  "None: every request succeeded.": "Aucune : toutes les requêtes ont abouti.",
   // Library.
   Library: "Bibliothèque",
   "Read later": "À lire plus tard",
@@ -165,6 +169,7 @@ const octets = (text) => text.replace(/\b(\d+(?:\.\d+)?) (B|KB|MB)\b/g, (_, n, u
 
 const PATTERNS = [
   [/^(\d+) requests? · (.+?)(?: · (\d+) blocked)?$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "requête" : "requêtes"} · ${octets(m[2])}${m[3] ? ` · ${m[3]} ${Number(m[3]) <= 1 ? "bloquée" : "bloquées"}` : ""}`],
+  [/^([a-z_ ]+(?: · HTTP \d{3})?) · blocked((?: · .+)?)$/, (m) => `${m[1]} · bloquée${m[2]}`],
   [/^and (\d+) more requests to other hosts$/, (m) => `et ${m[1]} requêtes de plus vers d'autres hôtes`],
   [/^(.+): (\d+) hosts, (\d+) sites?, (\d+) from other sites, (\d+) classed as trackers by Firefox\.$/s, (m) => `${m[1] === "This tab" ? "Cet onglet" : m[1]} : ${m[2]} hôtes, ${m[3]} ${Number(m[3]) <= 1 ? "site" : "sites"}, ${m[4]} d'autres sites, ${m[5]} classés traqueurs par Firefox.`],
   [/^daemon · (\S+) ms$/, (m) => `démon · ${m[1]} ms`],

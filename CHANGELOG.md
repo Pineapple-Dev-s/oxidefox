@@ -102,6 +102,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **A light network inspector in Connections:** the 10 heaviest requests
+  of the tab and the last 20 that failed (HTTP 400 and up, network errors,
+  or blocked), with type, status and size; host and path only, never the
+  query, and still only while the panel is open. DevTools (F12) stays the
+  full inspector.
 - **View as Phone or Tablet** (command bar): the page opens in a window
   with the viewport of an iPhone, a Pixel, a Galaxy or an iPad, whose
   requests (only that window's) carry the device's identification; the

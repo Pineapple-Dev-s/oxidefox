@@ -12,6 +12,12 @@
 export const NO_TAB = -1;
 /** Hosts kept per tab; past this, new hosts are counted, not listed. */
 export const MAX_HOSTS = 300;
+/** The heaviest requests kept per tab… */
+export const MAX_HEAVY = 10;
+/** …and the failed or blocked ones (the newest). */
+export const MAX_FAILED = 20;
+/** Longest address shown for a request (host and path; the query is never kept). */
+export const MAX_PATH_CHARS = 120;
 /** The panel asks this often while it is open… */
 export const CONNECTIONS_POLL_MS = 2_000;
 /** …and recording stops when it has not asked for this long (closed). */
@@ -77,6 +83,36 @@ function hostOf(url) {
 }
 
 /**
+ * What a request is shown as: host and path, never the query or fragment
+ * (they can hold tokens), cut to {@link MAX_PATH_CHARS}.
+ * @param {string} url
+ * @returns {string}
+ */
+export function requestPath(url) {
+  try {
+    const u = new URL(String(url ?? ""));
+    const text = `${u.hostname}${u.pathname}`;
+    return text.length > MAX_PATH_CHARS ? `${text.slice(0, MAX_PATH_CHARS - 1)}…` : text;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Keep `item` in `list` (sorted by `better`, at most `max` long).
+ * @template T
+ * @param {T[]} list
+ * @param {T} item
+ * @param {number} max
+ * @param {(a: T, b: T) => number} better
+ */
+function keepTop(list, item, max, better) {
+  list.push(item);
+  list.sort(better);
+  if (list.length > max) list.length = max;
+}
+
+/**
  * Record one finished (or failed) request in `state`, a Map of tab id →
  * `{ page, hosts: Map, more }`. A top-level page load starts the tab again.
  * @param {Map<number, { page: string, hosts: Map<string, { requests: number, bytes: number, blocked: number, tracker: string | null }>, more: number }>} state
@@ -89,8 +125,19 @@ export function recordConnection(state, details) {
   const tabId = Number.isInteger(details.tabId) && details.tabId >= 0 ? details.tabId : NO_TAB;
   let entry = state.get(tabId);
   if (details.type === "main_frame" || !entry) {
-    entry = { page: details.type === "main_frame" ? host : "", hosts: new Map(), more: 0 };
+    entry = { page: details.type === "main_frame" ? host : "", hosts: new Map(), more: 0, heavy: [], failed: [] };
     state.set(tabId, entry);
+  }
+  // The request itself: among the heaviest, or failed (an HTTP error, or
+  // stopped by a blocker or Firefox).
+  const bytes = Number.isFinite(details.responseSize) && details.responseSize > 0 ? details.responseSize : 0;
+  const status = Number.isInteger(details.statusCode) ? details.statusCode : 0;
+  const error = String(details.error ?? "");
+  const request = { path: requestPath(details.url), type: String(details.type ?? "other"), status, bytes };
+  if (bytes > 0) keepTop(entry.heavy, request, MAX_HEAVY, (a, b) => b.bytes - a.bytes);
+  if (status >= 400 || error) {
+    entry.failed.unshift({ ...request, error: BLOCKED.test(error) ? "blocked" : error ? error.replace(/^NS_ERROR_/, "").toLowerCase() : "" });
+    if (entry.failed.length > MAX_FAILED) entry.failed.length = MAX_FAILED;
   }
   let row = entry.hosts.get(host);
   if (!row) {
@@ -102,7 +149,7 @@ export function recordConnection(state, details) {
     entry.hosts.set(host, row);
   }
   row.requests += 1;
-  if (Number.isFinite(details.responseSize) && details.responseSize > 0) row.bytes += details.responseSize;
+  row.bytes += bytes;
   if (BLOCKED.test(String(details.error ?? ""))) row.blocked += 1;
   row.tracker ??= trackerLabel(details.urlClassification);
   return true;
@@ -125,6 +172,8 @@ export function connectionRows(entry) {
     sites: new Set(rows.map((r) => siteOf(r.host))).size,
     trackers: rows.filter((r) => r.tracker).length,
     rows,
+    heavy: [...(entry?.heavy ?? [])],
+    failed: [...(entry?.failed ?? [])],
   };
 }
 

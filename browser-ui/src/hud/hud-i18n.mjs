@@ -95,6 +95,7 @@ export const HUD_FR = Object.freeze({
   "Note on This Page (shown in the address bar)": "Note sur cette page (affichée dans la barre d'adresse)",
   "Accessibility Check (names, alt text, keyboard, roles)": "Contrôle d'accessibilité (noms, textes alternatifs, clavier, rôles)",
   "Open in Editor (github.dev, GitLab Web IDE)": "Ouvrir dans l'éditeur (github.dev, GitLab Web IDE)",
+  "Open Local Clone in VS Code": "Ouvrir le clone local dans VS Code",
   "Forget This Site (cookies, storage, cache, history)": "Oublier ce site (cookies, stockage, cache, historique)",
   "Table to CSV (the selected or biggest table)": "Tableau en CSV (le tableau sélectionné ou le plus grand)",
   "Page Speed (LCP, CLS, FCP, TTFB)": "Vitesse de la page (LCP, CLS, FCP, TTFB)",

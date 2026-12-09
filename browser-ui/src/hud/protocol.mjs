@@ -98,7 +98,7 @@ export const MSG = Object.freeze({
  */
 export function extensionOnlyMethod(method) {
   const m = String(method);
-  return m.startsWith("browser.ai.") || m === "browser.http.send" || /^browser\.agent\.(act|next|done|unblock)$/.test(m);
+  return m.startsWith("browser.ai.") || m === "browser.http.send" || m === "browser.dev.clone" || /^browser\.agent\.(act|next|done|unblock)$/.test(m);
 }
 
 /** Where a command runs. */
@@ -160,6 +160,7 @@ export const PLAN = Object.freeze({
   "page-note": { where: WHERE.BACKGROUND, slot: "m11" },
   "fingerprint-check": { where: WHERE.BACKGROUND, slot: "m11" },
   "open-in-editor": { where: WHERE.BACKGROUND, slot: "m11" },
+  "open-local-clone": { where: WHERE.BACKGROUND, slot: "m11" },
   "forget-site": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-to-csv": { where: WHERE.BACKGROUND, slot: "m11" },
   "page-vitals": { where: WHERE.BACKGROUND, slot: "m11" },

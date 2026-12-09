@@ -274,6 +274,70 @@ export function editorUrl(url) {
 }
 
 /**
+ * The repository, file and line of a GitHub, GitLab or Codeberg page, to
+ * find its local clone: `/owner/repo/blob/<ref>/<path>#L12` (GitHub),
+ * `/owner/repo/-/blob/<ref>/<path>#L12` (GitLab, two-part projects),
+ * `/owner/repo/src/branch/<ref>/<path>#L12` (Codeberg). The branch is one
+ * path segment; a file path never climbs (`..`). Null elsewhere.
+ * @param {string} url
+ * @returns {{ host: string, owner: string, repo: string, file: string, line: number } | null}
+ */
+export function cloneTarget(url) {
+  let u;
+  try {
+    u = new URL(String(url));
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== "https:" || !["github.com", "gitlab.com", "codeberg.org"].includes(host)) return null;
+  let parts;
+  try {
+    parts = u.pathname
+      .split("/")
+      .flatMap((p) => decodeURIComponent(p).split("/"))
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+  const name = /^[A-Za-z0-9._-]{1,100}$/;
+  const [owner, rawRepo] = parts;
+  const repo = String(rawRepo ?? "").replace(/\.git$/, "");
+  if (!name.test(owner ?? "") || !name.test(repo) || [owner, repo].some((p) => p === "." || p === "..")) return null;
+  if (host === "github.com" && ["settings", "orgs", "marketplace", "explore", "notifications", "login", "search", "sponsors", "topics"].includes(owner)) return null;
+  let rest = parts.slice(2);
+  if (host === "gitlab.com") {
+    if (rest[0] && rest[0] !== "-") return null; // a nested group: not two parts
+    rest = rest.slice(1);
+  }
+  if (host === "codeberg.org" && rest[0] === "src") rest = ["blob", ...rest.slice(2)];
+  const file = rest[0] === "blob" || rest[0] === "tree" ? rest.slice(2) : [];
+  if (file.some((p) => p === ".." || p === "." || p.includes("\\"))) return null;
+  const line = Number(/^#L(\d{1,7})/.exec(u.hash)?.[1] ?? 0);
+  return { host, owner, repo, file: file.join("/"), line };
+}
+
+/**
+ * The `vscode://file/…` address that opens a folder, or a file of it at a
+ * line, in VS Code (its documented URL handler). Windows paths get forward
+ * slashes; each segment is escaped.
+ * @param {string} dir absolute folder of the clone
+ * @param {string} [file] path inside it
+ * @param {number} [line]
+ * @returns {string | null}
+ */
+export function vscodeUrl(dir, file = "", line = 0) {
+  const base = String(dir ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const drive = /^[A-Za-z]:\//.test(base);
+  if (!base || (!base.startsWith("/") && !drive)) return null;
+  const segments = [...base.split("/"), ...String(file ?? "").split("/")].filter(Boolean);
+  if (segments.some((s) => s === "..")) return null;
+  const path = segments.map((s, i) => (i === 0 && drive ? s : encodeURIComponent(s))).join("/");
+  const at = file && Number.isInteger(line) && line > 0 ? `:${line}` : "";
+  return `vscode://file/${path}${at}`;
+}
+
+/**
  * Page script: what the page itself can read about you (it runs in the
  * page's context, so the fingerprinting protection that applies to the page
  * applies to it). The canvas test writes known pixels and reads them back:

@@ -102,6 +102,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Open Local Clone in VS Code** (command bar, on a GitHub, GitLab or
+  Codeberg page): the launcher finds your clone by its Git remote in the usual
+  code folders (read-only, at most 4,000 folders) and VS Code opens it at the
+  file and line of the page (`browser.dev.clone`).
 - **Issue triage:** a new issue gets a type and area labels from its title
   and text (English and French), and a bug report without a version one
   comment asking for `oxidefox doctor` (`.github/workflows/triage.yml`).
@@ -140,7 +144,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   its name); copy one as a Playwright test. Password, one-time-code and card
   fields are never recorded: replay asks for them, the test reads them from
   `OXIDEFOX_SECRET_1`…
-- **The command bar in French:** OxideFox's own 28 commands now have
+- **The command bar in French:** OxideFox's own 29 commands now have
   French titles too, checked by a test.
 - **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
   (the `daemon_token`) as a bearer token and says so when the daemon

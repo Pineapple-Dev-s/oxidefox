@@ -10,7 +10,7 @@
 use oxidefox_protocol::json::Json;
 use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -426,6 +426,170 @@ pub fn local_servers(extra: &[u16], per_port: Duration) -> Vec<u16> {
     open
 }
 
+/// Code hosts whose repositories can be matched with a local clone.
+pub const CLONE_HOSTS: [&str; 3] = ["github.com", "gitlab.com", "codeberg.org"];
+
+/// At most this many folders are looked at in one search for a clone, so a
+/// huge home folder never stalls the launcher.
+pub const CLONE_SCAN_LIMIT: usize = 4000;
+
+/// Whether `name` can be a GitHub, GitLab or Codeberg owner or repository
+/// name (letters, digits, `.`, `-`, `_`; not `.` or `..`).
+pub fn valid_repo_part(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 100
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+/// `host/owner/repo` (lower case, no `.git`) of a Git remote address:
+/// `https://github.com/o/r.git`, `git@github.com:o/r`, `ssh://git@host/o/r`.
+pub fn remote_slug(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = if let Some(i) = url.find("://") {
+        let after = &url[i + 3..];
+        // Drop credentials (`user@`) and a port.
+        let after = after.rsplit_once('@').map_or(after, |(_, r)| r);
+        let (host, path) = after.split_once('/')?;
+        let host = host.split(':').next().unwrap_or(host);
+        format!("{host}/{path}")
+    } else {
+        // scp-like: [user@]host:owner/repo
+        let after = url.rsplit_once('@').map_or(url, |(_, r)| r);
+        let (host, path) = after.split_once(':')?;
+        format!("{host}/{}", path.trim_start_matches('/'))
+    };
+    let rest = rest.trim_end_matches('/');
+    let rest = rest.strip_suffix(".git").unwrap_or(rest);
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() != 3 || !parts[1..].iter().all(|p| valid_repo_part(p)) {
+        return None;
+    }
+    Some(rest.to_ascii_lowercase())
+}
+
+/// Whether a `.git/config` has a remote pointing to `slug` (`host/owner/repo`).
+pub fn config_has_remote(config: &str, slug: &str) -> bool {
+    let slug = slug.to_ascii_lowercase();
+    config.lines().any(|line| {
+        let line = line.trim();
+        line.strip_prefix("url")
+            .map(str::trim_start)
+            .and_then(|r| r.strip_prefix('='))
+            .and_then(remote_slug)
+            .is_some_and(|found| found == slug)
+    })
+}
+
+/// The usual folders clones live in, under `home`: `src`, `code`, `dev`,
+/// `git`, `repos`, `projects`, `Projects`, `Code`, `source/repos` (Visual
+/// Studio), `Documents/GitHub` (GitHub Desktop), `GitHub`, `ghq`, `go/src`,
+/// and `home` itself; only those that exist.
+pub fn clone_roots(home: &Path) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = [
+        "src",
+        "code",
+        "dev",
+        "git",
+        "repos",
+        "projects",
+        "Projects",
+        "Code",
+        "source/repos",
+        "Documents/GitHub",
+        "GitHub",
+        "ghq",
+        "go/src",
+    ]
+    .iter()
+    .map(|d| home.join(d))
+    .filter(|d| d.is_dir())
+    .collect();
+    // Case-insensitive file systems list `Code` and `code` twice.
+    let mut seen = Vec::new();
+    roots.retain(|d| {
+        let key = std::fs::canonicalize(d).unwrap_or_else(|_| d.clone());
+        let new = !seen.contains(&key);
+        seen.push(key);
+        new
+    });
+    roots.push(home.to_path_buf());
+    roots
+}
+
+/// Whether `dir` is a clone of `slug` (`host/owner/repo`).
+fn is_clone_of(dir: &Path, slug: &str) -> bool {
+    let config = dir.join(".git").join("config");
+    std::fs::metadata(&config).is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024)
+        && std::fs::read_to_string(&config).is_ok_and(|text| config_has_remote(&text, slug))
+}
+
+/// The local clone of `host/owner/repo` under `roots`: first the usual
+/// places (`<root>/<repo>`, `<root>/<owner>/<repo>`, `<root>/<host>/<owner>/<repo>`),
+/// then every folder two levels deep (a clone may have been renamed), never
+/// following more than [`CLONE_SCAN_LIMIT`] folders. Hidden folders and
+/// `node_modules` are skipped.
+pub fn find_clone(roots: &[PathBuf], host: &str, owner: &str, repo: &str) -> Option<PathBuf> {
+    let slug = format!("{host}/{owner}/{repo}").to_ascii_lowercase();
+    for root in roots {
+        for dir in [
+            root.join(repo),
+            root.join(owner).join(repo),
+            root.join(host).join(owner).join(repo),
+        ] {
+            if is_clone_of(&dir, &slug) {
+                return Some(dir);
+            }
+        }
+    }
+    let mut budget = CLONE_SCAN_LIMIT;
+    let children = |dir: &Path, budget: &mut usize| -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            if *budget == 0 {
+                break;
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            // `file_type` does not follow links: a link loop cannot be walked.
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                *budget -= 1;
+                out.push(entry.path());
+            }
+        }
+        out.sort();
+        out
+    };
+    for root in roots {
+        for child in children(root, &mut budget) {
+            if is_clone_of(&child, &slug) {
+                return Some(child);
+            }
+            if child.join(".git").exists() {
+                continue;
+            }
+            for grandchild in children(&child, &mut budget) {
+                if is_clone_of(&grandchild, &slug) {
+                    return Some(grandchild);
+                }
+            }
+        }
+        if budget == 0 {
+            break;
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 // Tests change one setting at a time on top of the defaults, for readability.
 #[allow(clippy::field_reassign_with_default)]
@@ -530,5 +694,89 @@ mod tests {
             let p = l.local_addr().map(|a| a.port()).unwrap_or(0);
             assert!(local_servers(&[p], Duration::from_millis(500)).contains(&p));
         }
+    }
+
+    #[test]
+    fn remote_addresses_are_read_in_every_form() {
+        for url in [
+            "https://github.com/Pineapple-Dev-s/oxidefox.git",
+            "https://github.com/Pineapple-Dev-s/oxidefox",
+            "https://github.com/Pineapple-Dev-s/oxidefox/",
+            "https://user:token@github.com/Pineapple-Dev-s/oxidefox.git",
+            "git@github.com:Pineapple-Dev-s/oxidefox.git",
+            "ssh://git@github.com:22/Pineapple-Dev-s/oxidefox",
+            "github.com:Pineapple-Dev-s/oxidefox",
+        ] {
+            assert_eq!(
+                remote_slug(url).as_deref(),
+                Some("github.com/pineapple-dev-s/oxidefox"),
+                "{url}"
+            );
+        }
+        for url in [
+            "",
+            "/home/me/repo",
+            "https://github.com/only-owner",
+            "https://github.com/a/b/c",
+            "https://github.com/a/..",
+            "git@github.com:a/b c",
+        ] {
+            assert_eq!(remote_slug(url), None, "{url}");
+        }
+        let config = "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = git@github.com:Me/Tool.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n";
+        assert!(config_has_remote(config, "github.com/me/tool"));
+        assert!(config_has_remote(config, "GitHub.com/Me/Tool"));
+        assert!(!config_has_remote(config, "gitlab.com/me/tool"));
+        assert!(!config_has_remote(config, "github.com/me/tool2"));
+        assert!(!config_has_remote(
+            "[core]\n\turlx = git@github.com:Me/Tool\n",
+            "github.com/me/tool"
+        ));
+        assert!(valid_repo_part("oxide-fox_2.0"));
+        for bad in ["", ".", "..", "a/b", "a b", "é"] {
+            assert!(!valid_repo_part(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_clone_is_found_where_it_usually_is_or_renamed() {
+        let home = std::env::temp_dir().join(format!("oxidefox-clones-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let clone = |dir: &Path, url: &str| {
+            std::fs::create_dir_all(dir.join(".git")).unwrap();
+            std::fs::write(
+                dir.join(".git").join("config"),
+                format!("[remote \"origin\"]\n\turl = {url}\n"),
+            )
+            .unwrap();
+        };
+        clone(
+            &home.join("src").join("tool"),
+            "https://github.com/me/tool.git",
+        );
+        clone(
+            &home.join("Projects").join("work").join("renamed"),
+            "git@gitlab.com:team/app.git",
+        );
+        // Same name, other owner: not a match.
+        clone(
+            &home.join("code").join("fork"),
+            "https://github.com/other/fork",
+        );
+        std::fs::create_dir_all(home.join("node_modules").join("x")).unwrap();
+        let roots = clone_roots(&home);
+        assert_eq!(roots.last(), Some(&home));
+        assert!(roots.contains(&home.join("src")) && !roots.contains(&home.join("ghq")));
+        assert_eq!(
+            find_clone(&roots, "github.com", "Me", "tool"),
+            Some(home.join("src").join("tool"))
+        );
+        assert_eq!(
+            find_clone(&roots, "gitlab.com", "team", "app"),
+            Some(home.join("Projects").join("work").join("renamed"))
+        );
+        assert_eq!(find_clone(&roots, "github.com", "me", "fork"), None);
+        assert_eq!(find_clone(&roots, "github.com", "me", "none"), None);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

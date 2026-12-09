@@ -36,6 +36,7 @@ export const HUD_COMMANDS = Object.freeze(
     ["page-note", "Note on This Page (shown in the address bar)", "browser"],
     ["a11y-check", "Accessibility Check (names, alt text, keyboard, roles)", "power"],
     ["open-in-editor", "Open in Editor (github.dev, GitLab Web IDE)", "power"],
+    ["open-local-clone", "Open Local Clone in VS Code", "power"],
     ["forget-site", "Forget This Site (cookies, storage, cache, history)", "browser"],
     ["page-to-csv", "Table to CSV (the selected or biggest table)", "browser"],
     ["page-vitals", "Page Speed (LCP, CLS, FCP, TTFB)", "power"],

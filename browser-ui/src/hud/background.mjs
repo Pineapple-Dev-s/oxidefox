@@ -25,7 +25,7 @@ import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./libra
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
+import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
@@ -690,6 +690,17 @@ export function createBackground(browser, deps = {}) {
         if (!target) return fail("Open a GitHub or GitLab repository, file or pull request.");
         await browser.tabs.create({ url: target, index: (tab?.index ?? 0) + 1 });
         return ok({ command: id, url: target, hint: `Opened in ${new URL(target).hostname}.` });
+      }
+      case "open-local-clone": {
+        const target = cloneTarget(tab?.url ?? "");
+        if (!target) return fail("Open a GitHub, GitLab or Codeberg repository or file.");
+        const answer = await daemon.call("browser.dev.clone", { host: target.host, owner: target.owner, repo: target.repo }).catch(() => null);
+        if (!answer?.result) return fail("Start OxideFox with its launcher to find your clones.");
+        const url = answer.result.found ? vscodeUrl(answer.result.path, target.file, target.line) : null;
+        if (!url) return fail(`No clone of ${target.owner}/${target.repo} in your code folders (src, code, Projects, source/repos…). Open in Editor uses github.dev instead.`);
+        // VS Code's URL handler: Gecko asks once before opening an app.
+        await browser.tabs.update(tab.id, { url });
+        return ok({ command: id, url, path: answer.result.path, hint: `Opening ${answer.result.path} in VS Code.` });
       }
       case "fingerprint-check": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to see what it can read.");

@@ -420,6 +420,29 @@
       }
     },
     {
+      "name": "browser.dev.clone",
+      "summary": "{found, path, searched}: the folder of the local clone of that repository, the one whose .git/config has a remote pointi",
+      "description": "{found, path, searched}: the folder of the local clone of that repository, the one whose .git/config has a remote pointing to it, looked for in src, code, dev, git, repos, projects, Code, source/repos, Documents/GitHub, GitHub, ghq, go/src and the home folder (at the usual places, then two levels deep, at most 4,000 folders, no hidden folder or link followed); read-only. Only OxideFox's own pages and the HUD itself may call it",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{host, owner, repo} (host github.com, gitlab.com or codeberg.org; names of letters, digits, ., -, _)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
       "name": "browser.dev.docker",
       "summary": "{available, containers: [{id, name, image, status, ports: [{host, container, proto}]}], message}: running containers thr",
       "description": "{available, containers: [{id, name, image, status, ports: [{host, container, proto}]}], message}: running containers through the docker command, at most 3 s and 64 containers; Docker missing or stopped gives available: false and a message, never an error. The HUD adds the published TCP ports to the m13 server radar",

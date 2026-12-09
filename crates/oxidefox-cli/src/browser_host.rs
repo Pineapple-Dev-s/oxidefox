@@ -1359,6 +1359,7 @@ impl BrowserHost {
                 Ok(crate::dev::containers_json(&crate::dev::docker_containers()))
             }
             "browser.dev.git" => dev_git(params),
+            "browser.dev.clone" => dev_clone(params),
             "browser.agent.act" => self.agent_act(params),
             "browser.agent.next" => self.agent_next(params),
             "browser.agent.done" => self.agent_done(params),
@@ -1438,6 +1439,41 @@ fn dev_git(params: &Json) -> Result<Json, (i64, String)> {
         return Err((ERR_INVALID_PARAMS, "path must be absolute".into()));
     }
     Ok(crate::dev::git_json(path, &crate::dev::git_status(path)))
+}
+
+/// `browser.dev.clone {host, owner, repo}`: the folder of the local clone
+/// of a GitHub, GitLab or Codeberg repository, searched in the usual places
+/// under the home folder (read-only, bounded: see `dev::find_clone`).
+fn dev_clone(params: &Json) -> Result<Json, (i64, String)> {
+    let text = |key: &str| match params.get(key) {
+        Some(Json::String(s)) => Ok(s.trim().to_string()),
+        _ => Err((ERR_INVALID_PARAMS, format!("{key} must be a string"))),
+    };
+    let (host, owner, repo) = (
+        text("host")?.to_ascii_lowercase(),
+        text("owner")?,
+        text("repo")?,
+    );
+    if !crate::dev::CLONE_HOSTS.contains(&host.as_str()) {
+        return Err((
+            ERR_INVALID_PARAMS,
+            "host must be github.com, gitlab.com or codeberg.org".into(),
+        ));
+    }
+    if !crate::dev::valid_repo_part(&owner) || !crate::dev::valid_repo_part(&repo) {
+        return Err((ERR_INVALID_PARAMS, "not a repository name".into()));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    let roots = home.map_or_else(Vec::new, |h| crate::dev::clone_roots(Path::new(&h)));
+    let found = crate::dev::find_clone(&roots, &host, &owner, &repo);
+    Ok(Json::obj(vec![
+        ("found", Json::Bool(found.is_some())),
+        (
+            "path",
+            found.map_or(Json::Null, |p| Json::String(p.display().to_string())),
+        ),
+        ("searched", Json::Number(roots.len() as f64)),
+    ]))
 }
 
 /// `browser.download.hash {path}`: the SHA-256 and size of a downloaded

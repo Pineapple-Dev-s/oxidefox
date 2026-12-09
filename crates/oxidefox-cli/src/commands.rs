@@ -2136,11 +2136,11 @@ pub fn tail_lines(text: &str, count: usize) -> Vec<&str> {
     lines[lines.len().saturating_sub(count)..].to_vec()
 }
 
-/// `oxidefox logs [--lines <n>] [--path] [--audit] [--report]`: print the
+/// `oxidefox logs [--lines <n>] [--path] [--audit] [--report] [--follow]`: print the
 /// end of the browser's launch log (`launch.log` in the data folder), the
 /// first thing to read when OxideFox does not start.
 pub fn cmd_logs(rest: &[String]) -> ExitCode {
-    let (flags, _) = match parse_flags(rest, &["--path", "--audit", "--report"]) {
+    let (flags, _) = match parse_flags(rest, &["--path", "--audit", "--report", "--follow"]) {
         Ok(parsed) => parsed,
         Err(err) => return usage_error(&err),
     };
@@ -2174,12 +2174,29 @@ pub fn cmd_logs(rest: &[String]) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    let follow = flag(&flags, "--follow").is_some();
     match fs::read(&log) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
             println!("== {} ==", log.display());
             for line in tail_lines(&text, count) {
                 println!("{line}");
+            }
+            if follow {
+                // Until Ctrl+C: what the launcher adds, twice a second.
+                let mut offset = bytes.len() as u64;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    match follow_step(&log, offset) {
+                        Ok((text, next)) => {
+                            print!("{text}");
+                            let _ = std::io::Write::flush(&mut std::io::stdout());
+                            offset = next;
+                        }
+                        // Gone for a moment (rotated, being rewritten).
+                        Err(_) => offset = 0,
+                    }
+                }
             }
             ExitCode::SUCCESS
         }
@@ -2191,6 +2208,23 @@ pub fn cmd_logs(rest: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+/// One step of `logs --follow`: the text added to `path` since `offset`
+/// and the new offset. A file shorter than `offset` was rotated or
+/// rewritten: it is read again from the start.
+pub fn follow_step(path: &Path, offset: u64) -> std::io::Result<(String, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let from = if len < offset { 0 } else { offset };
+    if len == from {
+        return Ok((String::new(), from));
+    }
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(len - from).read_to_end(&mut bytes)?;
+    Ok((String::from_utf8_lossy(&bytes).into_owned(), len))
 }
 
 /// A report to paste in a bug report after a crash: versions, the start-up
@@ -2888,6 +2922,31 @@ pub fn cmd_ai(rest: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn logs_follow_prints_only_what_was_added_and_survives_a_rotation() {
+        use super::follow_step;
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("oxidefox-follow-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let log = dir.join("launch.log");
+        fs::write(&log, "one\n").unwrap();
+        let (text, at) = follow_step(&log, 4).unwrap();
+        assert_eq!((text.as_str(), at), ("", 4), "nothing new");
+        fs::write(&log, "one\ntwo\n").unwrap();
+        let (text, at) = follow_step(&log, at).unwrap();
+        assert_eq!((text.as_str(), at), ("two\n", 8));
+        // Rotated: a shorter file is read from its start.
+        fs::write(&log, "new\n").unwrap();
+        let (text, at) = follow_step(&log, at).unwrap();
+        assert_eq!((text.as_str(), at), ("new\n", 4));
+        fs::remove_file(&log).unwrap();
+        assert!(
+            follow_step(&log, at).is_err(),
+            "gone: the caller starts again at 0"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_second_data_folder_is_pointed_out() {
         use std::fs;

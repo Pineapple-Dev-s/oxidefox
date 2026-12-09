@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **`oxidefox logs --follow`**: the end of the launch log, then what is
+  added to it until Ctrl+C (a rotated log is read again from its start).
+- **Builds with Rust 1.70 again** (`rust-version`): a char-array trim
+  needed 1.74; a CI job now builds and tests with 1.70.
 - **OxideFox Search sends no cookie and no referrer, proven in CI**: the
   real browser records the headers of its 7 requests after a Wikipedia
   visit (16 cookies): none carries either, on Linux and Windows.

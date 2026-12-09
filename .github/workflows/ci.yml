@@ -159,6 +159,24 @@ jobs:
           "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
           "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
 
+  repro-windows:
+    name: Reproducible build on Windows (two folders, identical bytes)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Reproducible build (two folders, identical bytes)
+        shell: bash
+        run: bash scripts/repro-check.sh
+
   supply-chain:
     name: Supply chain (reproducible build · fuzzing · SBOM · advisories)
     runs-on: ubuntu-latest

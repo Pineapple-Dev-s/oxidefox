@@ -52,7 +52,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 25 | Audit des extensions | ✅ ▣ abandon et origine existaient ; les permissions à risque sont ajoutées |
 | 26 | Sigstore vérifié par `update` | ✅ provenance publiée ; `update` demande à GitHub l'attestation de ce SHA-256 exact et refuse une archive sans attestation (à partir de 0.12.0-preview.1). La signature Sigstore n'est pas vérifiée dans l'appli (pas de pile X.509) : `gh attestation verify` le fait |
 | 27 | SBOM et scan de vulnérabilités | ✅ CycloneDX dans chaque release, `cargo audit` en CI |
-| 28 | Builds reproductibles | ◐ prouvé sous Linux en CI (deux dossiers, mêmes octets) ; Windows et macOS non comparés |
+| 28 | Builds reproductibles | ◐ prouvé sous Linux en CI (deux dossiers, mêmes octets). Nouveau : le même contrôle sur une machine Windows de la CI (job à part), avec `/Brepro` pour l'éditeur de liens MSVC (pas d'heure de construction dans les `.exe`), aussi donné à la version publiée ; en cas d'écart, le script montre où les octets diffèrent. ⚠️ Pas encore passé en CI. macOS non comparé |
 | 29 | Fuzzing du démon | ✅ 200 000 cas par cible en CI ; a trouvé `1e999` imprimé `inf` (corrigé) |
 | 30 | Profil invité | ▣ |
 

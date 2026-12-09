@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Reproducible build checked on Windows too:** CI builds the Windows
+  launcher twice in two folders and compares the bytes; the MSVC linker
+  gets `/Brepro` (no build time in the executables), in releases as well.
 - **Memory bench against Edge and stock Firefox:** CI now also measures
   Microsoft Edge and Mozilla's own Firefox (fresh profile, its defaults) on
   the same sites, and the job summary puts each next to OxideFox.

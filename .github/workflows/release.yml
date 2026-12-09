@@ -57,6 +57,8 @@ jobs:
             bin: oxidefox.exe
             exe: .exe
             standalone: true
+            # No build time in the executables (scripts/repro-check.sh).
+            link: -C link-arg=/Brepro
           - os: ubuntu-latest
             target: linux-x64
             bin: oxidefox
@@ -98,7 +100,7 @@ jobs:
         env:
           OXIDEFOX_RELEASE: ${{ github.ref_name }}
           # Reproducible: no build folder in the binary (scripts/repro-check.sh).
-          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build ${{ matrix.link }}
 
       - name: Smoke test
         shell: bash

@@ -195,8 +195,9 @@ checks on every push:
   twice, from two copies of the tree in different folders, and fails unless
   the bytes are identical; CI runs it on Linux. A release build carries no
   build path (`--remap-path-prefix`, no checkout lookup when
-  `OXIDEFOX_RELEASE` is set). Windows and macOS builds use the same
-  settings but are not compared twice in CI yet.
+  `OXIDEFOX_RELEASE` is set). On Windows the linker also gets `/Brepro`
+  (no build time in the executables), and CI runs the same check on a
+  Windows runner (a job of its own); macOS builds are not compared.
 - **Fuzzing:** `crates/oxidefox-daemon/tests/fuzz.rs` mutates real requests
   (every daemon method and capability) and checks that nothing panics, that
   every reply is one well-formed JSON-RPC response, that JSON round-trips,

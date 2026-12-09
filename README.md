@@ -160,7 +160,7 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
   the official Tor Browser; OxideFox never pretends to anonymise
   ([why](#why-is-tor-not-built-in)).
 - Every connection the browser makes, and how to turn it off:
-  [PRIVACY.md](docs/PRIVACY.md). Reporting a vulnerability: [SECURITY.md](SECURITY.md).
+  [PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md)). Reporting a vulnerability: [SECURITY.md](SECURITY.md).
 
 ### Everyday comfort
 
@@ -339,8 +339,8 @@ and the [code of conduct](CODE_OF_CONDUCT.md); AI agents follow [AGENTS.md](AGEN
 
 | For | Read |
 |---|---|
-| Using OxideFox | [GUIDE.fr.md](docs/GUIDE.fr.md) (français) · [USAGE.md](docs/USAGE.md) (every setting and command) · [MIGRATION.md](docs/MIGRATION.md) (from Chrome, Edge, Firefox) · [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) |
-| Privacy and security | [PRIVACY.md](docs/PRIVACY.md) · [SECURITY.md](SECURITY.md) · [THIRD-PARTY.md](THIRD-PARTY.md) |
+| Using OxideFox | [GUIDE.fr.md](docs/GUIDE.fr.md) (français) · [USAGE.md](docs/USAGE.md) (every setting and command) · [MIGRATION.md](docs/MIGRATION.md) (from Chrome, Edge, Firefox) · [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) ([en français](docs/KNOWN_ISSUES.fr.md)) |
+| Privacy and security | [PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md)) · [SECURITY.md](SECURITY.md) · [THIRD-PARTY.md](THIRD-PARTY.md) |
 | Administrators | [ENTERPRISE.md](docs/ENTERPRISE.md) |
 | Developers and agents | [ARCHITECTURE.md](ARCHITECTURE.md) · [API.md](docs/API.md) · [openrpc.json](docs/openrpc.json) · [PROMPTS.md](docs/PROMPTS.md) · [specs](docs/specs) |
 | The project | [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](docs/ROADMAP.md) · [AUTOCRITIQUE.md](docs/AUTOCRITIQUE.md) · [BRAND.md](docs/BRAND.md) |

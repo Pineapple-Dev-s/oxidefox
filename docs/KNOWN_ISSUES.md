@@ -1,12 +1,16 @@
 # Known issues
 
+*[Version française](KNOWN_ISSUES.fr.md)*
+
 What is known not to work yet, or not as well as it should; each release
 prints this list under its notes. Report a new problem with *Help > Report
 a problem* (it opens a pre-filled GitHub issue; nothing is sent by itself).
 
-- **Memory:** about 2 GB for 20 heavy tabs, 600–850 MB for six usual sites
-  (CI, Linux). The 1 GB goal for 20 tabs is **not** met; OxideFox never
-  unloads a tab to get there. / *~2 GB for 20 heavy tabs; the 1 GB goal is
+- **Memory:** about 2.4 GB for 20 heavy tabs and 1.25 GB for six usual
+  sites, about 930 MB after the memory pass (CI, Linux, *Saver* with uBlock
+  Origin). Chrome on the same machine uses less (1.7 GB and 1.1 GB). The
+  1 GB goal for 20 tabs is **not** met; OxideFox never unloads a tab to get
+  there. / *~2.4 GB for 20 heavy tabs; Chrome uses less; the 1 GB goal is
   not met.*
 - **Windows SmartScreen** warns on the first start: the executables are
   not signed yet (no code-signing certificate). Check the archive against

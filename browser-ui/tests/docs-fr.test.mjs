@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const ticks = (text) => new Set([...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
+const rows = (text) => text.split("\n").filter((l) => /^\| [^-]/.test(l)).length;
+
+test("the privacy page says the same in French: same servers, settings and table rows", () => {
+  const en = read("docs/PRIVACY.md");
+  const fr = read("docs/PRIVACY.fr.md");
+  const a = ticks(en);
+  const b = ticks(fr);
+  assert.deepEqual([...a].filter((t) => !b.has(t)), [], "named in English only");
+  assert.deepEqual([...b].filter((t) => !a.has(t)), [], "named in French only");
+  assert.equal(rows(fr), rows(en), "the connection table has the same rows");
+  assert.equal(fr.split("\n## ").length, en.split("\n## ").length, "the same sections");
+  assert.match(en, /\[Version française\]\(PRIVACY\.fr\.md\)/);
+  assert.match(fr, /\[English version\]\(PRIVACY\.md\)/);
+});
+
+test("the known issues: the same points in French", () => {
+  const en = read("docs/KNOWN_ISSUES.md");
+  const fr = read("docs/KNOWN_ISSUES.fr.md");
+  const points = (text) => text.split("\n").filter((l) => l.startsWith("- **")).length;
+  assert.equal(points(fr), points(en));
+  // The memory figures match (2.4 GB, 1.25 GB, 930 MB in both).
+  for (const [e, f] of [["2.4 GB", "2,4 Go"], ["1.25 GB", "1,25 Go"], ["930 MB", "930 Mo"]]) {
+    assert.ok(en.includes(e), e);
+    assert.ok(fr.includes(f), f);
+  }
+});
+
+test("the French pages and their English twins exist, and the README links the French ones", () => {
+  const pairs = [
+    ["docs/PRIVACY.fr.md", "docs/PRIVACY.md"],
+    ["docs/GUIDE.fr.md", "docs/USAGE.md"],
+    ["docs/CONTRIBUER.fr.md", "CONTRIBUTING.md"],
+    ["docs/KNOWN_ISSUES.fr.md", "docs/KNOWN_ISSUES.md"],
+  ];
+  for (const [fr, en] of pairs) {
+    assert.ok(existsSync(new URL(`../../${fr}`, import.meta.url)), fr);
+    assert.ok(existsSync(new URL(`../../${en}`, import.meta.url)), en);
+  }
+  const readme = read("README.md");
+  for (const [fr] of pairs) assert.ok(readme.includes(fr.replace(/^docs\//, "docs/")), `README links ${fr}`);
+});

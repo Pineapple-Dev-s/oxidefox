@@ -1,5 +1,7 @@
 # What OxideFox connects to
 
+*[Version française](PRIVACY.fr.md)*
+
 OxideFox sends no telemetry: nothing goes to its authors, and Mozilla's
 reports, studies, experiments, crash-report uploads, Firefox Suggest and
 sponsored content are turned off (by enterprise policy and by prefs). This
@@ -87,7 +89,8 @@ The paranoid level also turns off the connectivity checks and WebRTC.
 The sidebar's **Connections** panel (closed by default) lists, live, the
 hosts the current tab talks to: requests, bytes, whether a host belongs to
 another site, what Firefox's tracking protection calls it, and how many
-requests a blocker stopped; plus the requests made outside any tab (the
+requests a blocker stopped; the 10 heaviest requests and the last 20 failed
+or blocked ones (host and path, never the `?…` part); plus the requests made outside any tab (the
 browser and its extensions). It records only while the panel is open, keeps
 the list in memory (a new page starts it again) and forgets it when the
 panel closes; nothing is written or sent. Requests Firefox makes for itself
@@ -189,6 +192,11 @@ so the command bar finds it after the tab is closed. Private windows, banks
 and webmail are never kept. Pages expire after the chosen 1, 7 or 30 days,
 the whole memory stays under 3 million characters, and choosing *Off*
 erases it at once. Nothing is sent.
+
+**Read later** keeps, for each page added (60 at most), an offline copy of
+its main text in the HUD's extension storage in the profile, so *Offline*
+in the Library shows it without the network; removing the entry removes the
+copy. Images are not kept. Nothing is sent.
 
 ## No OxideFox server
 

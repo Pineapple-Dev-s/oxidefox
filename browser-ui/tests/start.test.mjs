@@ -31,7 +31,7 @@ import {
   downloadText,
   onAccent,
   tiles,
-  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, searchSuggestions, MAX_SUGGESTIONS, themeAt, clockNotice, CLOCK_FLOOR } from "../src/hud/start-model.mjs";
+  STRINGS, normalizeLook, backgroundCss, fitWithin, BACKGROUNDS, LOOK_DEFAULTS, MAX_IMAGE_CHARS, recentClosed, diskNotice, rememberSearch, MAX_SEARCHES, searchSuggestions, MAX_SUGGESTIONS, themeAt, clockNotice, CLOCK_FLOOR, SECTION_ORDER, normalizeOrder, moveSection } from "../src/hud/start-model.mjs";
 
 test("settings: defaults, valid overrides, invalid values dropped", () => {
   assert.deepEqual(normalizeSettings(undefined, "0.4.0"), { ...START_DEFAULTS, version: "0.4.0" });
@@ -557,4 +557,21 @@ test("OxideFox wallpapers: packaged files, small pictures in the panel, light th
   for (const file of ["scripts/stage-release.mjs", "scripts/package-browser.py"]) {
     assert.match(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), /HUD_RUNTIME = \[[^\]]*"wallpapers"/, file);
   }
+});
+
+test("start-page sections can be reordered; the stored order is cleaned", () => {
+  assert.deepEqual(normalizeLook(null).order, [...SECTION_ORDER]);
+  assert.deepEqual(normalizeOrder(["tools", "sites", "tools", "evil", 3]), ["tools", "sites", "recent", "notes"]);
+  assert.deepEqual(normalizeOrder("nope"), ["sites", "recent", "notes", "tools"]);
+  assert.deepEqual(normalizeLook({ order: ["notes"] }).order, ["notes", "sites", "recent", "tools"]);
+  assert.deepEqual(moveSection(SECTION_ORDER, "tools", -1), ["sites", "recent", "tools", "notes"]);
+  assert.deepEqual(moveSection(SECTION_ORDER, "sites", 1), ["recent", "sites", "notes", "tools"]);
+  assert.deepEqual(moveSection(SECTION_ORDER, "sites", -1), [...SECTION_ORDER], "already first");
+  assert.deepEqual(moveSection(SECTION_ORDER, "tools", 1), [...SECTION_ORDER], "already last");
+  assert.deepEqual(moveSection(SECTION_ORDER, "nope", 1), [...SECTION_ORDER]);
+  assert.deepEqual(moveSection(SECTION_ORDER, "recent", 5), ["sites", "notes", "recent", "tools"], "one place at a time");
+  assert.deepEqual(moveSection(SECTION_ORDER, "recent", 0), [...SECTION_ORDER]);
+  // The exported layout keeps the order.
+  assert.deepEqual(normalizeLook(JSON.parse(JSON.stringify(normalizeLook({ order: ["tools"] })))).order[0], "tools");
+  for (const lang of ["fr", "en"]) for (const key of ["order", "moveUp", "moveDown"]) assert.equal(typeof STRINGS[lang][key], "string");
 });

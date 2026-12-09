@@ -10,7 +10,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -589,6 +589,12 @@ function paintLook(look) {
   $("tools-section").hidden = !look.showTools;
   document.documentElement.classList.toggle("no-recent", !look.showRecent);
   $("notes-section").hidden = !look.showNotes;
+  // The sections, in the chosen order (downloads stay under the recent tabs).
+  const main = $("sites-section").parentElement;
+  for (const id of look.order) {
+    main.append($(`${id}-section`));
+    if (id === "recent") main.append($("downloads-section"));
+  }
   for (const size of TILE_SIZES) root.classList.toggle(`tiles-${size}`, look.tileSize === size && size !== "medium");
   root.classList.toggle("tiles-list", look.siteList);
   themeByHour = look.themeByHour;
@@ -794,6 +800,7 @@ async function setupLook(s) {
   $("look-tools-text").textContent = s.showTools;
   $("look-recent-text").textContent = s.showRecent;
   $("look-notes-text").textContent = s.showNotes;
+  $("look-order-title").textContent = s.order;
   $("look-searches-text").textContent = s.searchHistory;
   $("look-searches").parentElement.title = s.searchHistoryHint;
   $("look-tiles-text").textContent = s.tileSize;
@@ -848,6 +855,37 @@ async function setupLook(s) {
     $("look-tiles").value = look.tileSize;
     $("look-list").checked = look.siteList;
     $("look-hour").checked = look.themeByHour;
+    paintOrder();
+  }
+  /** The order list: each section with ↑ and ↓ (focus follows the moved section). */
+  const sectionNames = { sites: s.showSites, recent: s.showRecent, notes: s.showNotes, tools: s.showTools };
+  function paintOrder() {
+    const rows = look.order.map((id, i) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = sectionNames[id];
+      li.append(name);
+      for (const [delta, arrow, label] of [
+        [-1, "↑", s.moveUp],
+        [1, "↓", s.moveDown],
+      ]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "icon";
+        b.textContent = arrow;
+        b.dataset.move = `${id}:${delta}`;
+        b.setAttribute("aria-label", `${label} — ${sectionNames[id]}`);
+        b.disabled = (delta < 0 && i === 0) || (delta > 0 && i === look.order.length - 1);
+        b.addEventListener("click", async () => {
+          await save({ ...look, order: moveSection(look.order, id, delta) });
+          const again = $("look-order").querySelector(`[data-move="${id}:${delta}"]`);
+          (again && !again.disabled ? again : $("look-order").querySelector(`[data-move^="${id}:"]:not([disabled])`))?.focus();
+        });
+        li.append(b);
+      }
+      return li;
+    });
+    $("look-order").replaceChildren(...rows);
   }
   paintPanel();
 

@@ -617,6 +617,46 @@ html:root.on-photo {
   cursor: default;
 }
 
+.look .look-order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.look .look-order li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.look .look-order span {
+  flex: 1;
+}
+
+.look .look-order button {
+  font: inherit;
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.look .look-order button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.look .look-order button:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 1px;
+}
+
 .look .size-row select {
   font: inherit;
   font-size: 13px;

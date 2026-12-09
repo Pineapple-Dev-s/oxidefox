@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Start page sections in your order:** *Customize* › *Section order*
+  moves the sites, recent tabs (with downloads), notes and tools up or down;
+  kept with the layout export.
 - **Summarize This Page** (command bar): with Ollama or another AI on this
   computer only, the summary in the page; a remote provider is refused
   (the sidebar asks for consent).

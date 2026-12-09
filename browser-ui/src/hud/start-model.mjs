@@ -437,6 +437,9 @@ export const STRINGS = Object.freeze({
     customize: "Personnaliser",
     background: "Fond",
     sections: "Afficher",
+    order: "Ordre des sections",
+    moveUp: "Monter",
+    moveDown: "Descendre",
     showClock: "Salutation et horloge",
     showSites: "Sites",
     showTools: "Outils",
@@ -531,6 +534,9 @@ export const STRINGS = Object.freeze({
     customize: "Customize",
     background: "Background",
     sections: "Show",
+    order: "Section order",
+    moveUp: "Move up",
+    moveDown: "Move down",
     showClock: "Greeting and clock",
     showSites: "Sites",
     showTools: "Tools",
@@ -1262,6 +1268,38 @@ export function themeOn(background, theme) {
   return LIGHT_BACKGROUNDS.includes(background) ? "light" : theme;
 }
 
+/** Start-page sections that can be reordered (Customize), top to bottom. */
+export const SECTION_ORDER = Object.freeze(["sites", "recent", "notes", "tools"]);
+
+/**
+ * A stored section order, cleaned: known ids once each, in the stored
+ * order, then the missing ones in the default order.
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function normalizeOrder(raw) {
+  const kept = [];
+  for (const id of Array.isArray(raw) ? raw : []) if (SECTION_ORDER.includes(id) && !kept.includes(id)) kept.push(id);
+  return [...kept, ...SECTION_ORDER.filter((id) => !kept.includes(id))];
+}
+
+/**
+ * The order with section `id` moved one place up (`-1`) or down (`+1`);
+ * unchanged at either end or for an unknown id.
+ * @param {unknown} order
+ * @param {string} id
+ * @param {number} delta
+ * @returns {string[]}
+ */
+export function moveSection(order, id, delta) {
+  const list = normalizeOrder(order);
+  const at = list.indexOf(id);
+  const to = at + Math.sign(delta);
+  if (at < 0 || to < 0 || to >= list.length) return list;
+  [list[at], list[to]] = [list[to], list[at]];
+  return list;
+}
+
 /** Defaults of the start-page look. */
 export const LOOK_DEFAULTS = Object.freeze({
   background: "accent",
@@ -1277,6 +1315,7 @@ export const LOOK_DEFAULTS = Object.freeze({
   tileSize: "medium",
   siteList: false,
   themeByHour: false,
+  order: SECTION_ORDER,
 });
 
 /**
@@ -1324,6 +1363,7 @@ export function normalizeLook(raw) {
     tileSize: TILE_SIZES.includes(r.tileSize) ? r.tileSize : LOOK_DEFAULTS.tileSize,
     siteList: bool("siteList"),
     themeByHour: bool("themeByHour"),
+    order: normalizeOrder(r.order),
   };
 }
 

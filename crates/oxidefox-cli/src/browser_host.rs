@@ -57,6 +57,8 @@ pub const ERR_AGENT_REFUSED: i64 = -32014;
 /// Nobody answered the agent's request in time (the user did not decide,
 /// or the browser is closed).
 pub const ERR_AGENT_TIMEOUT: i64 = -32015;
+/// The API sandbox's request got no answer (`browser.http.send`).
+pub const ERR_HTTP_FAILED: i64 = -32016;
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -1362,6 +1364,9 @@ impl BrowserHost {
             "browser.agent.done" => self.agent_done(params),
             "browser.agent.unblock" => self.agent_unblock(params),
             "browser.agent.status" => Ok(self.agents.status()),
+            "browser.http.send" => crate::http_sandbox::request_from_params(params)
+                .map_err(|e| (ERR_INVALID_PARAMS, e))
+                .and_then(|r| crate::http_sandbox::send(&r).map_err(|e| (ERR_HTTP_FAILED, e))),
             "browser.ai.get" => Ok(self.ai_get()),
             "browser.ai.key.set" => self.ai_key_set(params),
             "browser.ai.key.clear" => Ok(self.ai_key_clear()),

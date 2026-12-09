@@ -39,6 +39,7 @@ import { captureAccessibilityTree, buildOptInPrompt, buildConfirmPrompt, fingerp
 import { elementsByIndex, targetIndex, pendingConfirmations, applyAction } from "./agent-act.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { pageMarkdown } from "./page-markdown.mjs";
+import { createMacroPage } from "./macro-page.mjs";
 import { scanPage, audit, watchAudit, reportMarkdown, passwordAdvice, scanPasswordFields } from "../capabilities/m12-anti-slop-xray/index.mjs";
 import { fillForm } from "../capabilities/m14-dev-test-armory/index.mjs";
 
@@ -185,8 +186,12 @@ export function boot(env = {}) {
       }),
     );
 
+  const macroPage = createMacroPage({ win, doc, ui, send, storage: browser.storage?.local });
+
   // --- page actions ---------------------------------------------------------------
   const actions = {
+    macros: () => macroPage.open(),
+    "macro-resume": (params) => macroPage.resume(params),
     "command-bar": async () => {
       const store = browser.storage?.local;
       const saved = await store?.get(RECENT_KEY).catch(() => null);

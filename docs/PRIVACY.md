@@ -93,6 +93,20 @@ the list in memory (a new page starts it again) and forgets it when the
 panel closes; nothing is written or sent. Requests Firefox makes for itself
 that extensions cannot see (some update and safety checks) are not listed.
 
+The **API sandbox** (command bar › *API Sandbox*) sends only the requests
+you type, to the address you type, from the launcher through `curl`:
+without your cookies, logged-in sessions or browser cache. Its *Recent
+requests* (20 at most) stay in the HUD's extension storage in the profile
+with secret header values, credentials in the address and secret-looking
+query values masked, the body cut at 4 000 characters; *Clear* erases them.
+Answers are not kept.
+
+**Macros** (command bar › *Macros*) are kept in the HUD's extension
+storage in the profile, per site (20 at most), and never sent anywhere.
+They hold the addresses, the elements clicked and the values typed, except
+in password, one-time-code, card and similar fields, which are never
+recorded. *Delete* removes a macro; *Forget This Site* does not.
+
 ## Banks and webmail in containers
 
 A bank's page you open yourself (typed address, bookmark, start page, a

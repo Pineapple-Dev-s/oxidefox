@@ -49,3 +49,9 @@ test("every fixed English string of the sidebar page has its French", async () =
   const missing = [...texts, ...attrs].filter((t) => !skip.has(t) && !SIDEBAR_FR[t]);
   assert.deepEqual(missing, []);
 });
+
+test("OxideFox's own commands have French titles too", async () => {
+  const { HUD_COMMANDS } = await import("../src/hud/dev-model.mjs");
+  for (const command of HUD_COMMANDS) assert.ok(HUD_FR[command.title], `${command.title} is translated`);
+  assert.equal(translate("API Sandbox (send HTTP requests, no cookies)", "fr-FR"), "Bac à sable d'API (requêtes HTTP, sans cookies)");
+});

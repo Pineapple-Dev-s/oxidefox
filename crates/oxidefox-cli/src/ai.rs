@@ -94,7 +94,7 @@ pub fn forget_key(data_dir: &Path) -> bool {
     fs::remove_file(key_path(data_dir)).is_ok()
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -475,7 +475,7 @@ fn run_curl(url: &str, key: Option<&str>, body_file: &Path) -> Result<(u16, Stri
 }
 
 /// The system `curl` (System32's copy on Windows, without a console).
-fn curl() -> Command {
+pub(crate) fn curl() -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

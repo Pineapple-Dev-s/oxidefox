@@ -43,6 +43,8 @@ export const HUD_COMMANDS = Object.freeze(
     ["remind-tomorrow", "Remind Me Tomorrow (close now, reopen at 9:00)", "browser"],
     ["watch-page", "Watch This Page (notify when it changes)", "browser"],
     ["verify-download", "Verify the Last Download (SHA-256 against the page)", "browser"],
+    ["api-sandbox", "API Sandbox (send HTTP requests, no cookies)", "power"],
+    ["macros", "Macros (record, play again, Playwright test)", "power"],
   ].map(([id, title, category]) => Object.freeze({ id, title, category, action: Object.freeze({ type: "hud" }) })),
 );
 

@@ -22,10 +22,22 @@ daemon_port`).
 
 ## MCP server for AI agents
 
-`examples/mcp/oxidefox-mcp.mjs` speaks MCP over stdio and exposes five
+`examples/mcp/oxidefox-mcp.mjs` speaks MCP over stdio and exposes eight
 tools: `oxidefox_health`, `oxidefox_capabilities`,
 `oxidefox_run_capability`, `oxidefox_recent_errors` (console errors of your
-localhost pages, secrets redacted) and `oxidefox_vault_search`.
+localhost pages, secrets redacted), `oxidefox_vault_search`, and for real
+tabs `oxidefox_site_permission`, `oxidefox_browse` and
+`oxidefox_agent_status`.
+
+`oxidefox_browse` reads and acts on a real tab through
+[`browser.agent.act`](../docs/API.md#agents-on-real-tabs): you approve the
+agent once per page, sensitive actions wait for you, and your per-site
+rules apply. Set them in Settings > Agents (`agent_permissions`), e.g.
+`{"*.mybank.example": "deny", "*.google.com": "read", "github.com":
+"confirm_all"}`; sites without a rule are `ask`. The agent appears as
+`mcp-<its name>` (Claude Desktop: `mcp-claude-desktop`), in the prompts, the
+sidebar and `oxidefox agent-log`. `oxidefox_site_permission` lets it read
+what it may do on a site before trying; no tool changes settings.
 
 Add it to your agent's MCP configuration (Claude Desktop, Cursor, VS Code,
 Zed… all use this shape), with the absolute path of your checkout or of
@@ -43,6 +55,11 @@ the extracted release:
 }
 ```
 
-Nothing leaves the computer: the server only calls the local daemon, and
-every tool is read-only apart from running a capability, which is
-deterministic and offline.
+With `daemon_token` on (Settings > Agents), add `"OXIDEFOX_TOKEN": "<the
+token>"` to `env`: the server sends it as `Authorization: Bearer`.
+
+Nothing leaves the computer through this server: it only calls the local
+daemon. Apart from `oxidefox_browse` (real tabs, as above) every tool reads,
+or runs a capability, which is deterministic and offline. The real-tab
+tools need OxideFox running (the daemon of `oxidefox-cli serve` alone does
+not have them).

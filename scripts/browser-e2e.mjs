@@ -50,7 +50,7 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
-import { request } from "node:http";
+import { request, createServer as createHttpServer } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -237,6 +237,91 @@ class Marionette {
   close() {
     this.sock?.destroy();
   }
+}
+
+/** A tiny local site for the macro recorder: a form and the page it sends to. */
+async function formSite() {
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    if (url.pathname === "/done") {
+      res.end(`<!doctype html><title>Done</title><h1 id="done">${url.searchParams.get("name") === "Ada" ? "Thanks Ada" : "Thanks"}</h1>`);
+      return;
+    }
+    res.end('<!doctype html><title>Form</title><form action="/done"><label for="name">Name</label> <input id="name" name="name"> <input type="checkbox" id="agree" name="agree"><label for="agree">I agree</label> <button id="go">Send</button></form>');
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { port: server.address().port, close: () => server.close() };
+}
+
+/**
+ * The macro recorder in the real engine, driven like a user: Ctrl+K,
+ * "macros", Enter starts a recording; real (trusted) typing and clicks fill
+ * and send a local form; the recording goes on in the next page and is
+ * saved; then the macro is played on a fresh form and must send it again
+ * with the same values. Informational: never fails the run.
+ */
+async function macroProbe(m) {
+  const out = { recorded: null, replayed: null };
+  const site = await formSite();
+  const base = `http://127.0.0.1:${site.port}`;
+  const KEY = { ctrl: "\uE009", shift: "\uE008", enter: "\uE007", tab: "\uE004" };
+  const press = (...chords) =>
+    m.send("WebDriver:PerformActions", {
+      actions: [{ type: "key", id: "keyboard", actions: chords.flatMap((chord) => [...chord.map((value) => ({ type: "keyDown", value })), ...[...chord].reverse().map((value) => ({ type: "keyUp", value })), { type: "pause", duration: 60 }]) }],
+    });
+  const typeText = (text) => press(...[...text].map((c) => [c]));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const element = async (css) => {
+    const found = await m.send("WebDriver:FindElement", { using: "css selector", value: css });
+    const ref = found?.value ?? found;
+    return Object.values(ref)[0];
+  };
+  const here = async () => String((await m.send("WebDriver:GetCurrentURL").catch(() => null))?.value ?? "");
+  const macros = async () => {
+    await press([KEY.ctrl, "k"]);
+    await wait(500);
+    await typeText("macros");
+    await press([KEY.enter]);
+    await wait(1200);
+  };
+  try {
+    await m.send("WebDriver:Navigate", { url: `${base}/form` });
+    await wait(2500);
+    await macros();
+    await press([KEY.enter]); // Record (focused)
+    await wait(800);
+    const name = await element("#name");
+    await m.send("WebDriver:ElementClick", { id: name });
+    await m.send("WebDriver:ElementSendKeys", { id: name, text: "Ada" });
+    await m.send("WebDriver:ElementClick", { id: await element("#agree") });
+    await m.send("WebDriver:ElementClick", { id: await element("#go") });
+    await wait(2500);
+    out.recorded = await here();
+    await macros(); // the recording panel again
+    await press([KEY.enter]); // Stop and save (focused)
+    await wait(1000);
+    // A fresh form; the list panel focuses Record: Shift+Tab ×3 reaches Play.
+    await m.send("WebDriver:Navigate", { url: `${base}/form` });
+    await wait(2500);
+    await macros();
+    await press([KEY.shift, KEY.tab], [KEY.shift, KEY.tab], [KEY.shift, KEY.tab]);
+    await press([KEY.enter]);
+    for (let i = 0; i < 20 && !(await here()).includes("/done"); i++) await wait(500);
+    await wait(1000);
+    out.replayed = await here();
+    out.thanks = String((await m.send("WebDriver:ExecuteScript", { script: 'return document.getElementById("done")?.textContent ?? null;', args: [] }).catch(() => null))?.value ?? "");
+  } catch (err) {
+    out.error = err.message.trim().slice(0, 200);
+  } finally {
+    await m.send("WebDriver:ReleaseActions").catch(() => {});
+    site.close();
+  }
+  const strip = (u) => String(u ?? "").replace(base, "");
+  out.recorded = strip(out.recorded);
+  out.replayed = strip(out.replayed);
+  out.ok = /\/done\?name=Ada&agree=on/.test(out.recorded) && /\/done\?name=Ada&agree=on/.test(out.replayed) && out.thanks === "Thanks Ada";
+  return out;
 }
 
 /** Content script: accept the HUD's agent prompt when Marionette can reach it. */
@@ -458,13 +543,28 @@ async function tour(port, daemon = null) {
       await new Promise((r) => setTimeout(r, 1500));
       // Accessibility audit of every OxideFox page in the real engine.
       results.a11y = {};
-      for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "pages/search.html?q=a11y", "sidebar/sidebar.html"]) {
+      for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "pages/search.html?q=a11y", "pages/api.html", "sidebar/sidebar.html"]) {
         await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, page) }).catch(() => {});
         await new Promise((r) => setTimeout(r, 1200));
         const problems = await run(A11Y_AUDIT);
         if (Array.isArray(problems)) results.a11y[page.split("?")[0]] = problems;
       }
       console.log(`browser-e2e: accessibility audit ${JSON.stringify(results.a11y)}`);
+      // API sandbox: a real request from the page, through the background,
+      // the daemon and curl, to the daemon's own liveness probe.
+      if (daemon) {
+        await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/api.html") }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 1200));
+        await run(`document.getElementById("url").value = "http://127.0.0.1:${daemon}/health"; document.getElementById("send").click(); return true;`);
+        let sandbox = null;
+        for (let i = 0; i < 20 && !/^200\b/.test(String(sandbox?.status ?? "")); i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          sandbox = await run('const s = document.getElementById("status"); return { status: s.hidden ? "" : s.textContent, error: document.getElementById("error").textContent, history: document.querySelectorAll("#history li").length };');
+        }
+        console.log(`browser-e2e: API sandbox ${JSON.stringify(sandbox)}`);
+        if (/^200\b/.test(String(sandbox?.status ?? "")) && sandbox.history > 0) results.panels.push("apiSandbox");
+        await shot("10-api-sandbox");
+      }
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 1500));
       const strayInSettings = await run(strayHidden);
@@ -485,6 +585,11 @@ async function tour(port, daemon = null) {
         console.log(`browser-e2e: agent probe unavailable (${err.message.trim()})`);
       }
     }
+    // The macro recorder, record then replay (informational).
+    results.macro = await macroProbe(m).catch((err) => ({ ok: false, error: err.message }));
+    console.log(`browser-e2e: macro recorder ${JSON.stringify(results.macro)}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Macro recorder (real engine)::${JSON.stringify(results.macro).replace(/[\r\n%]/g, " ")}`);
+    if (results.macro?.ok) results.panels.push("macros");
     if (chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });
@@ -1463,6 +1568,7 @@ try {
         if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
         if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
         if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
+        if (!t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
         const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
         for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
@@ -1471,7 +1577,7 @@ try {
         const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
+        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.panels.includes("apiSandbox") && t.welcomeAuto !== false && a11yProblems.length === 0)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

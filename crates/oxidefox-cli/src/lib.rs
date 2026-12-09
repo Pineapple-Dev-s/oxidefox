@@ -41,6 +41,7 @@ pub mod default_browser;
 pub mod dev;
 pub mod engine_check;
 pub mod firefox_import;
+pub mod http_sandbox;
 pub mod install;
 pub mod launch;
 pub mod links;

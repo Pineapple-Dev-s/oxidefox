@@ -924,3 +924,25 @@ test("downloads: a network cut resumes by itself (3 tries, later each time), and
   assert.equal((await bg.runCommand("verify-download", { tabId: 7 })).error, "No finished download to check.");
   bg.daemon.stop();
 });
+
+test("the API sandbox opens from the command bar, from the page's address, and only HUD pages may send", async () => {
+  const { browser, created } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const r = await bg.runCommand("api-sandbox", { tabId: 7 });
+  assert.equal(r.ok, true);
+  assert.equal(r.openedTab, 99);
+  assert.equal(created.at(-1).url, `moz-extension://uuid/pages/api.html?url=${encodeURIComponent("http://localhost:3000/")}`);
+  // Not from an about: page.
+  await bg.runCommand("api-sandbox", { tabId: 9 });
+  assert.equal(created.at(-1).url, "moz-extension://uuid/pages/api.html");
+  // A content script (a web page) cannot make the launcher send requests.
+  const asked = [];
+  bg.daemon.call = async (method, params) => (asked.push([method, params]), { result: { status: 200 }, via: "daemon" });
+  const refused = await bg.handleMessage({ type: MSG.RPC, method: "browser.http.send", params: { url: "https://x.example" } }, { tab: { id: 7 }, url: "https://evil.example/" });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /only available to OxideFox's own pages/);
+  assert.deepEqual(asked, []);
+  const sent = await bg.handleMessage({ type: MSG.RPC, method: "browser.http.send", params: { url: "https://x.example" } }, { url: "moz-extension://uuid/pages/api.html" });
+  assert.equal(sent.ok, true);
+  assert.deepEqual(asked, [["browser.http.send", { url: "https://x.example" }]]);
+});

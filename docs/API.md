@@ -86,6 +86,7 @@ it. Match on the code, never on the message.
 | `-32013` | the AI provider could not be reached or refused the request (the message gives its reason: key, model, rate limit…) |
 | `-32014` | agent actions refused: the agent is blocked after three denied prompts, too many requests wait, agent actions are unavailable (an installed Firefox), or a HUD-only method was called without the HUD's secret |
 | `-32015` | an agent request got no answer in time: the user did not decide, or OxideFox is closed |
+| `-32016` | the API sandbox's request got no answer (`browser.http.send`: the address does not resolve, refuses the connection, times out…; the message gives curl's reason). An HTTP error status is an answer, not this error |
 
 ## Methods
 
@@ -201,6 +202,7 @@ Inside the launcher, saved and removed entries are kept between launches in
 | `browser.ai.key.set` / `browser.ai.key.clear` | `{key}` / — | stores the API key in `ai-key.bin` beside `config.json` / deletes it and ends the session (`removed`); both return the `browser.ai.get` state |
 | `browser.ai.allow` | `{minutes}` (1–480, `0` withdraws) | lets `browser.ai.chat` use the stored key for that long; the browser calls it only after the user agreed |
 | `browser.ai.chat` | `{messages: [{role: "system" \| "user" \| "assistant", content}]}` (200,000 characters at most) | `{reply, model, promptTokens?, completionTokens?}`: an OpenAI-compatible `/chat/completions` request sent by the launcher through the system `curl` (the key goes to curl on its standard input); a local endpoint (`http://localhost…`) needs no key. Each request is written to the agent log (provider, size, model; never the content) |
+| `browser.http.send` | `{url, method?: "GET" \| "POST" \| "PUT" \| "PATCH" \| "DELETE" \| "HEAD" \| "OPTIONS", headers?: [[name, value]], body?, follow?, timeoutMs?}` (http/https only, 50 headers, 1 MiB body, `timeoutMs` 1,000–120,000, default 30,000; `follow` follows up to 10 redirects) | `{status, statusText, headers: [[name, value]], body, binary, size, truncated, timeMs, url}`: the API sandbox's request, sent by the launcher through the system `curl` with no cookies or browser session; the address and headers reach curl on its standard input; 2 MiB of answer are kept. Nothing is stored or logged. Only OxideFox's own pages may call it through the HUD |
 | `browser.users.get` / `browser.users.create` / `browser.users.open` | — / `{name}` / `{name}` | OxideFox profiles (`users.create` also adds Start-menu and desktop shortcuts) |
 | `browser.users.open` with `{name: "guest", guest: true}` | — | starts a guest session: a temporary profile deleted when its window closes |
 | `browser.users.open` with `{name, url}` | — | opens that profile on `url` (an http(s) address): the tab's *Move to profile* menu; anything else is refused |

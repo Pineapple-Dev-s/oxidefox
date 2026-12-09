@@ -93,9 +93,9 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | 51 | Remplissage de formulaire pas à pas | ○ |
 | 52 | Résumé par Ollama | ◐ ▣ fournisseur Ollama ; pas de commande « résumer » dédiée |
 | 53 | Interroger ses onglets | ○ |
-| 54 | Serveur MCP avec permission par site | ○ |
-| 55 | Enregistreur de macros | ○ |
-| 56 | Génération Playwright | ○ |
+| 54 | Serveur MCP avec permission par site | ✅ ⚠️ le serveur MCP (`examples/mcp`) pilote de vrais onglets (`oxidefox_browse` → `browser.agent.act`) avec votre accord par page et vos règles par site `agent_permissions` (deny, read, confirm_all, ask) appliquées par le lanceur ; `oxidefox_site_permission` dit à l'agent ce qu'il peut faire ; chaque client a son nom (`mcp-claude-desktop`) ; aucun outil ne change les réglages. Testé avec un faux démon, pas avec un vrai client MCP |
+| 55 | Enregistreur de macros | ✅ ⚠️ barre de commandes › *Macros* : *Enregistrer*, puis clics, valeurs tapées, choix, cases et Entrée deviennent des étapes, même après un changement de page sur le même site ; *Rejouer* (chaque élément attendu 5 s, arrêt à la première étape impossible, nommée) ; 20 macros par site, dans ce navigateur seulement. Mots de passe, codes à usage unique et cartes jamais enregistrés (demandés au moment de rejouer) ; seuls les vrais clics et touches comptent ; la macro s'arrête si l'onglet change de site. Modèle testé à 100 % en mutation (CI) ; ⚠️ enregistrement et lecture dans le vrai Firefox : étape e2e informative (annotation CI), prouvée seulement quand elle passe. |
+| 56 | Génération Playwright | ✅ ⚠️ *Copier en test Playwright* sur une macro : fichier `@playwright/test` avec `getByTestId`, `getByRole` + nom, `getByLabel`, `getByPlaceholder`, sinon le sélecteur CSS ; secrets lus dans `OXIDEFOX_SECRET_1`… Testé sur le code généré ; ⚠️ pas exécuté avec Playwright dans la CI. |
 | 57 | Journal d'agent illustré | ◐ ▣ journal ; sans images |
 | 58 | Jamais de paiement ou d'envoi sans confirmation | ▣ confirmation obligatoire |
 | 59 | Traduction locale | ▣ Firefox Translations |
@@ -106,7 +106,7 @@ Un point n'est coché que s'il est fait **et vérifié** (tests, `verify.sh`, CI
 | # | Idée | État |
 |---|---|---|
 | 61 | Inspecteur réseau | ◐ ▣ m08 (réseau → code) |
-| 62 | Bac à sable d'API | ○ |
+| 62 | Bac à sable d'API | ✅ ⚠️ barre de commandes › *Bac à sable d'API* (`pages/api.html`) : méthode, adresse, en-têtes, corps, redirections ; statut, temps, taille, en-têtes, corps (JSON indenté) ; copier en `curl`/`fetch` ; 20 dernières requêtes, secrets masqués. Envoyées par le lanceur via `curl` (`browser.http.send`, nouveau) hors du navigateur : sans cookies ni session, http/https seulement, réservé aux pages d'OxideFox. Testé : vrai curl contre un serveur local (Rust) ; la page dans le vrai Firefox via la CI (requête réelle vers `/health` du démon) au prochain passage |
 | 63 | Serveurs locaux | ▣ |
 | 64 | Capture annotée | ◐ capture pleine page ; pas d'annotation |
 | 65 | Audit d'accessibilité | ✅ commande *Accessibility Check* sur n'importe quelle page, avec le même script que la CI (`a11y-model.mjs`). Ce sont des règles de base, pas axe complet |

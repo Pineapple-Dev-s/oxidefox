@@ -29,6 +29,7 @@ import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PR
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
+import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -518,6 +519,15 @@ export function createBackground(browser, deps = {}) {
         const created = await browser.tabs.create({ url: browser.runtime.getURL("pages/help.html") });
         return ok({ command: id, openedTab: created?.id ?? null });
       }
+      case "macros":
+        return sendToPage(tab, "macros");
+      case "api-sandbox": {
+        // From a web page, the sandbox starts from its address.
+        const page = browser.runtime.getURL("pages/api.html");
+        const from = /^https?:\/\//i.test(String(tab?.url ?? "")) ? `?url=${encodeURIComponent(tab.url)}` : "";
+        const created = await browser.tabs.create({ url: page + from });
+        return ok({ command: id, openedTab: created?.id ?? null });
+      }
       case "copy-page-markdown":
         // Read in the page itself (the background cannot see the DOM).
         return sendToPage(tab, "page-markdown");
@@ -828,6 +838,8 @@ export function createBackground(browser, deps = {}) {
         // What a page loads says much about the user: OxideFox's pages only.
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
         return Promise.resolve(watchConnections(Number.isInteger(message.tabId) ? message.tabId : undefined));
+      case MSG.MACRO:
+        return macros.message(message, sender);
       case MSG.CONNECTIONS_STOP:
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
         stopConnections();
@@ -1540,7 +1552,94 @@ export function createBackground(browser, deps = {}) {
   }
 
   /** Wire every listener and start the daemon connection. */
+  /**
+   * The macro recorder, per tab: what a tab records or plays, kept here so
+   * it goes on after a page load on the same site (the HUD of the new page
+   * is told where to resume). Only content scripts of that tab reach it.
+   */
+  const macros = (() => {
+    /** tabId → { mode: "record", origin, steps } | { mode: "play", origin, macro, index } */
+    const tabs = new Map();
+    const store = () => browser.storage.local;
+    async function message(msg, sender) {
+      const tabId = sender?.tab?.id;
+      if (!Number.isInteger(tabId) || fromExtensionPage(sender)) return fail("macros run in a web page's tab");
+      const state = tabs.get(tabId);
+      const url = String(sender.tab.url ?? sender.url ?? "");
+      switch (msg.op) {
+        case "start": {
+          let origin;
+          try {
+            origin = new URL(url).origin;
+          } catch {
+            return fail("no page address");
+          }
+          if (!sameSite(origin, url)) return fail("macros record on http and https pages");
+          tabs.set(tabId, { mode: "record", origin, steps: [{ type: "goto", url }] });
+          return ok({ count: 1 });
+        }
+        case "step":
+          if (state?.mode !== "record" || !sameSite(state.origin, url)) return fail("not recording");
+          if (!msg.step || typeof msg.step.type !== "string" || !["click", "fill", "select", "check", "press"].includes(msg.step.type)) return fail("bad step");
+          state.steps = addStep(state.steps, msg.step);
+          return ok({ count: state.steps.length });
+        case "stop": {
+          tabs.delete(tabId);
+          if (state?.mode !== "record") return ok({ saved: null });
+          if (msg.save === false || state.steps.length < 2) return ok({ saved: null });
+          const all = (await store().get(MACROS_KEY))?.[MACROS_KEY] ?? {};
+          const macro = { name: nextMacroName(macrosFor(all, state.origin)), steps: state.steps, created: (deps.now ?? Date.now)() };
+          await store().set({ [MACROS_KEY]: saveMacro(all, state.origin, macro) });
+          return ok({ saved: macro });
+        }
+        case "play": {
+          let origin;
+          try {
+            origin = new URL(url).origin;
+          } catch {
+            return fail("no page address");
+          }
+          const all = (await store().get(MACROS_KEY))?.[MACROS_KEY] ?? {};
+          const macro = macrosFor(all, origin).find((m) => m.name === msg.name);
+          if (!macro) return fail("no such macro on this site");
+          tabs.set(tabId, { mode: "play", origin, macro, index: 0 });
+          return ok({ macro });
+        }
+        case "progress":
+          if (state?.mode === "play" && Number.isInteger(msg.index)) state.index = msg.index;
+          return ok();
+        case "done":
+          if (state?.mode === "play") tabs.delete(tabId);
+          return ok();
+        case "state":
+          return ok({ state: state ? { mode: state.mode, count: state.steps?.length ?? 0, index: state.index ?? 0 } : null });
+        default:
+          return fail("unknown macro operation");
+      }
+    }
+    /** A page finished loading in a tab that records or plays. */
+    function loaded(tabId, tab) {
+      const state = tabs.get(tabId);
+      if (!state) return null;
+      // Another site: the macro stops there (it never follows you away).
+      if (!sameSite(state.origin, tab?.url ?? "")) {
+        tabs.delete(tabId);
+        return null;
+      }
+      if (state.mode === "record") {
+        state.steps = addStep(state.steps, { type: "goto", url: tab.url, auto: true });
+        return sendToPage(tab, "macro-resume", { mode: "record", count: state.steps.length });
+      }
+      return sendToPage(tab, "macro-resume", { mode: "play", macro: state.macro, index: state.index });
+    }
+    return { message, loaded, forget: (tabId) => tabs.delete(tabId), state: (tabId) => tabs.get(tabId) ?? null };
+  })();
+
   async function install() {
+    browser.tabs.onUpdated?.addListener?.((tabId, change, tab) => {
+      if (change?.status === "complete") Promise.resolve(macros.loaded(tabId, tab)).catch(() => null);
+    });
+    browser.tabs.onRemoved?.addListener?.((tabId) => macros.forget(tabId));
     browser.runtime.onStartup?.addListener(() => {
       openStartupSession().catch(() => 0);
     });
@@ -1935,7 +2034,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
+  return { macros, daemon, agentLoop, runAgentJob, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
 }
 
 // Auto-start inside the extension's background page only.

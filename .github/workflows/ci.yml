@@ -180,11 +180,13 @@ jobs:
 
       # Every operator of the guard modules is flipped in turn; the tests
       # must notice each one (a surviving mutant is a line nothing checks).
-      - name: Mutation testing (lookalike guard, bank containers, page notes, reading memory, battery mode)
+      - name: Mutation testing (guard, containers, notes, API sandbox, macros, reading memory, battery, downloads, connections)
         run: |
           node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/notes-model.mjs browser-ui/tests/notes.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/api-model.mjs browser-ui/tests/api-sandbox.test.mjs --min-score 1
+          node scripts/mutate.mjs browser-ui/src/hud/macro-model.mjs browser-ui/tests/macro.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
           node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1
@@ -245,7 +247,9 @@ jobs:
         run: |
           mkdir aur
           cp packaging/aur/PKGBUILD packaging/linux/oxidefox.desktop engine/branding/oxidefox.svg aur/
-          docker run --rm -v "$PWD/aur:/src:ro" archlinux:latest bash -euo pipefail -c '
+          # The end of the output becomes an annotation (job logs are not always at hand).
+          report() { status=$?; tail -40 "$1" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=AUR package::/'; echo; exit "$status"; }
+          docker run --rm -v "$PWD/aur:/src:ro" archlinux:latest bash -euxo pipefail -c '
             pacman -Syu --noconfirm --needed base-devel > /dev/null
             useradd -m builder
             cp -r /src /home/builder/pkg && chown -R builder /home/builder/pkg
@@ -257,9 +261,12 @@ jobs:
             test -L /usr/bin/oxidefox-browser
             test -f /usr/share/applications/io.github.Pineapple_Dev_s.OxideFox.desktop
             test -f /usr/share/icons/hicolor/scalable/apps/io.github.Pineapple_Dev_s.OxideFox.svg
-            # Every library the engine links to is there (with the declared depends).
-            if ldd /opt/oxidefox/gecko/libxul.so | grep "not found"; then exit 1; fi
-          '
+            # Every library the engine links to is there (with the declared
+            # depends). Its sibling libraries are found next to it, as the
+            # engine loads them.
+            if LD_LIBRARY_PATH=/opt/oxidefox/gecko ldd /opt/oxidefox/gecko/libxul.so | grep "not found"; then exit 1; fi
+          ' > aur.log 2>&1 || report aur.log
+          tail -5 aur.log
 
       - name: Flatpak (built with flatpak-builder from Flathub's runtime, then started inside it)
         run: |
@@ -269,7 +276,9 @@ jobs:
           flatpak-builder --run build "$manifest" oxidefox --version
           flatpak-builder --run build "$manifest" oxidefox launch --dry-run 2>&1 | grep "bundled OxideFox engine"
           # Every library the engine links to is in the runtime.
-          if flatpak-builder --run build "$manifest" sh -c 'ldd /app/lib/oxidefox/gecko/libxul.so' | grep "not found"; then exit 1; fi
+          if flatpak-builder --run build "$manifest" sh -c 'LD_LIBRARY_PATH=/app/lib/oxidefox/gecko ldd /app/lib/oxidefox/gecko/libxul.so' | grep "not found"; then
+            echo "::error title=Flatpak::libraries missing from the runtime (above)"; exit 1
+          fi
 
   coverage:
     name: Code coverage (Rust and JS, informational)

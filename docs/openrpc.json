@@ -542,6 +542,29 @@
       }
     },
     {
+      "name": "browser.http.send",
+      "summary": "{status, statusText, headers: [[name, value]], body, binary, size, truncated, timeMs, url}: the API sandbox's request, s",
+      "description": "{status, statusText, headers: [[name, value]], body, binary, size, truncated, timeMs, url}: the API sandbox's request, sent by the launcher through the system curl with no cookies or browser session; the address and headers reach curl on its standard input; 2 MiB of answer are kept. Nothing is stored or logged. Only OxideFox's own pages may call it through the HUD",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{url, method?: \"GET\" | \"POST\" | \"PUT\" | \"PATCH\" | \"DELETE\" | \"HEAD\" | \"OPTIONS\", headers?: [[name, value]], body?, follow?, timeoutMs?} (http/https only, 50 headers, 1 MiB body, timeoutMs 1,000–120,000, default 30,000; follow follows up to 10 redirects)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
       "name": "browser.info",
       "summary": "versions, engine",
       "description": "versions, engine (engineAgeDays: days since its build), folders, safeMode, restartNeeded",

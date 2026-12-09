@@ -249,7 +249,7 @@ export function createOverlay(doc) {
 
   /**
    * Open the drawer panel (replacing any open one).
-   * @param {{ slot: string, title: string, body?: unknown[], actions?: { label: string, onClick: () => void, primary?: boolean }[], onClose?: () => void }} spec
+   * @param {{ slot: string, title: string, body?: unknown[], actions?: { label: string, onClick: () => void, primary?: boolean }[], onClose?: () => void, autofocus?: boolean }} spec
    * @returns {{ body: HTMLElement, close: () => void, setBody: (...nodes: unknown[]) => void }}
    */
   function panel(spec) {
@@ -273,6 +273,8 @@ export function createOverlay(doc) {
       e.stopPropagation();
     });
     root.append(panelEl);
+    // `autofocus`: the main action takes the keyboard focus.
+    if (spec.autofocus) footer?.querySelector("button.primary")?.focus();
     return {
       body,
       close: closePanel,

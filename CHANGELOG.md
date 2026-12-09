@@ -86,6 +86,29 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   covered by the build provenance. A copy of the previous release downloads
   only those and rebuilds the rest from its own folder, every file checked;
   on any difference it downloads the whole release as before.
+- **API sandbox** (command bar › *API Sandbox*): send GET, POST, PUT,
+  PATCH, DELETE, HEAD or OPTIONS requests with headers and a body, read the
+  status, time, headers and body (JSON indented), copy the request as `curl`
+  or `fetch`. The launcher sends them through `curl`, outside the browser:
+  no cookies, no session. The last 20 are kept with their secrets masked.
+  New daemon method `browser.http.send`.
+- **Macros** (command bar › *Macros*): record clicks, typed values,
+  choices and Enter on a site, also across its page loads; play them again
+  (each element awaited up to 5 s, a stop at the first step that fails, with
+  its name); copy one as a Playwright test. Password, one-time-code and card
+  fields are never recorded: replay asks for them, the test reads them from
+  `OXIDEFOX_SECRET_1`…
+- **The command bar in French:** OxideFox's own 23 commands now have
+  French titles too, checked by a test.
+- **MCP with a protected daemon:** the MCP server sends `OXIDEFOX_TOKEN`
+  (the `daemon_token`) as a bearer token and says so when the daemon
+  refuses it.
+- **MCP: real tabs, within your per-site rules:** the MCP server
+  (`examples/mcp`) gains `oxidefox_browse` (read and act on a tab through
+  `browser.agent.act`, with your approval), `oxidefox_site_permission` (what
+  the agent may do on a site under `agent_permissions`) and
+  `oxidefox_agent_status`. Each MCP client appears under its own name
+  (`mcp-claude-desktop`) and cannot send its own rules or another name.
 - **Connections panel:** the sidebar lists, live, the hosts the current tab
   talks to (other sites and Firefox's tracker classes marked) and the
   requests made outside tabs; it records only while open.

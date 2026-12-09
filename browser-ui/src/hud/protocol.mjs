@@ -79,18 +79,20 @@ export const MSG = Object.freeze({
   CONNECTIONS: "oxidefox:connections",
   /** sidebar → background: stop recording connections now (panel closed). */
   CONNECTIONS_STOP: "oxidefox:connections-stop",
+  /** content → background: the macro recorder of this tab. `{ op, ... }` */
+  MACRO: "oxidefox:macro",
 });
 
 /**
  * RPC methods only extension pages (sidebar, settings) may call, never a
- * content script running inside a web page: they spend the user's AI key or
- * drive agents' requests.
+ * content script running inside a web page: they spend the user's AI key,
+ * drive agents' requests or send HTTP requests from the launcher.
  * @param {string} method
  * @returns {boolean}
  */
 export function extensionOnlyMethod(method) {
   const m = String(method);
-  return m.startsWith("browser.ai.") || /^browser\.agent\.(act|next|done|unblock)$/.test(m);
+  return m.startsWith("browser.ai.") || m === "browser.http.send" || /^browser\.agent\.(act|next|done|unblock)$/.test(m);
 }
 
 /** Where a command runs. */
@@ -159,6 +161,8 @@ export const PLAN = Object.freeze({
   "remind-tomorrow": { where: WHERE.BACKGROUND, slot: "m11" },
   "watch-page": { where: WHERE.BACKGROUND, slot: "m11" },
   "verify-download": { where: WHERE.BACKGROUND, slot: "m11" },
+  "api-sandbox": { where: WHERE.BACKGROUND, slot: "m11" },
+  macros: { where: WHERE.BACKGROUND, slot: "m11" },
   // A local search result picked in the command bar (not listed itself).
   "open-local": { where: WHERE.BACKGROUND, slot: "m11" },
   "command-bar": { where: WHERE.PAGE, slot: "m11" },

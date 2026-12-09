@@ -156,6 +156,17 @@ checks on every push:
 
 - **Checksums:** every release has a `SHA256SUMS.txt`; `oxidefox update`
   refuses a download whose SHA-256 does not match it.
+- **API sandbox:** the HUD's pages keep their narrow `connect-src`; the
+  sandbox's requests are sent by the launcher (`browser.http.send`, through
+  `curl`: http and https only, redirects too, no cookies), which a content
+  script in a web page may not call. The address and headers reach curl on
+  its standard input, never on a command line.
+- **Macros:** only real (trusted) clicks and keys are recorded, so a page
+  cannot write steps into a recording; values of password, one-time-code,
+  card and secret-named fields are never stored (replay asks for them, the
+  Playwright file reads them from environment variables). A recording or a
+  replay stays on the site (origin) it started on: it ends when the tab
+  goes to another site, and only that tab's own pages reach it.
 - **Smaller updates:** the delta archive (`…-from-<previous tag>.tar.gz`)
   goes through the same checksum and provenance checks as a whole archive;
   its file manifest (`…-files.txt`) must match `SHA256SUMS.txt`, its paths

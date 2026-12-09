@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Doc-tests**: the JSON API of `oxidefox-protocol` has runnable examples,
+  checked by `cargo test`.
 - **No memory pass while a download runs** (counted in
   `oxidefox.memory.skipped_downloading`; the background pass tries again
   later). Not yet checked with a real download.

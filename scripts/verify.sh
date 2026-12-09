@@ -35,7 +35,8 @@ if command -v cargo >/dev/null 2>&1; then
 else
   if [[ -x /tmp/oxidefox-rust/bin/cargo ]]; then
     pass "using zero-network Rust shim at /tmp/oxidefox-rust/bin"
-    RUST_ENV=(env PATH="/tmp/oxidefox-rust/bin:$PATH" RUSTFLAGS="-C link-self-contained=no -C linker-features=-lld")
+    # The doc-tests link too: rustdoc needs the same flags.
+    RUST_ENV=(env PATH="/tmp/oxidefox-rust/bin:$PATH" RUSTFLAGS="-C link-self-contained=no -C linker-features=-lld" RUSTDOCFLAGS="-C link-self-contained=no -C linker-features=-lld")
   else
     fail "no cargo found and /tmp/oxidefox-rust shim is missing. See AGENTS.md."
     exit 1

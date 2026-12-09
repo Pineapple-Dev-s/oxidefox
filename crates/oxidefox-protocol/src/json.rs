@@ -67,6 +67,18 @@ impl Json {
     /// Parse a compact JSON document. Returns an error string on failure,
     /// including for documents nested deeper than [`MAX_DEPTH`] (which would
     /// otherwise exhaust the stack of the thread parsing them).
+    ///
+    /// ```
+    /// use oxidefox_protocol::Json;
+    ///
+    /// let request = Json::parse(r#"{"jsonrpc":"2.0","id":7,"method":"health.status"}"#).unwrap();
+    /// assert_eq!(request["method"], Json::String("health.status".into()));
+    /// assert_eq!(request["id"], Json::Number(7.0));
+    ///
+    /// // Untrusted input: trailing data and runaway nesting are refused.
+    /// assert!(Json::parse("{} {}").is_err());
+    /// assert!(Json::parse(&"[".repeat(100_000)).is_err());
+    /// ```
     pub fn parse(input: &str) -> Result<Json, String> {
         let mut p = Parser::new(input);
         p.skip_ws();
@@ -360,6 +372,17 @@ impl<'a> Parser<'a> {
 
 /// Convenience constructors.
 impl Json {
+    /// An object from key/value pairs; the wire form sorts the keys, so the
+    /// same object always serialises to the same bytes.
+    ///
+    /// ```
+    /// use oxidefox_protocol::Json;
+    ///
+    /// let reply = Json::obj(vec![("result", Json::Bool(true)), ("id", Json::Number(7.0))]);
+    /// assert_eq!(reply.to_string(), r#"{"id":7,"result":true}"#);
+    /// // JSON has no infinity: written as null, like JSON.stringify.
+    /// assert_eq!(Json::Number(f64::INFINITY).to_string(), "null");
+    /// ```
     pub fn obj(pairs: Vec<(&str, Json)>) -> Json {
         let mut map = BTreeMap::new();
         for (k, v) in pairs {
@@ -368,6 +391,17 @@ impl Json {
         Json::Object(map)
     }
 
+    /// The value under `key`, or `None` (also for a value that is not an
+    /// object) — the non-panicking form of `value["key"]`.
+    ///
+    /// ```
+    /// use oxidefox_protocol::Json;
+    ///
+    /// let v = Json::parse(r#"{"a":1}"#).unwrap();
+    /// assert_eq!(v.get("a"), Some(&Json::Number(1.0)));
+    /// assert_eq!(v.get("b"), None);
+    /// assert_eq!(Json::Null.get("a"), None);
+    /// ```
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(map) => map.get(key),

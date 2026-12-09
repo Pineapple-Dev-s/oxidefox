@@ -102,6 +102,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   tabs leave the PC only after a question naming the provider and the size.
   Without a provider, it finds the passages of those tabs that hold the
   question's words, on the PC.
+- **Issue triage:** a new issue gets a type and area labels from its title
+  and text (English and French), and a bug report without a version one
+  comment asking for `oxidefox doctor` (`.github/workflows/triage.yml`).
 - **Coverage floors in CI:** the coverage job now fails under JS 90 % lines,
   81 % branches, 82 % functions, or Rust 80 % (regions, functions, lines),
   or when a report is missing (`scripts/coverage-gate.mjs`).

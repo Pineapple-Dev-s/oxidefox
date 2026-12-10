@@ -36,22 +36,26 @@ jobs:
           # JS heap settings gained (1.49 x). Round 2: those settings again
           # (1.51 x, now shipped in saver); a smaller nursery, one WebRender
           # thread and no Ion gave nothing more. Round 3 (Brave drawn at
-          # 1366 x 768 like OxideFox; it was 800 x 600): shipped 1.52 x, a
-          # first memory pass after 30 s 1.21 x (after 20 s, during the
-          # loads, 1.47 x), smaller WebRender tiles or surfaces nothing; on
-          # warm profiles 0.91 x, but uBlock's background page was not
-          # running there (round 4 asks Gecko why).
+          # 1366 x 768 like OxideFox; it was 800 x 600): smaller WebRender
+          # tiles or surfaces nothing. Round 4: a first memory pass after
+          # 30 s 1.30 x (1.21 x in round 3; after 20 s, during the loads,
+          # 1.47 x; after 60 s, past the measure, 1.47 x), extreme with it
+          # 1.18 x: 30 s is now the default. On warm profiles uBlock's
+          # background page did not start: the bench rewrote the extension
+          # UUIDs at every start (fixed). Round 5: every figure is also
+          # taken again 45 s later, for both browsers.
           - name: shipped (saver)
             args: ""
+          - name: no early memory pass (before round 5)
+            args: "--pref oxidefox.memory.startup_secs=600"
+          - name: extreme
+            args: "--memory extreme"
           - name: warm profiles (second launch, both browsers)
             warm: true
             args: ""
-          - name: first memory pass after 30 s
-            args: "--pref oxidefox.memory.startup_secs=30"
-          - name: first memory pass after 60 s (after the measure)
-            args: "--pref oxidefox.memory.startup_secs=60"
-          - name: extreme, first memory pass after 30 s
-            args: "--memory extreme --pref oxidefox.memory.startup_secs=30"
+          - name: warm profiles, extreme
+            warm: true
+            args: "--memory extreme"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -98,8 +102,8 @@ jobs:
         run: |
           stage=dist/OxideFox-ci-linux-x64
           # The lever's arguments come first: the first --memory given wins.
-          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
-          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on --settle 45 ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --settle 45 "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
           # Interleaved, so a slow minute on the runner hits both. With
           # "warm", each profile is opened once first (labelled warm-up, not
           # counted), for both browsers.

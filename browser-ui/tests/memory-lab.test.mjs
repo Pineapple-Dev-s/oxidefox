@@ -36,4 +36,7 @@ test("the summary gives the medians and the ratio", () => {
   assert.equal(summarize(LOG, "lever").length, 2);
   const stopped = summarize(`${LOG}\nbrowser-e2e: memory-bench saver [run 2] uBlock background stopped after 30 s\nbrowser-e2e: memory-bench saver [warm-up 1] uBlock background stopped after 30 s`, "lever");
   assert.match(stopped[2], /not running in 1 measured run/);
+  const settled = summarize(`${LOG}\nbrowser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 45 s later {"processes":13,"pssMb":900}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites, settled 45 s later {"processes":24,"pssMb":800}`, "lever");
+  assert.equal(settled[2], "settled: OxideFox 900 MB, Brave 800 MB; OxideFox/Brave 1.13");
+  assert.deepEqual(parseLab(LOG).oxidefox, [1358, 1200]);
 });

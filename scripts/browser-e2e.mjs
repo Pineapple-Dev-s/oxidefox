@@ -54,7 +54,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request, createServer as createHttpServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,6 +100,9 @@ const extraPrefs = Object.fromEntries(
 // --memory-report: also print Gecko's memory reporters (about:memory),
 // summed by process kind and by subsystem, with uBlock and the HUD named.
 const memoryReport = args.includes("--memory-report");
+// --settle <seconds>: measure once more that long after the first figure,
+// nothing touched in between (what memory looks like once things calm down).
+const settleSeconds = Number(opt("settle", "0")) || 0;
 if (benchBlocker && !["standard", "max"].includes(benchBlocker)) {
   console.error(`browser-e2e: --blocker must be standard or max, not ${benchBlocker}`);
   process.exit(2);
@@ -363,11 +366,13 @@ const UBLOCK_BACKGROUND_DIAGNOSIS = `
     const extension = policy?.extension;
     const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
     let sessionRestored = "unknown";
-    try {
-      const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
-      sessionRestored = await settled(SessionStore.promiseAllWindowsRestored);
-    } catch (e) {
-      sessionRestored = "error: " + e;
+    for (const url of ["moz-src:///browser/components/sessionstore/SessionStore.sys.mjs", "resource:///modules/sessionstore/SessionStore.sys.mjs"]) {
+      try {
+        sessionRestored = await settled(ChromeUtils.importESModule(url).SessionStore.promiseAllWindowsRestored);
+        break;
+      } catch (e) {
+        sessionRestored = "error: " + String(e).slice(0, 80);
+      }
     }
     const addon = await ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID(id);
     return {
@@ -381,6 +386,8 @@ const UBLOCK_BACKGROUND_DIAGNOSIS = `
       sessionRestored,
       addon: addon ? { isActive: addon.isActive, userDisabled: addon.userDisabled, appDisabled: addon.appDisabled, signedState: addon.signedState, version: addon.version } : null,
       windows: Services.wm.getEnumerator("navigator:browser").hasMoreElements(),
+      uuid: policy?.mozExtensionHostname ?? null,
+      errors: Services.console.getMessageArray().filter((m) => m instanceof Ci.nsIScriptError && !(m.flags & Ci.nsIScriptError.warningFlag) && /uBlock|raymondhill|background|extension/i.test(m.errorMessage + " " + m.sourceName)).slice(-6).map((m) => (m.errorMessage + " @ " + m.sourceName).slice(0, 220)),
     };
   })();`;
 
@@ -1824,6 +1831,10 @@ if (compareBinary) {
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);
     console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    if (settleSeconds > 0) {
+      await new Promise((r) => setTimeout(r, settleSeconds * 1000));
+      console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
+    }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
     code = 0;
   } else {
@@ -1878,8 +1889,10 @@ writeFileSync(
           "marionette.port": marionettePort,
           "remote.prefs.recommended": false,
           // A fixed moz-extension:// UUID, so content pages can be opened
-          // even when chrome-context scripts are not allowed.
-          "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }),
+          // even when chrome-context scripts are not allowed. Only on a new
+          // profile: written at every start, it would also wipe the UUIDs
+          // Gecko gave the other extensions (uBlock Origin) on the first.
+          ...(existsSync(join(profile, "prefs.js")) ? {} : { "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }) }),
           ...extraPrefs,
         }
       : { ...extraPrefs },
@@ -2058,8 +2071,13 @@ try {
           console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
           console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
           if (memoryReport) await printMemoryReport(`${label} with ${workload.length} sites`);
+          if (settleSeconds > 0) {
+            await new Promise((r) => setTimeout(r, settleSeconds * 1000));
+            console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(child.pid))}`);
+          }
           // The reference workload also waits for the launcher's automatic
-          // trim (AutoConfig, 120 s after the start), every tab still loaded.
+          // trim (AutoConfig, 30 s after the start, then never twice within
+          // 10 minutes) by 140 s, every tab still loaded.
           if (workload === MIXED_20) {
             const due = launchedAt + 140000 - Date.now();
             if (due > 0) await new Promise((r) => setTimeout(r, due));

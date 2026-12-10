@@ -15,8 +15,13 @@
 //! is collected and caches (decoded images, fonts…) are dropped, then
 //! rebuilt when needed:
 //!
-//! - one pass [`STARTUP_SECS`] after the start (uBlock's lists are compiled
-//!   by then; the pref `oxidefox.memory.startup_secs`, at least 5),
+//! - one pass [`STARTUP_SECS`] after the start: on a new profile, uBlock
+//!   Origin has compiled its lists by then and left the garbage of it (the
+//!   CI memory lab measured 1,246 MB with six sites without the early pass,
+//!   1,019 MB with it, December 2026). It waits, 15 s at a time and at most
+//!   [`STARTUP_POSTPONES`] times, while the user typed or moved the mouse in
+//!   the last [`STARTUP_QUIET_SECS`] s. The delay is the pref
+//!   `oxidefox.memory.startup_secs` (at least 5),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
 //! - one pass when OxideFox has been in the background for
 //!   [`BACKGROUND_SECS`] (every window minimised or another program in
@@ -73,7 +78,12 @@ pub const PREF_FILE: &str = "oxidefox-autoconfig.js";
 /// The AutoConfig script, in the engine folder.
 pub const CFG_FILE: &str = "oxidefox.cfg";
 /// First pass, seconds after the start.
-pub const STARTUP_SECS: u32 = 120;
+pub const STARTUP_SECS: u32 = 30;
+/// The start-up pass waits while the user typed or moved the mouse less
+/// than this many seconds ago (at most [`STARTUP_POSTPONES`] times, 15 s each).
+pub const STARTUP_QUIET_SECS: u32 = 3;
+/// How many times the start-up pass may wait for a quiet moment.
+pub const STARTUP_POSTPONES: u32 = 4;
 /// A pass after this many idle seconds.
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
@@ -437,7 +447,23 @@ try {{
       if (keep.startupArmed) return;
       keep.startupArmed = true;
       const secs = Math.max(5, user.getIntPref("oxidefox.memory.startup_secs", {STARTUP_SECS}));
-      timer.initWithCallback({{ notify: () => trim("startup") }}, Math.max(0, secs * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
+      let postponed = 0;
+      const due = {{
+        notify() {{
+          // Not in the middle of typing or scrolling: wait for a quiet moment.
+          let quietMs = 1e9;
+          try {{
+            quietMs = Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).idleTime;
+          }} catch {{}}
+          if (quietMs < {STARTUP_QUIET_SECS} * 1000 && postponed < {STARTUP_POSTPONES}) {{
+            postponed += 1;
+            timer.initWithCallback(due, 15000, Ci.nsITimer.TYPE_ONE_SHOT);
+            return;
+          }}
+          trim("startup");
+        }},
+      }};
+      timer.initWithCallback(due, Math.max(0, secs * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
     }});
     const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim("idle") }};
     Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).addIdleObserver(idleObserver, {IDLE_SECS});
@@ -892,6 +918,8 @@ mod tests {
         assert!(cfg.contains(&format!(
             "\"oxidefox.memory.startup_secs\", {STARTUP_SECS})"
         )));
+        assert!(cfg.contains(&format!("quietMs < {STARTUP_QUIET_SECS} * 1000")));
+        assert!(cfg.contains(&format!("postponed < {STARTUP_POSTPONES}")));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));
         assert!(cfg.contains(&format!(

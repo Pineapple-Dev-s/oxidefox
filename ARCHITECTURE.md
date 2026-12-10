@@ -266,8 +266,8 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
 With `saver` and `extreme`, a bundled engine also gets the **memory
 trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig
 script the launcher writes next to the engine, which runs Gecko's *Minimize
-memory usage* 120 s after the start (uBlock Origin's lists are compiled by
-then), after 5 minutes of inactivity, and once OxideFox has been in the
+memory usage* 30 s and 120 s after the start (uBlock Origin's lists are
+compiled by then; `oxidefox.memory.startup_secs`), after 5 minutes of inactivity, and once OxideFox has been in the
 background for a minute (every window minimised or another program in
 front: Gecko's idle timer only counts time without keyboard or mouse
 anywhere, so working in another program never triggered it), at most every
@@ -277,6 +277,21 @@ from 2,439 MB to 1,964 MB (Linux PSS), and the automatic pass, measured
 in the real browser, from 2,414 MB to 2,034 MB. No tab is unloaded. At idle
 (start page only, 10 s) the whole browser used 1.5% and 6.4% of one core
 in two CI runs. The same run shows why `extreme` keeps uBlock's Maximum lists: once trimmed, 6 tabs used 961 MB with them and 1,025 MB with uBlock's standard lists, so lighter lists would buy nothing.
+
+**Windows working sets** (`crates/oxidefox-cli/src/working_set.rs`).
+Gecko's process priority manager puts the content processes of background
+tabs at `IDLE_PRIORITY_CLASS` (`hal/windows/WindowsProcessPriority.cpp`)
+but never calls `SetProcessWorkingSetSize` or `EmptyWorkingSet`; Chromium
+does, which is most of Brave's lead on Windows. With `saver` or `extreme`,
+the launcher runs one thread beside the engine: every 15 s it lists the
+engine's descendants (Toolhelp32), and empties the working set of each one
+that has been at idle priority for 30 s, again at most every 5 minutes. The
+decision (`Policy::due`) is pure and unit-tested; the Win32 part is four
+kernel32 calls, no crate. A process that refuses (access denied) is counted
+and logged, and tried again 5 minutes later at the earliest. The pages stay committed: Windows puts
+them on its standby list and faults them back in if the tab comes forward,
+so commit (private bytes) does not move while the working set does; the
+memory lab prints both.
 
 **Start-up.** In CI the HUD is connected from inside the engine about 2 s
 after the launcher starts, first launch or not; `scripts/memory-gate.mjs`

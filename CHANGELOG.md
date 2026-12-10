@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **`oxidefox version` shows uBlock Origin's version** (it updates itself,
+  apart from the engine), also in `--json`.
 - **`oxidefox logs --follow`**: the end of the launch log, then what is
   added to it until Ctrl+C (a rotated log is read again from its start).
 - **Builds with Rust 1.70 again** (`rust-version`): a char-array trim

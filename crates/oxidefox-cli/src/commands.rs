@@ -900,6 +900,25 @@ fn hud_version(dir: &Path) -> Option<String> {
     }
 }
 
+/// The version of an add-on installed in `profile` (Gecko's
+/// `extensions.json`), e.g. uBlock Origin, which updates itself apart from
+/// the engine.
+fn addon_version(profile: &Path, id: &str) -> Option<String> {
+    let text = fs::read_to_string(profile.join("extensions.json")).ok()?;
+    let doc = Json::parse(&text).ok()?;
+    let Some(Json::Array(addons)) = doc.get("addons") else {
+        return None;
+    };
+    addons
+        .iter()
+        .find_map(|addon| match (addon.get("id"), addon.get("version")) {
+            (Some(Json::String(found)), Some(Json::String(version))) if found == id => {
+                Some(version.clone())
+            }
+            _ => None,
+        })
+}
+
 /// Ask a yes/no question on the terminal (default: no).
 fn ask_yes(question: &str) -> bool {
     use std::io::Write;
@@ -2597,6 +2616,10 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
     let hud = profile::default_extension_dir()
         .map(|dir| (hud_version(&dir).unwrap_or_else(|| "unknown".into()), dir));
     let data = launch::data_dir(&env_var);
+    let ublock = addon_version(
+        &launch::default_profile_dir(&env_var),
+        personalize::UBLOCK_ID,
+    );
     if flag(&flags, "--json").is_some() {
         let pair = |p: &Option<(String, PathBuf)>| match p {
             Some((version, path)) => Json::obj(vec![
@@ -2619,6 +2642,7 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
                 ),
                 ("engine", pair(&engine)),
                 ("hud", pair(&hud)),
+                ("ublock", ublock.clone().map_or(Json::Null, Json::String)),
                 ("data", Json::String(data.display().to_string())),
             ])
         );
@@ -2638,6 +2662,10 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
     match hud {
         Some((version, dir)) => println!("hud       {version} — {}", dir.display()),
         None => println!("hud       not found"),
+    }
+    match ublock {
+        Some(version) => println!("ublock    uBlock Origin {version} (updates itself)"),
+        None => println!("ublock    not installed in this profile yet"),
     }
     println!("data      {}", data.display());
     ExitCode::SUCCESS
@@ -2922,6 +2950,32 @@ pub fn cmd_ai(rest: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_ublock_version_is_read_from_the_profile() {
+        use super::addon_version;
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("oxidefox-addons-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        assert_eq!(
+            addon_version(&dir, "uBlock0@raymondhill.net"),
+            None,
+            "no profile yet"
+        );
+        fs::write(
+            dir.join("extensions.json"),
+            r#"{"schemaVersion":36,"addons":[{"id":"oxidefox@oxidefox.dev","version":"0.11.0"},{"id":"uBlock0@raymondhill.net","version":"1.77.4"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            addon_version(&dir, "uBlock0@raymondhill.net").as_deref(),
+            Some("1.77.4")
+        );
+        assert_eq!(addon_version(&dir, "other@x"), None);
+        fs::write(dir.join("extensions.json"), "not json").unwrap();
+        assert_eq!(addon_version(&dir, "uBlock0@raymondhill.net"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn logs_follow_prints_only_what_was_added_and_survives_a_rotation() {
         use super::follow_step;

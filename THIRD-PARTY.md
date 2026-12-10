@@ -4,7 +4,9 @@ OxideFox itself is licensed under the [Mozilla Public License 2.0](LICENSE).
 The Rust crates and the HUD have **no external dependencies**: everything
 under `crates/` and `browser-ui/` is original code using only the Rust
 standard library and Web APIs. The release archives add the components
-below.
+below. Their versions: `oxidefox version` on your machine (Gecko, the HUD
+and uBlock Origin, which updates itself), and, for each release, its
+CycloneDX SBOM (`oxidefox-<version>.cdx.json`) and `ENGINE-*.txt`.
 
 | Component | Where | License | Source |
 |---|---|---|---|

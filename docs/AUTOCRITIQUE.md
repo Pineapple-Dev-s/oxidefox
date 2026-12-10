@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 155 faits** (cochés) et **345 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 156 faits** (cochés) et **344 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -28,10 +28,10 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Qualité du code Rust | 9 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
-| Chaîne d'approvisionnement et publication | 4 | 20 |
+| Chaîne d'approvisionnement et publication | 5 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **155** | **500** |
+| **Total** | **156** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -560,7 +560,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Z16** Clé de publication documentée
 - [x] **Z17** Politique de sécurité : délai de correction annoncé — *SECURITY.md : réponse sous 3 jours ouvrés, correctif sous 30 jours*
 - [ ] **Z18** Avis de sécurité GitHub activés
-- [ ] **Z19** Dépendances du moteur listées (Gecko, uBlock) avec versions
+- [x] **Z19** Dépendances du moteur listées (Gecko, uBlock) avec versions — *`oxidefox version` donne Gecko, le HUD et uBlock Origin (lu dans `extensions.json` du profil, testé) ; THIRD-PARTY.md renvoie aussi au SBOM CycloneDX et aux `ENGINE-*.txt` de chaque version*
 - [ ] **Z20** Notes de version : section « vérifié / non vérifié »
 
 ## Documentation

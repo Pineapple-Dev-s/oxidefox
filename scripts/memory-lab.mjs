@@ -23,19 +23,23 @@ export function median(values) {
 }
 
 /**
- * The six-site figures of a lab log: OxideFox's (start-up idle, loaded) and
- * Brave's, in MB of PSS (runs labelled "warm-up" left out).
+ * The figures of a lab log: OxideFox's (start-up idle, loaded) and Brave's,
+ * in MB of PSS on Linux, of private working set on Windows (runs labelled
+ * "warm-up" left out).
  * @param {string} text
  * blockerStopped counts the measured runs whose uBlock background page was
  * not running (their figure is not comparable: nothing was blocked).
  * diagnosis is the last measured run's explanation, when one was printed;
  * settledOxidefox and settledBrave are the --settle figures; braveTabs the
  * tabs Brave had open in each measured run (more than the sites plus one:
- * a previous session came back).
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[] }}
+ * a previous session came back); cpuOxidefox and cpuBrave the idle CPU
+ * once settled (% of one core).
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[] }}
  */
 export function parseLab(text) {
-  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [] };
+  // PSS on Linux; the private working set on Windows (no PSS there).
+  const mb = (usage) => usage?.pssMb ?? usage?.privateMb;
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [] };
   for (const line of text.split(/\r?\n/)) {
     if (/uBlock background diagnosis/.test(line)) {
       if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
@@ -48,22 +52,27 @@ export function parseLab(text) {
     }
     // A run labelled "warm-up" only prepares a profile: not counted.
     if (/memory-bench [^[]*\[[^\]]*warm-up[^\]]*\]/.test(line)) continue;
+    const cpu = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, idle CPU ([\d.]+)% of one core/.exec(line);
+    if (cpu) {
+      (cpu[1] === "Brave" ? out.cpuBrave : out.cpuOxidefox).push(Number(cpu[2]));
+      continue;
+    }
     const settled = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, settled \d+ s later (\{.*\})\s*$/.exec(line);
     if (settled) {
       const usage = JSON.parse(settled[2]);
-      if (usage?.pssMb) (settled[1] === "Brave" ? out.settledBrave : out.settledOxidefox).push(usage.pssMb);
+      if (mb(usage)) (settled[1] === "Brave" ? out.settledBrave : out.settledOxidefox).push(mb(usage));
       continue;
     }
     const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\((\d+) tabs\) )?(\{.*\})\s*$/.exec(line);
     if (loaded) {
       const usage = JSON.parse(loaded[3]);
-      if (!usage?.pssMb) continue;
+      if (!mb(usage)) continue;
       if (loaded[1] === "Brave") {
-        out.brave.push(usage.pssMb);
+        out.brave.push(mb(usage));
         if (loaded[2]) out.braveTabs.push(Number(loaded[2]));
       }
       else {
-        out.oxidefox.push(usage.pssMb);
+        out.oxidefox.push(mb(usage));
         out.processes.push(usage.processes);
       }
       continue;
@@ -71,7 +80,7 @@ export function parseLab(text) {
     const idle = /memory-bench .+? start-up: .* idle (\{.*\})\s*$/.exec(line);
     if (idle) {
       const usage = JSON.parse(idle[1]);
-      if (usage?.pssMb) out.idle.push(usage.pssMb);
+      if (mb(usage)) out.idle.push(mb(usage));
     }
   }
   return out;
@@ -92,9 +101,43 @@ export function summarize(text, name) {
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
     `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}); OxideFox/Brave ${ratio}`,
     ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB, Brave ${median(lab.settledBrave) ?? "n/a"} MB; OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}`] : []),
+    ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, Brave ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
     ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
   ];
+}
+
+/**
+ * The sum over `rootPid` and every process it started (followed through
+ * parents that have exited) of rows read from Windows' performance counters
+ * (`Win32_PerfFormattedData_PerfProc_Process`, bytes): the private working
+ * set (Task Manager's "Memory") and the working set.
+ * @param {{ IDProcess: number, CreatingProcessID: number, WorkingSetPrivate: number, WorkingSet: number }[]} rows
+ * @param {number} rootPid
+ * @returns {{ processes: number, privateMb: number, workingSetMb: number }}
+ */
+export function windowsTreeFromRows(rows, rootPid) {
+  const parent = new Map();
+  const byPid = new Map();
+  for (const row of rows) {
+    if (!row || !(row.IDProcess > 0)) continue;
+    parent.set(row.IDProcess, row.CreatingProcessID);
+    byPid.set(row.IDProcess, row);
+  }
+  const below = (pid) => {
+    for (let at = pid, hops = 0; at > 0 && hops < 64; at = parent.get(at) ?? 0, hops += 1) if (at === rootPid) return true;
+    return false;
+  };
+  let processes = 0;
+  let privateBytes = 0;
+  let workingSet = 0;
+  for (const [pid, row] of byPid) {
+    if (!below(pid)) continue;
+    processes += 1;
+    privateBytes += Number(row.WorkingSetPrivate) || 0;
+    workingSet += Number(row.WorkingSet) || 0;
+  }
+  return { processes, privateMb: Math.round(privateBytes / 1048576), workingSetMb: Math.round(workingSet / 1048576) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

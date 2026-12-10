@@ -41,3 +41,35 @@ test("the summary gives the medians and the ratio", () => {
   assert.equal(settled[2], "settled: OxideFox 900 MB, Brave 800 MB; OxideFox/Brave 1.13");
   assert.deepEqual(parseLab(LOG).oxidefox, [1358, 1200]);
 });
+
+test("Windows: a process tree's private working set, through an exited parent", async () => {
+  const { windowsTreeFromRows } = await import("../../scripts/memory-lab.mjs");
+  const MB = 1048576;
+  const rows = [
+    { IDProcess: 0, CreatingProcessID: 0, WorkingSetPrivate: 999 * MB, WorkingSet: 999 * MB },
+    // 10: the launcher; 11: the engine; 13 started by 12, which exited.
+    { IDProcess: 10, CreatingProcessID: 4, WorkingSetPrivate: 5 * MB, WorkingSet: 9 * MB },
+    { IDProcess: 11, CreatingProcessID: 10, WorkingSetPrivate: 200 * MB, WorkingSet: 300 * MB },
+    { IDProcess: 13, CreatingProcessID: 12, WorkingSetPrivate: 50 * MB, WorkingSet: 80 * MB },
+    { IDProcess: 12, CreatingProcessID: 11, WorkingSetPrivate: 0, WorkingSet: 0 },
+    { IDProcess: 20, CreatingProcessID: 4, WorkingSetPrivate: 700 * MB, WorkingSet: 700 * MB },
+  ];
+  assert.deepEqual(windowsTreeFromRows(rows, 10), { processes: 4, privateMb: 255, workingSetMb: 389 });
+  // The lab reads the private working set where there is no PSS.
+  const { parseLab } = await import("../../scripts/memory-lab.mjs");
+  const lab = parseLab('browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":12,"privateMb":700,"workingSetMb":1500}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":20,"privateMb":650,"workingSetMb":2000}');
+  assert.deepEqual([lab.oxidefox, lab.brave], [[700], [650]]);
+});
+
+
+test("idle CPU once settled, per browser", () => {
+  const log = [
+    "browser-e2e: memory-bench saver+ublock [run 1] 6 sites, idle CPU 4.5% of one core",
+    "browser-e2e: memory-bench saver+ublock [warm-up 1] 6 sites, idle CPU 90.0% of one core",
+    "browser-e2e: memory-bench Brave [run 1] 6 sites, idle CPU 2.25% of one core",
+    "browser-e2e: memory-bench saver+ublock [run 2] 6 sites, idle CPU 5.5% of one core",
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.cpuOxidefox, lab.cpuBrave], [[4.5, 5.5], [2.25]]);
+  assert.ok(summarize(log, "x").some((l) => l === "idle CPU once settled: OxideFox 5%, Brave 2.3% of one core"));
+});

@@ -12,6 +12,7 @@ on:
       - crates/oxidefox-cli/src/personalize.rs
       - crates/oxidefox-cli/src/autoconfig.rs
       - scripts/browser-e2e.mjs
+      - scripts/memory-lab.mjs
   workflow_dispatch:
 
 concurrency:
@@ -74,30 +75,28 @@ jobs:
           # (1.17 x; idle 502 MB instead of 627), new profile 1.20 x, twenty
           # sites 1.30 x, with extreme 745 / 656 (1.14 x); no blocker 824
           # (1.24 x: ads fill the pages). Lite blocks less: not the default.
-          # Round 10: what Gecko does when a content process goes to the
-          # background (no visible tab): nothing by default; 1 frees its
-          # allocator's dirty pages, 2 sends it "memory-pressure /
-          # heap-minimize" (as on Android). And the 16-fold allocator page
-          # cache a foreground content process keeps by default.
-          - name: used profile, shipped
+          # Round 10 (used profile, six sites, settled): within the noise
+          # (±40 MB between identical runs), so not shipped: background
+          # dirty pages freed 894 MB, background heap-minimize 893, no
+          # larger foreground page cache 856, both 892 (shipped 896); twenty
+          # sites with both 1.28 x.
+          # Round 11: browsing (two links followed in each of six tabs, so
+          # the back-forward cache counts) and the idle CPU once settled.
+          - name: browsing, used profile
+            workload: browse
             warm: true
             args: ""
-          - name: used profile, background frees dirty pages
+          - name: browsing, used profile, back-forward cache 2 pages
+            workload: browse
             warm: true
-            args: "--pref dom.memory.memory_pressure_on_background=1"
-          - name: used profile, background heap-minimize
+            args: "--pref browser.sessionhistory.max_total_viewers=2"
+          - name: browsing, used profile, no back-forward cache
+            workload: browse
             warm: true
-            args: "--pref dom.memory.memory_pressure_on_background=2"
-          - name: used profile, no larger foreground page cache
+            args: "--pref browser.sessionhistory.max_total_viewers=0"
+          - name: saver, 6 sites, used profile
             warm: true
-            args: "--pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
-          - name: used profile, both
-            warm: true
-            args: "--pref dom.memory.memory_pressure_on_background=2 --pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
-          - name: used profile, 20 sites, both
-            workload: mixed20
-            warm: true
-            args: "--pref dom.memory.memory_pressure_on_background=2 --pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -172,3 +171,96 @@ jobs:
             [ -f "$part" ] || continue
             echo "::notice title=report ${{ matrix.name }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
           done
+
+  # The same comparison on Windows, the system OxideFox is made for: there is
+  # no PSS there, so every browser is measured by the private working set of
+  # its whole process tree (Task Manager's "Memory" column).
+  windows:
+    name: Windows · ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: saver, 6 sites, new profile
+            args: ""
+          - name: saver, 6 sites, used profile
+            warm: true
+            args: ""
+          - name: saver, 20 sites, used profile
+            workload: mixed20
+            warm: true
+            args: ""
+          - name: extreme, 6 sites, used profile
+            warm: true
+            args: "--memory extreme"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-windows-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-windows-x64-
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and package
+        shell: bash
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          python scripts/package-browser.py --target windows-x64 --version ci \
+            --cli target/release/oxidefox.exe --browser target/release/oxidefox-browser.exe --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+
+      - name: Install Brave (the reference)
+        shell: bash
+        run: |
+          choco install brave -y --no-progress > brave-install.log 2>&1 || { tail -30 brave-install.log; exit 1; }
+          for dir in "/c/Program Files/BraveSoftware/Brave-Browser/Application" "/c/Program Files (x86)/BraveSoftware/Brave-Browser/Application" "$(cygpath -u "$LOCALAPPDATA")/BraveSoftware/Brave-Browser/Application"; do
+            [ -f "$dir/brave.exe" ] && { echo "BRAVE=$(cygpath -w "$dir/brave.exe")" >> "$GITHUB_ENV"; break; }
+          done
+          grep -q '^BRAVE=' "$GITHUB_ENV" || { echo "::error title=Brave::brave.exe not found after install"; tail -30 brave-install.log; exit 1; }
+
+      - name: Measure
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-windows-x64
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          for n in 1 2 3; do
+            oxp=(); brp=()
+            if [ "${{ matrix.warm }}" = true ]; then
+              oxp=(--profile-dir "$RUNNER_TEMP/ox$n/p"); brp=(--profile-dir "$RUNNER_TEMP/brave$n")
+              ox "${oxp[@]}" --run-label "warm-up $n"
+              brave "${brp[@]}" --run-label "warm-up $n"
+            fi
+            report=(); [ "$n" = 1 ] && report=(--memory-report)
+            ox "${report[@]}" "${oxp[@]}" --run-label "run $n"
+            brave "${brp[@]}" --run-label "run $n"
+          done
+          node scripts/memory-lab.mjs lab.log --name "Windows, ${{ matrix.name }}" | tee lab-summary.txt
+          echo "::notice title=lab Windows ${{ matrix.name }}::$(sed -e 's/%/%25/g' lab-summary.txt | awk '{printf "%s%%0A", $0}')"
+          grep -E "memory-report" lab.log | cut -c1-2000 | split -l 2 - report-part-
+          for part in report-part-*; do
+            [ -f "$part" ] || continue
+            echo "::notice title=report Windows ${{ matrix.name }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
+          done
+          # Nothing measured is a failure here, not a silent "n/a".
+          grep -q "OxideFox/Brave [0-9]" lab-summary.txt

@@ -36,7 +36,8 @@
  * puts the background tabs to sleep, as `tab_sleep` does, and measures again.
  * `--workload mixed20` opens the reference scenario instead: twenty tabs
  * mixing development (docs, repositories, registries) and everyday sites
- * (news, video, maps, a sign-in page), all kept loaded.
+ * (news, video, maps, a sign-in page), all kept loaded. `--workload browse`
+ * follows two links in each of six tabs (the back-forward cache counts).
  * `--profile-dir <dir>` keeps the profile in `<dir>` and leaves it there,
  * so a second run measures a warm start (uBlock's lists already compiled,
  * caches filled); `--run-label <text>` tags its lines ("2nd launch").
@@ -64,6 +65,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
+import { windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
@@ -161,7 +163,24 @@ const MIXED_20 = [
   "https://caniuse.com/",
   "https://hub.docker.com/_/postgres",
 ];
-const workload = opt("workload", "six") === "mixed20" ? MIXED_20 : BENCH_SITES;
+/**
+ * Browsing, not only opening: six tabs, and in each one two more pages
+ * reached from the first (one on the same site, one elsewhere), as when you
+ * follow links. Pages left behind may stay in memory for the Back button
+ * (the back-forward cache): opening tabs alone never measures that.
+ */
+const BROWSE = [
+  ["https://en.wikipedia.org/wiki/Firefox", "https://en.wikipedia.org/wiki/Gecko_(software)", "https://www.mozilla.org/en-US/firefox/"],
+  ["https://developer.mozilla.org/en-US/docs/Web/JavaScript", "https://developer.mozilla.org/en-US/docs/Web/CSS", "https://web.dev/"],
+  ["https://github.com/rust-lang/rust", "https://github.com/rust-lang/rust/issues", "https://doc.rust-lang.org/book/"],
+  ["https://news.ycombinator.com/", "https://news.ycombinator.com/newest", "https://lobste.rs/"],
+  ["https://www.bbc.com/news", "https://www.bbc.com/sport", "https://www.theguardian.com/international"],
+  ["https://stackoverflow.com/questions/tagged/rust", "https://docs.rs/serde/latest/serde/", "https://crates.io/crates/serde"],
+];
+const workloadName = opt("workload", "six");
+const workload = workloadName === "mixed20" ? MIXED_20 : workloadName === "browse" ? BROWSE.map((chain) => chain[0]) : BENCH_SITES;
+/** The pages visited after `url` in its tab (only with --workload browse). */
+const followUps = (url) => (workloadName === "browse" ? (BROWSE.find((chain) => chain[0] === url) ?? []).slice(1) : []);
 
 /**
  * An HTTP request to a local DevTools endpoint; resolves to the parsed JSON
@@ -186,6 +205,45 @@ const devtoolsRequest = (port, path, method = "GET") =>
     req.on("error", () => resolve(null));
     req.on("timeout", () => req.destroy());
     req.end();
+  });
+
+/**
+ * Navigate a Chromium page (a DevTools target) to `url` in the same tab, as
+ * a followed link does, and wait for its load event (15 s at most).
+ * @param {string} wsUrl the target's webSocketDebuggerUrl
+ * @param {string} url
+ */
+const devtoolsNavigate = (wsUrl, url) =>
+  new Promise((resolve) => {
+    let ws;
+    const done = (value) => {
+      clearTimeout(timer);
+      try {
+        ws?.close();
+      } catch {
+        /* closed */
+      }
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(false), 15000);
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      done(false);
+      return;
+    }
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ id: 1, method: "Page.enable" }));
+      ws.send(JSON.stringify({ id: 2, method: "Page.navigate", params: { url } }));
+    };
+    ws.onmessage = (event) => {
+      try {
+        if (JSON.parse(String(event.data)).method === "Page.loadEventFired") done(true);
+      } catch {
+        /* not JSON */
+      }
+    };
+    ws.onerror = () => done(false);
   });
 
 const compareBinary = opt("compare", null);
@@ -1644,20 +1702,25 @@ const done = arguments[arguments.length - 1];
  * @returns {{ processes: number, pssMb: number, rssMb: number } | null}
  */
 function treeMemory(pgid, descendants = false) {
+  if (process.platform === "win32") return windowsTreeMemory(pgid);
   if (process.platform !== "linux") return null;
   let processes = 0;
   let pss = 0;
   let rss = 0;
+  let cpu = 0;
   // With `descendants`, every process below `pgid` counts too, whatever its
   // process group (some Chromium builds start their renderers in another).
   const parents = new Map();
   const groups = new Map();
+  // CPU time (user + system, clock ticks) of every process, read on the way.
+  const ticks = new Map();
   for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
       const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
       parents.set(Number(pid), Number(fields[1]));
       groups.set(Number(pid), Number(fields[2]));
+      ticks.set(Number(pid), Number(fields[11]) + Number(fields[12]));
     } catch {
       /* the process exited */
     }
@@ -1714,12 +1777,57 @@ function treeMemory(pgid, descendants = false) {
       if (!rollup) continue;
       pss += Number(/^Pss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
       rss += Number(/^Rss:\s+(\d+)/m.exec(rollup)?.[1] ?? 0);
+      cpu += ticks.get(pid) ?? 0;
       processes += 1;
     } catch {
       /* the process exited, or is not ours */
     }
   }
-  return { processes, pssMb: Math.round(pss / 1024), rssMb: Math.round(rss / 1024) };
+  // USER_HZ is 100 on every Linux CI runner. Not enumerable: the printed
+  // figures stay as they were; idleCpu() reads it.
+  const usage = { processes, pssMb: Math.round(pss / 1024), rssMb: Math.round(rss / 1024) };
+  Object.defineProperty(usage, "cpuSeconds", { value: cpu / 100, enumerable: false });
+  return usage;
+}
+
+/**
+ * The share of one CPU core the browser's processes use while nothing
+ * happens (the tabs loaded and settled, nobody touching anything), over
+ * `seconds`: timers, animations, background work. Linux only (null else).
+ * @param {() => ({ cpuSeconds?: number } | null)} measure
+ * @param {number} seconds
+ * @returns {Promise<number | null>}
+ */
+async function idleCpu(measure, seconds = 20) {
+  const before = measure();
+  if (!Number.isFinite(before?.cpuSeconds)) return null;
+  const t0 = Date.now();
+  await new Promise((r) => setTimeout(r, seconds * 1000));
+  const after = measure();
+  if (!Number.isFinite(after?.cpuSeconds)) return null;
+  return Math.max(0, ((after.cpuSeconds - before.cpuSeconds) / ((Date.now() - t0) / 1000)) * 100);
+}
+
+/**
+ * The memory of a process and everything it started, on Windows: the
+ * *private working set* of each (what Task Manager shows as "Memory"), plus
+ * the working set (shared pages counted in every process, as RSS). There is
+ * no PSS on Windows; the private working set is the honest equivalent for
+ * comparing browsers. One query to Windows' performance counters gives the
+ * parent of every process and its memory, so the tree is followed even
+ * through a parent that has exited (the launcher, a broker).
+ * @param {number} rootPid
+ * @returns {{ processes: number, privateMb: number, workingSetMb: number } | null}
+ */
+function windowsTreeMemory(rootPid) {
+  let rows;
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Select-Object IDProcess,CreatingProcessID,WorkingSetPrivate,WorkingSet | ConvertTo-Json -Compress"], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    rows = JSON.parse(out);
+  } catch {
+    return null;
+  }
+  return windowsTreeFromRows(Array.isArray(rows) ? rows : [rows], rootPid);
 }
 
 /**
@@ -1791,6 +1899,7 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
       const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
       await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
       await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
+      for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${String(err?.message ?? err).trim()}`));
     }
     await new Promise((r) => setTimeout(r, 15000));
     const handles = await m.send("WebDriver:GetWindowHandles").catch(() => null);
@@ -1804,7 +1913,8 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
   }
   try {
-    process.kill(-other.pid, "SIGTERM");
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-other.pid, "SIGTERM");
   } catch {
     /* already gone */
   }
@@ -1841,7 +1951,15 @@ if (compareBinary) {
   let code = 1;
   if (ready) {
     console.log(`browser-e2e: memory-bench ${name} is ${ready.Browser}`);
-    for (const url of workload) await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
+    for (const url of workload) {
+      const target = await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
+      const next = followUps(url);
+      if (next.length && target?.webSocketDebuggerUrl) {
+        // Let the first page load, then follow the "links" in the same tab.
+        await new Promise((r) => setTimeout(r, 4000));
+        for (const page of next) await devtoolsNavigate(target.webSocketDebuggerUrl, page);
+      }
+    }
     await new Promise((r) => setTimeout(r, 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);
@@ -1849,6 +1967,8 @@ if (compareBinary) {
     if (settleSeconds > 0) {
       await new Promise((r) => setTimeout(r, settleSeconds * 1000));
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true));
+      if (cpu !== null) console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
     }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
     code = 0;
@@ -1856,7 +1976,8 @@ if (compareBinary) {
     console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary}; exit ${other.exitCode}): ${said.replace(/\s+/g, " ").trim().slice(-600)}`);
   }
   try {
-    process.kill(-other.pid, "SIGTERM");
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-other.pid, "SIGTERM");
   } catch {
     /* already gone */
   }
@@ -1989,7 +2110,9 @@ try {
     if (cpuBefore !== null) {
       await new Promise((r) => setTimeout(r, 10000));
       const percent = ((treeCpuSeconds(child.pid) - cpuBefore) / 10) * 100;
-      console.log(`browser-e2e: CPU at idle ${percent.toFixed(1)}% of one core over 10 s`);
+      // Right after the start: on a new profile uBlock compiles its lists
+      // then. The figure once settled is the --settle one (idle CPU).
+      console.log(`browser-e2e: CPU in the 10 s after start-up ${percent.toFixed(1)}% of one core`);
     }
     // The shared daemon state: an error trap goes in, an agent reads it back.
     await rpc(daemonPort, "traps.push", { trap: { level: "error", message: "e2e probe token=sk_live_0123456789ab" } });
@@ -2082,6 +2205,7 @@ try {
             const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
             await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
             await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
+            for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${err.message.trim()}`));
           }
           await new Promise((r) => setTimeout(r, 15000));
           const usage = treeMemory(child.pid);
@@ -2092,6 +2216,8 @@ try {
           if (settleSeconds > 0) {
             await new Promise((r) => setTimeout(r, settleSeconds * 1000));
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(child.pid))}`);
+            const cpu = await idleCpu(() => treeMemory(child.pid));
+            if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
           }
           // The reference workload also waits for the launcher's automatic

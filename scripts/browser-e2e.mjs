@@ -350,6 +350,40 @@ const MEMORY_REPORT = `
     );
   });`;
 
+/**
+ * Chrome-context script: why uBlock Origin's background page is not running
+ * (its start reason, Gecko's start-up promises resolved or not after 2 s,
+ * and the add-on's state).
+ */
+const UBLOCK_BACKGROUND_DIAGNOSIS = `
+  const id = "uBlock0@raymondhill.net";
+  const settled = (promise) => Promise.race([Promise.resolve(promise).then(() => "resolved", (e) => "rejected: " + e), new Promise((r) => setTimeout(() => r("pending"), 2000))]);
+  return (async () => {
+    const policy = WebExtensionPolicy.getByID(id);
+    const extension = policy?.extension;
+    const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+    let sessionRestored = "unknown";
+    try {
+      const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
+      sessionRestored = await settled(SessionStore.promiseAllWindowsRestored);
+    } catch (e) {
+      sessionRestored = "error: " + e;
+    }
+    const addon = await ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID(id);
+    return {
+      policyActive: policy?.active ?? null,
+      backgroundState: extension?.backgroundState ?? null,
+      startupReason: extension?.startupReason ?? null,
+      persistentBackground: extension?.persistentBackground ?? null,
+      hasShutdown: extension?.hasShutdown ?? null,
+      browserPainted: await settled(ExtensionParent.browserPaintedPromise),
+      browserStartup: await settled(ExtensionParent.browserStartupPromise),
+      sessionRestored,
+      addon: addon ? { isActive: addon.isActive, userDisabled: addon.userDisabled, appDisabled: addon.appDisabled, signedState: addon.signedState, version: addon.version } : null,
+      windows: Services.wm.getEnumerator("navigator:browser").hasMoreElements(),
+    };
+  })();`;
+
 /** A tiny local site for the macro recorder: a form and the page it sends to. */
 async function formSite() {
   const server = createHttpServer((req, res) => {
@@ -1982,6 +2016,12 @@ try {
             if (background !== "running") await new Promise((r) => setTimeout(r, 1000));
           }
           if (ready) console.log(`browser-e2e: memory-bench ${benchLabel} uBlock background ${background} after ${((Date.now() - waitedFrom) / 1000).toFixed(0)} s`);
+          if (ready && background !== "running") {
+            // Why: the start-up promises Gecko waits on before starting a
+            // persistent background page at a later start.
+            const why = await chromeScript(UBLOCK_BACKGROUND_DIAGNOSIS).catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
+            console.log(`browser-e2e: memory-bench ${benchLabel} uBlock background diagnosis ${JSON.stringify(why)}`);
+          }
           await new Promise((r) => setTimeout(r, 3000));
           if (memoryReport) await printMemoryReport(`${benchLabel} before the sites`);
         }

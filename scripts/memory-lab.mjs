@@ -28,11 +28,16 @@ export function median(values) {
  * @param {string} text
  * blockerStopped counts the measured runs whose uBlock background page was
  * not running (their figure is not comparable: nothing was blocked).
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number }}
+ * diagnosis is the last measured run's explanation, when one was printed.
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string }}
  */
 export function parseLab(text) {
-  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0 };
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "" };
   for (const line of text.split(/\r?\n/)) {
+    if (/uBlock background diagnosis/.test(line)) {
+      if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
+      continue;
+    }
     const blocker = /memory-bench .*? uBlock background (\S+)/.exec(line);
     if (blocker) {
       if (blocker[1] !== "running" && !/\[[^\]]*warm-up/.test(line)) out.blockerStopped += 1;
@@ -75,6 +80,7 @@ export function summarize(text, name) {
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
     `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}); OxideFox/Brave ${ratio}`,
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
+    ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
   ];
 }
 

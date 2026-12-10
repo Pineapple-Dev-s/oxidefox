@@ -34,30 +34,24 @@ jobs:
           # caches, one process per site, fewer GC threads and site
           # isolation off were all within the noise (1.56 x Brave); only the
           # JS heap settings gained (1.49 x). Round 2: those settings again
-          # (1.51 x, now shipped in saver), a first memory pass after 20 s
-          # (1.35 x), a smaller nursery, one WebRender thread and no Ion
-          # gave nothing more. Round 3: Brave drawn at 1366 x 768 like
-          # OxideFox (it was 800 x 600), and uBlock's background checked.
+          # (1.51 x, now shipped in saver); a smaller nursery, one WebRender
+          # thread and no Ion gave nothing more. Round 3 (Brave drawn at
+          # 1366 x 768 like OxideFox; it was 800 x 600): shipped 1.52 x, a
+          # first memory pass after 30 s 1.21 x (after 20 s, during the
+          # loads, 1.47 x), smaller WebRender tiles or surfaces nothing; on
+          # warm profiles 0.91 x, but uBlock's background page was not
+          # running there (round 4 asks Gecko why).
           - name: shipped (saver)
             args: ""
-          - name: first memory pass after 20 s
-            args: "--pref oxidefox.memory.startup_secs=20"
-          - name: first memory pass after 30 s
-            args: "--pref oxidefox.memory.startup_secs=30"
           - name: warm profiles (second launch, both browsers)
             warm: true
             args: ""
-          - name: warm profiles, first memory pass after 20 s
-            warm: true
-            args: "--pref oxidefox.memory.startup_secs=20"
-          - name: WebRender tiles 512 x 256
-            args: >-
-              --pref gfx.webrender.picture-tile-width=512
-              --pref gfx.webrender.picture-tile-height=256
-          - name: WebRender shared surfaces 1024 px
-            args: "--pref gfx.webrender.max-shared-surface-size=1024"
-          - name: extreme, first memory pass after 20 s
-            args: "--memory extreme --pref oxidefox.memory.startup_secs=20"
+          - name: first memory pass after 30 s
+            args: "--pref oxidefox.memory.startup_secs=30"
+          - name: first memory pass after 60 s (after the measure)
+            args: "--pref oxidefox.memory.startup_secs=60"
+          - name: extreme, first memory pass after 30 s
+            args: "--memory extreme --pref oxidefox.memory.startup_secs=30"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

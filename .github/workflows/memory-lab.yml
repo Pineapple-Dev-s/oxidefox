@@ -32,86 +32,32 @@ jobs:
         include:
           # Round 1 (December 2026): extreme, uBlock's standard lists, small
           # caches, one process per site, fewer GC threads and site
-          # isolation off were all within the noise of the shipped figure
-          # (1.56 x Brave); only the JS heap settings below ("GC") gained
-          # (1.49 x).
+          # isolation off were all within the noise (1.56 x Brave); only the
+          # JS heap settings gained (1.49 x). Round 2: those settings again
+          # (1.51 x, now shipped in saver), a first memory pass after 20 s
+          # (1.35 x), a smaller nursery, one WebRender thread and no Ion
+          # gave nothing more. Round 3: Brave drawn at 1366 x 768 like
+          # OxideFox (it was 800 x 600), and uBlock's background checked.
           - name: shipped (saver)
             args: ""
-          - name: GC
-            args: >-
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-          - name: GC, nursery 2 MB, lower thresholds
-            args: >-
-              --pref javascript.options.mem.nursery.max_kb=2048
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-              --pref javascript.options.mem.gc_malloc_threshold_base_mb=16
-              --pref javascript.options.mem.gc_small_heap_size_max_mb=50
-              --pref javascript.options.mem.gc_allocation_threshold_mb=12
-          - name: GC, first memory pass after 20 s
-            args: >-
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-              --pref oxidefox.memory.startup_secs=20
-          - name: GC, one WebRender backend thread, no arenas
-            args: >-
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-              --pref gfx.webrender.render-backend-thread-count=1
-              --pref gfx.webrender.enable-low-priority-pool=false
-              --pref gfx.webrender.worker-thread-local-arena=false
-          - name: GC, no optimising JIT (Ion, wasm)
-            args: >-
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-              --pref javascript.options.ion=false
-              --pref javascript.options.wasm_optimizingjit=false
-          - name: GC, warm profiles (second launch, both browsers)
+          - name: first memory pass after 20 s
+            args: "--pref oxidefox.memory.startup_secs=20"
+          - name: first memory pass after 30 s
+            args: "--pref oxidefox.memory.startup_secs=30"
+          - name: warm profiles (second launch, both browsers)
             warm: true
+            args: ""
+          - name: warm profiles, first memory pass after 20 s
+            warm: true
+            args: "--pref oxidefox.memory.startup_secs=20"
+          - name: WebRender tiles 512 x 256
             args: >-
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-          - name: extreme, GC, first pass after 20 s
-            args: >-
-              --memory extreme
-              --pref javascript.options.mem.nursery.max_kb=8192
-              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
-              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
-              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
-              --pref javascript.options.mem.gc_balanced_heap_limits=true
-              --pref javascript.options.mem.gc_heap_growth_factor=20
-              --pref javascript.options.mem.gc_min_empty_chunk_count=0
-              --pref oxidefox.memory.startup_secs=20
+              --pref gfx.webrender.picture-tile-width=512
+              --pref gfx.webrender.picture-tile-height=256
+          - name: WebRender shared surfaces 1024 px
+            args: "--pref gfx.webrender.max-shared-surface-size=1024"
+          - name: extreme, first memory pass after 20 s
+            args: "--memory extreme --pref oxidefox.memory.startup_secs=20"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

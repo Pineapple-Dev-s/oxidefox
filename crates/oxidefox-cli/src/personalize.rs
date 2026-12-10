@@ -63,8 +63,9 @@ fn s(v: &str) -> Pref {
 /// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
 /// undo lists, link prefetching and
 /// speculative connections, and the refresh driver follows the display
-/// instead of a fixed 120 Hz, decoded images are capped at 512 MB and the
-/// JavaScript heap grows 1.2x between collections. With `unload_tabs` (`tab_sleep` is not
+/// instead of a fixed 120 Hz, decoded images are capped at 512 MB, the
+/// JavaScript heap grows 1.1x to 1.5x between collections with balanced
+/// limits, and its nursery stops at 8 MB. With `unload_tabs` (`tab_sleep` is not
 /// `off`), tabs also unload early when the system runs low; without it,
 /// no tab is ever unloaded.
 ///
@@ -154,12 +155,12 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             "image.mem.surfacecache.max_size_kb",
             Pref::Int(if extreme { 262_144 } else { 524_288 }),
         ),
-        // The JavaScript heap may grow 1.2x (not 1.5x to 3x) between
+        // The JavaScript heap may grow 1.1x to 1.5x (not 1.5x to 3x) between
         // collections: a little more CPU for garbage collection, less
         // memory held by every busy page. Nothing is unloaded.
         (
             "javascript.options.mem.gc_low_frequency_heap_growth",
-            Pref::Int(120),
+            Pref::Int(110),
         ),
         (
             "javascript.options.mem.gc_high_frequency_large_heap_growth",
@@ -168,6 +169,24 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         (
             "javascript.options.mem.gc_high_frequency_small_heap_growth",
             Pref::Int(150),
+        ),
+        // Every process's young-object area (the nursery) stops at 8 MB
+        // instead of 64 MB, heap limits follow the measured allocation rate
+        // (SpiderMonkey's balanced limits, growth factor 20), and no empty
+        // 1 MB chunk is kept in reserve. The CI memory lab measured about
+        // 100 MB less with six sites, twice (December 2026).
+        ("javascript.options.mem.nursery.max_kb", Pref::Int(8_192)),
+        (
+            "javascript.options.mem.gc_balanced_heap_limits",
+            Pref::Bool(true),
+        ),
+        (
+            "javascript.options.mem.gc_heap_growth_factor",
+            Pref::Int(20),
+        ),
+        (
+            "javascript.options.mem.gc_min_empty_chunk_count",
+            Pref::Int(0),
         ),
         // Battery: timers of a background tab are budget-throttled after
         // 10 s instead of 30 s (tabs playing sound or in a call are exempt),

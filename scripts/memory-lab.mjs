@@ -26,11 +26,18 @@ export function median(values) {
  * The six-site figures of a lab log: OxideFox's (start-up idle, loaded) and
  * Brave's, in MB of PSS (runs labelled "warm-up" left out).
  * @param {string} text
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[] }}
+ * blockerStopped counts the measured runs whose uBlock background page was
+ * not running (their figure is not comparable: nothing was blocked).
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number }}
  */
 export function parseLab(text) {
-  const out = { oxidefox: [], idle: [], brave: [], processes: [] };
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0 };
   for (const line of text.split(/\r?\n/)) {
+    const blocker = /memory-bench .*? uBlock background (\S+)/.exec(line);
+    if (blocker) {
+      if (blocker[1] !== "running" && !/\[[^\]]*warm-up/.test(line)) out.blockerStopped += 1;
+      continue;
+    }
     // A run labelled "warm-up" only prepares a profile: not counted.
     if (/memory-bench [^[]*\[[^\]]*warm-up[^\]]*\]/.test(line)) continue;
     const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\(\d+ tabs\) )?(\{.*\})\s*$/.exec(line);
@@ -67,6 +74,7 @@ export function summarize(text, name) {
   return [
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
     `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}); OxideFox/Brave ${ratio}`,
+    ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
   ];
 }
 

@@ -116,6 +116,9 @@ const FIRST_RUN_OFF = [
   ["browser.startup.homepage_override.mstone", "ignore"],
 ];
 
+/** Width and height of every headless browser window measured here. */
+const HEADLESS_SIZE = [1366, 768];
+
 /** The memory benchmark's workload: six everyday sites, one per tab. */
 const BENCH_SITES = [
   "https://en.wikipedia.org/wiki/Firefox",
@@ -316,8 +319,9 @@ const MEMORY_REPORT = `
         let key;
         if (parts[1] === "window-objects") {
           const top = /top\\(([^,)]*)/.exec(path)?.[1] ?? parts[2];
-          // about:memory writes the slashes of a URL as backslashes.
-          const site = top.replace(/^moz-extension:[\\\\/]{2}([^\\\\/]+).*/, (m, h) => "ext:" + (names[h] || h.slice(0, 8))).replace(/^https?:[\\\\/]{2}([^\\\\/]+).*/, "$1");
+          // about:memory writes the slashes of a URL as backslashes. An
+          // extension page keeps its path (background, start page…).
+          const site = top.replace(/^moz-extension:[\\\\/]{2}([^\\\\/]+)([^?#]*).*/, (m, h, page) => "ext:" + (names[h] || h.slice(0, 8)) + page.replace(/\\\\/g, "/")).replace(/^https?:[\\\\/]{2}([^\\\\/]+).*/, "$1");
           key = "window/" + site;
         } else if (parts[1] === "js-non-window" && parts[2] === "zones") {
           // zones/zone(0x…)/<what>: the address dropped.
@@ -1724,7 +1728,7 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   } catch {
     version = "";
   }
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1" } });
+  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
   let code = 1;
   const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
   if (m) {
@@ -1767,7 +1771,9 @@ if (compareBinary) {
   const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
   const compareLabel = opt("run-label", "");
   // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
-  const other = spawn(compareBinary, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // Chromium's headless window is 800 × 600 by default: the same size as
+  // OxideFox's instead (more pixels, more memory to draw them).
+  const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // The end of what it printed, shown if it does not start.
   let said = "";
   other.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-1500)));
@@ -1861,7 +1867,10 @@ const child = spawn(launcher, launchArgs, {
   detached: process.platform !== "win32",
   // Gecko 138+: Marionette needs system access for chrome-context scripts
   // and for privileged (moz-extension://) pages.
-  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), MOZ_HEADLESS: "1", ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+  // The headless window is 1366 × 768 (Gecko's default, made explicit):
+  // the other browsers are measured at the same size, as what is drawn
+  // grows with the window.
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));
@@ -1963,8 +1972,18 @@ try {
             if (!ready) await new Promise((r) => setTimeout(r, 1500));
           }
           console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
+          // Enabled is not enough: its background page must run (Gecko
+          // starts it only once the session is restored, at a later start).
+          const benchLabel = `${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""}`;
+          let background = "none";
+          const waitedFrom = Date.now();
+          for (let i = 0; i < 30 && ready && background !== "running"; i += 1) {
+            background = await chromeScript('return WebExtensionPolicy.getByID("uBlock0@raymondhill.net")?.extension?.backgroundState ?? "none";').catch(() => "unknown");
+            if (background !== "running") await new Promise((r) => setTimeout(r, 1000));
+          }
+          if (ready) console.log(`browser-e2e: memory-bench ${benchLabel} uBlock background ${background} after ${((Date.now() - waitedFrom) / 1000).toFixed(0)} s`);
           await new Promise((r) => setTimeout(r, 3000));
-          if (memoryReport) await printMemoryReport(`${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""} before the sites`);
+          if (memoryReport) await printMemoryReport(`${benchLabel} before the sites`);
         }
         if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);

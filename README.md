@@ -203,26 +203,35 @@ interleaved, medians; PSS of every process; "settled" is the same tabs
 
 | Profile | Sites | *saver* + uBlock vs Brave | *extreme* + uBlock vs Brave |
 |---|---|---|---|
-| Used before (second launch) | 6 | 894 vs 864 MB (**1.03 ×**) | 841 vs 857 MB (**0.98 ×**) |
-| Used before (second launch) | 20 | 1,753 vs 2,246 MB (**0.78 ×**) | 1,578 vs 2,207 MB (**0.71 ×**) |
-| Brand new (first launch) | 6 | 966 vs 738 MB (1.31 ×) | 905 vs 705 MB (1.28 ×) |
-| Brand new (first launch) | 20 | 1,852 vs 1,331 MB (1.39 ×) | 1,611 vs 1,411 MB (1.14 ×) |
+| Used before (second launch) | 6 | 856 vs 660 MB (1.30 ×) | 803 vs 672 MB (1.19 ×) |
+| Used before (second launch) | 20 | 1,759 vs 1,380 MB (1.27 ×) | — |
+| Brand new (first launch) | 6 | 958 vs 760 MB (1.26 ×) | 905 vs 705 MB (1.28 ×) |
+| Brand new (first launch) | 20 | 1,864 vs 1,317 MB (1.42 ×) | 1,611 vs 1,411 MB (1.14 ×) |
 
-All "settled" figures; right after loading twenty sites on a used profile,
-*saver* measured 1,963 MB against Brave's 1,990 (0.99 ×).
+**Brave is still lighter**, by 14 to 42 %. An earlier version of this
+table showed OxideFox level with Brave on a used profile: that was a bench
+bug (Brave's kept profile reopened the previous run's tabs, so it was
+measured with 14 tabs instead of 7), found and fixed the same week.
 
-On a profile already used once, OxideFox is now as light as Brave with six
-tabs and lighter with twenty. On a brand-new profile it is still heavier for
-the first minutes: uBlock Origin compiles all of its lists then (Brave, for
-its part, is heavier on a used profile than on a new one: 738 → 864 MB,
-1,331 → 2,246 MB). What got
-there, each lever measured on its own against Brave: a tighter JavaScript
-heap in *saver* (8 MB nursery, balanced limits: about −100 MB) and memory
-passes 30 s and 120 s after the start (new profile, six sites: 1,178 →
-1,014 MB right after loading; 1,294 → 966 MB three minutes after the start).
-Smaller caches, fewer processes per site, fewer GC threads, no optimising
-JIT, smaller WebRender tiles and even site isolation off gave nothing
-measurable, so they were not shipped.
+Where OxideFox's megabytes go (six sites, settled, Gecko's own reporters):
+the main process about 255 MB (of which 87 MB of software rendering on the
+GPU-less CI machine), six site processes 280 MB, uBlock Origin's own process
+130 MB (its filter lists, 91 MB). What was measured, one lever at a time:
+
+- shipped in *saver*: a tighter JavaScript heap (8 MB nursery, balanced
+  limits: about −100 MB) and memory passes 30 s and 120 s after the start;
+- uBlock's default lists instead of the Maximum ones: −31 MB (1.25 ×);
+- *extreme* (sites share processes except the sensitive ones): −53 MB;
+- **uBlock Origin Lite** instead of uBlock Origin (its filters run inside
+  Gecko, no page kept running): −59 MB (1.17 ×), −125 MB at idle; with
+  *extreme*, 745 vs 656 MB (1.14 ×; 1.03 × right after loading). It blocks
+  less (no dynamic filtering, cosmetic filters need a permission): not the
+  default;
+- no blocker at all: only −32 MB, as ads then fill the pages;
+- nothing measurable, so not shipped: extensions in the main process (and
+  less safe), smaller caches, one process per site, fewer GC threads, a
+  2 MB nursery, no optimising JIT, one WebRender thread, smaller WebRender
+  tiles or surfaces, site isolation off.
 
 The main CI bench (proportional memory, PSS, of every
 browser process; 6 real sites, then minimised, then idle tabs slept), before

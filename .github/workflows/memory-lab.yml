@@ -70,25 +70,25 @@ jobs:
           # Round 9: uBlock Origin Lite instead (its filters run inside
           # Gecko, declarativeNetRequest; no page kept running), and no
           # blocker at all, to know what the blocker costs.
-          - name: used profile, no blocker
+          # Round 9 (same, settled): uBlock Origin Lite 797 / 679 MB
+          # (1.17 x; idle 502 MB instead of 627), new profile 1.20 x, twenty
+          # sites 1.30 x, with extreme 745 / 656 (1.14 x); no blocker 824
+          # (1.24 x: ads fill the pages). Lite blocks less: not the default.
+          # The reference set again, kept for any change to the memory
+          # settings (a lever may also set `admin:`, an administrator's
+          # policies, e.g. another blocker with --blocker-id):
+          - name: saver, 6 sites, new profile
+            args: ""
+          - name: saver, 6 sites, used profile
             warm: true
-            args: "--adblock off"
-          - name: used profile, uBlock Origin Lite
-            warm: true
-            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
-            args: "--blocker-id uBOLiteRedux@raymondhill.net"
-          - name: new profile, uBlock Origin Lite
-            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
-            args: "--blocker-id uBOLiteRedux@raymondhill.net"
-          - name: used profile, 20 sites, uBlock Origin Lite
+            args: ""
+          - name: saver, 20 sites, new profile
+            workload: mixed20
+            args: ""
+          - name: saver, 20 sites, used profile
             workload: mixed20
             warm: true
-            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
-            args: "--blocker-id uBOLiteRedux@raymondhill.net"
-          - name: used profile, extreme, uBlock Origin Lite
-            warm: true
-            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
-            args: "--memory extreme --blocker-id uBOLiteRedux@raymondhill.net"
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

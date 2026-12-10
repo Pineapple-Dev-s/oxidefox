@@ -44,11 +44,11 @@ lower by unloading background tabs, which is off by default.
 
 Since then (December 2026, the CI *memory lab*: Brave on the same runner,
 same sites, same 1366 × 768 window, three runs each, figures 150 s after
-loading): on a profile used once, `saver` is at 1.03 × Brave's memory with
-six sites and 0.78 × with twenty (`extreme`: 0.98 × and 0.71 ×); on a
-brand-new profile, during its first minutes, 1.31 × and 1.39 × (`extreme`
-1.28 × and 1.14 ×). The figures and what changed are in the README
-(*Measured, not promised*).
+loading): Brave is still lighter. `saver` is at 1.30 × Brave's memory with
+six sites and 1.27 × with twenty on a used profile, 1.26 × and 1.42 × on a
+brand-new one; `extreme` 1.19 × (used, six sites), 1.14 × with uBlock Origin
+Lite instead of uBlock Origin. The figures and every lever measured are in
+the README (*Measured, not promised*).
 
 ## Choosing
 

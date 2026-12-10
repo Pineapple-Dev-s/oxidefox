@@ -5,27 +5,37 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
-- **As light as Brave on a used profile** (the "à fond" memory round). A
-  new CI workflow, the *memory lab*, measures one memory lever per job
-  against Brave on the same runner (three interleaved runs each, same six
-  or twenty sites, same 1366 × 768 window, figures again 150 s later), with
-  Gecko's own memory reporters (`--memory-report`) to see where the
-  megabytes go. Settled, on a profile used once: *saver* 894 MB vs Brave
-  864 MB on 6 sites (1.03 ×), 1,753 vs 2,246 MB on 20 (0.78 ×); *extreme*
-  0.98 × and 0.71 ×. A brand-new profile is still heavier for its first
-  minutes (1.31 × on 6 sites, 1.39 × on 20; *extreme* 1.28 × and 1.14 ×):
-  uBlock Origin compiles every list then.
+- **Memory, measured against Brave** (the "à fond" memory round). A new CI
+  workflow, the *memory lab*, measures one memory lever per job against
+  Brave on the same runner (three interleaved runs each, same six or twenty
+  sites, same 1366 × 768 window, figures again 150 s later), with Gecko's
+  own memory reporters (`--memory-report`) to see where the megabytes go.
+  **Brave is still lighter**: settled, *saver* is at 1.30 × Brave on six
+  sites and 1.27 × on twenty on a used profile (856 vs 660 MB, 1,759 vs
+  1,380 MB), 1.26 × and 1.42 × on a brand-new one; *extreme* 1.19 × (used,
+  six sites). A first version of these notes said "as light as Brave on a
+  used profile": the bench reopened Brave's previous tabs on its second
+  launch (14 tabs instead of 7). Fixed: a kept profile never restores the
+  last session, for any browser, and the lab prints Brave's tab count.
+  - uBlock Origin Lite measured instead of uBlock Origin (installed by an
+    administrator's policy, `admin-policies.json`): −59 MB settled, −125 MB
+    at idle; with *extreme* 1.14 × Brave. It blocks less, so it is not the
+    default. With no blocker at all: only −32 MB.
+  - Every memory pass lets the page-language detector's worker go (17 MB
+    kept by Gecko for the whole session once a page was read); the total
+    did not move measurably.
   - *saver*: JavaScript nursery capped at 8 MB (64 MB), balanced heap
     limits (growth factor 20), no spare 1 MB chunk, low-frequency growth
     1.1 × (about −100 MB, measured twice).
   - The first memory pass comes 30 s after the start (120 s before), a
     second one at 120 s; both wait while you type or move the mouse
-    (`oxidefox.memory.startup_secs`). New profile, six sites: 1,178 →
-    1,014 MB after loading, 1,294 → 966 MB three minutes in.
-  - Measured and **not** shipped, as they gave nothing: smaller caches, one
-    content process per site, fewer GC threads, a 2 MB nursery, no
-    optimising JIT, one WebRender thread, smaller WebRender tiles or
-    surfaces, site isolation off.
+    (`oxidefox.memory.startup_secs`). New profile, six sites, right after
+    loading: 1,178 → 1,014 MB.
+  - Measured and **not** shipped, as they gave nothing: extensions in the
+    main process (also less safe), smaller caches, one content process per
+    site, fewer GC threads, a 2 MB nursery, no optimising JIT, one
+    WebRender thread, smaller WebRender tiles or surfaces, site isolation
+    off.
   - The bench drew Brave and Chrome in an 800 × 600 window (Chromium's
     headless default) and OxideFox in 1366 × 768: every browser now gets
     1366 × 768. It also rewrote uBlock's extension UUID at every start,

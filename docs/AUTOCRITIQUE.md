@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 154 faits** (cochés) et **346 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 155 faits** (cochés) et **345 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -25,13 +25,13 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Téléchargements, PDF, fichiers | 1 | 20 |
 | Ligne de commande | 8 | 20 |
 | Démon et API | 4 | 20 |
-| Qualité du code Rust | 8 | 20 |
+| Qualité du code Rust | 9 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
 | Chaîne d'approvisionnement et publication | 4 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **154** | **500** |
+| **Total** | **155** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -479,7 +479,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Q04** Fonctions de plus de 150 lignes découpées (personalize.rs)
 - [x] **Q05** Modules documentés (`//!`) partout — *chaque fichier Rust commence par `//!`*
 - [ ] **Q06** Tests de propriétés sur le parseur JSON
-- [ ] **Q07** MSRV vérifiée en CI (1.70)
+- [x] **Q07** MSRV vérifiée en CI (1.70) — *job CI « Oldest supported Rust » : construction et tests avec Rust 1.70 ; il a trouvé un `trim_matches` sur tableau de caractères (1.74), corrigé ; vert depuis (job 148780936026)*
 - [ ] **Q08** Compilation sans avertissement sur macOS vérifiée
 - [ ] **Q09** Temps de compilation mesuré
 - [ ] **Q10** Code mort détecté (cargo-udeps impossible hors ligne : manuel)

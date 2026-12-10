@@ -87,6 +87,19 @@ const E2E_HTTP_HOST = "oxidefox-e2e.test";
 const memoryLevel = opt("memory", null);
 const benchAdblock = opt("adblock", "off") === "on";
 const benchBlocker = opt("blocker", null);
+// --pref name=value (repeatable): an extra Gecko pref for this run, to
+// measure one change at a time (true/false and integers are typed).
+const extraPrefs = Object.fromEntries(
+  args.flatMap((a, i) => (a === "--pref" && args[i + 1]?.includes("=") ? [args[i + 1]] : [])).map((pair) => {
+    const [name, ...rest] = pair.split("=");
+    const raw = rest.join("=");
+    const value = raw === "true" ? true : raw === "false" ? false : /^-?\d+$/.test(raw) ? Number(raw) : raw;
+    return [name, value];
+  }),
+);
+// --memory-report: also print Gecko's memory reporters (about:memory),
+// summed by process kind and by subsystem, with uBlock and the HUD named.
+const memoryReport = args.includes("--memory-report");
 if (benchBlocker && !["standard", "max"].includes(benchBlocker)) {
   console.error(`browser-e2e: --blocker must be standard or max, not ${benchBlocker}`);
   process.exit(2);
@@ -253,6 +266,74 @@ class Marionette {
     this.sock?.destroy();
   }
 }
+
+/**
+ * Chrome-context script: Gecko's memory reporters from every process (what
+ * about:memory shows), as resident-unique MB per process kind and the 36
+ * largest subsystems ("kind path=MB"). Pages are reduced to their site,
+ * extensions to their name (uBlock, HUD), and each process's
+ * heap-unclassified is computed as about:memory does.
+ */
+const MEMORY_REPORT = `
+  const mgr = Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
+  const names = {};
+  for (const id of ["uBlock0@raymondhill.net", "oxidefox@oxidefox.dev"]) {
+    const host = WebExtensionPolicy.getByID(id)?.mozExtensionHostname;
+    if (host) names[host] = id.startsWith("uBlock") ? "uBlock" : "HUD";
+  }
+  const kindOf = (process) => {
+    const p = String(process || "Main Process").replace(/ \\(pid \\d+\\)$/, "");
+    return p.startsWith("webIsolated=") ? "webIsolated" : p;
+  };
+  const resident = {};
+  const counts = {};
+  const sums = {};
+  const heapAllocated = {};
+  const heapExplicit = {};
+  return new Promise((resolve) => {
+    mgr.getReports(
+      (process, path, kind, units, amount) => {
+        if (units !== Ci.nsIMemoryReporter.UNITS_BYTES) return;
+        const pk = kindOf(process);
+        const pid = process || "main";
+        if (path === "resident-unique") {
+          resident[pk] = (resident[pk] || 0) + amount;
+          counts[pk] = (counts[pk] || 0) + 1;
+          return;
+        }
+        if (path === "heap-allocated") {
+          heapAllocated[pid] = [pk, amount];
+          return;
+        }
+        if (!path.startsWith("explicit/")) return;
+        if (kind === Ci.nsIMemoryReporter.KIND_HEAP) heapExplicit[pid] = (heapExplicit[pid] || 0) + amount;
+        const parts = path.split("/");
+        let key;
+        if (parts[1] === "window-objects") {
+          const top = /top\\(([^,)]*)/.exec(path)?.[1] ?? parts[2];
+          const site = top.replace(/^moz-extension:\\/\\/([^/]+).*/, (m, h) => "ext:" + (names[h] || h.slice(0, 8))).replace(/^(https?:\\/\\/[^/]+).*/, "$1");
+          key = "window/" + site;
+        } else {
+          key = parts.slice(1, 3).join("/");
+        }
+        const k = pk + " " + key;
+        sums[k] = (sums[k] || 0) + amount;
+      },
+      null,
+      () => {
+        for (const [pid, [pk, amount]] of Object.entries(heapAllocated)) {
+          const k = pk + " heap-unclassified";
+          sums[k] = (sums[k] || 0) + Math.max(0, amount - (heapExplicit[pid] || 0));
+        }
+        const mb = (n) => Math.round(n / 104857.6) / 10;
+        const processes = Object.fromEntries(Object.entries(resident).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k + " x" + counts[k], mb(v)]));
+        const top = Object.entries(sums).sort((a, b) => b[1] - a[1]).slice(0, 36).map(([k, v]) => k + "=" + mb(v));
+        resolve({ processes, top });
+      },
+      null,
+      false,
+    );
+  });`;
 
 /** A tiny local site for the macro recorder: a form and the page it sends to. */
 async function formSite() {
@@ -1744,8 +1825,9 @@ writeFileSync(
           // A fixed moz-extension:// UUID, so content pages can be opened
           // even when chrome-context scripts are not allowed.
           "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }),
+          ...extraPrefs,
         }
-      : {},
+      : { ...extraPrefs },
   }),
 );
 
@@ -1845,6 +1927,19 @@ try {
             await m.send("Marionette:SetContext", { value: "content" });
           }
         };
+        /**
+         * Gecko's memory reporters, printed as memory-report lines.
+         * @param {string} when
+         */
+        const printMemoryReport = async (when) => {
+          const report = await chromeScript(MEMORY_REPORT).catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
+          if (report?.error) {
+            console.log(`browser-e2e: memory-report ${when} unavailable: ${report.error}`);
+            return;
+          }
+          console.log(`browser-e2e: memory-report ${when}: processes (resident unique MB) ${JSON.stringify(report.processes)}`);
+          for (let i = 0; i < report.top.length; i += 12) console.log(`browser-e2e: memory-report ${when}: top ${i + 1}-${i + 12} (MB) ${report.top.slice(i, i + 12).join(" · ")}`);
+        };
         if (benchAdblock) {
           // uBlock Origin is installed from addons.mozilla.org by policy.
           let ready = false;
@@ -1854,6 +1949,7 @@ try {
           }
           console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
           await new Promise((r) => setTimeout(r, 3000));
+          if (memoryReport) await printMemoryReport(`${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""} before the sites`);
         }
         if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
@@ -1887,6 +1983,7 @@ try {
           const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
           console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
           console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
+          if (memoryReport) await printMemoryReport(`${label} with ${workload.length} sites`);
           // The reference workload also waits for the launcher's automatic
           // trim (AutoConfig, 120 s after the start), every tab still loaded.
           if (workload === MIXED_20) {

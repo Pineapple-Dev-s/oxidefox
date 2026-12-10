@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { median, parseLab, summarize } from "../../scripts/memory-lab.mjs";
+
+const LOG = [
+  'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":1062,"rssMb":1500}',
+  'browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":13,"pssMb":1358,"rssMb":2000}',
+  "browser-e2e: memory-bench Brave is Brave/1.80",
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":24,"pssMb":771,"rssMb":2500}',
+  'browser-e2e: memory-bench extreme+ublock(standard lists) 6 sites {"processes":9,"pssMb":1200,"rssMb":2000}',
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":24,"pssMb":800,"rssMb":2500}',
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":0,"pssMb":0,"rssMb":0}',
+].join("\n");
+
+test("median of odd, even and empty lists", () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([1, 2, 3, 5]), 3);
+  assert.equal(median([]), null);
+});
+
+test("lab logs split OxideFox and Brave, skip empty figures", () => {
+  const lab = parseLab(LOG);
+  assert.deepEqual(lab.oxidefox, [1358, 1200]);
+  assert.deepEqual(lab.brave, [771, 800]);
+  assert.deepEqual(lab.idle, [1062]);
+  assert.deepEqual(lab.processes, [13, 9]);
+});
+
+test("the summary gives the medians and the ratio", () => {
+  const [ox, brave] = summarize(LOG, "lever");
+  assert.match(ox, /^lever: OxideFox 1279 MB/);
+  assert.match(brave, /OxideFox\/Brave 1\.63$/);
+  assert.match(summarize("", "none")[1], /n\/a$/);
+});

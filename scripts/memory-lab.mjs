@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/**
+ * memory-lab.mjs — the summary of one Memory lab job: OxideFox's runs and
+ * Brave's runs on the same runner, their medians and the ratio between
+ * them (what .github/workflows/memory-lab.yml compares from lever to lever).
+ *
+ *   node scripts/memory-lab.mjs lab.log [--name "lever name"]
+ */
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * The median of a list of numbers, or null when it is empty.
+ * @param {number[]} values
+ * @returns {number | null}
+ */
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+/**
+ * The six-site figures of a lab log: OxideFox's (start-up idle, loaded) and
+ * Brave's, in MB of PSS.
+ * @param {string} text
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[] }}
+ */
+export function parseLab(text) {
+  const out = { oxidefox: [], idle: [], brave: [], processes: [] };
+  for (const line of text.split(/\r?\n/)) {
+    const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\(\d+ tabs\) )?(\{.*\})\s*$/.exec(line);
+    if (loaded) {
+      const usage = JSON.parse(loaded[2]);
+      if (!usage?.pssMb) continue;
+      if (loaded[1] === "Brave") out.brave.push(usage.pssMb);
+      else {
+        out.oxidefox.push(usage.pssMb);
+        out.processes.push(usage.processes);
+      }
+      continue;
+    }
+    const idle = /memory-bench .+? start-up: .* idle (\{.*\})\s*$/.exec(line);
+    if (idle) {
+      const usage = JSON.parse(idle[1]);
+      if (usage?.pssMb) out.idle.push(usage.pssMb);
+    }
+  }
+  return out;
+}
+
+/**
+ * The summary lines of a lab log.
+ * @param {string} text
+ * @param {string} name
+ * @returns {string[]}
+ */
+export function summarize(text, name) {
+  const lab = parseLab(text);
+  const ox = median(lab.oxidefox);
+  const brave = median(lab.brave);
+  const ratio = ox && brave ? (ox / brave).toFixed(2) : "n/a";
+  return [
+    `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
+    `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}); OxideFox/Brave ${ratio}`,
+  ];
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const args = process.argv.slice(2);
+  const nameAt = args.indexOf("--name");
+  const name = nameAt >= 0 ? args[nameAt + 1] : "lever";
+  const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1);
+  if (!file) {
+    console.error("usage: node scripts/memory-lab.mjs lab.log [--name NAME]");
+    process.exit(2);
+  }
+  console.log(summarize(readFileSync(file, "utf8"), name).join("\n"));
+}

@@ -1,0 +1,133 @@
+name: Memory lab
+
+# One memory lever per job, measured against Brave on the same runner: the
+# OxideFox/Brave ratio is far steadier than the raw figure across runners.
+# Every job: the packaged browser (saver, uBlock Origin) on the six reference
+# sites, three times on fresh profiles, then Brave three times; Gecko's own
+# memory reporters (about:memory) once, to see what the megabytes are.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/memory-lab.yml
+      - crates/oxidefox-cli/src/personalize.rs
+      - crates/oxidefox-cli/src/autoconfig.rs
+      - scripts/browser-e2e.mjs
+  workflow_dispatch:
+
+concurrency:
+  group: memory-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lever:
+    name: Lever · ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shipped (saver)
+            args: ""
+          - name: extreme
+            args: "--memory extreme"
+          - name: standard lists
+            args: "--blocker standard"
+          - name: JS nursery 8 MB, tight heap growth
+            args: >-
+              --pref javascript.options.mem.nursery.max_kb=8192
+              --pref javascript.options.mem.gc_high_frequency_small_heap_growth=150
+              --pref javascript.options.mem.gc_high_frequency_large_heap_growth=120
+              --pref javascript.options.mem.gc_low_frequency_heap_growth=110
+              --pref javascript.options.mem.gc_balanced_heap_limits=true
+              --pref javascript.options.mem.gc_heap_growth_factor=20
+              --pref javascript.options.mem.gc_min_empty_chunk_count=0
+          - name: caches small (memory cache, images, fonts)
+            args: >-
+              --pref browser.cache.memory.capacity=8192
+              --pref image.mem.surfacecache.max_size_kb=131072
+              --pref image.mem.surfacecache.min_expiration_ms=15000
+              --pref image.mem.shared.unmap.min_expiration_ms=15000
+              --pref browser.sessionhistory.max_total_viewers=0
+          - name: one content process per site, no prealloc
+            args: >-
+              --pref dom.ipc.processCount.webIsolated=1
+              --pref dom.ipc.processPrelaunch.enabled=false
+              --pref dom.ipc.keepProcessesAlive.privilegedabout=0
+              --pref dom.ipc.keepProcessesAlive.web=0
+          # Information only: site isolation stays on in every shipped level.
+          - name: site isolation off, 4 shared processes (not shippable)
+            args: >-
+              --pref fission.autostart=false
+              --pref dom.ipc.processCount=4
+          - name: fewer GC helper threads
+            args: >-
+              --pref javascript.options.mem.gc_max_helper_threads=2
+              --pref javascript.options.mem.gc_parallel_marking=false
+              --pref dom.workers.maxPerDomain=4
+              --pref javascript.options.wasm_optimizingjit=false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-linux-x64-
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and package
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          python scripts/package-browser.py --target linux-x64 --version ci \
+            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+
+      - name: Install Brave (the reference)
+        run: |
+          curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+          sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+          sudo apt-get update -qq > /dev/null 2>&1
+          sudo apt-get install -y -qq brave-browser > /dev/null 2>&1
+
+      - name: Measure
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-linux-x64
+          # The lever's arguments come first: the first --memory given wins.
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          # Interleaved, so a slow minute on the runner hits both.
+          ox --memory-report --run-label "run 1"
+          brave
+          ox --run-label "run 2"
+          brave
+          ox --run-label "run 3"
+          brave
+          node scripts/memory-lab.mjs lab.log --name "${{ matrix.name }}" | tee lab-summary.txt
+          echo "::notice title=lab ${{ matrix.name }}::$(sed -e 's/%/%25/g' lab-summary.txt | awk '{printf "%s%%0A", $0}')"
+          grep -E "memory-report" lab.log | cut -c1-3000 | split -l 4 - report-part-
+          for part in report-part-*; do
+            [ -f "$part" ] || continue
+            echo "::notice title=report ${{ matrix.name }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
+          done

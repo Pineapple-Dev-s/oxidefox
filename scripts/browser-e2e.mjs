@@ -2074,6 +2074,7 @@ try {
           if (settleSeconds > 0) {
             await new Promise((r) => setTimeout(r, settleSeconds * 1000));
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(child.pid))}`);
+            if (memoryReport) await printMemoryReport(`${label} settled`);
           }
           // The reference workload also waits for the launcher's automatic
           // trim (AutoConfig, 30 s after the start, then never twice within

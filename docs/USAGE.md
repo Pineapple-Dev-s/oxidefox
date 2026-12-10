@@ -134,8 +134,8 @@ The engine script (an AutoConfig file the launcher writes next to Gecko) keeps i
 |---|---|
 | `oxidefox.autoconfig` | set by the script when it ran: `false` or missing means the script did not load |
 | `oxidefox.memory.background_secs` | seconds in the background before a memory pass (default 60, `0` turns it off) |
-| `oxidefox.memory.startup_secs` | seconds after the start before the first memory pass (default 30, at least 5; it waits while you are typing or moving the mouse) |
-| `oxidefox.memory.trims` · `oxidefox.memory.last_trim` · `oxidefox.memory.background_requests` · `oxidefox.memory.skipped_playing` · `oxidefox.memory.skipped_downloading` | how many passes ran, the reason of the last one (`startup`, `idle`, `background`), the passes asked by the background timer, and the passes put off because a tab was playing sound or a download was running (the background one tries again after the same delay) |
+| `oxidefox.memory.startup_secs` | seconds after the start before the first memory pass (default 30, at least 5; it waits while you are typing or moving the mouse); a second one follows 120 s after the start |
+| `oxidefox.memory.trims` · `oxidefox.memory.last_trim` · `oxidefox.memory.background_requests` · `oxidefox.memory.skipped_playing` · `oxidefox.memory.skipped_downloading` | how many passes ran, the reason of the last one (`startup`, `startup-late`, `idle`, `background`), the passes asked by the background timer, and the passes put off because a tab was playing sound or a download was running (the background one tries again after the same delay) |
 | `oxidefox.search_bar` · `oxidefox.search_bar.placed` | the separate search box asked for (`search_bar` in `config.json`), and whether the script already put it next to the address bar |
 | `oxidefox.firefox_view.removed` | Firefox View's button was taken off the tab strip once (put it back from *Customize toolbar* and it stays) |
 | `oxidefox.https_exceptions` | the sites HTTPS-Only leaves alone (`https_exceptions` in `config.json`) |

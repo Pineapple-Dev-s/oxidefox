@@ -21,7 +21,10 @@
 //!   1,019 MB with it, December 2026). It waits, 15 s at a time and at most
 //!   [`STARTUP_POSTPONES`] times, while the user typed or moved the mouse in
 //!   the last [`STARTUP_QUIET_SECS`] s. The delay is the pref
-//!   `oxidefox.memory.startup_secs` (at least 5),
+//!   `oxidefox.memory.startup_secs` (at least 5); a second one, the same
+//!   way, [`LATE_STARTUP_SECS`] after the start (`startup-late`: on a new
+//!   profile the lists uBlock did not ship with arrive in between and
+//!   memory grew back 45 s after the first pass in the lab),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
 //! - one pass when OxideFox has been in the background for
 //!   [`BACKGROUND_SECS`] (every window minimised or another program in
@@ -33,7 +36,7 @@
 //!
 //! It counts its passes in the default-branch pref `oxidefox.memory.trims`
 //! (never saved), names the last one in `oxidefox.memory.last_trim`
-//! (`startup`, `idle` or `background`) and sets `oxidefox.autoconfig` so
+//! (`startup`, `startup-late`, `idle` or `background`) and sets `oxidefox.autoconfig` so
 //! tests can see it ran.
 //!
 //! **Separate search bar** (`search_bar`). Firefox dropped the pref that
@@ -84,6 +87,10 @@ pub const STARTUP_SECS: u32 = 30;
 pub const STARTUP_QUIET_SECS: u32 = 3;
 /// How many times the start-up pass may wait for a quiet moment.
 pub const STARTUP_POSTPONES: u32 = 4;
+/// A second start-up pass, seconds after the start: on a new profile,
+/// uBlock Origin downloads and compiles the lists it did not ship with
+/// after the first one.
+pub const LATE_STARTUP_SECS: u32 = 120;
 /// A pass after this many idle seconds.
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
@@ -421,9 +428,10 @@ try {{
       const {{ Downloads }} = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
       Downloads.getList(Downloads.ALL).then((list) => list.addView(keep.downloadsView));
     }});
-    const trim = (reason) => {{
+    // ignoreGap: the second start-up pass follows the first closer than the gap.
+    const trim = (reason, ignoreGap = false) => {{
       const now = Date.now();
-      if (now - last < {MIN_GAP_SECS} * 1000) return false;
+      if (!ignoreGap && now - last < {MIN_GAP_SECS} * 1000) return false;
       if (playing()) {{
         defaults.setIntPref("oxidefox.memory.skipped_playing", defaults.getIntPref("oxidefox.memory.skipped_playing", 0) + 1);
         return false;
@@ -448,6 +456,9 @@ try {{
       keep.startupArmed = true;
       const secs = Math.max(5, user.getIntPref("oxidefox.memory.startup_secs", {STARTUP_SECS}));
       let postponed = 0;
+      // Two passes: at secs, then at {LATE_STARTUP_SECS} s (a new profile's
+      // lists are downloaded and compiled in between).
+      let stage = 0;
       const due = {{
         notify() {{
           // Not in the middle of typing or scrolling: wait for a quiet moment.
@@ -460,7 +471,10 @@ try {{
             timer.initWithCallback(due, 15000, Ci.nsITimer.TYPE_ONE_SHOT);
             return;
           }}
-          trim("startup");
+          trim(stage === 0 ? "startup" : "startup-late", stage === 1);
+          stage += 1;
+          postponed = 0;
+          if (stage === 1) timer.initWithCallback(due, Math.max(5000, Math.max(secs, {LATE_STARTUP_SECS}) * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
         }},
       }};
       timer.initWithCallback(due, Math.max(0, secs * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
@@ -920,6 +934,8 @@ mod tests {
         )));
         assert!(cfg.contains(&format!("quietMs < {STARTUP_QUIET_SECS} * 1000")));
         assert!(cfg.contains(&format!("postponed < {STARTUP_POSTPONES}")));
+        assert!(cfg.contains(&format!("Math.max(secs, {LATE_STARTUP_SECS}) * 1000")));
+        assert!(cfg.contains("trim(stage === 0 ? \"startup\" : \"startup-late\", stage === 1)"));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));
         assert!(cfg.contains(&format!(

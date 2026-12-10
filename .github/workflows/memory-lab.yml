@@ -53,20 +53,33 @@ jobs:
           # settled. Round 7, twenty sites, settled: warm saver 0.78 x
           # (1,753 vs 2,246 MB), warm extreme 0.71 x; fresh saver 1.39 x,
           # fresh extreme 1.14 x; no spare privileged process (6 sites)
-          # within the noise. Now the reference set, kept for any change
-          # to the memory settings:
+          # within the noise.
+          # Those warm figures were wrong: Brave's kept profile reopened the
+          # previous run's tabs (14 tabs on its second launch). With that
+          # fixed (reference set, same commit): used profile, six sites,
+          # saver 1.14 x then 1.26 x settled (864 / 756, 855 / 679 MB);
+          # twenty sites 1.28 x then 1.26 x; new profile 1.29 / 1.36 and
+          # 1.45 / 1.42. Round 8: the language detector's worker (17 MB in
+          # the main process, kept all session) released by every memory
+          # pass; on a used profile, three more levers.
           - name: saver, 6 sites, new profile
             args: ""
           - name: saver, 6 sites, used profile
             warm: true
             args: ""
-          - name: saver, 20 sites, new profile
-            workload: mixed20
-            args: ""
           - name: saver, 20 sites, used profile
             workload: mixed20
             warm: true
             args: ""
+          - name: used profile, extensions in the main process
+            warm: true
+            args: "--pref extensions.webextensions.remote=false"
+          - name: used profile, uBlock's default lists
+            warm: true
+            args: "--blocker standard"
+          - name: used profile, extreme
+            warm: true
+            args: "--memory extreme"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

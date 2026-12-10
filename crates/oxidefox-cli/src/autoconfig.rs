@@ -441,6 +441,17 @@ try {{
         return false;
       }}
       last = now;
+      // The page-language detector (translations) keeps its worker for the
+      // whole session once a page was read: 17 MB in the main process,
+      // measured. Asked to let it go: it ends after 10 s without work and
+      // starts again with the next page to detect.
+      try {{
+        const detector = "moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs";
+        if (Components.utils.isESModuleLoaded(detector)) {{
+          const manager = ChromeUtils.importESModule(detector).workerManager;
+          if (manager?.worker && typeof manager.flushWorker === "function") manager.flushWorker();
+        }}
+      }} catch (error) {{}}
       memory.minimizeMemoryUsage(() => {{}});
       defaults.setIntPref("oxidefox.memory.trims", defaults.getIntPref("oxidefox.memory.trims", 0) + 1);
       defaults.setStringPref("oxidefox.memory.last_trim", reason);
@@ -953,6 +964,13 @@ mod tests {
         assert!(cfg.contains("\"browser-delayed-startup-finished\""));
         // Every pass still goes through the same gap check.
         assert_eq!(cfg.matches("memory.minimizeMemoryUsage(").count(), 1);
+        // The language detector's worker is released by each pass, only
+        // if the module is already loaded (never loaded for that).
+        assert!(cfg.contains("isESModuleLoaded(detector)"));
+        assert!(
+            cfg.find("manager.flushWorker()").unwrap()
+                < cfg.find("memory.minimizeMemoryUsage(").unwrap()
+        );
     }
 
     #[test]

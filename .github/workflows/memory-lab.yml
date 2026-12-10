@@ -62,24 +62,33 @@ jobs:
           # 1.45 / 1.42. Round 8: the language detector's worker (17 MB in
           # the main process, kept all session) released by every memory
           # pass; on a used profile, three more levers.
-          - name: saver, 6 sites, new profile
-            args: ""
-          - name: saver, 6 sites, used profile
+          # Round 8 (used profile, six sites, settled): shipped 856 / 660 MB
+          # (1.30 x); uBlock's default lists 825 (1.25 x); extreme 803
+          # (1.19 x); extensions in the main process 840 (1.28 x, and less
+          # safe: not shipped); the detector's worker left the report but
+          # the total did not move. uBlock Origin's own process: 130 MB.
+          # Round 9: uBlock Origin Lite instead (its filters run inside
+          # Gecko, declarativeNetRequest; no page kept running), and no
+          # blocker at all, to know what the blocker costs.
+          - name: used profile, no blocker
             warm: true
-            args: ""
-          - name: saver, 20 sites, used profile
+            args: "--adblock off"
+          - name: used profile, uBlock Origin Lite
+            warm: true
+            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
+            args: "--blocker-id uBOLiteRedux@raymondhill.net"
+          - name: new profile, uBlock Origin Lite
+            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
+            args: "--blocker-id uBOLiteRedux@raymondhill.net"
+          - name: used profile, 20 sites, uBlock Origin Lite
             workload: mixed20
             warm: true
-            args: ""
-          - name: used profile, extensions in the main process
+            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
+            args: "--blocker-id uBOLiteRedux@raymondhill.net"
+          - name: used profile, extreme, uBlock Origin Lite
             warm: true
-            args: "--pref extensions.webextensions.remote=false"
-          - name: used profile, uBlock's default lists
-            warm: true
-            args: "--blocker standard"
-          - name: used profile, extreme
-            warm: true
-            args: "--memory extreme"
+            admin: '{"policies":{"ExtensionSettings":{"uBlock0@raymondhill.net":{"installation_mode":"blocked"},"uBOLiteRedux@raymondhill.net":{"installation_mode":"normal_installed","install_url":"https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi","private_browsing":true}}}}'
+            args: "--memory extreme --blocker-id uBOLiteRedux@raymondhill.net"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -123,10 +132,15 @@ jobs:
 
       - name: Measure
         shell: bash
+        env:
+          # A lever may add an administrator's policies (another blocker).
+          ADMIN_POLICIES: ${{ matrix.admin || '' }}
         run: |
           stage=dist/OxideFox-ci-linux-x64
-          # The lever's arguments come first: the first --memory given wins.
-          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
+          # The lever's arguments come first: the first --memory (or
+          # --adblock) given wins.
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
           brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
           # Interleaved, so a slow minute on the runner hits both. With
           # "warm", each profile is opened once first (labelled warm-up, not

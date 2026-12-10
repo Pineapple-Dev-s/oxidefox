@@ -40,6 +40,10 @@
  * `--profile-dir <dir>` keeps the profile in `<dir>` and leaves it there,
  * so a second run measures a warm start (uBlock's lists already compiled,
  * caches filled); `--run-label <text>` tags its lines ("2nd launch").
+ * `--settle <s>` measures the same tabs again `<s>` seconds later, untouched;
+ * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
+ * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
+ * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
  * `--compare <binary> [--compare-name Chrome]` measures another browser on
  * the same workload, headless, the same way, for a like-for-like comparison
  * (Linux): Chromium-based ones (Chrome, Edge, Brave) through their DevTools
@@ -87,6 +91,11 @@ const E2E_HTTP_HOST = "oxidefox-e2e.test";
 const memoryLevel = opt("memory", null);
 const benchAdblock = opt("adblock", "off") === "on";
 const benchBlocker = opt("blocker", null);
+// --blocker-id <add-on id>: the blocker the run waits for, when an
+// administrator's policy (admin-policies.json) installs another one than
+// uBlock Origin (uBlock Origin Lite, to measure it). Its background page is
+// not awaited: an event page sleeps when it has nothing to do.
+const blockerId = opt("blocker-id", "uBlock0@raymondhill.net");
 // --pref name=value (repeatable): an extra Gecko pref for this run, to
 // measure one change at a time (true/false and integers are typed).
 const extraPrefs = Object.fromEntries(
@@ -2024,21 +2033,21 @@ try {
           // uBlock Origin is installed from addons.mozilla.org by policy.
           let ready = false;
           for (let i = 0; i < 40 && !ready; i += 1) {
-            ready = await chromeScript(`return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => Boolean(a?.isActive));`).catch(() => false);
+            ready = await chromeScript(`return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID(${JSON.stringify(blockerId)}).then((a) => Boolean(a?.isActive));`).catch(() => false);
             if (!ready) await new Promise((r) => setTimeout(r, 1500));
           }
-          console.log(`browser-e2e: uBlock Origin ${ready ? "active" : "not installed (offline?)"}`);
+          console.log(`browser-e2e: ${blockerId === "uBlock0@raymondhill.net" ? "uBlock Origin" : blockerId} ${ready ? "active" : "not installed (offline?)"}`);
           // Enabled is not enough: its background page must run (Gecko
           // starts it only once the session is restored, at a later start).
           const benchLabel = `${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""}`;
           let background = "none";
           const waitedFrom = Date.now();
-          for (let i = 0; i < 30 && ready && background !== "running"; i += 1) {
+          for (let i = 0; i < 30 && ready && blockerId === "uBlock0@raymondhill.net" && background !== "running"; i += 1) {
             background = await chromeScript('return WebExtensionPolicy.getByID("uBlock0@raymondhill.net")?.extension?.backgroundState ?? "none";').catch(() => "unknown");
             if (background !== "running") await new Promise((r) => setTimeout(r, 1000));
           }
-          if (ready) console.log(`browser-e2e: memory-bench ${benchLabel} uBlock background ${background} after ${((Date.now() - waitedFrom) / 1000).toFixed(0)} s`);
-          if (ready && background !== "running") {
+          if (ready && blockerId === "uBlock0@raymondhill.net") console.log(`browser-e2e: memory-bench ${benchLabel} uBlock background ${background} after ${((Date.now() - waitedFrom) / 1000).toFixed(0)} s`);
+          if (ready && blockerId === "uBlock0@raymondhill.net" && background !== "running") {
             // Why: the start-up promises Gecko waits on before starting a
             // persistent background page at a later start.
             const why = await chromeScript(UBLOCK_BACKGROUND_DIAGNOSIS).catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));

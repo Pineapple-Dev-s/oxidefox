@@ -50,23 +50,23 @@ jobs:
           # start-up pass at 120 s, figures again 150 s later: fresh saver
           # 1.21 x then 1.31 x, extreme 1.26 then 1.28, uBlock's default
           # lists 1.16 then 1.26; warm saver 1.03 x and extreme 0.98 x once
-          # settled. Round 7: the twenty-site workload.
-          - name: shipped (saver), 20 sites
+          # settled. Round 7, twenty sites, settled: warm saver 0.78 x
+          # (1,753 vs 2,246 MB), warm extreme 0.71 x; fresh saver 1.39 x,
+          # fresh extreme 1.14 x; no spare privileged process (6 sites)
+          # within the noise. Now the reference set, kept for any change
+          # to the memory settings:
+          - name: saver, 6 sites, new profile
+            args: ""
+          - name: saver, 6 sites, used profile
+            warm: true
+            args: ""
+          - name: saver, 20 sites, new profile
             workload: mixed20
             args: ""
-          - name: extreme, 20 sites
-            workload: mixed20
-            args: "--memory extreme"
-          - name: warm profiles, 20 sites
+          - name: saver, 20 sites, used profile
             workload: mixed20
             warm: true
             args: ""
-          - name: warm profiles, extreme, 20 sites
-            workload: mixed20
-            warm: true
-            args: "--memory extreme"
-          - name: no spare privileged process, 6 sites
-            args: "--pref dom.ipc.keepProcessesAlive.privilegedabout=0"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

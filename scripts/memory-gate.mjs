@@ -6,8 +6,9 @@
  * fails when a measured configuration goes over its budget.
  *
  * The budgets sit about 30 % above the figures CI measured in December
- * 2026 (six real sites: saver with uBlock Origin 1 250 MB, extreme 1 234 MB,
- * saver without a blocker 1 418 MB; twenty sites: 2 357 MB):
+ * 2026 after the memory lab (six real sites: saver with uBlock Origin
+ * 1 006 MB, extreme 961 MB, saver without a blocker 1 066 MB; twenty sites:
+ * 2 210 MB, CI of commit cc03ef3):
  * real sites change from day to day, so only a real regression (a leak, a
  * pref that stopped applying) should cross them. A configuration that was
  * not measured (a site down, the bench skipped) is reported, not failed.
@@ -20,10 +21,10 @@ import { fileURLToPath } from "node:url";
 
 /** Budgets in MB of PSS, by bench label. */
 export const MEMORY_BUDGET = Object.freeze({
-  "saver+ublock 6 sites": 1650,
-  "extreme+ublock 6 sites": 1600,
-  "saver 6 sites": 1850,
-  "saver+ublock 20 sites": 3050,
+  "saver+ublock 6 sites": 1300,
+  "extreme+ublock 6 sites": 1250,
+  "saver 6 sites": 1390,
+  "saver+ublock 20 sites": 2870,
 });
 
 /**

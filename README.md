@@ -196,14 +196,42 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 
 ## Measured, not promised
 
-Numbers from CI on a GitHub Linux runner (proportional memory, PSS, of every
-browser process; 6 real sites, then minimised, then idle tabs slept), so you
-can judge for yourself:
+**Against Brave, on the same runner, same sites, same 1366 × 768 window**
+(the [memory lab](.github/workflows/memory-lab.yml): three runs each,
+interleaved, medians; PSS of every process; "settled" is the same tabs
+150 s later, untouched; December 2026):
+
+| Profile | Sites | *saver* + uBlock vs Brave | *extreme* + uBlock vs Brave |
+|---|---|---|---|
+| Used before (second launch) | 6 | 894 vs 864 MB (**1.03 ×**) | 841 vs 857 MB (**0.98 ×**) |
+| Used before (second launch) | 20 | 1,753 vs 2,246 MB (**0.78 ×**) | 1,578 vs 2,207 MB (**0.71 ×**) |
+| Brand new (first launch) | 6 | 966 vs 738 MB (1.31 ×) | 905 vs 705 MB (1.28 ×) |
+| Brand new (first launch) | 20 | 1,852 vs 1,331 MB (1.39 ×) | 1,611 vs 1,411 MB (1.14 ×) |
+
+All "settled" figures; right after loading twenty sites on a used profile,
+*saver* measured 1,963 MB against Brave's 1,990 (0.99 ×).
+
+On a profile already used once, OxideFox is now as light as Brave with six
+tabs and lighter with twenty. On a brand-new profile it is still heavier for
+the first minutes: uBlock Origin compiles all of its lists then (Brave, for
+its part, is heavier on a used profile than on a new one: 738 → 864 MB,
+1,331 → 2,246 MB). What got
+there, each lever measured on its own against Brave: a tighter JavaScript
+heap in *saver* (8 MB nursery, balanced limits: about −100 MB) and memory
+passes 30 s and 120 s after the start (new profile, six sites: 1,178 →
+1,014 MB right after loading; 1,294 → 966 MB three minutes after the start).
+Smaller caches, fewer processes per site, fewer GC threads, no optimising
+JIT, smaller WebRender tiles and even site isolation off gave nothing
+measurable, so they were not shipped.
+
+The main CI bench (proportional memory, PSS, of every
+browser process; 6 real sites, then minimised, then idle tabs slept), before
+that work, so you can judge for yourself:
 
 | Configuration | Idle | 6 sites | After the trim | Idle tabs slept |
 |---|---|---|---|---|
 | OxideFox, *saver* + uBlock, first launch | 1,012 MB | 1,277 MB | 969 MB | 739 MB |
-| OxideFox, *saver* + uBlock, second launch | **486 MB** | **943 MB** | 793 MB | 580 MB |
+| OxideFox, *saver* + uBlock, second launch (uBlock's background page did not run in this one, a bench bug since fixed) | 486 MB | 943 MB | 793 MB | 580 MB |
 | Chrome 158, same sites | — | 1,146 MB | — | — |
 | Firefox 162 (stock profile), same sites, driven the same way | — | 1,413 MB | — | — |
 | Edge 158 · Brave (Chromium 159), same sites | — | 1,207 MB · 771 MB | — | — |

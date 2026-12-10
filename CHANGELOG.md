@@ -5,6 +5,36 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **As light as Brave on a used profile** (the "à fond" memory round). A
+  new CI workflow, the *memory lab*, measures one memory lever per job
+  against Brave on the same runner (three interleaved runs each, same six
+  or twenty sites, same 1366 × 768 window, figures again 150 s later), with
+  Gecko's own memory reporters (`--memory-report`) to see where the
+  megabytes go. Settled, on a profile used once: *saver* 894 MB vs Brave
+  864 MB on 6 sites (1.03 ×), 1,753 vs 2,246 MB on 20 (0.78 ×); *extreme*
+  0.98 × and 0.71 ×. A brand-new profile is still heavier for its first
+  minutes (1.31 × on 6 sites, 1.39 × on 20; *extreme* 1.28 × and 1.14 ×):
+  uBlock Origin compiles every list then.
+  - *saver*: JavaScript nursery capped at 8 MB (64 MB), balanced heap
+    limits (growth factor 20), no spare 1 MB chunk, low-frequency growth
+    1.1 × (about −100 MB, measured twice).
+  - The first memory pass comes 30 s after the start (120 s before), a
+    second one at 120 s; both wait while you type or move the mouse
+    (`oxidefox.memory.startup_secs`). New profile, six sites: 1,178 →
+    1,014 MB after loading, 1,294 → 966 MB three minutes in.
+  - Measured and **not** shipped, as they gave nothing: smaller caches, one
+    content process per site, fewer GC threads, a 2 MB nursery, no
+    optimising JIT, one WebRender thread, smaller WebRender tiles or
+    surfaces, site isolation off.
+  - The bench drew Brave and Chrome in an 800 × 600 window (Chromium's
+    headless default) and OxideFox in 1366 × 768: every browser now gets
+    1366 × 768. It also rewrote uBlock's extension UUID at every start,
+    so on a second launch uBlock's background page never ran (the earlier
+    "second launch" figures had no ad blocker): fixed, and the bench now
+    checks that the page runs and says why when it does not.
+  - Brave is also measured on a first and a second launch in the main CI
+    bench; the memory budgets are lowered to about 30 % above the new
+    figures (6 sites 1,300 MB, 20 sites 2,870 MB).
 - **`oxidefox version` shows uBlock Origin's version** (it updates itself,
   apart from the engine), also in `--json`.
 - **`oxidefox logs --follow`**: the end of the launch log, then what is

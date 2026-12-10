@@ -38,9 +38,9 @@ browser-e2e: memory-bench Chrome 6 sites (6 tabs) {"processes":14,"pssMb":9999,"
 test("over budget fails, not measured is only reported", () => {
   const rows = memoryVerdict(parseBench(LOG));
   assert.deepEqual(rows.map((r) => [r.label, r.state]), [["saver+ublock 6 sites", "ok"], ["extreme+ublock 6 sites", "over"], ["saver 6 sites", "missing"], ["saver+ublock 20 sites", "ok"]]);
-  // About 30 % above what CI measured (Dec. 2026), so day-to-day site
-  // changes do not trip it.
-  const measured = { "saver+ublock 6 sites": 1250, "extreme+ublock 6 sites": 1234, "saver 6 sites": 1418, "saver+ublock 20 sites": 2357 };
+  // About 30 % above what CI measured (Dec. 2026, after the memory lab),
+  // so day-to-day site changes do not trip it.
+  const measured = { "saver+ublock 6 sites": 1006, "extreme+ublock 6 sites": 961, "saver 6 sites": 1066, "saver+ublock 20 sites": 2210 };
   for (const [label, mb] of Object.entries(MEMORY_BUDGET)) {
     const margin = mb / measured[label];
     assert.ok(margin >= 1.25 && margin <= 1.35, `${label}: ${margin.toFixed(2)}`);

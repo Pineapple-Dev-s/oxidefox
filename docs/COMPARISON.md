@@ -39,10 +39,16 @@ browsers) are:
 | Twenty mixed sites | about 2360 MB | about 1650 MB |
 
 Chrome measured here used less memory, especially with twenty tabs; Gecko
-keeps more per site in this workload. `extreme` (Ultra-light) brings the
-six-site figure to about 1230 MB, and `awake_tabs` or tab sleep go much
-lower by unloading background tabs, which is off by default. A Brave run
-counted too few processes to be compared, so it is not shown.
+keeps more per site in this workload. `awake_tabs` or tab sleep go much
+lower by unloading background tabs, which is off by default.
+
+Since then (December 2026, the CI *memory lab*: Brave on the same runner,
+same sites, same 1366 × 768 window, three runs each, figures 150 s after
+loading): on a profile used once, `saver` is at 1.03 × Brave's memory with
+six sites and 0.78 × with twenty (`extreme`: 0.98 × and 0.71 ×); on a
+brand-new profile, during its first minutes, 1.31 × and 1.39 × (`extreme`
+1.28 × and 1.14 ×). The figures and what changed are in the README
+(*Measured, not promised*).
 
 ## Choosing
 

@@ -667,6 +667,11 @@ jobs:
           if command -v brave-browser > /dev/null; then
             node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave 2>&1 | tee -a bench.log || true
             node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --workload mixed20 2>&1 | tee -a bench.log || true
+            # Brave's first and second launch on one profile too, like
+            # OxideFox above: its blocking lists arrive after the first start.
+            bprof=$(mktemp -d)
+            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "1st launch" 2>&1 | tee -a bench.log || true
+            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "2nd launch" 2>&1 | tee -a bench.log || true
           fi
           # Notices are cut at ~4 kB: ten lines per notice.
           grep -E "memory-bench|failed" bench.log | cut -c1-330 | split -l 10 - bench-part-

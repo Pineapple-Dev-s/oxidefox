@@ -1394,9 +1394,31 @@ fn run_engine_once(
         log("hud: loaded from the profile");
     }
 
+    // Windows: background tabs give their working set back (saver, extreme).
+    #[cfg(windows)]
+    let trimmer = (config.memory != "standard").then(|| {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stats =
+            std::sync::Arc::new(std::sync::Mutex::new(crate::working_set::Stats::default()));
+        let thread = crate::working_set::watch(child.id(), stop.clone(), stats.clone());
+        (stop, stats, thread)
+    });
     let status = child
         .wait()
         .map_err(|err| format!("waiting for the browser: {err}"))?;
+    #[cfg(windows)]
+    let _ = trimmer.map(|(stop, stats, thread)| {
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = thread {
+            let _ = thread.join();
+        }
+        if let Ok(s) = stats.lock() {
+            log(&format!(
+                "memory: background tabs gave their working set back {} time(s) ({} refused)",
+                s.trims, s.failures
+            ));
+        }
+    });
     let code = exit_code(&status);
     if let Some((file, marker)) = &bookmarks {
         crate::bookmark_sync::remember(file, marker);

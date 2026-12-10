@@ -13,6 +13,7 @@ on:
       - crates/oxidefox-cli/src/autoconfig.rs
       - scripts/browser-e2e.mjs
       - scripts/memory-lab.mjs
+      - crates/oxidefox-cli/src/working_set.rs
   workflow_dispatch:
 
 concurrency:
@@ -80,20 +81,19 @@ jobs:
           # dirty pages freed 894 MB, background heap-minimize 893, no
           # larger foreground page cache 856, both 892 (shipped 896); twenty
           # sites with both 1.28 x.
-          # Round 11: browsing (two links followed in each of six tabs, so
-          # the back-forward cache counts) and the idle CPU once settled.
-          - name: browsing, used profile
+          # Round 11 (used profile, settled): browsing (two links followed
+          # in each of six tabs) 923 vs Brave 1,184 MB, 0.78 x: Brave keeps
+          # the pages left behind; Gecko's back-forward cache limited to 2
+          # pages or none changed nothing (964, 958). Idle CPU once settled
+          # about 1 % of one core for both. Windows (private working set):
+          # 1.65 to 1.97 x, and Brave halves untouched (430 -> 223 MB) as
+          # Chromium empties background renderers' working sets.
+          # Round 12: the launcher now does that on Windows for the content
+          # processes Gecko keeps at idle priority; Linux browsing, new
+          # profile.
+          - name: browsing, new profile
             workload: browse
-            warm: true
             args: ""
-          - name: browsing, used profile, back-forward cache 2 pages
-            workload: browse
-            warm: true
-            args: "--pref browser.sessionhistory.max_total_viewers=2"
-          - name: browsing, used profile, no back-forward cache
-            workload: browse
-            warm: true
-            args: "--pref browser.sessionhistory.max_total_viewers=0"
           - name: saver, 6 sites, used profile
             warm: true
             args: ""
@@ -192,9 +192,10 @@ jobs:
             workload: mixed20
             warm: true
             args: ""
-          - name: extreme, 6 sites, used profile
+          - name: browsing, used profile
+            workload: browse
             warm: true
-            args: "--memory extreme"
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -242,7 +243,7 @@ jobs:
         shell: bash
         run: |
           stage=dist/OxideFox-ci-windows-x64
-          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock|working set" || true; }
           brave() { node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
           for n in 1 2 3; do
             oxp=(); brp=()

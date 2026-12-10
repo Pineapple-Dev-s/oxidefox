@@ -1811,18 +1811,19 @@ async function idleCpu(measure, seconds = 20) {
 /**
  * The memory of a process and everything it started, on Windows: the
  * *private working set* of each (what Task Manager shows as "Memory"), plus
- * the working set (shared pages counted in every process, as RSS). There is
+ * the working set (shared pages counted in every process, as RSS) and the
+ * commit (private bytes: what a trimmed working set still holds). There is
  * no PSS on Windows; the private working set is the honest equivalent for
  * comparing browsers. One query to Windows' performance counters gives the
  * parent of every process and its memory, so the tree is followed even
  * through a parent that has exited (the launcher, a broker).
  * @param {number} rootPid
- * @returns {{ processes: number, privateMb: number, workingSetMb: number } | null}
+ * @returns {{ processes: number, privateMb: number, workingSetMb: number, commitMb: number } | null}
  */
 function windowsTreeMemory(rootPid) {
   let rows;
   try {
-    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Select-Object IDProcess,CreatingProcessID,WorkingSetPrivate,WorkingSet | ConvertTo-Json -Compress"], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Select-Object IDProcess,CreatingProcessID,WorkingSetPrivate,WorkingSet,PrivateBytes | ConvertTo-Json -Compress"], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
     rows = JSON.parse(out);
   } catch {
     return null;
@@ -1951,6 +1952,10 @@ if (compareBinary) {
   let code = 1;
   if (ready) {
     console.log(`browser-e2e: memory-bench ${name} is ${ready.Browser}`);
+    // Its memory with nothing open yet, as OxideFox's "idle" (3 s after the
+    // start, one blank tab).
+    await new Promise((r) => setTimeout(r, 3000));
+    console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} start-up: idle ${JSON.stringify(treeMemory(other.pid, true))}`);
     for (const url of workload) {
       const target = await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
       const next = followUps(url);

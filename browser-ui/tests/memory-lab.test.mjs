@@ -54,7 +54,9 @@ test("Windows: a process tree's private working set, through an exited parent", 
     { IDProcess: 12, CreatingProcessID: 11, WorkingSetPrivate: 0, WorkingSet: 0 },
     { IDProcess: 20, CreatingProcessID: 4, WorkingSetPrivate: 700 * MB, WorkingSet: 700 * MB },
   ];
-  assert.deepEqual(windowsTreeFromRows(rows, 10), { processes: 4, privateMb: 255, workingSetMb: 389 });
+  assert.deepEqual(windowsTreeFromRows(rows, 10), { processes: 4, privateMb: 255, workingSetMb: 389, commitMb: 0 });
+  rows[2].PrivateBytes = 400 * MB;
+  assert.equal(windowsTreeFromRows(rows, 10).commitMb, 400);
   // The lab reads the private working set where there is no PSS.
   const { parseLab } = await import("../../scripts/memory-lab.mjs");
   const lab = parseLab('browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":12,"privateMb":700,"workingSetMb":1500}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":20,"privateMb":650,"workingSetMb":2000}');
@@ -72,4 +74,34 @@ test("idle CPU once settled, per browser", () => {
   const lab = parseLab(log);
   assert.deepEqual([lab.cpuOxidefox, lab.cpuBrave], [[4.5, 5.5], [2.25]]);
   assert.ok(summarize(log, "x").some((l) => l === "idle CPU once settled: OxideFox 5%, Brave 2.3% of one core"));
+});
+
+test("Brave's idle memory is told apart from OxideFox's", () => {
+  const log = [
+    'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":630,"rssMb":900}',
+    'browser-e2e: memory-bench Brave [run 1] start-up: idle {"processes":9,"pssMb":310,"rssMb":900}',
+    'browser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":24,"pssMb":700,"rssMb":2500}',
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.idle, lab.idleBrave], [[630], [310]]);
+  assert.match(summarize(log, "x")[1], /; idle 310 MB\)/);
+});
+
+test("the Windows commit once settled is reported apart", () => {
+  const log = [
+    'browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 150 s later {"processes":12,"privateMb":300,"workingSetMb":900,"commitMb":800}',
+    'browser-e2e: memory-bench Brave [run 1] 6 sites, settled 150 s later {"processes":20,"privateMb":200,"workingSetMb":900,"commitMb":700}',
+  ].join("\n");
+  assert.ok(summarize(log, "x").includes("commit once settled (Windows): OxideFox 800 MB, Brave 700 MB"));
+});
+
+test("the launcher's Windows working-set trims are counted", () => {
+  const log = [
+    "oxidefox: memory: 3 background tab process(es) gave their working set back (3 in all, 0 refused)",
+    "oxidefox: memory: 2 background tab process(es) gave their working set back (5 in all, 1 refused)",
+    "oxidefox: memory: 1 background tab process(es) gave their working set back (1 in all, 0 refused)",
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.workingSetTrims, lab.workingSetRefused], [5, 1]);
+  assert.ok(summarize(log, "x").includes("Windows: up to 5 background working sets emptied in a run (1 refused)"));
 });

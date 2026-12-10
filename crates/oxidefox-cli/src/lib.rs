@@ -58,3 +58,4 @@ pub mod term;
 pub mod tor;
 pub mod update;
 pub mod users;
+pub mod working_set;

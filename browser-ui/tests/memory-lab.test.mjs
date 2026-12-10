@@ -32,6 +32,7 @@ test("the summary gives the medians and the ratio", () => {
   const [ox, brave] = summarize(LOG, "lever");
   assert.match(ox, /^lever: OxideFox 1279 MB/);
   assert.match(brave, /OxideFox\/Brave 1\.63$/);
+  assert.match(brave, /tabs 6, 6\)/);
   assert.match(summarize("", "none")[1], /n\/a$/);
   assert.equal(summarize(LOG, "lever").length, 2);
   const stopped = summarize(`${LOG}\nbrowser-e2e: memory-bench saver [run 2] uBlock background stopped after 30 s\nbrowser-e2e: memory-bench saver [warm-up 1] uBlock background stopped after 30 s`, "lever");

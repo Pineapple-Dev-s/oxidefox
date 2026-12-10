@@ -29,11 +29,13 @@ export function median(values) {
  * blockerStopped counts the measured runs whose uBlock background page was
  * not running (their figure is not comparable: nothing was blocked).
  * diagnosis is the last measured run's explanation, when one was printed;
- * settledOxidefox and settledBrave are the --settle figures.
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[] }}
+ * settledOxidefox and settledBrave are the --settle figures; braveTabs the
+ * tabs Brave had open in each measured run (more than the sites plus one:
+ * a previous session came back).
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[] }}
  */
 export function parseLab(text) {
-  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [] };
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [] };
   for (const line of text.split(/\r?\n/)) {
     if (/uBlock background diagnosis/.test(line)) {
       if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
@@ -52,11 +54,14 @@ export function parseLab(text) {
       if (usage?.pssMb) (settled[1] === "Brave" ? out.settledBrave : out.settledOxidefox).push(usage.pssMb);
       continue;
     }
-    const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\(\d+ tabs\) )?(\{.*\})\s*$/.exec(line);
+    const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\((\d+) tabs\) )?(\{.*\})\s*$/.exec(line);
     if (loaded) {
-      const usage = JSON.parse(loaded[2]);
+      const usage = JSON.parse(loaded[3]);
       if (!usage?.pssMb) continue;
-      if (loaded[1] === "Brave") out.brave.push(usage.pssMb);
+      if (loaded[1] === "Brave") {
+        out.brave.push(usage.pssMb);
+        if (loaded[2]) out.braveTabs.push(Number(loaded[2]));
+      }
       else {
         out.oxidefox.push(usage.pssMb);
         out.processes.push(usage.processes);
@@ -85,7 +90,7 @@ export function summarize(text, name) {
   const ratio = ox && brave ? (ox / brave).toFixed(2) : "n/a";
   return [
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
-    `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}); OxideFox/Brave ${ratio}`,
+    `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}); OxideFox/Brave ${ratio}`,
     ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB, Brave ${median(lab.settledBrave) ?? "n/a"} MB; OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}`] : []),
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
     ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),

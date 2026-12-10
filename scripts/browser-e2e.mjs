@@ -1812,6 +1812,9 @@ if (compareBinary) {
   // --profile-dir keeps the profile between runs (a warm second launch).
   const keptDir = opt("profile-dir", null);
   if (keptDir) mkdirSync(keptDir, { recursive: true });
+  // A kept profile keeps its caches and lists, never the previous run's
+  // tabs: restored, they would be measured on top of the workload.
+  if (keptDir) for (const name of ["Default/Sessions", "Default/Current Session", "Default/Current Tabs", "Default/Last Session", "Default/Last Tabs"]) rmSync(join(keptDir, name), { recursive: true, force: true });
   const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
   const compareLabel = opt("run-label", "");
   // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
@@ -1871,6 +1874,9 @@ if (gui) mkdirSync(dataRoot, { recursive: true });
 const fixedProfile = gui ? null : opt("profile-dir", null);
 const runLabel = opt("run-label", "");
 if (fixedProfile) mkdirSync(fixedProfile, { recursive: true });
+// The same for OxideFox's kept profile: no tab from the previous run comes
+// back (the workload alone is measured, as for the other browsers).
+if (fixedProfile) for (const name of ["sessionstore.jsonlz4", "sessionstore-backups"]) rmSync(join(fixedProfile, name), { recursive: true, force: true });
 const profile = gui ? join(dataRoot, "profile") : (fixedProfile ?? mkdtempSync(join(tmpdir(), "oxidefox-e2e-")));
 const configFile = gui ? join(dataRoot, "config.json") : join(profile + "-config.json");
 // A config exercising the personalisation path; Marionette's "recommended

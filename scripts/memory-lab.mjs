@@ -24,13 +24,15 @@ export function median(values) {
 
 /**
  * The six-site figures of a lab log: OxideFox's (start-up idle, loaded) and
- * Brave's, in MB of PSS.
+ * Brave's, in MB of PSS (runs labelled "warm-up" left out).
  * @param {string} text
  * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[] }}
  */
 export function parseLab(text) {
   const out = { oxidefox: [], idle: [], brave: [], processes: [] };
   for (const line of text.split(/\r?\n/)) {
+    // A run labelled "warm-up" only prepares a profile: not counted.
+    if (/memory-bench [^[]*\[[^\]]*warm-up[^\]]*\]/.test(line)) continue;
     const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\(\d+ tabs\) )?(\{.*\})\s*$/.exec(line);
     if (loaded) {
       const usage = JSON.parse(loaded[2]);

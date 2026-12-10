@@ -305,14 +305,25 @@ const MEMORY_REPORT = `
           heapAllocated[pid] = [pk, amount];
           return;
         }
+        if (path.startsWith("gfx/webrender/textures/")) {
+          const k = pk + " webrender-textures/" + path.slice(23);
+          sums[k] = (sums[k] || 0) + amount;
+          return;
+        }
         if (!path.startsWith("explicit/")) return;
         if (kind === Ci.nsIMemoryReporter.KIND_HEAP) heapExplicit[pid] = (heapExplicit[pid] || 0) + amount;
         const parts = path.split("/");
         let key;
         if (parts[1] === "window-objects") {
           const top = /top\\(([^,)]*)/.exec(path)?.[1] ?? parts[2];
-          const site = top.replace(/^moz-extension:\\/\\/([^/]+).*/, (m, h) => "ext:" + (names[h] || h.slice(0, 8))).replace(/^(https?:\\/\\/[^/]+).*/, "$1");
+          // about:memory writes the slashes of a URL as backslashes.
+          const site = top.replace(/^moz-extension:[\\\\/]{2}([^\\\\/]+).*/, (m, h) => "ext:" + (names[h] || h.slice(0, 8))).replace(/^https?:[\\\\/]{2}([^\\\\/]+).*/, "$1");
           key = "window/" + site;
+        } else if (parts[1] === "js-non-window" && parts[2] === "zones") {
+          // zones/zone(0x…)/<what>: the address dropped.
+          key = "js-zones/" + (parts[4] || "other");
+        } else if ((parts[1] === "js-non-window" && parts[2] === "runtime") || (parts[1] === "gfx" && parts[2] === "webrender")) {
+          key = parts.slice(1, 5).join("/");
         } else {
           key = parts.slice(1, 3).join("/");
         }
@@ -1750,7 +1761,11 @@ if (compareBinary) {
   // the proportional memory of its process tree.
   const name = opt("compare-name", "chromium");
   const port = await freePort();
-  const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  // --profile-dir keeps the profile between runs (a warm second launch).
+  const keptDir = opt("profile-dir", null);
+  if (keptDir) mkdirSync(keptDir, { recursive: true });
+  const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  const compareLabel = opt("run-label", "");
   // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
   const other = spawn(compareBinary, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // The end of what it printed, shown if it does not start.
@@ -1768,7 +1783,7 @@ if (compareBinary) {
     await new Promise((r) => setTimeout(r, 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);
-    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
     code = 0;
   } else {
@@ -1780,7 +1795,7 @@ if (compareBinary) {
     /* already gone */
   }
   await new Promise((r) => setTimeout(r, 1500));
-  rmSync(dir, { recursive: true, force: true });
+  if (!keptDir) rmSync(dir, { recursive: true, force: true });
   process.exit(code);
 }
 

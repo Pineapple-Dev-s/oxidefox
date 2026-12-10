@@ -10,6 +10,8 @@ const LOG = [
   'browser-e2e: memory-bench extreme+ublock(standard lists) 6 sites {"processes":9,"pssMb":1200,"rssMb":2000}',
   'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":24,"pssMb":800,"rssMb":2500}',
   'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":0,"pssMb":0,"rssMb":0}',
+  'browser-e2e: memory-bench saver+ublock [warm-up 1] 6 sites {"processes":13,"pssMb":3000,"rssMb":2000}',
+  'browser-e2e: memory-bench Brave [warm-up 1] 6 sites (6 tabs) {"processes":24,"pssMb":3000,"rssMb":2500}',
 ].join("\n");
 
 test("median of odd, even and empty lists", () => {

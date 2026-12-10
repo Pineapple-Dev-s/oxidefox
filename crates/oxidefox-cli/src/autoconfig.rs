@@ -16,7 +16,7 @@
 //! rebuilt when needed:
 //!
 //! - one pass [`STARTUP_SECS`] after the start (uBlock's lists are compiled
-//!   by then),
+//!   by then; the pref `oxidefox.memory.startup_secs`, at least 5),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
 //! - one pass when OxideFox has been in the background for
 //!   [`BACKGROUND_SECS`] (every window minimised or another program in
@@ -330,6 +330,7 @@ try {{
   defaults.setIntPref("oxidefox.memory.skipped_playing", 0);
   defaults.setIntPref("oxidefox.memory.skipped_downloading", 0);
   defaults.setIntPref("oxidefox.memory.background_secs", {BACKGROUND_SECS});
+  defaults.setIntPref("oxidefox.memory.startup_secs", {STARTUP_SECS});
   defaults.setStringPref("oxidefox.memory.last_trim", "");
   defaults.setBoolPref("oxidefox.search_bar", false);
   defaults.setIntPref("oxidefox.clipboard.clear_secs", {CLIPBOARD_SECS});
@@ -428,7 +429,16 @@ try {{
       return true;
     }};
     const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
-    timer.initWithCallback({{ notify: () => trim("startup") }}, {STARTUP_SECS} * 1000, Ci.nsITimer.TYPE_ONE_SHOT);
+    // User prefs are read after this script: the delay is read with the
+    // first window (oxidefox.memory.startup_secs, at least 5 s), counted
+    // from the start.
+    const startedAt = Date.now();
+    onWindow.push(() => {{
+      if (keep.startupArmed) return;
+      keep.startupArmed = true;
+      const secs = Math.max(5, user.getIntPref("oxidefox.memory.startup_secs", {STARTUP_SECS}));
+      timer.initWithCallback({{ notify: () => trim("startup") }}, Math.max(0, secs * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
+    }});
     const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim("idle") }};
     Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).addIdleObserver(idleObserver, {IDLE_SECS});
     // In the background: no OxideFox window active (all minimised, or
@@ -879,7 +889,9 @@ mod tests {
                 "{open}{close}"
             );
         }
-        assert!(cfg.contains(&format!("{STARTUP_SECS} * 1000")));
+        assert!(cfg.contains(&format!(
+            "\"oxidefox.memory.startup_secs\", {STARTUP_SECS})"
+        )));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));
         assert!(cfg.contains(&format!(

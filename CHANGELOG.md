@@ -14,7 +14,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   visit (16 cookies): none carries either, on Linux and Windows.
 - **Edge and Brave measured whole**: their sandboxed renderers were
   unreadable to the benchmark (not dumpable); it now reads them with
-  `sudo -n` on CI.
+  `sudo -n` on CI. CI 48434517734: Edge 158 1,207 MB on 6 sites and
+  1,759 MB on 20; Brave 771 and 1,574 MB (the earlier 289 / 316 MB missed
+  its renderers).
 - **Exit statuses documented and tested**: 0 done, 1 failed, 2 usage error;
   every command answers an unknown option with 2 (`capabilities` ignored
   it).

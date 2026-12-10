@@ -206,12 +206,14 @@ can judge for yourself:
 | OxideFox, *saver* + uBlock, second launch | **486 MB** | **943 MB** | 793 MB | 580 MB |
 | Chrome 158, same sites | — | 1,146 MB | — | — |
 | Firefox 162 (stock profile), same sites, driven the same way | — | 1,413 MB | — | — |
+| Edge 158 · Brave (Chromium 159), same sites | — | 1,207 MB · 771 MB | — | — |
 
 With 20 sites, Chrome used **1,662 MB** and OxideFox *saver* + uBlock
 **2,405 MB** (2,047 MB after its automatic trim): Chrome is lighter there,
 and we say so. Stock Firefox 162 on those 20 sites, opened the same way
 (tab by tab over Marionette): **2,853 MB** in 62 processes, against
-OxideFox's **2,398 MB** in 28 in the same run. uBlock blocked or neutralised 5 of 5 test ad servers. The
+OxideFox's **2,398 MB** in 28 in the same run; Edge 1,759 MB, Brave
+1,574 MB (CI 48434517734). uBlock blocked or neutralised 5 of 5 test ad servers. The
 complete, dated measurements are in the [CHANGELOG](CHANGELOG.md) and the
 CI logs.
 

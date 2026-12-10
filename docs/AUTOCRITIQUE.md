@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.11.0
 
-**Revue après la 0.11 : 500 points, dont 153 faits** (cochés) et **347 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11 : 500 points, dont 154 faits** (cochés) et **346 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -8,7 +8,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 |---|---|---|
 | Moteur : préférences et politiques | 15 | 20 |
 | Moteur : script AutoConfig | 7 | 20 |
-| Mémoire | 1 | 20 |
+| Mémoire | 2 | 20 |
 | Démarrage et performances | 1 | 20 |
 | Sécurité réseau et TLS | 7 | 20 |
 | Vie privée | 7 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 4 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **153** | **500** |
+| **Total** | **154** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -101,7 +101,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **M17** Historique : expiration plus courte en mode Ultra-léger
 - [ ] **M18** Session : limiter la taille de sessionstore.jsonlz4 (formulaires lourds)
 - [ ] **M19** Indiquer dans les Réglages la mémoire totale actuelle du navigateur
-- [ ] **M20** Comparaison honnête avec Brave réparée (aujourd'hui invalide : 10 processus comptés)
+- [x] **M20** Comparaison honnête avec Brave réparée (aujourd'hui invalide : 10 processus comptés) — *réparée : les processus de rendu de Brave (bac à sable setuid, non lisibles) sont lus par `sudo -n` en CI ; CI 48434517734 : Brave 24 processus, 771 Mo sur 6 sites, 1 574 Mo sur 20*
 
 ## Démarrage et performances
 

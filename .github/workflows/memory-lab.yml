@@ -74,21 +74,30 @@ jobs:
           # (1.17 x; idle 502 MB instead of 627), new profile 1.20 x, twenty
           # sites 1.30 x, with extreme 745 / 656 (1.14 x); no blocker 824
           # (1.24 x: ads fill the pages). Lite blocks less: not the default.
-          # The reference set again, kept for any change to the memory
-          # settings (a lever may also set `admin:`, an administrator's
-          # policies, e.g. another blocker with --blocker-id):
-          - name: saver, 6 sites, new profile
-            args: ""
-          - name: saver, 6 sites, used profile
+          # Round 10: what Gecko does when a content process goes to the
+          # background (no visible tab): nothing by default; 1 frees its
+          # allocator's dirty pages, 2 sends it "memory-pressure /
+          # heap-minimize" (as on Android). And the 16-fold allocator page
+          # cache a foreground content process keeps by default.
+          - name: used profile, shipped
             warm: true
             args: ""
-          - name: saver, 20 sites, new profile
-            workload: mixed20
-            args: ""
-          - name: saver, 20 sites, used profile
+          - name: used profile, background frees dirty pages
+            warm: true
+            args: "--pref dom.memory.memory_pressure_on_background=1"
+          - name: used profile, background heap-minimize
+            warm: true
+            args: "--pref dom.memory.memory_pressure_on_background=2"
+          - name: used profile, no larger foreground page cache
+            warm: true
+            args: "--pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
+          - name: used profile, both
+            warm: true
+            args: "--pref dom.memory.memory_pressure_on_background=2 --pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
+          - name: used profile, 20 sites, both
             workload: mixed20
             warm: true
-            args: ""
+            args: "--pref dom.memory.memory_pressure_on_background=2 --pref dom.memory.foreground_content_processes_have_larger_page_cache=false"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

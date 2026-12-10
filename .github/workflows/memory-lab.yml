@@ -25,7 +25,7 @@ jobs:
   lever:
     name: Lever · ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -46,22 +46,27 @@ jobs:
           # taken again 45 s later, for both browsers.
           # Round 5 (45 s later): fresh profiles grew back (saver 1,014 MB,
           # then 1,291 MB; Brave 838 then 752 MB) while uBlock fetched and
-          # compiled the lists it does not ship; warm profiles, uBlock
-          # running: saver 0.94 x then 1.06 x, extreme 0.85 x then 0.96 x.
-          # Round 6: a second start-up pass at 120 s, figures taken again
-          # 150 s later (about 3 minutes after the start).
-          - name: shipped (saver)
+          # compiled the lists it does not ship. Round 6, with a second
+          # start-up pass at 120 s, figures again 150 s later: fresh saver
+          # 1.21 x then 1.31 x, extreme 1.26 then 1.28, uBlock's default
+          # lists 1.16 then 1.26; warm saver 1.03 x and extreme 0.98 x once
+          # settled. Round 7: the twenty-site workload.
+          - name: shipped (saver), 20 sites
+            workload: mixed20
             args: ""
-          - name: uBlock's default lists
-            args: "--blocker standard"
-          - name: extreme
+          - name: extreme, 20 sites
+            workload: mixed20
             args: "--memory extreme"
-          - name: warm profiles (second launch, both browsers)
+          - name: warm profiles, 20 sites
+            workload: mixed20
             warm: true
             args: ""
-          - name: warm profiles, extreme
+          - name: warm profiles, extreme, 20 sites
+            workload: mixed20
             warm: true
             args: "--memory extreme"
+          - name: no spare privileged process, 6 sites
+            args: "--pref dom.ipc.keepProcessesAlive.privilegedabout=0"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -108,8 +113,8 @@ jobs:
         run: |
           stage=dist/OxideFox-ci-linux-x64
           # The lever's arguments come first: the first --memory given wins.
-          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on --settle 150 ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
-          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --settle 150 "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" ${{ matrix.args }} --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
           # Interleaved, so a slow minute on the runner hits both. With
           # "warm", each profile is opened once first (labelled warm-up, not
           # counted), for both browsers.

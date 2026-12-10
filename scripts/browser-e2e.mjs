@@ -329,6 +329,9 @@ const MEMORY_REPORT = `
         } else if (parts[1] === "js-non-window" && parts[2] === "zones") {
           // zones/zone(0x…)/<what>: the address dropped.
           key = "js-zones/" + (parts[4] || "other");
+        } else if (parts[1] === "workers" && parts[3]) {
+          // workers/workers(chrome)/worker(<script>, 0x…): the script named.
+          key = "worker/" + (/^worker\\(([^,]*)/.exec(parts[3])?.[1] ?? parts[3]).replace(/\\\\/g, "/").slice(-60);
         } else if ((parts[1] === "js-non-window" && parts[2] === "runtime") || (parts[1] === "gfx" && parts[2] === "webrender")) {
           key = parts.slice(1, 5).join("/");
         } else {

@@ -219,18 +219,21 @@ Two cases where OxideFox now measures lighter than Brave (same lab):
   would (`--workload browse`), Linux: 923 vs 1,184 MB settled (0.78 ×),
   1,047 vs 1,316 MB right after (0.80 ×); on a brand-new profile 1,030 vs
   1,143 MB (0.90 ×). Gecko keeps less per page you have left than Chromium.
-- **Windows 11, once the tabs rest** (private working set, every process):
-  Gecko already moves the processes of background tabs to idle priority but,
-  unlike Chromium, never hands their memory back to Windows. With *saver* or
-  *extreme*, the launcher now empties the working set of those processes
-  (the active tab and the browser itself are never touched; Windows reads
-  the pages back if the tab is used again). Six sites, used profile:
-  settled 434 → **290 MB** (Brave 215 MB, 1.95 × → 1.35 ×); twenty sites
-  879 vs 970 MB (0.91 ×); browsing 454 vs 553 MB (0.82 ×). The pages are
-  still committed, so Windows' *commit* figure does not move (874 vs
-  493 MB on six sites): RAM is free for other programs, not the page file.
-  Right after loading, before the tabs go to the background, Brave stays
-  lighter (671 vs 437 MB, 1.54 ×).
+- **Windows 11, twenty tabs or browsing, once the tabs rest** (private
+  working set, every process): 879 vs 970 MB on twenty sites (0.91 ×),
+  454 vs 553 MB browsing (0.82 ×), one lab run each. Gecko moves the
+  processes of background tabs to idle priority but, unlike Chromium, never
+  hands their memory back to Windows; with *saver* or *extreme* the
+  launcher now does (never the active tab or the browser itself; Windows
+  reads the pages back if the tab is used again).
+- **Windows 11, six sites: Brave is still much lighter.** Settled, 396 to
+  421 MB against 208 to 226 MB in six runs (about 1.9 ×; one run gave
+  290 MB, not reproduced), 434 MB before the trimmer. The bench names the
+  largest processes: uBlock Origin's keeps 160–170 MB at normal priority
+  (with uBlock Origin Lite: 294 vs 227 MB, 1.30 ×), and the main process
+  commits 300–410 MB against Brave's browser process 100 MB. Windows'
+  *commit* (about 935 vs 485 MB) does not move with a trim: the RAM goes to
+  other programs, the commit stays.
 
 Where OxideFox's megabytes go (six sites, settled, Gecko's own reporters):
 the main process about 255 MB (of which 87 MB of software rendering on the

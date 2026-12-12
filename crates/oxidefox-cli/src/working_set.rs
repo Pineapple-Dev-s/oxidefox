@@ -19,6 +19,16 @@
 //! back to other programs when they need memory, read back without the disk
 //! when the tab returns soon.
 //!
+//! The extension process (uBlock Origin's filter engine, 160–170 MB on a
+//! Windows runner) stays at normal priority, though it only works when a
+//! page loads; Chromium trims its idle extension processes too. Gecko does
+//! not tell Windows when it rests, but the engine script knows: it writes
+//! the extension process's id to [`QUIET_FILE`] in the profile once it has
+//! used under 3 % of one core for a minute, and the launcher then treats
+//! it like a background tab. Hot pages (the filters every request reads)
+//! come back from the standby list at the next page load; the leftovers of
+//! list compiles stay out.
+//!
 //! The decision ([`Policy`]) is plain code, tested everywhere; only the
 //! process list and the trim itself are Windows calls.
 
@@ -33,6 +43,33 @@ pub const IDLE_SECS: u64 = 30;
 /// A process still in the background is trimmed again after this long
 /// (its timers may have brought pages back).
 pub const RETRIM_SECS: u64 = 300;
+
+/// File in the profile where the engine script lists the engine processes
+/// that rest without Gecko lowering their priority (the extension process).
+pub const QUIET_FILE: &str = "oxidefox-quiet.json";
+
+/// The process ids listed in a [`QUIET_FILE`] (`{"quiet":[1234]}`); anything
+/// else is ignored. Only descendants of the engine are ever trimmed, so a
+/// stray id cannot reach another program.
+pub fn quiet_pids(text: &str) -> Vec<u32> {
+    let Ok(doc) = oxidefox_protocol::json::Json::parse(text) else {
+        return Vec::new();
+    };
+    match doc.get("quiet") {
+        Some(oxidefox_protocol::json::Json::Array(items)) => items
+            .iter()
+            .filter_map(|v| match v {
+                oxidefox_protocol::json::Json::Number(n)
+                    if *n >= 1.0 && *n <= u32::MAX as f64 && n.fract() == 0.0 =>
+                {
+                    Some(*n as u32)
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
 
 /// What the launcher knows of one engine process at one look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +154,7 @@ pub struct Stats {
 #[cfg(windows)]
 pub fn watch(
     engine_pid: u32,
+    profile_dir: std::path::PathBuf,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     stats: std::sync::Arc<std::sync::Mutex<Stats>>,
 ) -> Option<std::thread::JoinHandle<()>> {
@@ -135,10 +173,16 @@ pub fn watch(
                 }
                 waited = Duration::ZERO;
                 let parents = win::process_parents();
+                let quiet = std::fs::read_to_string(profile_dir.join(QUIET_FILE))
+                    .map(|text| quiet_pids(&text))
+                    .unwrap_or_default();
                 let seen: Vec<Seen> = descendants(engine_pid, &parents)
                     .into_iter()
                     .filter_map(|pid| {
-                        win::is_background(pid).map(|background| Seen { pid, background })
+                        win::is_background(pid).map(|background| Seen {
+                            pid,
+                            background: background || quiet.contains(&pid),
+                        })
                     })
                     .collect();
                 let due = policy.due(Instant::now(), &seen);
@@ -152,7 +196,7 @@ pub fn watch(
                     // One line per look that trimmed something (stderr: the
                     // launch log's console, read by the memory lab).
                     eprintln!(
-                        "oxidefox: memory: {done} background tab process(es) gave their working set back ({} in all, {} refused)",
+                        "oxidefox: memory: {done} background tab or resting extension process(es) gave their working set back ({} in all, {} refused)",
                         s.trims, s.failures
                     );
                 }
@@ -258,6 +302,20 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_quiet_file_lists_process_ids_and_nothing_else() {
+        assert_eq!(quiet_pids(r#"{"quiet":[1234, 99]}"#), vec![1234, 99]);
+        assert_eq!(quiet_pids(r#"{"quiet":[]}"#), Vec::<u32>::new());
+        assert_eq!(
+            quiet_pids(r#"{"quiet":[0, -1, 1.5, "12", 4294967296, 7]}"#),
+            vec![7]
+        );
+        assert!(quiet_pids("").is_empty());
+        assert!(quiet_pids("{not json").is_empty());
+        assert!(quiet_pids(r#"{"other":[1]}"#).is_empty());
+        assert!(quiet_pids(r#"[1,2]"#).is_empty());
+    }
 
     fn at(start: Instant, secs: u64) -> Instant {
         start + Duration::from_secs(secs)

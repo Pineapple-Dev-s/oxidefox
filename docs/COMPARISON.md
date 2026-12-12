@@ -48,10 +48,11 @@ loading): Brave is still lighter. `saver` is at 1.30 × Brave's memory with
 six sites and 1.27 × with twenty on a used profile, 1.26 × and 1.42 × on a
 brand-new one; `extreme` 1.19 × (used, six sites), 1.14 × with uBlock Origin
 Lite instead of uBlock Origin. OxideFox is lighter when browsing (tabs
-that follow links: 0.78 × on Linux) and, on Windows, once the tabs rest
-(the launcher empties the working set of background-tab processes: six
-sites 290 vs 215 MB, 1.35 ×; twenty 0.91 ×), though Windows' *commit*
-stays higher (874 vs 493 MB). The figures and every lever measured are in
+that follow links: 0.78 × on Linux, 0.82 × on Windows) and with twenty
+resting tabs on Windows (0.91 ×), where the launcher empties the working
+set of background-tab processes; with six sites on Windows Brave stays
+about 1.9 × lighter, and Windows' *commit* stays higher (about 935 vs
+485 MB). The figures and every lever measured are in
 the README (*Measured, not promised*).
 
 ## Choosing

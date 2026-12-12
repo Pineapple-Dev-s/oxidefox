@@ -101,11 +101,14 @@ jobs:
           # Round 13 (settled): blocker lite, used profile 801 / 666 MB
           # (1.20 x), new profile 856 / 712 (1.20 x; saver 960 / 710,
           # 1.35 x). The blocker-settled pass never fired (2 passes).
-          # Round 14: lite on twenty sites.
-          - name: blocker lite, 20 sites, used profile
-            workload: mixed20
+          # Round 14 (settled): lite, twenty sites, used profile 1,722 /
+          # 1,373 MB (1.25 x).
+          # Round 15: Linux browsing again (the Windows change below does
+          # nothing here).
+          - name: browsing, used profile
+            workload: browse
             warm: true
-            args: "--blocker lite"
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -197,24 +200,27 @@ jobs:
           # 411 / 221 (nothing); lite used 294 / 227 (1.30 x), lite new
           # 361 / 240 (1.50 x); saver new 460 / 267. Commit: the main
           # process 300-410 MB against Brave's browser process 100 MB.
-          # Round 14: is the 398 the blocker watch (requestProcInfo every
-          # 30 s) or runner noise? Each case twice; and fewer style threads
-          # per process (thread stacks count in the commit).
+          # Round 14 (settled): blocker watch on 414 / 216 and 421 / 212,
+          # off 396 / 226 and 408 / 212: noise, not the watch; round 12's
+          # 290 was a lucky run (typical ~405, was 434 before the trimmer).
+          # Two style threads 417 (nothing). uBlock's process keeps 160-172
+          # MB private at normal priority.
+          # Round 15: the engine script names the resting extension process
+          # to the launcher, which empties its working set too.
           - name: saver, 6 sites, used profile (A)
             warm: true
             args: ""
           - name: saver, 6 sites, used profile (B)
             warm: true
             args: ""
-          - name: no blocker watch, 6 sites, used profile (A)
+          - name: saver, 20 sites, used profile
+            workload: mixed20
             warm: true
-            args: "--pref oxidefox.memory.blocker_watch=false"
-          - name: no blocker watch, 6 sites, used profile (B)
+            args: ""
+          - name: browsing, used profile
+            workload: browse
             warm: true
-            args: "--pref oxidefox.memory.blocker_watch=false"
-          - name: two style threads, 6 sites, used profile
-            warm: true
-            args: "--pref layout.css.stylo-threads=2"
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

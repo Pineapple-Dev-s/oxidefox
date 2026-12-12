@@ -1372,6 +1372,9 @@ fn run_engine_once(
 
     let rdp = install_over_rdp.then_some(rdp_port);
     let args = gecko_args(profile_dir, rdp, gecko_extra);
+    // A list of resting processes from an earlier session would name ids
+    // that mean other processes now.
+    let _ = fs::remove_file(profile_dir.join(crate::working_set::QUIET_FILE));
     let mut child: Child = Command::new(&engine.path)
         .args(&args)
         .envs(gecko_env())
@@ -1400,7 +1403,12 @@ fn run_engine_once(
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stats =
             std::sync::Arc::new(std::sync::Mutex::new(crate::working_set::Stats::default()));
-        let thread = crate::working_set::watch(child.id(), stop.clone(), stats.clone());
+        let thread = crate::working_set::watch(
+            child.id(),
+            profile_dir.to_path_buf(),
+            stop.clone(),
+            stats.clone(),
+        );
         (stop, stats, thread)
     });
     let status = child
@@ -1414,7 +1422,7 @@ fn run_engine_once(
         }
         if let Ok(s) = stats.lock() {
             log(&format!(
-                "memory: background tabs gave their working set back {} time(s) ({} refused)",
+                "memory: background tabs and the resting extension process gave their working set back {} time(s) ({} refused)",
                 s.trims, s.failures
             ));
         }

@@ -293,7 +293,13 @@ kernel32 calls, no crate. A process that refuses (access denied) is counted
 and logged, and tried again 5 minutes later at the earliest. The pages stay committed: Windows puts
 them on its standby list and faults them back in if the tab comes forward,
 so commit (private bytes) does not move while the working set does; the
-memory lab prints both.
+memory lab prints both. The extension process (uBlock Origin's filter
+engine) stays at normal priority, so the engine script, which sees its CPU
+time through `ChromeUtils.requestProcInfo`, writes its id to
+`oxidefox-quiet.json` in the profile once it has used under 3 % of one
+core for a minute (and clears it when it works again); the launcher treats
+a listed descendant like a background tab. The file is deleted before each
+start, so a stale id never names another process.
 
 **Start-up.** In CI the HUD is connected from inside the engine about 2 s
 after the launcher starts, first launch or not; `scripts/memory-gate.mjs`

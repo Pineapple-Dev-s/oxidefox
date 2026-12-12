@@ -23,19 +23,23 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   Lite. Settings ask before the switch, as uBlock Origin's
   own filters go with it; the protection summary, `doctor`, `version` and
   backups know Lite. It blocks less: `max` stays the default.
-- **Windows: background tabs give their memory back** (*saver* and
-  *extreme*). Gecko moves the processes of background tabs to idle priority
-  but, unlike Chromium, never empties their working set, which is why Brave
-  measured half of OxideFox on Windows. The launcher now looks every 15 s
-  and empties the working set of a content process that has been at idle
-  priority for 30 s (again every 5 minutes at most). Only processes Gecko
-  itself put at idle priority are touched: never the active tab, the
-  browser, or uBlock's process (6 trims for 7 tabs in the lab). No new
-  dependency: four kernel32 calls. Memory lab 48536648786, private working
-  set settled: six sites 434 → 290 MB (Brave 215, 1.95 × → 1.35 ×), twenty
-  sites 879 vs 970 MB (0.91 ×), browsing 454 vs 553 MB (0.82 ×); 0 refusals.
-  Windows' commit does not move (874 vs 493 MB on six sites), and the bench
-  now prints it next to the working set.
+- **Windows: background tabs and the resting blocker give their memory
+  back** (*saver* and *extreme*). Gecko moves the processes of background
+  tabs to idle priority but, unlike Chromium, never empties their working
+  set. The launcher now looks every 15 s and empties the working set of a
+  content process that has been at idle priority for 30 s (again every 5
+  minutes at most), and of the extension process (uBlock Origin's filter
+  engine, 160–170 MB kept at normal priority) once the engine script has
+  seen it use under 3 % of one core for a minute: it names it in
+  `oxidefox-quiet.json` in the profile, cleared at each start. Never the
+  active tab or the browser itself. No new dependency: kernel32 calls.
+  Measured honestly: one lab run gave 290 MB settled on six sites (Brave
+  215), but six more runs of the same build gave 396–421 MB (was 434
+  before), so the background-tab part alone is worth about 30 MB on six
+  sites; twenty sites 879 vs 970 MB (0.91 ×), browsing 454 vs 553 MB
+  (0.82 ×), one run each. Windows' commit does not move (about 935 vs
+  485 MB); the bench prints it, and names the largest processes: the main
+  process commits 300–410 MB against Brave's browser process 100 MB.
 - **Lighter than Brave when browsing** (six tabs that each follow two links,
   `--workload browse`): Linux 923 vs 1,184 MB settled (0.78 ×), 0.90 × on a
   brand-new profile. The bench also measures idle CPU once settled and

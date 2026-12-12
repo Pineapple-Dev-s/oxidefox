@@ -79,6 +79,7 @@
 //! shown (never saved). Freeing one tab is Firefox's own *Unload Tab* in the
 //! tab's context menu.
 
+use crate::working_set::QUIET_FILE;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -109,6 +110,10 @@ pub const BLOCKER_GROWTH_MB: u32 = 48;
 pub const BLOCKER_QUIET_PERCENT: u32 = 3;
 /// Shortest interval between two such passes.
 pub const BLOCKER_GAP_SECS: u32 = 300;
+/// On Windows, the extension process counts as resting after this many
+/// quiet looks in a row (one minute); the launcher empties its working set
+/// 30 s later if it still rests (see `working_set.rs`).
+pub const BLOCKER_QUIET_LOOKS: u32 = 2;
 /// A pass after this many idle seconds.
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
@@ -510,10 +515,28 @@ try {{
     }});
     // uBlock's list work (first start, a list that expired) leaves garbage
     // in the extension process: one pass once it has grown and gone quiet.
+    // On Windows it also tells the launcher when the extension process
+    // rests (under {BLOCKER_QUIET_PERCENT} % of one core for {BLOCKER_QUIET_LOOKS} looks): the
+    // launcher then empties its working set, as for a background tab
+    // (working_set.rs reads {QUIET_FILE} in the profile).
+    const windowsOs = Cc["@mozilla.org/xre/app-info;1"].getService(Ci.nsIXULRuntime).OS === "WINNT";
+    const writeQuiet = (pids) => {{
+      try {{
+        const file = Cc["@mozilla.org/file/directory_service;1"].getService(Ci.nsIProperties).get("ProfD", Ci.nsIFile);
+        file.append("{QUIET_FILE}");
+        const out = Cc["@mozilla.org/network/file-output-stream;1"].createInstance(Ci.nsIFileOutputStream);
+        out.init(file, 0x02 | 0x08 | 0x20, 0o600, 0);
+        const text = JSON.stringify({{ quiet: pids }});
+        out.write(text, text.length);
+        out.close();
+      }} catch (error) {{}}
+    }};
     const blockerWatch = {{
       prev: null,
       floor: null,
       lastPass: 0,
+      quietLooks: 0,
+      told: "",
       notify() {{
         if (typeof ChromeUtils.requestProcInfo !== "function") return;
         ChromeUtils.requestProcInfo().then((info) => {{
@@ -524,6 +547,14 @@ try {{
           if (this.floor === null || ext.memory < this.floor) this.floor = ext.memory;
           if (!prev) return;
           const busy = (ext.cpuTime - prev.cpu) / ({BLOCKER_POLL_SECS} * 1e9);
+          if (windowsOs) {{
+            this.quietLooks = busy * 100 < {BLOCKER_QUIET_PERCENT} ? this.quietLooks + 1 : 0;
+            const tell = this.quietLooks >= {BLOCKER_QUIET_LOOKS} ? String(ext.pid) : "";
+            if (tell !== this.told) {{
+              this.told = tell;
+              writeQuiet(tell ? [ext.pid] : []);
+            }}
+          }}
           const grown = ext.memory - this.floor;
           if (busy * 100 >= {BLOCKER_QUIET_PERCENT} || grown < {BLOCKER_GROWTH_MB} * 1048576) return;
           if (Date.now() - this.lastPass < {BLOCKER_GAP_SECS} * 1000) return;
@@ -1008,6 +1039,10 @@ mod tests {
             "{BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK"
         )));
         assert!(cfg.contains("user.getBoolPref(\"oxidefox.memory.blocker_watch\", true)"));
+        // Windows: the resting extension process is named to the launcher.
+        assert!(cfg.contains(&format!("file.append(\"{QUIET_FILE}\")")));
+        assert!(cfg.contains(&format!("this.quietLooks >= {BLOCKER_QUIET_LOOKS}")));
+        assert!(cfg.contains("=== \"WINNT\""));
         assert!(cfg.contains("trim(stage === 0 ? \"startup\" : \"startup-late\", stage === 1)"));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));

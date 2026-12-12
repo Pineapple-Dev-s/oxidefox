@@ -149,9 +149,14 @@ merge it when the real-browser jobs are green, then release.
 
 **Releasing, step by step:**
 
-1. Bump the version (`Cargo.toml`, `browser-ui/manifest.json`, packaging
-   manifests) and regenerate `docs/AUTOCRITIQUE.md` for it (a test fails
-   until its title carries the new version).
+1. Bump the version (`Cargo.toml`, `Cargo.lock`, `browser-ui/manifest.json`,
+   `docs/openrpc.json`, the AppStream release list), add the version to
+   `RELEASE_NOTES` (`browser-ui/src/hud/whats-new-model.mjs`) and
+   regenerate `docs/AUTOCRITIQUE.md` for it (tests fail until both carry
+   the new version). Leave the packaging manifests (Scoop, winget,
+   Chocolatey, AUR, Flatpak) and the workbench's `RELEASED` on the
+   **published** release: CI builds AUR and Flatpak from the published
+   archive, and the release waits for a green CI.
 2. Rename `## Unreleased` in `CHANGELOG.md`; update `docs/KNOWN_ISSUES.md`
    (remove what is fixed, add what users reported).
 3. Write the summary in `.github/release-notes.md` from this model, French
@@ -170,6 +175,8 @@ merge it when the real-browser jobs are green, then release.
    installs never get a new default silently.
 4. Push, wait for CI to be green, then tag `vX.Y.Z-preview.N` and push the
    tag.
+5. Once the release is published, move the packaging manifests and
+   `RELEASED` to it, with the SHA-256 of its archives (`*.sha256` assets).
 
 ## Code of Conduct
 

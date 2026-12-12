@@ -8,10 +8,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **A memory pass when uBlock Origin has finished its list work**: the
   engine script looks at the extension process every 30 s and, once it has
   grown by 48 MB and stays under 3 % of one core, runs a pass
-  (`blocker-settled`, at most every 5 minutes). It catches uBlock's first
-  compile on a new profile (88 MB left in its process on a Windows runner
-  after the start-up passes) and a list that expires mid-session. The
-  memory lab now prints which passes ran by the settled figure.
+  (`blocker-settled`, at most every 5 minutes; `oxidefox.memory.blocker_watch`
+  turns it off). Aimed at uBlock's first compile (88 MB once left in its
+  process on a Windows runner) and lists that expire mid-session. **Not
+  proven yet**: in memory lab 48984826946 it never had to fire (the 88 MB
+  did not come back), and whether its 30 s look costs anything on Windows
+  is being measured. The memory lab now prints which passes ran.
 - **`blocker = "lite"`: uBlock Origin Lite instead of uBlock Origin**, for
   the lightest setup (−59 MB settled, −125 MB at idle in the memory lab,
   installed then by an administrator policy). OxideFox's own policies now

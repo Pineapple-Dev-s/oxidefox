@@ -31,7 +31,7 @@
 //!   it compiled or updated its lists (at the first start, but also when a
 //!   list expires during a session) and the garbage is collected then, not
 //!   at the next idle period; at most every [`BLOCKER_GAP_SECS`]
-//!   (`blocker-settled`),
+//!   (`blocker-settled`; off with `oxidefox.memory.blocker_watch` false),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
 //! - one pass when OxideFox has been in the background for
 //!   [`BACKGROUND_SECS`] (every window minimised or another program in
@@ -536,8 +536,13 @@ try {{
         }}).catch(() => {{}});
       }},
     }};
-    keep.blockerTimer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
-    keep.blockerTimer.initWithCallback(blockerWatch, {BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK);
+    // Armed with the first window, once user prefs are read
+    // (oxidefox.memory.blocker_watch, true by default).
+    onWindow.push(() => {{
+      if (keep.blockerTimer || !user.getBoolPref("oxidefox.memory.blocker_watch", true)) return;
+      keep.blockerTimer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+      keep.blockerTimer.initWithCallback(blockerWatch, {BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK);
+    }});
     const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim("idle") }};
     Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).addIdleObserver(idleObserver, {IDLE_SECS});
     // In the background: no OxideFox window active (all minimised, or
@@ -1002,6 +1007,7 @@ mod tests {
         assert!(cfg.contains(&format!(
             "{BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK"
         )));
+        assert!(cfg.contains("user.getBoolPref(\"oxidefox.memory.blocker_watch\", true)"));
         assert!(cfg.contains("trim(stage === 0 ? \"startup\" : \"startup-late\", stage === 1)"));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));

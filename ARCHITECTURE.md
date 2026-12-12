@@ -267,7 +267,9 @@ With `saver` and `extreme`, a bundled engine also gets the **memory
 trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig
 script the launcher writes next to the engine, which runs Gecko's *Minimize
 memory usage* 30 s and 120 s after the start (uBlock Origin's lists are
-compiled by then; `oxidefox.memory.startup_secs`), after 5 minutes of inactivity, and once OxideFox has been in the
+compiled by then; `oxidefox.memory.startup_secs`), once uBlock Origin's
+process has grown by 48 MB and gone quiet (its lists compiled or updated;
+checked every 30 s, at most every 5 minutes), after 5 minutes of inactivity, and once OxideFox has been in the
 background for a minute (every window minimised or another program in
 front: Gecko's idle timer only counts time without keyboard or mouse
 anywhere, so working in another program never triggered it), at most every

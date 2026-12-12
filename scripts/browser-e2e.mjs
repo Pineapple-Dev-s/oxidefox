@@ -2237,6 +2237,9 @@ try {
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(child.pid))}`);
             const cpu = await idleCpu(() => treeMemory(child.pid));
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
+            // Which automatic memory passes ran by then, and the last one.
+            const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");
+            if (passes) console.log(`browser-e2e: memory-bench ${label} memory passes once settled: ${passes}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
           }
           // The reference workload also waits for the launcher's automatic

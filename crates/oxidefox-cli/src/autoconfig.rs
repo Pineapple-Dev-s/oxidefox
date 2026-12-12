@@ -25,6 +25,13 @@
 //!   way, [`LATE_STARTUP_SECS`] after the start (`startup-late`: on a new
 //!   profile the lists uBlock did not ship with arrive in between and
 //!   memory grew back 45 s after the first pass in the lab),
+//! - one pass when uBlock Origin's process (the extension process) has
+//!   grown by [`BLOCKER_GROWTH_MB`] and then stayed under
+//!   [`BLOCKER_QUIET_PERCENT`] % of one core for [`BLOCKER_POLL_SECS`]:
+//!   it compiled or updated its lists (at the first start, but also when a
+//!   list expires during a session) and the garbage is collected then, not
+//!   at the next idle period; at most every [`BLOCKER_GAP_SECS`]
+//!   (`blocker-settled`),
 //! - one pass each time the user has been idle for [`IDLE_SECS`],
 //! - one pass when OxideFox has been in the background for
 //!   [`BACKGROUND_SECS`] (every window minimised or another program in
@@ -36,7 +43,7 @@
 //!
 //! It counts its passes in the default-branch pref `oxidefox.memory.trims`
 //! (never saved), names the last one in `oxidefox.memory.last_trim`
-//! (`startup`, `startup-late`, `idle` or `background`) and sets `oxidefox.autoconfig` so
+//! (`startup`, `startup-late`, `blocker-settled`, `idle` or `background`) and sets `oxidefox.autoconfig` so
 //! tests can see it ran.
 //!
 //! **Separate search bar** (`search_bar`). Firefox dropped the pref that
@@ -91,6 +98,17 @@ pub const STARTUP_POSTPONES: u32 = 4;
 /// uBlock Origin downloads and compiles the lists it did not ship with
 /// after the first one.
 pub const LATE_STARTUP_SECS: u32 = 120;
+/// How often the extension process (uBlock Origin) is looked at.
+pub const BLOCKER_POLL_SECS: u32 = 30;
+/// A pass once the extension process has grown this much since the last
+/// look after a pass, and gone quiet: uBlock compiled or updated its lists
+/// and left the garbage of it (88 MB held on a Windows runner's new
+/// profile, after the start-up passes had run).
+pub const BLOCKER_GROWTH_MB: u32 = 48;
+/// The extension process "is quiet" below this share of one core.
+pub const BLOCKER_QUIET_PERCENT: u32 = 3;
+/// Shortest interval between two such passes.
+pub const BLOCKER_GAP_SECS: u32 = 300;
 /// A pass after this many idle seconds.
 pub const IDLE_SECS: u32 = 300;
 /// Shortest interval between two passes.
@@ -490,6 +508,36 @@ try {{
       }};
       timer.initWithCallback(due, Math.max(0, secs * 1000 - (Date.now() - startedAt)), Ci.nsITimer.TYPE_ONE_SHOT);
     }});
+    // uBlock's list work (first start, a list that expired) leaves garbage
+    // in the extension process: one pass once it has grown and gone quiet.
+    const blockerWatch = {{
+      prev: null,
+      floor: null,
+      lastPass: 0,
+      notify() {{
+        if (typeof ChromeUtils.requestProcInfo !== "function") return;
+        ChromeUtils.requestProcInfo().then((info) => {{
+          const ext = (info?.children ?? []).find((c) => c.type === "extension");
+          if (!ext || typeof ext.memory !== "number" || typeof ext.cpuTime !== "number") return;
+          const prev = this.prev;
+          this.prev = {{ cpu: ext.cpuTime, memory: ext.memory }};
+          if (this.floor === null || ext.memory < this.floor) this.floor = ext.memory;
+          if (!prev) return;
+          const busy = (ext.cpuTime - prev.cpu) / ({BLOCKER_POLL_SECS} * 1e9);
+          const grown = ext.memory - this.floor;
+          if (busy * 100 >= {BLOCKER_QUIET_PERCENT} || grown < {BLOCKER_GROWTH_MB} * 1048576) return;
+          if (Date.now() - this.lastPass < {BLOCKER_GAP_SECS} * 1000) return;
+          if (trim("blocker-settled", true)) {{
+            this.lastPass = Date.now();
+            // The size after the pass is the new floor.
+            this.floor = null;
+            this.prev = null;
+          }}
+        }}).catch(() => {{}});
+      }},
+    }};
+    keep.blockerTimer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    keep.blockerTimer.initWithCallback(blockerWatch, {BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK);
     const idleObserver = {{ observe: (_subject, topic) => topic === "idle" && trim("idle") }};
     Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService).addIdleObserver(idleObserver, {IDLE_SECS});
     // In the background: no OxideFox window active (all minimised, or
@@ -946,6 +994,14 @@ mod tests {
         assert!(cfg.contains(&format!("quietMs < {STARTUP_QUIET_SECS} * 1000")));
         assert!(cfg.contains(&format!("postponed < {STARTUP_POSTPONES}")));
         assert!(cfg.contains(&format!("Math.max(secs, {LATE_STARTUP_SECS}) * 1000")));
+        // uBlock's list work: a pass once its process grew and went quiet.
+        assert!(cfg.contains("c.type === \"extension\""));
+        assert!(cfg.contains(&format!("grown < {BLOCKER_GROWTH_MB} * 1048576")));
+        assert!(cfg.contains(&format!("busy * 100 >= {BLOCKER_QUIET_PERCENT}")));
+        assert!(cfg.contains("trim(\"blocker-settled\", true)"));
+        assert!(cfg.contains(&format!(
+            "{BLOCKER_POLL_SECS} * 1000, Ci.nsITimer.TYPE_REPEATING_SLACK"
+        )));
         assert!(cfg.contains("trim(stage === 0 ? \"startup\" : \"startup-late\", stage === 1)"));
         assert!(cfg.contains(&format!("addIdleObserver(idleObserver, {IDLE_SECS})")));
         assert!(cfg.contains(&format!("{MIN_GAP_SECS} * 1000")));

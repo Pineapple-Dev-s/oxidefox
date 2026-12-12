@@ -37,14 +37,14 @@ export function median(values) {
  * commitSettled* the Windows commit once settled; workingSetTrims and
  * workingSetRefused the most background working sets one run emptied (or
  * failed to) on Windows.
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[], idleBrave: number[], commitSettledOxidefox: number[], commitSettledBrave: number[], workingSetTrims: number, workingSetRefused: number, largestOxidefox: string, largestBrave: string }}
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[], idleBrave: number[], commitSettledOxidefox: number[], commitSettledBrave: number[], workingSetTrims: number, workingSetRefused: number, largestOxidefox: string, largestBrave: string, passes: number[], lastPasses: string[] }}
  */
 export function parseLab(text) {
   // PSS on Linux; the private working set on Windows (no PSS there).
   const mb = (usage) => usage?.pssMb ?? usage?.privateMb;
   // Windows also tells the commit: kept apart, it is not what is compared.
   const commit = (usage, list) => Number.isFinite(usage?.commitMb) && list.push(usage.commitMb);
-  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [], idleBrave: [], commitSettledOxidefox: [], commitSettledBrave: [], workingSetTrims: 0, workingSetRefused: 0, largestOxidefox: "", largestBrave: "" };
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [], idleBrave: [], commitSettledOxidefox: [], commitSettledBrave: [], workingSetTrims: 0, workingSetRefused: 0, largestOxidefox: "", largestBrave: "", passes: [], lastPasses: [] };
   for (const line of text.split(/\r?\n/)) {
     if (/uBlock background diagnosis/.test(line)) {
       if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
@@ -53,6 +53,13 @@ export function parseLab(text) {
     const blocker = /memory-bench .*? uBlock background (\S+)/.exec(line);
     if (blocker) {
       if (blocker[1] !== "running" && !/\[[^\]]*warm-up/.test(line)) out.blockerStopped += 1;
+      continue;
+    }
+    const passes = /memory-bench .*memory passes once settled: (-?\d+) ?(\S*)/.exec(line);
+    if (passes) {
+      if (/\[[^\]]*warm-up/.test(line)) continue;
+      out.passes.push(Number(passes[1]));
+      if (passes[2]) out.lastPasses.push(passes[2]);
       continue;
     }
     const trims = /gave their working set back \((\d+) in all, (\d+) refused\)/.exec(line);
@@ -117,6 +124,7 @@ export function summarize(text, name) {
     ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB, Brave ${median(lab.settledBrave) ?? "n/a"} MB; OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}`] : []),
     ...(lab.workingSetTrims || lab.workingSetRefused ? [`Windows: up to ${lab.workingSetTrims} background working sets emptied in a run (${lab.workingSetRefused} refused)`] : []),
     ...(lab.commitSettledOxidefox.length || lab.commitSettledBrave.length ? [`commit once settled (Windows): OxideFox ${median(lab.commitSettledOxidefox) ?? "n/a"} MB, Brave ${median(lab.commitSettledBrave) ?? "n/a"} MB`] : []),
+    ...(lab.passes.length ? [`memory passes once settled: ${lab.passes.join(", ")} (last: ${lab.lastPasses.join(", ") || "none"})`] : []),
     ...(lab.largestOxidefox || lab.largestBrave ? [`largest processes, commit/private MB (Windows, settled): OxideFox ${lab.largestOxidefox || "n/a"}; Brave ${lab.largestBrave || "n/a"}`] : []),
     ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, Brave ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),

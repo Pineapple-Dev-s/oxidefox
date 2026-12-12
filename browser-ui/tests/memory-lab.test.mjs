@@ -69,6 +69,8 @@ test("Windows: a process tree's private working set, through an exited parent", 
   assert.equal(processKind(""), "?");
   const settledLine = 'browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 150 s later {"processes":14,"privateMb":290,"commitMb":874,"largest":["firefox 400/150","tab 90/20"]}';
   assert.equal(parseLab(settledLine).largestOxidefox, "firefox 400/150, tab 90/20");
+  const passes = parseLab("browser-e2e: memory-bench saver+ublock [run 1] memory passes once settled: 3 blocker-settled\nbrowser-e2e: memory-bench saver+ublock [warm-up 1] memory passes once settled: 2 startup-late");
+  assert.deepEqual([passes.passes, passes.lastPasses], [[3], ["blocker-settled"]]);
   // The lab reads the private working set where there is no PSS.
   const lab = parseLab('browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":12,"privateMb":700,"workingSetMb":1500}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":20,"privateMb":650,"workingSetMb":2000}');
   assert.deepEqual([lab.oxidefox, lab.brave], [[700], [650]]);

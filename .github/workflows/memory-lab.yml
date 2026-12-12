@@ -103,6 +103,10 @@ jobs:
             args: "--blocker lite"
           - name: blocker lite, new profile
             args: "--blocker lite"
+          # And a pass once uBlock's process has grown and gone quiet
+          # (blocker-settled), here on a new profile.
+          - name: saver, 6 sites, new profile
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -203,6 +207,10 @@ jobs:
           - name: background heap-minimize, 6 sites, used profile
             warm: true
             args: "--pref dom.memory.memory_pressure_on_background=2"
+          # The blocker-settled pass, where uBlock's first compile left 88 MB
+          # in its process (round 12: 459 vs 267 MB settled, 1.72 x).
+          - name: saver, 6 sites, new profile
+            args: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

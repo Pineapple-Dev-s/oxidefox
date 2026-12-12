@@ -20,6 +20,8 @@
  * Generation is pure and deterministic: no network, no clock, no randomness.
  */
 
+import { redactUrl } from "../../core/dom-distiller.mjs";
+
 /** Name of the root type emitted for every capture. */
 const ROOT_NAME = "Response";
 /** Endpoint used when the caller supplies neither an endpoint nor a capture. */
@@ -1095,7 +1097,7 @@ export function createSniffer(target = globalThis, options = {}) {
           push({
             source: "fetch",
             method,
-            url,
+            url: redactUrl(url),
             status: response.status,
             content_type: responseHeaders["content-type"] ?? "",
             latency_ms: Math.max(0, now() - started),
@@ -1145,7 +1147,7 @@ export function createSniffer(target = globalThis, options = {}) {
           push({
             source: "xhr",
             method: m.method,
-            url: m.url,
+            url: redactUrl(m.url),
             status: this.status,
             content_type: redacted["content-type"] ?? "",
             latency_ms: Math.max(0, now() - started),

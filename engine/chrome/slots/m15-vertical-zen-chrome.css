@@ -3,12 +3,15 @@
    telemetry status bar. Owned exclusively by the m15 slot. */
 
 :root {
+  /* Driven by the m15 slot (`chrome.variables` in its result). */
   --ox-zen-rail-width: 40px;
-  --ox-zen-rail-bg: #09090b;
-  --ox-zen-rail-hairline: #27272a;
+  --ox-zen-rail-expanded: 240px;
+  --ox-zen-content-inset: 40px;
+  --ox-zen-rail-bg: var(--ox-obsidian, #202020);
+  --ox-zen-rail-hairline: var(--ox-hairline, #3a3a3a);
   --ox-zen-accent: #ff4f00;
-  --ox-zen-amber: #ffb000;
-  --ox-zen-green: #10b981;
+  --ox-zen-amber: var(--ox-amber, #fce100);
+  --ox-zen-green: var(--ox-green, #6ccb5f);
 }
 
 /* ---- Collapsible vertical tab rail ---- */
@@ -19,6 +22,35 @@
   background: var(--ox-zen-rail-bg) !important;
   border: none !important;
   overflow: hidden !important;
+}
+
+/* Layering, bottom to top: content (0), rail (10), toolbar (20),
+   hover overlay of a collapsed rail (30), status bar (top-most). */
+#tabbrowser-tabs[zen-vertical="true"] {
+  position: relative;
+  z-index: 10;
+  transition: width 120ms linear, min-width 120ms linear;
+}
+
+/* Hovering a collapsed rail expands it over the content without reflow. */
+#tabbrowser-tabs[zen-vertical="true"][zen-overlay="true"] {
+  position: absolute !important;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 30;
+  box-shadow: 1px 0 0 var(--ox-zen-rail-hairline);
+}
+
+/* Collapsed rail: icons only. */
+#tabbrowser-tabs[zen-vertical="true"][zen-collapsed="true"]:not([zen-overlay="true"]) .tab-label-container {
+  display: none !important;
+}
+
+/* Content keeps a stable inset: the collapsed width, or the expanded width
+   when the user pinned the rail open. */
+#tabbrowser-tabs[zen-vertical="true"] ~ #tabbrowser-tabpanels,
+#tabbrowser-tabs[zen-vertical="true"] ~ #appcontent {
+  margin-inline-start: var(--ox-zen-content-inset) !important;
 }
 
 #tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab {
@@ -70,4 +102,15 @@ body[zen-mode="true"] #content {
 
 #ox-telemetry-status .ox-stat--err {
   color: var(--ox-zen-accent);
+}
+
+/* Stalled telemetry: dim every value instead of freezing it silently. */
+#ox-telemetry-status[stale="true"] .ox-stat--stale {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* Zen hides the toolbars, never the status bar. */
+body[zen-mode="true"] #ox-telemetry-status {
+  display: flex !important;
 }

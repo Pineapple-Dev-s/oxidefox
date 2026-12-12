@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="api.css" />
+    <script type="module" src="api.mjs"></script>
+  </head>
+  <body>
+    <main class="api">
+      <header>
+        <img src="../icons/icon.svg" alt="" width="40" height="40" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="subtitle"></p>
+        </div>
+      </header>
+      <form id="form" class="card request" autocomplete="off">
+        <div class="line">
+          <label class="sr" for="method" id="method-label"></label>
+          <select id="method"></select>
+          <label class="sr" for="url" id="url-label"></label>
+          <input id="url" type="text" spellcheck="false" placeholder="https://api.github.com/repos/Pineapple-Dev-s/oxidefox" />
+          <button id="send" type="submit" class="primary"></button>
+        </div>
+        <label for="headers" id="headers-label"></label>
+        <textarea id="headers" rows="3" spellcheck="false" placeholder="Accept: application/json"></textarea>
+        <label for="body" id="body-label"></label>
+        <textarea id="body" rows="4" spellcheck="false" placeholder="{ }"></textarea>
+        <div class="line options">
+          <label class="check"><input id="follow" type="checkbox" /> <span id="follow-label"></span></label>
+          <span class="spacer"></span>
+          <button id="copy-curl" type="button"></button>
+          <button id="copy-fetch" type="button"></button>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+      </form>
+      <section class="card response" aria-labelledby="response-title">
+        <div class="line">
+          <h2 id="response-title"></h2>
+          <span id="status" class="status" hidden></span>
+          <span id="stats" class="subtitle"></span>
+          <span class="spacer"></span>
+          <button id="copy-body" type="button" disabled></button>
+        </div>
+        <p id="note" class="subtitle"></p>
+        <pre id="response-body" tabindex="0"></pre>
+        <details id="response-headers-box" hidden>
+          <summary id="response-headers-title"></summary>
+          <table id="response-headers"></table>
+        </details>
+      </section>
+      <section class="card history" aria-labelledby="history-title">
+        <div class="line">
+          <h2 id="history-title"></h2>
+          <span class="spacer"></span>
+          <button id="clear-history" type="button"></button>
+        </div>
+        <p id="history-note" class="subtitle"></p>
+        <ul id="history"></ul>
+      </section>
+    </main>
+  </body>
+</html>

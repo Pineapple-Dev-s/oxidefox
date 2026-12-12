@@ -1,0 +1,35 @@
+/* OxideFox snippets (builds on start.css and api.css). */
+
+.snippets #code {
+  font-family: var(--ox-font-mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+  min-height: 12rem;
+}
+
+.snippets #list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ox-space-2);
+}
+
+.snippets #list li {
+  display: flex;
+  gap: var(--ox-space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.snippets #list .what {
+  flex: 1;
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+.snippets .tag {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  opacity: 0.8;
+}

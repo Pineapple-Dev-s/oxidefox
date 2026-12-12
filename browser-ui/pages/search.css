@@ -1,0 +1,487 @@
+/* OxideFox Search — results from several sources in one list.
+   Windows 11 surfaces: a text box with an accent underline, a pivot for
+   the filters, results as plain text on the base colour (no cards). */
+
+:root {
+  --ox-accent: var(--ox-rust);
+  --ox-on-accent: #09090b;
+  accent-color: var(--ox-accent);
+}
+
+body {
+  min-height: 100vh;
+}
+
+a {
+  color: inherit;
+}
+
+/* ---- Top bar ---- */
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--ox-obsidian);
+}
+
+.home {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ox-radius-sm);
+}
+
+.home:hover {
+  background: var(--ox-hover);
+}
+
+#form {
+  flex: 1;
+  max-width: 680px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  box-shadow: inset 0 -1px 0 var(--ox-hairline);
+}
+
+#form:focus-within {
+  box-shadow: inset 0 -2px 0 var(--ox-accent);
+}
+
+#q {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 15px;
+  padding: 8px 12px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ox-titanium);
+}
+
+#go {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  margin: 2px 4px;
+  border: 0;
+  border-radius: var(--ox-radius-sm);
+  background: transparent;
+  color: var(--ox-muted);
+  cursor: pointer;
+}
+
+#go:hover {
+  background: var(--ox-hover);
+  color: var(--ox-titanium);
+}
+
+/* ---- Pivot (filters) ---- */
+
+.pivot {
+  display: flex;
+  gap: 4px;
+  padding: 0 24px 0 72px;
+  border-bottom: 1px solid var(--ox-hairline);
+  overflow-x: auto;
+}
+
+.pivot button {
+  position: relative;
+  font: inherit;
+  padding: 8px 12px 10px;
+  border: 0;
+  border-radius: var(--ox-radius-sm) var(--ox-radius-sm) 0 0;
+  background: transparent;
+  color: var(--ox-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pivot button:hover {
+  color: var(--ox-titanium);
+  background: var(--ox-hover);
+}
+
+.pivot button[aria-selected="true"] {
+  color: var(--ox-titanium);
+  font-weight: 600;
+}
+
+.pivot button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--ox-accent);
+}
+
+.pivot .count {
+  margin-left: 6px;
+  color: var(--ox-faint);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+/* ---- Layout ---- */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 680px) 280px;
+  gap: 48px;
+  padding: 16px 24px 64px 72px;
+}
+
+@media (max-width: 1040px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 24px;
+  }
+
+  .pivot {
+    padding-left: 24px;
+  }
+}
+
+.summary {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--ox-faint);
+}
+
+/* ---- Results ---- */
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.result {
+  padding: 10px 12px;
+  margin-inline: -12px;
+  border-radius: var(--ox-radius);
+}
+
+.result:hover,
+.result:focus-within {
+  background: var(--ox-hover);
+}
+
+.result .crumb {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ox-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result h3 {
+  margin: 2px 0 4px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.result h3 a {
+  text-decoration: none;
+}
+
+.result h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.result h3 a:visited {
+  color: var(--ox-muted);
+}
+
+.result .snippet {
+  margin: 0;
+  color: var(--ox-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.result mark {
+  background: none;
+  color: var(--ox-titanium);
+  font-weight: 600;
+}
+
+.result .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ox-faint);
+}
+
+.result .from {
+  color: var(--ox-muted);
+}
+
+.result .agree {
+  color: var(--ox-titanium);
+}
+
+/* Your own tabs, bookmarks and history: a compact list above the web. */
+.mine {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.mine .result {
+  padding-block: 6px;
+}
+
+.mine .result h3 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.kind {
+  display: inline-block;
+  min-width: 64px;
+  margin-right: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ox-faint);
+}
+
+.empty {
+  color: var(--ox-muted);
+  padding: 24px 0;
+}
+
+/* ---- Side panel ---- */
+
+aside {
+  display: grid;
+  gap: 28px;
+  align-content: start;
+}
+
+aside h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sources,
+.engines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sources li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.sources label {
+  flex: 1;
+  cursor: pointer;
+}
+
+.sources input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.state {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ox-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.state:not(:disabled) {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.state[data-state="error"] {
+  color: var(--ox-amber);
+}
+
+.state[data-state="loading"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid var(--ox-hairline);
+  border-top-color: var(--ox-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.engines a {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.engines a:hover {
+  background: var(--ox-hover);
+}
+
+.button {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 12px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--ox-hover);
+}
+
+/* The two actions under the engines, stacked with a little air. */
+#copy-markdown {
+  margin-top: 8px;
+}
+
+#copy-note:empty {
+  display: none;
+}
+
+.note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ox-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state[data-state="loading"]::before {
+    animation: none;
+  }
+}
+
+/* ---- Instant answer and "In short" ---- */
+.card {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+}
+
+.card-kind {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.instant-value {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.card-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.lead h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.lead p:last-child {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ---- Lenses ---- */
+.lenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
+.lens {
+  padding: 3px 10px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Contrast themes: the selected tab's mark keeps the system colour. */
+@media (forced-colors: active) {
+  .pivot button[aria-selected="true"]::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+.lens:hover {
+  background: var(--ox-hover);
+}
+
+.lens[aria-pressed="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: inset 0 -2px 0 var(--ox-accent);
+}

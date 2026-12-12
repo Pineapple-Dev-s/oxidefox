@@ -123,8 +123,14 @@ const isSeparator = (c) => SEPARATORS.has(c);
 /** A query space matches any separator; everything else matches literally. */
 const charsMatch = (q, c) => q === c || (q === " " && isSeparator(c));
 
-/** Lowercase a string into an array of Unicode code points. */
-const fold = (text) => Array.from(String(text).toLowerCase());
+/** Accented Latin letters → their base letter, one code point for one. */
+const BASE_LETTERS = Object.freeze({ à: "a", á: "a", â: "a", ã: "a", ä: "a", å: "a", ç: "c", è: "e", é: "e", ê: "e", ë: "e", ì: "i", í: "i", î: "i", ï: "i", ñ: "n", ò: "o", ó: "o", ô: "o", õ: "o", ö: "o", ø: "o", ù: "u", ú: "u", û: "u", ü: "u", ý: "y", ÿ: "y" });
+
+/**
+ * Lowercase a string into an array of Unicode code points, accents folded
+ * ("Écran" matches "ecran"); positions still line up with the original.
+ */
+const fold = (text) => Array.from(String(text).toLowerCase(), (c) => BASE_LETTERS[c] ?? c);
 
 /**
  * Score folded code-point arrays. See {@link fuzzyScore} for the rules.

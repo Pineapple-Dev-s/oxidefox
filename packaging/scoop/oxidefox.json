@@ -1,0 +1,39 @@
+{
+    "version": "0.11.0-preview.1",
+    "description": "OxideFox: a private, low-memory Gecko browser for developers, with a built-in blocker and supervised AI agents.",
+    "homepage": "https://github.com/Pineapple-Dev-s/oxidefox",
+    "license": "MPL-2.0",
+    "notes": [
+        "Your profiles and settings live in %LOCALAPPDATA%\\OxideFox, outside the Scoop folder.",
+        "Update with 'scoop update oxidefox' (the in-browser updater would write into the Scoop folder).",
+        "Optional, for .onion sites: 'scoop bucket add extras; scoop install extras/tor-browser'."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.11.0-preview.1/OxideFox-v0.11.0-preview.1-windows-x64.zip",
+            "hash": "70942b55ea43aaed3c9eac364b5c19b99e901729fb6100312e6081cdb0d20ed3",
+            "extract_dir": "OxideFox-v0.11.0-preview.1-windows-x64"
+        }
+    },
+    "bin": [
+        ["oxidefox-cli.exe", "oxidefox"]
+    ],
+    "shortcuts": [
+        ["OxideFox.exe", "OxideFox"]
+    ],
+    "checkver": {
+        "github": "https://github.com/Pineapple-Dev-s/oxidefox",
+        "regex": "/releases/tag/v([\\w.-]+)"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v$version/OxideFox-v$version-windows-x64.zip",
+                "extract_dir": "OxideFox-v$version-windows-x64",
+                "hash": {
+                    "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v$version/SHA256SUMS.txt"
+                }
+            }
+        }
+    }
+}

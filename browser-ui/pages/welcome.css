@@ -1,0 +1,165 @@
+/* OxideFox welcome page (builds on start.css). */
+
+.welcome {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--ox-space-6, 48px) var(--ox-space-4) var(--ox-space-6, 48px);
+  text-align: center;
+}
+
+.welcome h1 {
+  justify-content: center;
+  font-size: 30px;
+  margin: 12px 0 6px;
+}
+
+.subtitle {
+  color: var(--ox-muted);
+  margin: 0 auto var(--ox-space-4);
+  max-width: 520px;
+}
+
+.card {
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  padding: var(--ox-space-3) var(--ox-space-4) var(--ox-space-4);
+  margin: 0 0 var(--ox-space-3);
+}
+
+.card h2 {
+  margin: 4px 0 12px;
+}
+
+.card h3 {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ox-muted);
+  margin: 16px 0 8px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.choice {
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--ox-radius);
+  border: 2px solid var(--ox-hairline);
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.choice:hover:not(:disabled),
+.accent:hover {
+  border-color: color-mix(in srgb, var(--ox-accent) 60%, var(--ox-hairline));
+}
+
+.choice[aria-checked="true"],
+.accent[aria-checked="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
+}
+
+.choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.themes .choice {
+  min-height: 72px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.theme-dark {
+  background: #202020 !important;
+  color: #fafafa !important;
+}
+
+.theme-light {
+  background: #f3f3f3 !important;
+  color: #1b1b1b !important;
+}
+
+.theme-system {
+  background: linear-gradient(90deg, #202020 50%, #f3f3f3 50%) !important;
+  color: #fafafa !important;
+}
+
+.theme-system span {
+  background: rgb(0 0 0 / 0.55);
+  border-radius: var(--ox-radius-sm);
+  padding: 2px 6px;
+}
+
+.accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.accent {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--ox-obsidian);
+  cursor: pointer;
+  outline: 1px solid var(--ox-hairline);
+}
+
+.swatches.wide {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.welcome .notice {
+  margin: 0 auto var(--ox-space-3);
+}
+
+.welcome-actions {
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--ox-space-4);
+}
+
+.welcome-actions .link {
+  border: 0;
+  background: none;
+  color: var(--ox-muted);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.welcome-actions .primary {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 8px 24px;
+  border-radius: var(--ox-radius-sm);
+  border: 0;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}
+
+.welcome-actions .primary:disabled {
+  opacity: 0.6;
+}
+
+.choices.privacy {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}

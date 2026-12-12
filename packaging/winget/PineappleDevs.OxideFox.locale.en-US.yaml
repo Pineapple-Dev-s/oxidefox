@@ -1,0 +1,22 @@
+PackageIdentifier: PineappleDevs.OxideFox
+PackageVersion: 0.11.0-preview.1
+PackageLocale: en-US
+Publisher: Pineapple Devs
+PublisherUrl: https://github.com/Pineapple-Dev-s
+PackageName: OxideFox
+PackageUrl: https://github.com/Pineapple-Dev-s/oxidefox
+License: MPL-2.0
+ShortDescription: A private, low-memory Gecko browser for developers, with a built-in blocker and supervised AI agents.
+Description: |-
+  OxideFox is a standalone browser built on Gecko: strict tracking protection that keeps Google sign-in
+  working, uBlock Origin with the Maximum lists, encrypted DNS, no telemetry, tabs never unloaded behind
+  your back, developer tools wired to a local Rust daemon, and AI agents that must ask before anything
+  important. Profiles and settings stay on this PC, in %LOCALAPPDATA%\OxideFox.
+Tags:
+  - browser
+  - privacy
+  - gecko
+  - developer-tools
+ReleaseNotesUrl: https://github.com/Pineapple-Dev-s/oxidefox/releases/tag/v0.11.0-preview.1
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

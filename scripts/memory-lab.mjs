@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+/**
+ * memory-lab.mjs — the summary of one Memory lab job: OxideFox's runs and
+ * Brave's runs on the same runner, their medians and the ratio between
+ * them (what .github/workflows/memory-lab.yml compares from lever to lever).
+ *
+ *   node scripts/memory-lab.mjs lab.log [--name "lever name"]
+ */
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * The median of a list of numbers, or null when it is empty.
+ * @param {number[]} values
+ * @returns {number | null}
+ */
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+/**
+ * The figures of a lab log: OxideFox's (start-up idle, loaded) and Brave's,
+ * in MB of PSS on Linux, of private working set on Windows (runs labelled
+ * "warm-up" left out).
+ * @param {string} text
+ * blockerStopped counts the measured runs whose uBlock background page was
+ * not running (their figure is not comparable: nothing was blocked).
+ * diagnosis is the last measured run's explanation, when one was printed;
+ * settledOxidefox and settledBrave are the --settle figures; braveTabs the
+ * tabs Brave had open in each measured run (more than the sites plus one:
+ * a previous session came back); cpuOxidefox and cpuBrave the idle CPU
+ * once settled (% of one core); idleBrave Brave's memory before any site;
+ * commitSettled* the Windows commit once settled; workingSetTrims and
+ * workingSetRefused the most background working sets one run emptied (or
+ * failed to) on Windows.
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[], idleBrave: number[], commitSettledOxidefox: number[], commitSettledBrave: number[], workingSetTrims: number, workingSetRefused: number, largestOxidefox: string, largestBrave: string, passes: number[], lastPasses: string[] }}
+ */
+export function parseLab(text) {
+  // PSS on Linux; the private working set on Windows (no PSS there).
+  const mb = (usage) => usage?.pssMb ?? usage?.privateMb;
+  // Windows also tells the commit: kept apart, it is not what is compared.
+  const commit = (usage, list) => Number.isFinite(usage?.commitMb) && list.push(usage.commitMb);
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [], idleBrave: [], commitSettledOxidefox: [], commitSettledBrave: [], workingSetTrims: 0, workingSetRefused: 0, largestOxidefox: "", largestBrave: "", passes: [], lastPasses: [] };
+  for (const line of text.split(/\r?\n/)) {
+    if (/uBlock background diagnosis/.test(line)) {
+      if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
+      continue;
+    }
+    const blocker = /memory-bench .*? uBlock background (\S+)/.exec(line);
+    if (blocker) {
+      if (blocker[1] !== "running" && !/\[[^\]]*warm-up/.test(line)) out.blockerStopped += 1;
+      continue;
+    }
+    const passes = /memory-bench .*memory passes once settled: (-?\d+) ?(\S*)/.exec(line);
+    if (passes) {
+      if (/\[[^\]]*warm-up/.test(line)) continue;
+      out.passes.push(Number(passes[1]));
+      if (passes[2]) out.lastPasses.push(passes[2]);
+      continue;
+    }
+    const trims = /gave their working set back \((\d+) in all, (\d+) refused\)/.exec(line);
+    if (trims) {
+      out.workingSetTrims = Math.max(out.workingSetTrims, Number(trims[1]));
+      out.workingSetRefused = Math.max(out.workingSetRefused, Number(trims[2]));
+      continue;
+    }
+    // A run labelled "warm-up" only prepares a profile: not counted.
+    if (/memory-bench [^[]*\[[^\]]*warm-up[^\]]*\]/.test(line)) continue;
+    const cpu = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, idle CPU ([\d.]+)% of one core/.exec(line);
+    if (cpu) {
+      (cpu[1] === "Brave" ? out.cpuBrave : out.cpuOxidefox).push(Number(cpu[2]));
+      continue;
+    }
+    const settled = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, settled \d+ s later (\{.*\})\s*$/.exec(line);
+    if (settled) {
+      const usage = JSON.parse(settled[2]);
+      if (mb(usage)) (settled[1] === "Brave" ? out.settledBrave : out.settledOxidefox).push(mb(usage));
+      commit(usage, settled[1] === "Brave" ? out.commitSettledBrave : out.commitSettledOxidefox);
+      const key = settled[1] === "Brave" ? "largestBrave" : "largestOxidefox";
+      if (!out[key] && Array.isArray(usage.largest)) out[key] = usage.largest.join(", ");
+      continue;
+    }
+    const loaded = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites (?:\((\d+) tabs\) )?(\{.*\})\s*$/.exec(line);
+    if (loaded) {
+      const usage = JSON.parse(loaded[3]);
+      if (!mb(usage)) continue;
+      if (loaded[1] === "Brave") {
+        out.brave.push(mb(usage));
+        if (loaded[2]) out.braveTabs.push(Number(loaded[2]));
+      }
+      else {
+        out.oxidefox.push(mb(usage));
+        out.processes.push(usage.processes);
+      }
+      continue;
+    }
+    const idle = /memory-bench (.+?)(?: \[[^\]]*\])? start-up: (?:.* )?idle (\{.*\})\s*$/.exec(line);
+    if (idle) {
+      const usage = JSON.parse(idle[2]);
+      if (mb(usage)) (idle[1] === "Brave" ? out.idleBrave : out.idle).push(mb(usage));
+    }
+  }
+  return out;
+}
+
+/**
+ * The summary lines of a lab log.
+ * @param {string} text
+ * @param {string} name
+ * @returns {string[]}
+ */
+export function summarize(text, name) {
+  const lab = parseLab(text);
+  const ox = median(lab.oxidefox);
+  const brave = median(lab.brave);
+  const ratio = ox && brave ? (ox / brave).toFixed(2) : "n/a";
+  return [
+    `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
+    `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}${lab.idleBrave.length ? `; idle ${median(lab.idleBrave)} MB` : ""}); OxideFox/Brave ${ratio}`,
+    ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB, Brave ${median(lab.settledBrave) ?? "n/a"} MB; OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}`] : []),
+    ...(lab.workingSetTrims || lab.workingSetRefused ? [`Windows: up to ${lab.workingSetTrims} background working sets emptied in a run (${lab.workingSetRefused} refused)`] : []),
+    ...(lab.commitSettledOxidefox.length || lab.commitSettledBrave.length ? [`commit once settled (Windows): OxideFox ${median(lab.commitSettledOxidefox) ?? "n/a"} MB, Brave ${median(lab.commitSettledBrave) ?? "n/a"} MB`] : []),
+    ...(lab.passes.length ? [`memory passes once settled: ${lab.passes.join(", ")} (last: ${lab.lastPasses.join(", ") || "none"})`] : []),
+    ...(lab.largestOxidefox || lab.largestBrave ? [`largest processes, commit/private MB (Windows, settled): OxideFox ${lab.largestOxidefox || "n/a"}; Brave ${lab.largestBrave || "n/a"}`] : []),
+    ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, Brave ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
+    ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
+    ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
+  ];
+}
+
+/**
+ * What a browser process is, from its command line: Chromium's `--type=`,
+ * Gecko's child type (the last argument after `-contentproc`), otherwise
+ * the program's name (the browser itself, the launcher).
+ * @param {string} command
+ * @returns {string}
+ */
+export function processKind(command) {
+  const text = String(command ?? "").trim();
+  if (!text) return "?";
+  const chromium = /--type=([\w-]+)/.exec(text);
+  if (chromium) return chromium[1];
+  if (/\s-contentproc(\s|$)/.test(text)) return text.split(/\s+/).pop() ?? "child";
+  const exe = /^"([^"]+)"|^(\S+)/.exec(text);
+  const path = exe?.[1] ?? exe?.[2] ?? text;
+  return path.split(/[\\/]/).pop().replace(/\.exe$/i, "").toLowerCase();
+}
+
+/**
+ * The sum over `rootPid` and every process it started (followed through
+ * parents that have exited) of rows read from Windows' performance counters
+ * (`Win32_PerfFormattedData_PerfProc_Process`, bytes): the private working
+ * set (Task Manager's "Memory"), the working set and the commit (private
+ * bytes, which a trimmed working set does not lower).
+ * @param {{ IDProcess: number, CreatingProcessID: number, WorkingSetPrivate: number, WorkingSet: number, PrivateBytes?: number }[]} rows
+ * @param {number} rootPid
+ * @param {Map<number, string>} [commands] command line of each process id
+ * @returns {{ processes: number, privateMb: number, workingSetMb: number, commitMb: number, largest?: string[] }}
+ */
+export function windowsTreeFromRows(rows, rootPid, commands = new Map()) {
+  const parent = new Map();
+  const byPid = new Map();
+  for (const row of rows) {
+    if (!row || !(row.IDProcess > 0)) continue;
+    parent.set(row.IDProcess, row.CreatingProcessID);
+    byPid.set(row.IDProcess, row);
+  }
+  const below = (pid) => {
+    for (let at = pid, hops = 0; at > 0 && hops < 64; at = parent.get(at) ?? 0, hops += 1) if (at === rootPid) return true;
+    return false;
+  };
+  let processes = 0;
+  let privateBytes = 0;
+  let workingSet = 0;
+  let commit = 0;
+  const each = [];
+  for (const [pid, row] of byPid) {
+    if (!below(pid)) continue;
+    processes += 1;
+    privateBytes += Number(row.WorkingSetPrivate) || 0;
+    workingSet += Number(row.WorkingSet) || 0;
+    commit += Number(row.PrivateBytes) || 0;
+    each.push({ kind: processKind(commands.get(pid) ?? ""), commit: Number(row.PrivateBytes) || 0, private: Number(row.WorkingSetPrivate) || 0 });
+  }
+  // Where the commit sits: the six largest processes, "kind commit/private".
+  const largest = each
+    .sort((a, b) => b.commit - a.commit)
+    .slice(0, 6)
+    .map((p) => `${p.kind} ${Math.round(p.commit / 1048576)}/${Math.round(p.private / 1048576)}`);
+  return { processes, privateMb: Math.round(privateBytes / 1048576), workingSetMb: Math.round(workingSet / 1048576), commitMb: Math.round(commit / 1048576), ...(commands.size ? { largest } : {}) };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const args = process.argv.slice(2);
+  const nameAt = args.indexOf("--name");
+  const name = nameAt >= 0 ? args[nameAt + 1] : "lever";
+  const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1);
+  if (!file) {
+    console.error("usage: node scripts/memory-lab.mjs lab.log [--name NAME]");
+    process.exit(2);
+  }
+  console.log(summarize(readFileSync(file, "utf8"), name).join("\n"));
+}

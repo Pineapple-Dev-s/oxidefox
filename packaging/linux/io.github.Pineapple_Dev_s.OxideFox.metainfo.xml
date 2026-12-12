@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Pineapple_Dev_s.OxideFox</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>OxideFox</name>
+  <summary>Private, low-memory Gecko browser</summary>
+  <summary xml:lang="fr">Navigateur Gecko privé et léger en mémoire</summary>
+  <!-- Translations of the description come from gettext, not from this
+       file (AppStream forbids translated paragraphs in metainfo). -->
+  <developer id="io.github.pineapple_dev_s">
+    <name>Pineapple Devs</name>
+  </developer>
+  <description>
+    <p>
+      OxideFox is Mozilla's Gecko engine with hardened settings, uBlock Origin
+      built in, tabs that sleep to save memory, a search that queries several
+      engines at once, and AI agents that ask before they act.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.Pineapple_Dev_s.OxideFox.desktop</launchable>
+  <url type="homepage">https://github.com/Pineapple-Dev-s/oxidefox</url>
+  <url type="bugtracker">https://github.com/Pineapple-Dev-s/oxidefox/issues</url>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <releases>
+    <release version="0.12.0-preview.1" date="2026-12-12" type="development"/>
+    <release version="0.11.0-preview.1" date="2026-12-07" type="development"/>
+  </releases>
+</component>

@@ -1,61 +1,113 @@
 {
   "manifest_version": 2,
   "name": "OxideFox HUD",
-  "version": "0.1.0",
-  "description": "The OxideFox privileged browser HUD: 15 AI-native capability slots over a zero-dependency Rust IPC daemon.",
+  "version": "0.12.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "author": "OxideFox contributors",
+  "homepage_url": "https://github.com/Pineapple-Dev-s/oxidefox",
   "browser_specific_settings": {
     "gecko": {
       "id": "oxidefox@oxidefox.dev",
       "strict_min_version": "115.0"
     }
   },
-  "applications": {
-    "gecko": {
-      "strict_min_version": "115.0"
-    }
-  },
   "icons": {
-    "48": "icons/icon-48.svg",
-    "96": "icons/icon-96.svg"
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["src/core/slot-registry.mjs", "src/background.mjs"],
-    "persistent": false
+    "page": "background/background.html"
   },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/core/event-bus.mjs", "src/core/dom-distiller.mjs", "src/content.mjs"],
-      "run_at": "document_idle"
-    }
-  ],
-  "devtools_page": "devtools/devtools.html",
+  "web_accessible_resources": ["src/*", "pages/search.html"],
+  "browser_action": {
+    "default_title": "__MSG_actionTitle__",
+    "default_icon": "icons/icon.svg",
+    "default_area": "navbar"
+  },
+  "page_action": {
+    "default_title": "__MSG_noteTitle__",
+    "default_icon": "icons/note.svg"
+  },
   "sidebar_action": {
-    "default_title": "OxideFox HUD",
-    "default_panel": "sidebar/sidebar.html"
+    "default_title": "__MSG_actionTitle__",
+    "default_panel": "sidebar/sidebar.html",
+    "default_icon": "icons/icon.svg",
+    "open_at_install": false
+  },
+  "devtools_page": "devtools/devtools.html",
+  "chrome_url_overrides": {
+    "newtab": "pages/start.html"
+  },
+  "chrome_settings_overrides": {
+    "homepage": "pages/start.html?home=1"
+  },
+  "options_ui": {
+    "page": "pages/settings.html",
+    "open_in_tab": true
   },
   "commands": {
-    "_execute_sidebar": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+E",
-        "mac": "Command+Shift+E"
-      },
-      "description": "Toggle the OxideFox sidebar"
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "__MSG_cmdSidebar__"
     },
     "open-command-bar": {
-      "suggested_key": {
-        "default": "Ctrl+K",
-        "mac": "Command+K"
-      },
-      "description": "Open the OxideFox Raycast command bar"
+      "suggested_key": { "default": "Alt+K" },
+      "description": "__MSG_cmdCommandBar__"
     },
     "steal-element": {
-      "suggested_key": {
-        "default": "Alt+Click"
-      },
-      "description": "Alt+Click to steal the element under the cursor"
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "__MSG_cmdSteal__"
+    },
+    "extract-skill": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "__MSG_cmdSkill__"
+    },
+    "slop-xray": {
+      "suggested_key": { "default": "Alt+X" },
+      "description": "__MSG_cmdXray__"
+    },
+    "test-armory": {
+      "suggested_key": { "default": "Alt+T" },
+      "description": "__MSG_cmdFill__"
+    },
+    "zen-mode": {
+      "suggested_key": { "default": "Alt+Shift+Z" },
+      "description": "__MSG_cmdZen__"
+    },
+    "open-settings": {
+      "suggested_key": { "default": "Ctrl+Comma", "mac": "Alt+Comma" },
+      "description": "__MSG_cmdSettings__"
+    },
+    "open-help": {
+      "suggested_key": { "default": "F1" },
+      "description": "__MSG_cmdHelp__"
+    },
+    "duplicate-tab": {
+      "suggested_key": { "default": "Alt+Shift+D" },
+      "description": "__MSG_cmdDuplicate__"
     }
   },
-  "permissions": ["activeTab", "scripting", "storage", "tabs"],
-  "content_security_policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ws://127.0.0.1:9477 http://127.0.0.1:9477"
+  "permissions": [
+    "<all_urls>",
+    "activeTab",
+    "bookmarks",
+    "browserSettings",
+    "browsingData",
+    "clipboardWrite",
+    "contextualIdentities",
+    "cookies",
+    "downloads",
+    "history",
+    "management",
+    "menus",
+    "notifications",
+    "storage",
+    "sessions",
+    "tabs",
+    "topSites",
+    "webRequest",
+    "webRequestBlocking"
+  ],
+  "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.github.com https://html.duckduckgo.com https://*.wikipedia.org https://developer.mozilla.org https://api.stackexchange.com https://hn.algolia.com https://registry.npmjs.org https://crates.io https://pypi.org https://export.arxiv.org https://nominatim.openstreetmap.org ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
 }

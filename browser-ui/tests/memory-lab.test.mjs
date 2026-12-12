@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { median, parseLab, summarize } from "../../scripts/memory-lab.mjs";
+
+const LOG = [
+  'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":1062,"rssMb":1500}',
+  'browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":13,"pssMb":1358,"rssMb":2000}',
+  "browser-e2e: memory-bench Brave is Brave/1.80",
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":24,"pssMb":771,"rssMb":2500}',
+  'browser-e2e: memory-bench extreme+ublock(standard lists) 6 sites {"processes":9,"pssMb":1200,"rssMb":2000}',
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":24,"pssMb":800,"rssMb":2500}',
+  'browser-e2e: memory-bench Brave 6 sites (6 tabs) {"processes":0,"pssMb":0,"rssMb":0}',
+  'browser-e2e: memory-bench saver+ublock [warm-up 1] 6 sites {"processes":13,"pssMb":3000,"rssMb":2000}',
+  'browser-e2e: memory-bench Brave [warm-up 1] 6 sites (6 tabs) {"processes":24,"pssMb":3000,"rssMb":2500}',
+].join("\n");
+
+test("median of odd, even and empty lists", () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([1, 2, 3, 5]), 3);
+  assert.equal(median([]), null);
+});
+
+test("lab logs split OxideFox and Brave, skip empty figures", () => {
+  const lab = parseLab(LOG);
+  assert.deepEqual(lab.oxidefox, [1358, 1200]);
+  assert.deepEqual(lab.brave, [771, 800]);
+  assert.deepEqual(lab.idle, [1062]);
+  assert.deepEqual(lab.processes, [13, 9]);
+});
+
+test("the summary gives the medians and the ratio", () => {
+  const [ox, brave] = summarize(LOG, "lever");
+  assert.match(ox, /^lever: OxideFox 1279 MB/);
+  assert.match(brave, /OxideFox\/Brave 1\.63$/);
+  assert.match(brave, /tabs 6, 6\)/);
+  assert.match(summarize("", "none")[1], /n\/a$/);
+  assert.equal(summarize(LOG, "lever").length, 2);
+  const stopped = summarize(`${LOG}\nbrowser-e2e: memory-bench saver [run 2] uBlock background stopped after 30 s\nbrowser-e2e: memory-bench saver [warm-up 1] uBlock background stopped after 30 s`, "lever");
+  assert.match(stopped[2], /not running in 1 measured run/);
+  const settled = summarize(`${LOG}\nbrowser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 45 s later {"processes":13,"pssMb":900}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites, settled 45 s later {"processes":24,"pssMb":800}`, "lever");
+  assert.equal(settled[2], "settled: OxideFox 900 MB, Brave 800 MB; OxideFox/Brave 1.13");
+  assert.deepEqual(parseLab(LOG).oxidefox, [1358, 1200]);
+});
+
+test("Windows: a process tree's private working set, through an exited parent", async () => {
+  const { windowsTreeFromRows, parseLab } = await import("../../scripts/memory-lab.mjs");
+  const MB = 1048576;
+  const rows = [
+    { IDProcess: 0, CreatingProcessID: 0, WorkingSetPrivate: 999 * MB, WorkingSet: 999 * MB },
+    // 10: the launcher; 11: the engine; 13 started by 12, which exited.
+    { IDProcess: 10, CreatingProcessID: 4, WorkingSetPrivate: 5 * MB, WorkingSet: 9 * MB },
+    { IDProcess: 11, CreatingProcessID: 10, WorkingSetPrivate: 200 * MB, WorkingSet: 300 * MB },
+    { IDProcess: 13, CreatingProcessID: 12, WorkingSetPrivate: 50 * MB, WorkingSet: 80 * MB },
+    { IDProcess: 12, CreatingProcessID: 11, WorkingSetPrivate: 0, WorkingSet: 0 },
+    { IDProcess: 20, CreatingProcessID: 4, WorkingSetPrivate: 700 * MB, WorkingSet: 700 * MB },
+  ];
+  assert.deepEqual(windowsTreeFromRows(rows, 10), { processes: 4, privateMb: 255, workingSetMb: 389, commitMb: 0 });
+  rows[2].PrivateBytes = 400 * MB;
+  assert.equal(windowsTreeFromRows(rows, 10).commitMb, 400);
+  const commands = new Map([
+    [10, "C:\\OxideFox\\oxidefox.exe launch"],
+    [11, '"C:\\OxideFox\\gecko\\firefox.exe" -profile p'],
+    [13, "C:\\OxideFox\\gecko\\firefox.exe -contentproc -isForBrowser -prefsHandle 1 {a} 13 tab"],
+  ]);
+  assert.deepEqual(windowsTreeFromRows(rows, 10, commands).largest, ["firefox 400/200", "oxidefox 0/5", "tab 0/50", "? 0/0"]);
+  const { processKind } = await import("../../scripts/memory-lab.mjs");
+  assert.equal(processKind('"C:\\Brave\\brave.exe" --type=renderer --lang=en'), "renderer");
+  assert.equal(processKind("firefox.exe -contentproc 5 gpu"), "gpu");
+  assert.equal(processKind(""), "?");
+  const settledLine = 'browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 150 s later {"processes":14,"privateMb":290,"commitMb":874,"largest":["firefox 400/150","tab 90/20"]}';
+  assert.equal(parseLab(settledLine).largestOxidefox, "firefox 400/150, tab 90/20");
+  const passes = parseLab("browser-e2e: memory-bench saver+ublock [run 1] memory passes once settled: 3 blocker-settled\nbrowser-e2e: memory-bench saver+ublock [warm-up 1] memory passes once settled: 2 startup-late");
+  assert.deepEqual([passes.passes, passes.lastPasses], [[3], ["blocker-settled"]]);
+  // The lab reads the private working set where there is no PSS.
+  const lab = parseLab('browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":12,"privateMb":700,"workingSetMb":1500}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":20,"privateMb":650,"workingSetMb":2000}');
+  assert.deepEqual([lab.oxidefox, lab.brave], [[700], [650]]);
+});
+
+
+test("idle CPU once settled, per browser", () => {
+  const log = [
+    "browser-e2e: memory-bench saver+ublock [run 1] 6 sites, idle CPU 4.5% of one core",
+    "browser-e2e: memory-bench saver+ublock [warm-up 1] 6 sites, idle CPU 90.0% of one core",
+    "browser-e2e: memory-bench Brave [run 1] 6 sites, idle CPU 2.25% of one core",
+    "browser-e2e: memory-bench saver+ublock [run 2] 6 sites, idle CPU 5.5% of one core",
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.cpuOxidefox, lab.cpuBrave], [[4.5, 5.5], [2.25]]);
+  assert.ok(summarize(log, "x").some((l) => l === "idle CPU once settled: OxideFox 5%, Brave 2.3% of one core"));
+});
+
+test("Brave's idle memory is told apart from OxideFox's", () => {
+  const log = [
+    'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":630,"rssMb":900}',
+    'browser-e2e: memory-bench Brave [run 1] start-up: idle {"processes":9,"pssMb":310,"rssMb":900}',
+    'browser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":24,"pssMb":700,"rssMb":2500}',
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.idle, lab.idleBrave], [[630], [310]]);
+  assert.match(summarize(log, "x")[1], /; idle 310 MB\)/);
+});
+
+test("the Windows commit once settled is reported apart", () => {
+  const log = [
+    'browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 150 s later {"processes":12,"privateMb":300,"workingSetMb":900,"commitMb":800}',
+    'browser-e2e: memory-bench Brave [run 1] 6 sites, settled 150 s later {"processes":20,"privateMb":200,"workingSetMb":900,"commitMb":700}',
+  ].join("\n");
+  assert.ok(summarize(log, "x").includes("commit once settled (Windows): OxideFox 800 MB, Brave 700 MB"));
+});
+
+test("the launcher's Windows working-set trims are counted", () => {
+  const log = [
+    "oxidefox: memory: 3 background tab process(es) gave their working set back (3 in all, 0 refused)",
+    "oxidefox: memory: 2 background tab process(es) gave their working set back (5 in all, 1 refused)",
+    "oxidefox: memory: 1 background tab process(es) gave their working set back (1 in all, 0 refused)",
+  ].join("\n");
+  const lab = parseLab(log);
+  assert.deepEqual([lab.workingSetTrims, lab.workingSetRefused], [5, 1]);
+  assert.ok(summarize(log, "x").includes("Windows: up to 5 background working sets emptied in a run (1 refused)"));
+});

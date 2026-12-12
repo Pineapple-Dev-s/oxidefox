@@ -1,92 +1,346 @@
-/* OxideFox chrome theme — Obsidian + Rust Oxide industrial skin.
-   Industrial palette: no gradients, hairline borders, tabular numbers. */
+/* OxideFox chrome theme — native Windows 11.
+
+   The frame fades behind the page: the Mica base colour (or Mica itself,
+   with `mica: true`), the current tab and the toolbar on one layer, 1px
+   strokes, Segoe UI Variable, 4px control and 8px tab/menu corners. No
+   gradients, no glows. The accent marks only keyboard focus, a loading tab
+   and the primary button of a panel. The palette block appended at launch
+   (personalize::palette_css) sets these variables for the chosen theme. */
 
 :root {
-  --ox-obsidian: #09090b;
-  --ox-carbon: #121216;
-  --ox-hairline: #27272a;
-  --ox-titanium: #f4f4f6;
-  --ox-muted: #a1a1aa;
+  --ox-obsidian: #202020;
+  --ox-carbon: #2b2b2b;
+  --ox-hairline: #3a3a3a;
+  --ox-titanium: #ffffff;
+  --ox-muted: #c5c5c5;
+  --ox-hover: rgb(255 255 255 / 0.06);
   --ox-rust: #ff4f00;
-  --ox-amber: #ffb000;
-  --ox-green: #10b981;
+  --ox-amber: #fce100;
+  --ox-green: #6ccb5f;
+
+  /* Firefox's own theme variables, so every native part follows. */
+  --toolbar-bgcolor: var(--ox-carbon) !important;
+  --toolbar-color: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill-attention: var(--ox-accent, var(--ox-rust)) !important;
+  --toolbarbutton-border-radius: 4px !important;
+  --toolbarbutton-hover-background: var(--ox-hover) !important;
+  --toolbarbutton-active-background: rgb(127 127 127 / 0.18) !important;
+  --toolbar-field-background-color: var(--ox-obsidian) !important;
+  --toolbar-field-color: var(--ox-titanium) !important;
+  --toolbar-field-border-color: var(--ox-hairline) !important;
+  --toolbar-field-focus-background-color: var(--ox-carbon) !important;
+  --toolbar-field-focus-color: var(--ox-titanium) !important;
+  --toolbar-field-focus-border-color: var(--ox-accent, var(--ox-rust)) !important;
+  --tab-selected-bgcolor: var(--ox-carbon) !important;
+  --tab-selected-textcolor: var(--ox-titanium) !important;
+  --tab-border-radius: 8px !important;
+  --tab-hover-background-color: var(--ox-hover) !important;
+  --chrome-content-separator-color: var(--ox-hairline) !important;
+  --urlbar-box-bgcolor: var(--ox-carbon) !important;
+  --arrowpanel-background: var(--ox-carbon) !important;
+  --arrowpanel-color: var(--ox-titanium) !important;
+  --arrowpanel-border-color: var(--ox-hairline) !important;
+  --arrowpanel-border-radius: 8px !important;
+  --panel-separator-color: var(--ox-hairline) !important;
+  --button-primary-bgcolor: var(--ox-accent, var(--ox-rust)) !important;
+  --button-primary-color: var(--ox-on-accent, #000000) !important;
+  --focus-outline-color: var(--ox-accent, var(--ox-rust)) !important;
+  --sidebar-background-color: var(--ox-obsidian) !important;
+  --sidebar-text-color: var(--ox-titanium) !important;
 }
 
-/* ---- Base shell ---- */
-#browser,
-#navigator-toolbox,
-#tabbrowser-tabs,
-#tabs-toolbox {
+/* ---- Vertical tabs and the sidebar ----
+   The tab rail on the base colour like the tab strip, the current tab on
+   the layer colour. */
+#sidebar-main,
+#sidebar-box,
+#vertical-tabs {
   background-color: var(--ox-obsidian) !important;
   color: var(--ox-titanium) !important;
 }
 
-#TabsToolbar,
-#tabbrowser-tabs,
-#tabs-toolbox {
+#sidebar-main {
+  border-inline-end: 1px solid var(--ox-hairline) !important;
+}
+
+/* ---- Base shell ---- */
+:root,
+#navigator-toolbox,
+#titlebar,
+#TabsToolbar {
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+#navigator-toolbox,
+#TabsToolbar {
+  background-color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium) !important;
   border: none !important;
-  border-bottom: 1px solid var(--ox-hairline) !important;
 }
 
 #navigator-toolbox {
-  border-bottom: none !important;
+  border-bottom: 1px solid var(--ox-hairline) !important;
 }
 
-/* ---- Tabs ---- */
+/* With Windows 11's Mica (`mica: true`, the System theme), the tab strip is
+   left transparent so the real Mica material shows through. */
+@media (-moz-windows-mica) {
+  :root:not([lwtheme]) #navigator-toolbox,
+  :root:not([lwtheme]) #TabsToolbar,
+  :root:not([lwtheme]) #titlebar {
+    background-color: transparent !important;
+  }
+}
+
+/* ---- Tabs ----
+   Like Windows Terminal and Explorer: the current tab is a raised layer
+   that merges into the toolbar below it; the others are flat until
+   hovered. */
 .tabbrowser-tab {
-  background: var(--ox-carbon) !important;
-  color: var(--ox-titanium) !important;
-  border-color: var(--ox-hairline) !important;
-  border-top-left-radius: 8px !important;
-  border-top-right-radius: 8px !important;
+  color: var(--ox-muted) !important;
 }
 
-.tabbrowser-tab:hover {
-  background: var(--ox-hairline) !important;
+.tabbrowser-tab .tab-background {
+  border-radius: var(--tab-border-radius) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.tabbrowser-tab:hover .tab-background:not([selected]) {
+  background-color: var(--ox-hover) !important;
 }
 
 .tabbrowser-tab[selected="true"] {
-  background: var(--ox-rust) !important;
-  color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--ox-carbon) !important;
+  box-shadow: 0 0 0 1px var(--ox-hairline) !important;
 }
 
 .tab-close-button {
+  border-radius: 4px !important;
   fill: var(--ox-muted) !important;
 }
 
-/* ---- Toolbars ---- */
-#urlbar,
-#searchbar {
-  background: var(--ox-carbon) !important;
-  color: var(--ox-titanium) !important;
-  border: 1px solid var(--ox-hairline) !important;
-  border-radius: 8px !important;
+.tab-close-button:hover {
+  background-color: var(--ox-hover) !important;
 }
 
-#urlbar input {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+/* ---- Toolbar ---- */
+#nav-bar,
+#PersonalToolbar {
+  background-color: var(--ox-carbon) !important;
+  color: var(--ox-titanium) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* ---- Address bar ----
+   A Windows 11 text box: the base colour in the toolbar, a 4px corner and
+   an accent underline while focused; the open results list is a menu
+   surface (8px corners, a soft shadow). */
+#urlbar-background,
+#searchbar {
+  background-color: var(--ox-obsidian) !important;
+  border: 1px solid var(--ox-hairline) !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused] > #urlbar-background {
+  background-color: var(--ox-carbon) !important;
+  box-shadow: inset 0 -2px 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+#urlbar[open] > #urlbar-background {
+  border-radius: 8px !important;
+  box-shadow: 0 8px 16px rgb(0 0 0 / 0.26) !important;
+}
+
+#urlbar-input {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- Toolbar buttons and icons ----
+   One icon colour, a quiet hover fill; the accent only for attention (a
+   download in progress, a blocked pop-up…). */
 toolbarbutton {
   color: var(--ox-titanium) !important;
 }
 
-toolbarbutton:hover {
-  color: var(--ox-rust) !important;
+toolbarbutton .toolbarbutton-icon {
+  fill: var(--ox-titanium) !important;
+}
+
+#downloads-button[progress] .toolbarbutton-icon,
+#downloads-button[attention] .toolbarbutton-icon {
+  fill: var(--ox-accent, var(--ox-rust)) !important;
 }
 
 /* ---- Status bar ---- */
 #status-bar {
   background: var(--ox-carbon) !important;
   color: var(--ox-muted) !important;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
   font-variant-numeric: tabular-nums;
   border-top: 1px solid var(--ox-hairline) !important;
 }
 
 /* ---- Zen mode affordance ---- */
 #zen-space-state {
-  background: var(--ox-rust) !important;
-  color: var(--ox-obsidian) !important;
+  background: var(--ox-carbon) !important;
+  color: var(--ox-titanium) !important;
+  box-shadow: inset 2px 0 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Sleeping tabs ---- */
+/* A tab put to sleep (unloaded to save memory) is dimmed with an italic
+   title until it is clicked and reloads. */
+.tabbrowser-tab[pending] .tab-label,
+.tabbrowser-tab[pending] .tab-icon-image {
+  opacity: 0.55;
+}
+
+.tabbrowser-tab[pending] .tab-label {
+  font-style: italic;
+}
+
+/* ---- Loading ---- */
+/* A loading tab gets a thin accent line along its bottom edge and an accent
+   spinner, so a slow page is visible at a glance, even among many tabs. */
+.tabbrowser-tab[busy] .tab-background {
+  box-shadow: inset 0 -2px 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+.tab-throbber[busy] {
+  -moz-context-properties: fill;
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Keyboard focus ---- */
+/* A visible focus ring on every toolbar control for keyboard users. */
+toolbarbutton:focus-visible,
+.tabbrowser-tab:focus-visible {
+  outline: 2px solid var(--ox-accent, var(--ox-rust)) !important;
+  outline-offset: -2px;
+}
+
+/* ---- Reduced motion ---- */
+/* Honour the system "reduce animations" setting in the browser chrome. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+/* ---- High contrast ---- */
+/* Windows high-contrast themes keep their own colours. */
+@media (forced-colors: active) {
+  #navigator-toolbox,
+  #TabsToolbar,
+  #nav-bar,
+  .tabbrowser-tab,
+  #urlbar-background,
+  #searchbar {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+  }
+
+  .tabbrowser-tab[selected="true"] .tab-background {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+}
+
+/* ---- Private windows ----
+   A distinct accent so a private window is never mistaken for a normal one
+   (the attribute selector outranks the palette block appended at launch). */
+:root[privatebrowsingmode="temporary"] {
+  --ox-rust: #a855f7;
+  --ox-accent: #a855f7;
+  --ox-zen-accent: #a855f7;
+  --ox-on-accent: #ffffff;
+}
+
+:root[privatebrowsingmode="temporary"] #navigator-toolbox {
+  border-top: 2px solid #a855f7 !important;
+}
+
+/* ---- Menus and panels ----
+   Popups (main menu, downloads, bookmarks, extensions) are Windows 11 menu
+   surfaces: the layer colour, a 1px stroke, 8px corners. */
+menupopup,
+panel {
+  --panel-background: var(--ox-carbon) !important;
+  --panel-color: var(--ox-titanium) !important;
+  --panel-border-color: var(--ox-hairline) !important;
+  --panel-border-radius: 8px !important;
+}
+
+/* ---- Downloads panel ----
+   The progress bar in the accent, a finished download in green, a failed
+   one in amber; file names stay readable on both themes. */
+#downloadsPanel {
+  --panel-background: var(--ox-carbon) !important;
+}
+
+#downloadsListBox richlistitem {
+  border-radius: 4px !important;
+}
+
+#downloadsListBox richlistitem[selected] {
+  background: var(--ox-hover) !important;
+}
+
+.downloadProgress::-moz-progress-bar {
+  background-color: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+.downloadProgress {
+  background-color: var(--ox-hairline) !important;
+  border: none !important;
+}
+
+richlistitem[state="1"] .downloadDetails {
+  color: var(--ox-green) !important;
+}
+
+richlistitem[state="2"] .downloadDetails,
+richlistitem[state="3"] .downloadDetails {
+  color: var(--ox-amber) !important;
+}
+
+/* ---- Bookmarks toolbar ----
+   Flat items with a quiet hover fill; folders in semibold so they stand out
+   from links. */
+#PlacesToolbarItems > .bookmark-item {
+  border-radius: 4px !important;
+  padding-inline: 6px !important;
+  color: var(--ox-titanium) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item:hover {
+  background: var(--ox-hover) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item[container] .toolbarbutton-text {
+  font-weight: 600;
+}
+
+/* ---- Compact density ----
+   density: compact (browser.uidensity 1) also tightens OxideFox's own
+   additions: shorter tabs, a slimmer address bar and bookmarks toolbar. */
+:root[uidensity="compact"] {
+  --tab-min-height: 26px !important;
+  --toolbarbutton-inner-padding: 5px !important;
+  --urlbar-min-height: 26px !important;
+  --tab-border-radius: 6px !important;
+}
+
+:root[uidensity="compact"] #PlacesToolbarItems > .bookmark-item {
+  padding-block: 1px !important;
 }

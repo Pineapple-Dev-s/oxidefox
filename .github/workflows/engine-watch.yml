@@ -1,0 +1,86 @@
+name: Engine watch
+
+# Every day: compare the Gecko inside the latest OxideFox release with
+# Mozilla's latest Firefox release. When Mozilla has shipped a newer one
+# (usually security fixes), open an issue (or comment on the open one) so a
+# new OxideFox release brings the fixed engine to users, and a pull request
+# that raises the engine floor (packaging/engine-floor.txt, the oldest Gecko
+# a release may ship) with its CHANGELOG line; CI is started on it, so the
+# real-browser tests run on the new engine before a release carries it.
+# Nothing is installed on anyone's PC by this workflow.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  watch:
+    name: Is the bundled Gecko the latest Firefox release?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(curl -fsSL https://product-details.mozilla.org/1.0/firefox_versions.json | python3 -c "import json,sys; print(json.load(sys.stdin)['LATEST_FIREFOX_VERSION'])")
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName --jq '.[0].tagName')
+          bundled=$(gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "ENGINE-windows-x64.txt" -O - 2>/dev/null | tr -d '[:space:]' || true)
+          echo "Mozilla: Firefox $latest; OxideFox $tag: Gecko ${bundled:-unknown}"
+          verdict=$(node scripts/engine-watch.mjs "$latest" "${bundled:-}")
+          echo "$verdict"
+          case "$verdict" in
+            behind*)
+              title="Engine update: Firefox $latest is out (OxideFox $tag ships Gecko ${bundled:-unknown})"
+              open=$(gh issue list -R "$GITHUB_REPOSITORY" -l engine-update -s open --json number --jq '.[0].number // empty')
+              body="Mozilla released Firefox $latest. The latest OxideFox release ($tag) bundles Gecko ${bundled:-unknown}. Mozilla's releases usually carry security fixes: cut a new OxideFox release (the packager takes the latest engine). Found by the daily engine watch."
+              gh label create engine-update -R "$GITHUB_REPOSITORY" -c B60205 -d "A newer Gecko is out" 2>/dev/null || true
+              if [ -n "$open" ]; then
+                gh issue comment "$open" -R "$GITHUB_REPOSITORY" -b "$body" || true
+              else
+                gh issue create -R "$GITHUB_REPOSITORY" -t "$title" -b "$body" -l engine-update
+              fi
+              echo "::warning title=Engine behind::$title"
+              ;;
+          esac
+
+      - name: Pull request raising the engine floor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(curl -fsSL https://product-details.mozilla.org/1.0/firefox_versions.json | python3 -c "import json,sys; print(json.load(sys.stdin)['LATEST_FIREFOX_VERSION'])")
+          check=$(node scripts/engine-bump.mjs --check "$latest")
+          echo "floor: $check"
+          case "$check" in behind*) ;; *) exit 0 ;; esac
+          branch="engine/gecko-$latest"
+          if gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number' | grep -q .; then
+            echo "a pull request for Gecko $latest is already open"
+            exit 0
+          fi
+          node scripts/engine-bump.mjs "$latest"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Engine: raise the floor to Gecko $latest (Firefox $latest)"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          body="Mozilla released Firefox $latest. This raises \`packaging/engine-floor.txt\` to $latest (a release can no longer ship an older Gecko) and adds the CHANGELOG line. CI runs the real-browser tests on the new engine: merge when it is green, then cut a release. Opened by the daily engine watch."
+          gh label create engine-update -R "$GITHUB_REPOSITORY" -c B60205 -d "A newer Gecko is out" 2>/dev/null || true
+          if gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base "${{ github.event.repository.default_branch }}" --title "Engine: Gecko $latest" --body "$body" --label engine-update; then
+            gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning title=Engine PR::CI could not be started on $branch: start it by hand"
+          else
+            echo "::warning title=Engine PR::the branch $branch is pushed, but the pull request could not be opened (Settings > Actions > allow GitHub Actions to create pull requests)"
+          fi

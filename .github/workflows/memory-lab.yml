@@ -1,0 +1,295 @@
+name: Memory lab
+
+# One memory lever per job, measured against Brave on the same runner: the
+# OxideFox/Brave ratio is far steadier than the raw figure across runners.
+# Every job: the packaged browser (saver, uBlock Origin) on the six reference
+# sites, three times on fresh profiles, then Brave three times; Gecko's own
+# memory reporters (about:memory) once, to see what the megabytes are.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/memory-lab.yml
+      - crates/oxidefox-cli/src/personalize.rs
+      - crates/oxidefox-cli/src/autoconfig.rs
+      - scripts/browser-e2e.mjs
+      - scripts/memory-lab.mjs
+      - crates/oxidefox-cli/src/working_set.rs
+  workflow_dispatch:
+
+concurrency:
+  group: memory-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lever:
+    name: Lever · ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Round 1 (December 2026): extreme, uBlock's standard lists, small
+          # caches, one process per site, fewer GC threads and site
+          # isolation off were all within the noise (1.56 x Brave); only the
+          # JS heap settings gained (1.49 x). Round 2: those settings again
+          # (1.51 x, now shipped in saver); a smaller nursery, one WebRender
+          # thread and no Ion gave nothing more. Round 3 (Brave drawn at
+          # 1366 x 768 like OxideFox; it was 800 x 600): smaller WebRender
+          # tiles or surfaces nothing. Round 4: a first memory pass after
+          # 30 s 1.30 x (1.21 x in round 3; after 20 s, during the loads,
+          # 1.47 x; after 60 s, past the measure, 1.47 x), extreme with it
+          # 1.18 x: 30 s is now the default. On warm profiles uBlock's
+          # background page did not start: the bench rewrote the extension
+          # UUIDs at every start (fixed). Round 5: every figure is also
+          # taken again 45 s later, for both browsers.
+          # Round 5 (45 s later): fresh profiles grew back (saver 1,014 MB,
+          # then 1,291 MB; Brave 838 then 752 MB) while uBlock fetched and
+          # compiled the lists it does not ship. Round 6, with a second
+          # start-up pass at 120 s, figures again 150 s later: fresh saver
+          # 1.21 x then 1.31 x, extreme 1.26 then 1.28, uBlock's default
+          # lists 1.16 then 1.26; warm saver 1.03 x and extreme 0.98 x once
+          # settled. Round 7, twenty sites, settled: warm saver 0.78 x
+          # (1,753 vs 2,246 MB), warm extreme 0.71 x; fresh saver 1.39 x,
+          # fresh extreme 1.14 x; no spare privileged process (6 sites)
+          # within the noise.
+          # Those warm figures were wrong: Brave's kept profile reopened the
+          # previous run's tabs (14 tabs on its second launch). With that
+          # fixed (reference set, same commit): used profile, six sites,
+          # saver 1.14 x then 1.26 x settled (864 / 756, 855 / 679 MB);
+          # twenty sites 1.28 x then 1.26 x; new profile 1.29 / 1.36 and
+          # 1.45 / 1.42. Round 8: the language detector's worker (17 MB in
+          # the main process, kept all session) released by every memory
+          # pass; on a used profile, three more levers.
+          # Round 8 (used profile, six sites, settled): shipped 856 / 660 MB
+          # (1.30 x); uBlock's default lists 825 (1.25 x); extreme 803
+          # (1.19 x); extensions in the main process 840 (1.28 x, and less
+          # safe: not shipped); the detector's worker left the report but
+          # the total did not move. uBlock Origin's own process: 130 MB.
+          # Round 9: uBlock Origin Lite instead (its filters run inside
+          # Gecko, declarativeNetRequest; no page kept running), and no
+          # blocker at all, to know what the blocker costs.
+          # Round 9 (same, settled): uBlock Origin Lite 797 / 679 MB
+          # (1.17 x; idle 502 MB instead of 627), new profile 1.20 x, twenty
+          # sites 1.30 x, with extreme 745 / 656 (1.14 x); no blocker 824
+          # (1.24 x: ads fill the pages). Lite blocks less: not the default.
+          # Round 10 (used profile, six sites, settled): within the noise
+          # (±40 MB between identical runs), so not shipped: background
+          # dirty pages freed 894 MB, background heap-minimize 893, no
+          # larger foreground page cache 856, both 892 (shipped 896); twenty
+          # sites with both 1.28 x.
+          # Round 11 (used profile, settled): browsing (two links followed
+          # in each of six tabs) 923 vs Brave 1,184 MB, 0.78 x: Brave keeps
+          # the pages left behind; Gecko's back-forward cache limited to 2
+          # pages or none changed nothing (964, 958). Idle CPU once settled
+          # about 1 % of one core for both. Windows (private working set):
+          # 1.65 to 1.97 x, and Brave halves untouched (430 -> 223 MB) as
+          # Chromium empties background renderers' working sets.
+          # Round 12: the launcher now does that on Windows for the content
+          # processes Gecko keeps at idle priority; Linux browsing, new
+          # profile.
+          # Round 12 (settled): browsing, new profile 1,030 vs 1,143 MB
+          # (0.90 x); saver, six sites, used profile 896 / 679 (1.32 x).
+          # Windows with the trimmer: six sites used 290 / 215 (1.35 x,
+          # was 1.95), twenty 879 / 970 (0.91 x), browsing 454 / 553
+          # (0.82 x); commit unchanged (874 / 493).
+          # Round 13: blocker = "lite" as shipped (uBlock Origin Lite set up
+          # by OxideFox's own policies, not an administrator's).
+          # Round 13 (settled): blocker lite, used profile 801 / 666 MB
+          # (1.20 x), new profile 856 / 712 (1.20 x; saver 960 / 710,
+          # 1.35 x). The blocker-settled pass never fired (2 passes).
+          # Round 14 (settled): lite, twenty sites, used profile 1,722 /
+          # 1,373 MB (1.25 x).
+          # Round 15: Linux browsing again (the Windows change below does
+          # nothing here).
+          - name: browsing, used profile
+            workload: browse
+            warm: true
+            args: ""
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-linux-x64-
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and package
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          python scripts/package-browser.py --target linux-x64 --version ci \
+            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+
+      - name: Install Brave (the reference)
+        run: |
+          curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+          sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+          sudo apt-get update -qq > /dev/null 2>&1
+          sudo apt-get install -y -qq brave-browser > /dev/null 2>&1
+
+      - name: Measure
+        shell: bash
+        env:
+          # A lever may add an administrator's policies (another blocker).
+          ADMIN_POLICIES: ${{ matrix.admin || '' }}
+        run: |
+          stage=dist/OxideFox-ci-linux-x64
+          if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
+          # The lever's arguments come first: the first --memory (or
+          # --adblock) given wins.
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          # Interleaved, so a slow minute on the runner hits both. With
+          # "warm", each profile is opened once first (labelled warm-up, not
+          # counted), for both browsers.
+          for n in 1 2 3; do
+            oxp=(); brp=()
+            if [ "${{ matrix.warm }}" = true ]; then
+              oxp=(--profile-dir "$RUNNER_TEMP/ox$n/p"); brp=(--profile-dir "$RUNNER_TEMP/brave$n")
+              ox "${oxp[@]}" --run-label "warm-up $n"
+              brave "${brp[@]}" --run-label "warm-up $n"
+            fi
+            report=(); [ "$n" = 1 ] && report=(--memory-report)
+            ox "${report[@]}" "${oxp[@]}" --run-label "run $n"
+            brave "${brp[@]}" --run-label "run $n"
+          done
+          node scripts/memory-lab.mjs lab.log --name "${{ matrix.name }}" | tee lab-summary.txt
+          echo "::notice title=lab ${{ matrix.name }}::$(sed -e 's/%/%25/g' lab-summary.txt | awk '{printf "%s%%0A", $0}')"
+          grep -E "memory-report" lab.log | cut -c1-2000 | split -l 2 - report-part-
+          for part in report-part-*; do
+            [ -f "$part" ] || continue
+            echo "::notice title=report ${{ matrix.name }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
+          done
+
+  # The same comparison on Windows, the system OxideFox is made for: there is
+  # no PSS there, so every browser is measured by the private working set of
+  # its whole process tree (Task Manager's "Memory" column).
+  windows:
+    name: Windows · ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Round 13 (settled, private working set): saver used 398 / 208
+          # (1.91 x; round 12 gave 290 / 215); background heap-minimize
+          # 411 / 221 (nothing); lite used 294 / 227 (1.30 x), lite new
+          # 361 / 240 (1.50 x); saver new 460 / 267. Commit: the main
+          # process 300-410 MB against Brave's browser process 100 MB.
+          # Round 14 (settled): blocker watch on 414 / 216 and 421 / 212,
+          # off 396 / 226 and 408 / 212: noise, not the watch; round 12's
+          # 290 was a lucky run (typical ~405, was 434 before the trimmer).
+          # Two style threads 417 (nothing). uBlock's process keeps 160-172
+          # MB private at normal priority.
+          # Round 15: the engine script names the resting extension process
+          # to the launcher, which empties its working set too. Twenty
+          # sites 733 / 889 (0.82 x, was 879 / 970), uBlock's process 7 MB
+          # private; browsing 455 / 528 (0.86 x); six sites 414 and 413
+          # (not quiet for a minute within 150 s, still 160 MB private).
+          - name: saver, 6 sites, used profile (A)
+            warm: true
+            args: ""
+          - name: saver, 6 sites, used profile (B)
+            warm: true
+            args: ""
+          - name: saver, 20 sites, used profile
+            workload: mixed20
+            warm: true
+            args: ""
+          - name: browsing, used profile
+            workload: browse
+            warm: true
+            args: ""
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-windows-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-windows-x64-
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and package
+        shell: bash
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          python scripts/package-browser.py --target windows-x64 --version ci \
+            --cli target/release/oxidefox.exe --browser target/release/oxidefox-browser.exe --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+
+      - name: Install Brave (the reference)
+        shell: bash
+        run: |
+          choco install brave -y --no-progress > brave-install.log 2>&1 || { tail -30 brave-install.log; exit 1; }
+          for dir in "/c/Program Files/BraveSoftware/Brave-Browser/Application" "/c/Program Files (x86)/BraveSoftware/Brave-Browser/Application" "$(cygpath -u "$LOCALAPPDATA")/BraveSoftware/Brave-Browser/Application"; do
+            [ -f "$dir/brave.exe" ] && { echo "BRAVE=$(cygpath -w "$dir/brave.exe")" >> "$GITHUB_ENV"; break; }
+          done
+          grep -q '^BRAVE=' "$GITHUB_ENV" || { echo "::error title=Brave::brave.exe not found after install"; tail -30 brave-install.log; exit 1; }
+
+      - name: Measure
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-windows-x64
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench ${{ matrix.args }} --adblock on --settle 150 --workload "${{ matrix.workload || 'six' }}" --memory saver "$@" 2>&1 | tee -a lab.log | grep -E "memory-(bench|report)|uBlock|working set" || true; }
+          brave() { node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --settle 150 --workload "${{ matrix.workload || 'six' }}" "$@" 2>&1 | tee -a lab.log | grep memory-bench || true; }
+          for n in 1 2 3; do
+            oxp=(); brp=()
+            if [ "${{ matrix.warm }}" = true ]; then
+              oxp=(--profile-dir "$RUNNER_TEMP/ox$n/p"); brp=(--profile-dir "$RUNNER_TEMP/brave$n")
+              ox "${oxp[@]}" --run-label "warm-up $n"
+              brave "${brp[@]}" --run-label "warm-up $n"
+            fi
+            report=(); [ "$n" = 1 ] && report=(--memory-report)
+            ox "${report[@]}" "${oxp[@]}" --run-label "run $n"
+            brave "${brp[@]}" --run-label "run $n"
+          done
+          node scripts/memory-lab.mjs lab.log --name "Windows, ${{ matrix.name }}" | tee lab-summary.txt
+          echo "::notice title=lab Windows ${{ matrix.name }}::$(sed -e 's/%/%25/g' lab-summary.txt | awk '{printf "%s%%0A", $0}')"
+          grep -E "memory-report" lab.log | cut -c1-2000 | split -l 2 - report-part-
+          for part in report-part-*; do
+            [ -f "$part" ] || continue
+            echo "::notice title=report Windows ${{ matrix.name }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
+          done
+          # Nothing measured is a failure here, not a silent "n/a".
+          grep -q "OxideFox/Brave [0-9]" lab-summary.txt

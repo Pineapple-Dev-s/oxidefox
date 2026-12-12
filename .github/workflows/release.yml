@@ -1,0 +1,250 @@
+name: Release
+
+# Push a tag such as `v0.3.0-preview.1` to build OxideFox and publish a GitHub
+# release with SHA-256 checksums:
+#
+# - Windows and Linux: the standalone browser (OxideFox launcher + Mozilla's
+#   unbranded Gecko engine + HUD + daemon), tested headless before upload.
+# - macOS: the launcher package that runs on an installed Firefox.
+# - The HUD as an .xpi.
+on:
+  push:
+    tags: ["v*"]
+
+# Read-only by default: only the job that publishes the release can write.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # A release is only built from a commit whose CI run succeeded: it waits
+  # for a CI run still in progress, and stops on a failed, cancelled or
+  # missing one.
+  ci-green:
+    name: CI is green for this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Wait for the CI run of ${{ github.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 140); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion != "cancelled" and .conclusion != "skipped")] | first // empty | "\(.status) \(.conclusion) \(.html_url)"')
+            echo "attempt $attempt: ${run:-no CI run yet}"
+            case "$run" in
+              "completed success "*) echo "CI passed: ${run##* }"; exit 0 ;;
+              completed*) echo "::error::CI did not pass for $GITHUB_SHA: ${run##* }"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run for $GITHUB_SHA (push the commit to a branch first)"
+          exit 1
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: ci-green
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            bin: oxidefox.exe
+            exe: .exe
+            standalone: true
+            # No build time in the executables (scripts/repro-check.sh).
+            link: -C link-arg=/Brepro
+          - os: ubuntu-latest
+            target: linux-x64
+            bin: oxidefox
+            exe: ""
+            standalone: true
+          - os: macos-latest
+            target: macos-arm64
+            bin: oxidefox
+            exe: ""
+            standalone: false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: cargo test --workspace --offline
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --offline -p oxidefox-cli
+        env:
+          OXIDEFOX_RELEASE: ${{ github.ref_name }}
+          # Reproducible: no build folder in the binary (scripts/repro-check.sh).
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build ${{ matrix.link }}
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          ./target/release/${{ matrix.bin }} capabilities
+          ./target/release/${{ matrix.bin }} profile-build "$RUNNER_TEMP/profile"
+          test -f "$RUNNER_TEMP/profile/distribution/policies.json"
+          node scripts/hud-e2e.mjs target/release/${{ matrix.bin }}
+
+      - name: Package the standalone browser
+        if: matrix.standalone
+        shell: bash
+        run: |
+          python scripts/package-browser.py --target ${{ matrix.target }} --version "$GITHUB_REF_NAME" \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
+          stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          # The engine version, published with the release so the weekly
+          # engine watch knows which Gecko users have.
+          python -c "import json,sys; print(json.load(open(sys.argv[1]))['gecko'])" "$stage/gecko/oxidefox-engine.json" > "dist/ENGINE-${{ matrix.target }}.txt"
+          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | grep "bundled OxideFox engine"
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}"
+          # What users double-click: OxideFox(.exe), no subcommand.
+          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui
+
+      - name: Smaller update from the previous release (its changed files, and the manifest the updater checks)
+        if: matrix.standalone
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ext=$([ "${{ matrix.target }}" = windows-x64 ] && echo zip || echo tar.gz)
+          # Windows: its own bsdtar (Git Bash's GNU tar opens no .zip).
+          tar() { if [ "$RUNNER_OS" = Windows ]; then /c/Windows/System32/tar.exe "$@"; else command tar "$@"; fi; }
+          name="OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          # From the published archive itself, not the folder the tests ran in.
+          mkdir -p "$RUNNER_TEMP/new" && tar -xf "dist/$name.$ext" -C "$RUNNER_TEMP/new"
+          node scripts/delta-release.mjs manifest "$RUNNER_TEMP/new/$name" > "dist/$name-files.txt"
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\" and .draft == false)][0] | .tag_name")
+          if [ -z "$prev" ]; then echo "no previous release"; exit 0; fi
+          old="OxideFox-$prev-${{ matrix.target }}"
+          gh release download "$prev" -R "$GITHUB_REPOSITORY" -p "$old.$ext" -D "$RUNNER_TEMP/prev"
+          mkdir -p "$RUNNER_TEMP/old" && tar -xf "$RUNNER_TEMP/prev/$old.$ext" -C "$RUNNER_TEMP/old"
+          node scripts/delta-release.mjs delta "$RUNNER_TEMP/old/$old" "$RUNNER_TEMP/new/$name" "$RUNNER_TEMP/delta/$name-from-$prev"
+          tar -C "$RUNNER_TEMP/delta" -czf "dist/$name-from-$prev.tar.gz" "$name-from-$prev"
+          ls -l dist
+
+      - name: Stage (launcher package)
+        if: ${{ !matrix.standalone }}
+        shell: bash
+        run: node scripts/stage-release.mjs --version "$GITHUB_REF_NAME" --target ${{ matrix.target }} --bin target/release/${{ matrix.bin }} --out dist
+
+      - name: Archive (launcher package)
+        if: ${{ !matrix.standalone }}
+        run: |
+          name="OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"
+          "dist/$name/oxidefox-launch.sh" --dry-run --binary firefox
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - name: HUD extension (.xpi)
+        if: runner.os == 'Linux'
+        run: |
+          cd "dist/OxideFox-$GITHUB_REF_NAME-linux-x64/browser-ui"
+          zip -qr "../../oxidefox-hud-$GITHUB_REF_NAME.xpi" .
+          cd ../.. && rm -rf "OxideFox-$GITHUB_REF_NAME-linux-x64"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.xpi
+            dist/ENGINE-*.txt
+            dist/*-files.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: SBOM (CycloneDX, engine and uBlock Origin from the Windows package)
+        run: |
+          unzip -p dist/OxideFox-*-windows-x64.zip '*/gecko/oxidefox-engine.json' > "$RUNNER_TEMP/engine.json" || true
+          engine=()
+          if [ -s "$RUNNER_TEMP/engine.json" ]; then engine=(--engine "$RUNNER_TEMP/engine.json"); fi
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node scripts/sbom.mjs "${engine[@]}" --out "dist/oxidefox-$GITHUB_REF_NAME.cdx.json"
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Build provenance (Sigstore, verifiable with gh attestation verify)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.xpi
+            dist/*-files.txt
+            dist/*.cdx.json
+
+      - name: Memory measured by the CI run of this commit
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n memory-bench -D "$RUNNER_TEMP/bench" || true; fi
+          ls "$RUNNER_TEMP/bench" 2>/dev/null || echo "no memory measurements for this commit"
+
+      - name: The previous release's notes (its numbers, for the before/after table)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq "[.[] | select(.tag_name != \"$GITHUB_REF_NAME\" and .draft == false)][0] | .tag_name" > "$RUNNER_TEMP/previous-tag.txt"
+          tag=$(cat "$RUNNER_TEMP/previous-tag.txt")
+          if [ -n "$tag" ]; then gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .body > "$RUNNER_TEMP/previous.md"; fi
+          echo "previous release: ${tag:-none}"
+
+      - name: Release notes (summary + CHANGELOG section + memory, before/after + checksums + known issues)
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/bench/memory-bench.txt" "$RUNNER_TEMP/previous.md" "$(cat "$RUNNER_TEMP/previous-tag.txt" 2>/dev/null)" dist/SHA256SUMS.txt > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "OxideFox $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease --verify-tag

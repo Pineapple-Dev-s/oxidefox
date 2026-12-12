@@ -1,0 +1,523 @@
+/**
+ * overlay.mjs
+ *
+ * The in-page HUD surface: one `<oxidefox-hud>` host per page with a closed
+ * shadow root, so page CSS never leaks in and HUD CSS never leaks out. It
+ * offers toasts, a right-hand drawer panel, and the m11 command bar.
+ *
+ * DOM is built with `createElement`/`textContent` only (no `innerHTML`), so
+ * untrusted page text can never become markup.
+ */
+
+import { CommandBar, renderModel, COMMANDS as M11_COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
+import { HUD_COMMANDS, keywordQuery } from "./dev-model.mjs";
+import { translate as tr } from "./hud-i18n.mjs";
+
+/** The command bar's list: the 24 m11 commands, then the HUD's own. */
+const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
+
+/** The HUD stylesheet (scoped to the shadow root). */
+export const OVERLAY_CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; }
+.root { position: fixed; inset: 0; pointer-events: none; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; color: #ffffff; }
+.toasts { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
+.toast { pointer-events: auto; background: #2b2b2b; border: 1px solid #3a3a3a; border-left: 3px solid #ff4f00; padding: 8px 14px; border-radius: 8px; box-shadow: 0 8px 16px rgb(0 0 0 / .26); max-width: 560px; }
+.toast.ok { border-left-color: #10b981; } .toast.warn { border-left-color: #ffb000; } .toast.err { border-left-color: #ef4444; }
+.toast.ok::before { content: "✓ "; color: #10b981; font-weight: 700; } .toast.warn::before { content: "! "; color: #ffb000; font-weight: 700; } .toast.err::before { content: "✕ "; color: #ef4444; font-weight: 700; }
+.panel { pointer-events: auto; position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); background: #202020; border: 1px solid #3a3a3a; border-radius: 8px; display: flex; flex-direction: column; box-shadow: 0 16px 32px rgb(0 0 0 / .37); overflow: hidden; }
+.panel header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #3a3a3a; background: #2b2b2b; }
+.panel header .slot { font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #000; background: #ff4f00; border-radius: 4px; padding: 1px 6px; }
+.panel header h2 { all: unset; font-weight: 600; font-size: 13px; flex: 1; }
+.panel .body { padding: 12px; overflow: auto; flex: 1; display: grid; gap: 10px; align-content: start; }
+.panel .macros { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.panel .macro { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.panel .macro-name { flex: 1; min-width: 10em; overflow-wrap: anywhere; }
+.panel .device-group { display: flex; gap: 6px; flex-wrap: wrap; } .panel .device-group .hint { flex-basis: 100%; }
+.panel footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #3a3a3a; flex-wrap: wrap; }
+button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 4px; border: 1px solid #3a3a3a; background: #2b2b2b; color: #ffffff; font-size: 12px; }
+button:hover { border-color: #ff4f00; } button:focus-visible { outline: 2px solid #ff4f00; outline-offset: 1px; }
+button.primary { background: #ff4f00; color: #000; border-color: #ff4f00; font-weight: 600; }
+button.icon { padding: 2px 8px; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #2b2b2b; border: 1px solid #3a3a3a; border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+p { margin: 0; } .muted { color: #c5c5c5; } .hint { color: #c5c5c5; font-size: 12px; }
+input, select, textarea { all: unset; box-sizing: border-box; width: 100%; background: #2b2b2b; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 8px; color: #ffffff; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+input:focus, textarea:focus, select:focus { border-color: #ff4f00; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatch { width: 44px; height: 44px; border-radius: 8px; border: 1px solid #3a3a3a; display: grid; align-items: end; font: 9px ui-monospace, monospace; padding: 2px; color: #fff; text-shadow: 0 1px 2px #000; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; } td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #3a3a3a; } th { color: #c5c5c5; font-weight: 500; }
+.pill { display: inline-block; font: 600 10.5px ui-monospace, monospace; padding: 1px 6px; border-radius: 4px; background: #3a3a3a; }
+p.warn { border-left: 3px solid #ffb000; padding: 6px 10px; background: #ffb0001a; color: #fbbf24; } p.warn::before { content: "! "; font-weight: 700; }
+.pill.pass { background: #10b98133; color: #34d399; } .pill.fail { background: #ef444433; color: #f87171; } .pill.warn { background: #ffb00033; color: #fbbf24; }
+.score { font: 700 40px/1 ui-monospace, Menlo, monospace; }
+ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+ul.list li { background: #2b2b2b; border: 1px solid #3a3a3a; border-radius: 8px; padding: 6px 8px; }
+ul.list li.active { border-color: #ff4f00; }
+.bar { pointer-events: auto; position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); background: #202020; border: 1px solid #3a3a3a; border-radius: 8px; box-shadow: 0 16px 32px rgb(0 0 0 / .37); overflow: hidden; }
+.bar input { border: 0; border-bottom: 1px solid #3a3a3a; border-radius: 0; padding: 14px 16px; font-size: 15px; font-family: inherit; }
+.bar ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+.bar li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.bar li.active { background: rgb(255 255 255 / .08); box-shadow: inset 3px 0 0 #ff4f00; } .bar li .cat { margin-left: auto; font: 11px ui-monospace, monospace; opacity: .7; }
+.bar mark { background: none; color: inherit; text-decoration: underline; text-decoration-color: #ffb000; text-underline-offset: 2px; font-weight: 700; }
+.bar .empty { padding: 14px 16px; color: #c5c5c5; }
+.bar .foot { display: flex; justify-content: space-between; padding: 6px 12px; border-top: 1px solid #3a3a3a; color: #c5c5c5; font: 11px ui-monospace, monospace; }
+.armed { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; background: #ff4f00; color: #000; font-weight: 600; padding: 6px 12px; border-radius: 4px; }
+.hl { position: absolute; pointer-events: none; outline: 2px solid #ff4f00; background: rgb(255 79 0 / .12); border-radius: 2px; transition: all 40ms linear; }
+@media (forced-colors: active) {
+  .bar li.active, ul.list li.active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .hl { outline-color: Highlight; }
+}
+@media (prefers-color-scheme: light) {
+  .root { color: #1b1b1b; }
+  .toast, .panel header, button, pre, input, select, textarea, ul.list li { background: #fbfbfb; color: #1b1b1b; border-color: #e0e0e0; }
+  .panel, .bar { background: #f3f3f3; border-color: #e0e0e0; box-shadow: 0 16px 32px rgb(0 0 0 / .14); }
+  .panel header, .panel footer, .bar input, .bar .foot, td, th, .swatch { border-color: #e0e0e0; }
+  .bar input { background: #ffffff; }
+  button.primary, .armed { background: #c2410c; border-color: #c2410c; color: #ffffff; }
+  .panel header .slot { background: #c2410c; color: #ffffff; }
+  .bar li.active { background: rgb(0 0 0 / .05); box-shadow: inset 3px 0 0 #c2410c; color: inherit; }
+  .muted, .hint, th, .bar .empty, .bar .foot { color: #5d5d5d; }
+  .pill { background: #e0e0e0; }
+  p.warn, .pill.warn { color: #92400e; } .pill.pass { color: #047857; } .pill.fail { color: #b91c1c; }
+  button:hover, input:focus, textarea:focus, select:focus, ul.list li.active { border-color: #c2410c; }
+  button:focus-visible { outline-color: #c2410c; }
+}
+@media (prefers-reduced-motion: reduce) { .hl { transition: none; } }
+`;
+
+/**
+ * Build an element in `doc`. Keys starting with `on` become listeners;
+ * `class` and `text` are special-cased; `style` accepts an object; other
+ * keys become attributes. Children may be nodes, strings, arrays, or empty.
+ * @param {Document} doc
+ * @param {string} tag
+ * @param {Record<string, unknown>} [attrs]
+ * @param {...unknown} children
+ * @returns {HTMLElement}
+ */
+/** How many recently run commands the command bar remembers. */
+export const RECENT_COMMANDS = 5;
+
+/**
+ * Commands with the recently run ones first (most recent first), the rest
+ * in their usual order: an empty query lists them on top, and they win ties.
+ * @template {{ id: string }} T
+ * @param {readonly T[]} commands
+ * @param {unknown} recent command ids, most recent first
+ * @returns {T[]}
+ */
+export function orderByRecent(commands, recent) {
+  const ids = Array.isArray(recent) ? recent.filter((id) => typeof id === "string") : [];
+  const rank = (c) => {
+    const i = ids.indexOf(c.id);
+    return i < 0 ? ids.length : i;
+  };
+  return commands
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
+/**
+ * What the error-pipe panel shows: the newest traps first, filtered by
+ * level and optionally grouped by source file (biggest groups first).
+ * @param {Array<{ level?: string, source?: string | null }>} feed
+ * @param {{ level?: "all" | "error" | "warn", bySource?: boolean, limit?: number }} [options]
+ * @returns {Array<{ source: string | null, count: number, traps: any[] }>}
+ */
+export function pipeSections(feed, { level = "all", bySource = false, limit = 20 } = {}) {
+  const wanted = (t) => level === "all" || (level === "warn" ? t?.level === "warn" : t?.level !== "warn");
+  const newest = (Array.isArray(feed) ? feed : []).filter(wanted).reverse();
+  if (!bySource) return [{ source: null, count: newest.length, traps: newest.slice(0, limit) }];
+  const groups = new Map();
+  for (const t of newest) {
+    const key = typeof t?.source === "string" && t.source ? t.source : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([source, traps]) => ({ source: source || null, count: traps.length, traps: traps.slice(0, limit) }));
+}
+
+/**
+ * The recent list after running `id`: it moves to the front, at most
+ * {@link RECENT_COMMANDS} kept.
+ * @param {unknown} recent
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function rememberCommand(recent, id) {
+  const ids = Array.isArray(recent) ? recent.filter((r) => typeof r === "string" && r !== id) : [];
+  return [id, ...ids].slice(0, RECENT_COMMANDS);
+}
+
+/**
+ * Create an element: `attrs` become attributes (`on*` functions become
+ * listeners, `style` objects inline styles, false/null are skipped) and
+ * `children` are appended (strings as text, arrays flattened).
+ * @param {Document} doc
+ * @param {string} tag
+ * @param {Record<string, unknown>} [attrs]
+ * @param {...unknown} children
+ * @returns {HTMLElement}
+ */
+export function h(doc, tag, attrs = {}, ...children) {
+  const el = doc.createElement(tag);
+  for (const [key, value] of Object.entries(attrs ?? {})) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key === "class") el.className = String(value);
+    else if (key === "text") el.textContent = String(value);
+    else if (key === "style" && typeof value === "object") for (const [k, v] of Object.entries(value)) el.style.setProperty(k, String(v));
+    else el.setAttribute(key, value === true ? "" : String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(typeof child === "object" ? child : doc.createTextNode(String(child)));
+  }
+  return el;
+}
+
+/**
+ * Copy text to the clipboard (content scripts hold `clipboardWrite`).
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyText(text) {
+  try {
+    await globalThis.navigator.clipboard.writeText(String(text));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Create the page overlay. Nothing touches the page until first use.
+ * @param {Document} doc
+ */
+export function createOverlay(doc) {
+  let host = null;
+  let root = null;
+  let toasts = null;
+  let panelEl = null;
+  let barEl = null;
+
+  const ensure = () => {
+    if (host && host.isConnected) return root;
+    host = doc.createElement("oxidefox-hud");
+    host.setAttribute("style", "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; pointer-events: none !important;");
+    const shadow = host.attachShadow({ mode: "closed" });
+    let styled = false;
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(OVERLAY_CSS);
+      shadow.adoptedStyleSheets = [sheet];
+      styled = true;
+    } catch {
+      // Older Gecko or Xray restrictions: fall back to a <style> element.
+    }
+    if (!styled) shadow.append(h(doc, "style", { text: OVERLAY_CSS }));
+    root = h(doc, "div", { class: "root" });
+    toasts = h(doc, "div", { class: "toasts", role: "status", "aria-live": "polite" });
+    root.append(toasts);
+    shadow.append(root);
+    // Presentation mode (content-loader.js): created hidden.
+    if (doc.defaultView?.__oxidefoxHudLoader?.presenting?.()) host.style.setProperty("display", "none", "important");
+    (doc.documentElement ?? doc.body).append(host);
+    return root;
+  };
+
+  /**
+   * Show a transient message.
+   * @param {string} text
+   * @param {"info" | "ok" | "warn" | "err"} [level]
+   * @param {number} [ms]
+   */
+  function toast(text, level = "info", ms = 2800) {
+    ensure();
+    const el = h(doc, "div", { class: `toast ${level}` }, tr(text));
+    toasts.append(el);
+    setTimeout(() => el.remove(), ms);
+    return el;
+  }
+
+  /** Close the drawer panel. */
+  function closePanel() {
+    panelEl?.dispatchEvent(new CustomEvent("oxidefox-close"));
+    panelEl?.remove();
+    panelEl = null;
+  }
+
+  /**
+   * Open the drawer panel (replacing any open one).
+   * @param {{ slot: string, title: string, body?: unknown[], actions?: { label: string, onClick: () => void, primary?: boolean }[], onClose?: () => void, autofocus?: boolean }} spec
+   * @returns {{ body: HTMLElement, close: () => void, setBody: (...nodes: unknown[]) => void }}
+   */
+  function panel(spec) {
+    ensure();
+    closePanel();
+    const body = h(doc, "div", { class: "body" }, spec.body ?? []);
+    const footer = spec.actions?.length
+      ? h(doc, "footer", {}, spec.actions.map((a) => h(doc, "button", { class: a.primary ? "primary" : "", type: "button", onclick: a.onClick }, tr(a.label))))
+      : null;
+    panelEl = h(
+      doc,
+      "section",
+      { class: "panel", role: "dialog", "aria-label": tr(spec.title) },
+      h(doc, "header", {}, h(doc, "span", { class: "slot" }, spec.slot), h(doc, "h2", {}, tr(spec.title)), h(doc, "button", { class: "icon", type: "button", title: tr("Close (Esc)"), onclick: closePanel }, "✕")),
+      body,
+      footer,
+    );
+    if (spec.onClose) panelEl.addEventListener("oxidefox-close", spec.onClose, { once: true });
+    panelEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closePanel();
+      e.stopPropagation();
+    });
+    root.append(panelEl);
+    // `autofocus`: the main action takes the keyboard focus.
+    if (spec.autofocus) footer?.querySelector("button.primary")?.focus();
+    return {
+      body,
+      close: closePanel,
+      setBody: (...nodes) => body.replaceChildren(...nodes.flat(Infinity).filter(Boolean)),
+    };
+  }
+
+  /** Close the command bar. */
+  function closeBar() {
+    barEl?.remove();
+    barEl = null;
+  }
+
+  /**
+   * Open the m11 command bar; `onRun` receives the chosen command id (and,
+   * for `search-with`, the typed query). `?` or `@` lists the keyword
+   * engines; `@gh words` or `!w words` searches one.
+   * Text that matches no command (or starts with `#`) searches open tabs,
+   * bookmarks and history through `localSearch`.
+   * @param {{ onRun: (commandId: string, params?: object) => void, recent?: string[], localSearch?: (query: string) => Promise<object[]> }} options
+   */
+  function commandBar({ onRun, recent = [], localSearch = null }) {
+    ensure();
+    if (barEl) {
+      closeBar();
+      return null;
+    }
+    const bar = new CommandBar(orderByRecent(COMMANDS, recent));
+    bar.open();
+    const input = h(doc, "input", { type: "text", placeholder: tr("Type a command, # to search tabs, bookmarks and history, ? for search engines…"), "aria-label": tr("OxideFox command"), spellcheck: "false", autocomplete: "off" });
+    const list = h(doc, "ul", { role: "listbox" });
+    const foot = h(doc, "div", { class: "foot" });
+    // Search mode: what keywordQuery() made of the input, and its active row.
+    let search = null;
+    let searchActive = 0;
+    const searchRows = () => (search?.kind === "search" ? [search] : search?.engines ?? []);
+    const paintSearch = () => {
+      const rows = searchRows();
+      searchActive = Math.min(Math.max(0, searchActive), Math.max(0, rows.length - 1));
+      list.replaceChildren(
+        ...(rows.length === 0
+          ? [h(doc, "li", { class: "empty" }, "No engine matches. Type ? to list them all.")]
+          : rows.map((row, i) =>
+              h(
+                doc,
+                "li",
+                { class: i === searchActive ? "active" : "", role: "option", "aria-selected": i === searchActive ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => runSearch(i) },
+                h(doc, "span", {}, search.kind === "search" ? `Search ${row.name}` : `${row.prefix}${row.keyword}`),
+                h(doc, "span", { class: "muted" }, search.kind === "search" ? `“${row.query}”` : row.name),
+                h(doc, "span", { class: "cat" }, row.prefix === "@" ? "keyword" : "bang"),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      const tip = search.kind === "search" ? "Enter opens a new tab" : "Enter picks the engine, then type your search";
+      foot.replaceChildren(h(doc, "span", {}, tip), h(doc, "span", {}, "@keyword · !bang"));
+    };
+    const runSearch = (i) => {
+      const row = searchRows()[i];
+      if (!row) return;
+      if (search.kind === "search") {
+        const query = input.value;
+        closeBar();
+        onRun("search-with", { query });
+        return;
+      }
+      input.value = `${row.prefix}${row.keyword} `;
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    };
+    // Local mode: open tabs, bookmarks and history matching the input.
+    let local = null;
+    let localActive = 0;
+    let localQuery = "";
+    const KIND = { tab: "tab", bookmark: "bookmark", history: "history", read: "read" };
+    const paintLocal = () => {
+      const rows = local ?? [];
+      localActive = Math.min(Math.max(0, localActive), Math.max(0, rows.length - 1));
+      list.replaceChildren(
+        ...(rows.length === 0
+          ? [h(doc, "li", { class: "empty" }, tr(local === null ? "Searching tabs, bookmarks and history…" : "Nothing in your tabs, bookmarks or history. Try @keyword words to search the web."))]
+          : rows.map((row, i) =>
+              h(
+                doc,
+                "li",
+                { class: i === localActive ? "active" : "", role: "option", "aria-selected": i === localActive ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => runLocal(i) },
+                h(doc, "span", {}, row.title),
+                h(doc, "span", { class: "muted" }, String(row.url).replace(/^https?:\/\/(www\.)?/, "").slice(0, 80)),
+                h(doc, "span", { class: "cat" }, KIND[row.kind] ?? row.kind),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      foot.replaceChildren(h(doc, "span", {}, "Enter switches to the tab or opens the page"), h(doc, "span", {}, "# searches tabs · bookmarks · history"));
+    };
+    const runLocal = (i) => {
+      const row = (local ?? [])[i];
+      if (!row) return;
+      closeBar();
+      onRun("open-local", { kind: row.kind, tabId: row.tabId, url: row.url });
+    };
+    const wantsLocal = (value) => Boolean(localSearch) && (value.startsWith("#") || (bar.matches.length === 0 && value.trim().length >= 2));
+    const startLocal = (value) => {
+      localQuery = value;
+      local = null;
+      localActive = 0;
+      paintLocal();
+      Promise.resolve(localSearch(value))
+        .then((rows) => {
+          if (localQuery !== value || !barEl) return;
+          local = Array.isArray(rows) ? rows : [];
+          paintLocal();
+        })
+        .catch(() => {
+          local = [];
+          if (barEl) paintLocal();
+        });
+    };
+    const paint = () => {
+      if (search) return paintSearch();
+      if (localQuery) return paintLocal();
+      const model = renderModel(bar);
+      list.replaceChildren(
+        ...(model.emptyState
+          ? [h(doc, "li", { class: "empty" }, model.emptyState)]
+          : model.items.map((item, i) =>
+              h(
+                doc,
+                "li",
+                { class: item.active ? "active" : "", role: "option", "aria-selected": item.active ? "true" : "false", onmousedown: (e) => e.preventDefault(), onclick: () => run(i) },
+                h(doc, "span", {}, tr(item.title)),
+                h(doc, "span", { class: "muted" }, item.segments.map((s) => (s.match ? h(doc, "mark", {}, s.text) : s.text))),
+                h(doc, "span", { class: "cat" }, item.category),
+              ),
+            )),
+      );
+      list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+      foot.replaceChildren(h(doc, "span", {}, `${bar.matches.length} of ${COMMANDS.length} commands`), h(doc, "span", {}, "m11 · OxideFox"));
+    };
+    const run = (i) => {
+      const match = bar.matches[i];
+      if (!match) return;
+      const id = bar.commands[match.index].id;
+      if (id === "search-with") {
+        // Picked from the list: show the engines instead of running blind.
+        input.value = "?";
+        input.dispatchEvent(new Event("input"));
+        return;
+      }
+      closeBar();
+      onRun(id);
+    };
+    input.addEventListener("input", () => {
+      search = keywordQuery(input.value);
+      searchActive = 0;
+      localQuery = "";
+      if (!search) {
+        bar.setQuery(input.value.startsWith("#") ? "" : input.value);
+        if (wantsLocal(input.value)) return startLocal(input.value);
+      }
+      paint();
+    });
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === "Escape") return closeBar();
+        if (localQuery) {
+          if (e.key === "Enter") return runLocal(localActive);
+          const last = (local ?? []).length - 1;
+          localActive = e.key === "Home" ? 0 : e.key === "End" ? last : localActive + (e.key === "ArrowDown" ? 1 : -1);
+          return paintLocal();
+        }
+        if (search) {
+          if (e.key === "Enter") return runSearch(searchActive);
+          const last = searchRows().length - 1;
+          searchActive = e.key === "Home" ? 0 : e.key === "End" ? last : searchActive + (e.key === "ArrowDown" ? 1 : -1);
+          return paintSearch();
+        }
+        if (e.key === "Enter") return run(bar.active);
+        bar.press(e.key);
+        paint();
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(() => doc.activeElement !== host && closeBar(), 0));
+    barEl = h(doc, "div", { class: "bar", role: "dialog", "aria-label": "OxideFox command bar" }, input, list, foot);
+    root.append(barEl);
+    paint();
+    input.focus();
+    return bar;
+  }
+
+  /**
+   * A banner shown while a one-shot mode (e.g. click-to-steal) is armed.
+   * @param {string} text
+   * @returns {() => void} remove
+   */
+  function armed(text) {
+    ensure();
+    const el = h(doc, "div", { class: "armed" }, text);
+    root.append(el);
+    return () => el.remove();
+  }
+
+  /**
+   * A highlight box over a page element (viewport coordinates).
+   * @returns {{ show: (rect: DOMRect) => void, hide: () => void }}
+   */
+  function highlighter() {
+    ensure();
+    const el = h(doc, "div", { class: "hl", style: { display: "none" } });
+    root.append(el);
+    return {
+      show(rect) {
+        el.style.display = "block";
+        el.style.left = `${rect.left}px`;
+        el.style.top = `${rect.top}px`;
+        el.style.width = `${rect.width}px`;
+        el.style.height = `${rect.height}px`;
+      },
+      hide() {
+        el.remove();
+      },
+    };
+  }
+
+  return {
+    toast,
+    panel,
+    closePanel,
+    commandBar,
+    closeBar,
+    armed,
+    highlighter,
+    /** @param {EventTarget | null} node */
+    owns: (node) => node === host,
+    destroy() {
+      host?.remove();
+      host = null;
+    },
+  };
+}

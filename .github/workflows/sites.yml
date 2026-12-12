@@ -1,0 +1,80 @@
+name: Popular sites
+
+# "No broken sites": every week, a hundred popular sites (worldwide and French)
+# are loaded in the standalone OxideFox, once with uBlock Origin as users get
+# it and once without, and scripts/sites.mjs fails the run when too many
+# show an error or a blank page, or when uBlock alone breaks more than two.
+# Bot checks ("Just a moment…"), common from a data centre, are reported and
+# not counted. It also runs when this check itself changes.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/sites.mjs
+      - .github/workflows/sites.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sites-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sites:
+    name: A hundred popular sites in the real browser (with and without uBlock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and package the standalone browser
+        run: |
+          cargo build --release --offline -p oxidefox-cli
+          python scripts/package-browser.py --target linux-x64 --version ci \
+            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist
+
+      - name: Load the sites
+        shell: bash
+        run: |
+          stage=dist/OxideFox-ci-linux-x64
+          for blocker in off on; do
+            node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --site-check --adblock "$blocker" 2>&1 \
+              | tee -a sites.log | grep -E "site-check .* done|uBlock|failed" || true
+          done
+
+      - name: Judge (fails on broken sites, see scripts/sites.mjs)
+        shell: bash
+        run: |
+          set +e
+          node scripts/sites.mjs sites.log --summary "$GITHUB_STEP_SUMMARY" | tee verdict.txt
+          status=${PIPESTATUS[0]}
+          echo "::notice title=popular sites::$(sed -e 's/%/%25/g' verdict.txt | cut -c1-200 | head -40 | awk '{printf "%s%%0A", $0}')"
+          exit "$status"
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: popular-sites
+          path: sites.log
+          if-no-files-found: ignore

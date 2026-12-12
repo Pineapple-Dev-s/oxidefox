@@ -225,7 +225,7 @@ fn merge_objects(a: Obj, b: Obj) -> Obj {
     for mut field in a.fields {
         let found = right
             .iter()
-            .position(|r| r.as_ref().map_or(false, |r| r.key == field.key));
+            .position(|r| r.as_ref().is_some_and(|r| r.key == field.key));
         match found.and_then(|i| right[i].take()) {
             Some(other) => {
                 field.ty = merge(field.ty, other.ty);
@@ -1259,7 +1259,7 @@ fn select_record<'a>(records: &'a [Json], endpoint: Option<&str>) -> Option<&'a 
         .or_else(|| {
             candidates
                 .iter()
-                .find(|r| status_of(r).map_or(false, |s| (200..300).contains(&s)))
+                .find(|r| status_of(r).is_some_and(|s| (200..300).contains(&s)))
         })
         .copied()
 }

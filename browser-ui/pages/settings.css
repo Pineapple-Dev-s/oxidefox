@@ -1,0 +1,672 @@
+/* OxideFox settings page (on top of start.css). */
+
+main.settings {
+  align-items: stretch;
+  gap: var(--ox-space-4);
+  margin-top: 4vh;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+fieldset {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  margin: 0 0 var(--ox-space-4);
+  padding: var(--ox-space-2) var(--ox-space-4);
+}
+
+/* Windows 11 Settings: the group title sits above its rows. */
+fieldset {
+  position: relative;
+  margin-top: 32px;
+}
+
+legend {
+  position: absolute;
+  top: -28px;
+  left: 2px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ox-titanium);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr minmax(180px, 260px);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row label {
+  font-size: 14px;
+}
+
+.row small {
+  display: block;
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.row.wide {
+  grid-template-columns: 1fr;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ox-titanium);
+  background: var(--ox-hover);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  box-shadow: inset 0 -1px 0 var(--ox-hairline);
+  padding: 6px 10px;
+}
+
+select option {
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+textarea {
+  font-family: var(--ox-font-mono);
+  min-height: 90px;
+}
+
+select:focus,
+input:focus,
+textarea:focus {
+  outline: none;
+  background: var(--ox-carbon);
+  box-shadow: inset 0 -2px 0 var(--ox-accent);
+}
+
+.colour {
+  display: flex;
+  gap: 8px;
+}
+
+.colour input[type="color"] {
+  width: 44px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-obsidian);
+}
+
+/* A Windows 11 toggle: a hollow 40 x 20 track with a small knob when off,
+   filled with the accent and a larger knob when on. */
+.switch {
+  justify-self: end;
+  width: 40px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  border-radius: 10px;
+  border: 1px solid var(--ox-muted);
+  background: transparent;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+
+.switch:hover {
+  background: var(--ox-hover);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--ox-muted);
+  transition: transform 0.1s, width 0.1s, height 0.1s, margin 0.1s;
+}
+
+.switch:checked {
+  border-color: var(--ox-accent);
+  background: var(--ox-accent);
+}
+
+.switch:checked::after {
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  transform: translateX(19px);
+  background: var(--ox-on-accent);
+}
+
+.row.invalid input,
+.row.invalid textarea {
+  border-color: var(--ox-red);
+}
+
+.row small.problem {
+  color: var(--ox-red);
+  font-weight: 600;
+}
+
+.badge {
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius-sm);
+  color: var(--ox-accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+#advanced-details > summary {
+  cursor: pointer;
+  padding: var(--ox-space-2) 0;
+  color: var(--ox-muted);
+}
+
+#advanced-details > summary:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--ox-obsidian);
+}
+
+.actions .spacer {
+  flex: 1;
+}
+
+.actions button {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.actions button.primary {
+  background: var(--ox-accent);
+  border-color: var(--ox-accent);
+  color: var(--ox-on-accent);
+  font-weight: 600;
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.row small.warning {
+  color: var(--ox-amber);
+}
+
+.banner {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  font-size: 13px;
+}
+
+.banner[data-kind="error"] {
+  border-color: var(--ox-red);
+}
+
+.banner[data-kind="ok"] {
+  border-color: var(--ox-green);
+}
+
+/* The state is never told by colour alone (colour-blind users). */
+.banner[data-kind="error"]::before {
+  content: "✕ ";
+  color: var(--ox-red);
+  font-weight: 700;
+}
+
+.banner[data-kind="ok"]::before {
+  content: "✓ ";
+  color: var(--ox-green);
+  font-weight: 700;
+}
+
+.banner code {
+  font-family: var(--ox-font-mono);
+  user-select: all;
+  white-space: pre-line;
+}
+
+button.inline {
+  justify-self: end;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-accent);
+  background: transparent;
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+button.inline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stack {
+  display: grid;
+  gap: 6px;
+}
+
+#backups .hint {
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+
+.backups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ox-hairline);
+}
+
+.backups li strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.backups li small {
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.backups li.pending small {
+  color: var(--ox-accent);
+}
+
+.backups li.empty {
+  color: var(--ox-muted);
+  font-size: 13px;
+}
+
+#backups .row small {
+  margin: 0;
+}
+
+.actions .file-button {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+.actions .file-button:hover,
+.actions .file-button:focus-within {
+  border-color: var(--ox-accent);
+}
+
+.actions .file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+#filter {
+  margin-left: auto;
+  width: min(260px, 45vw);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+#filter:focus {
+  outline: none;
+  border-color: var(--ox-accent);
+  box-shadow: inset 0 0 0 1px var(--ox-accent);
+}
+
+/* While filtering, the last visible row of a section has no separator. */
+.row:not(:has(~ .row:not([hidden]))) {
+  border-bottom: 0;
+}
+
+.row.with-buttons {
+  /* The label keeps room for its text when there are many buttons. */
+  grid-template-columns: minmax(12em, 1fr) minmax(0, auto);
+}
+
+.row .buttons {
+  justify-self: end;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.row .buttons button {
+  white-space: nowrap;
+}
+
+.row .vault-import {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+/* Visually hidden but still reachable with the keyboard. */
+.row .vault-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.row .vault-import:hover,
+.row .vault-import:focus-within {
+  border-color: var(--ox-accent);
+}
+
+.row .buttons button.inline {
+  justify-self: auto;
+}
+
+.row small a {
+  color: var(--ox-accent);
+}
+
+/* ---- Section jump bar ---- */
+
+.jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0;
+  margin: 8px 0 12px;
+  background: color-mix(in srgb, var(--ox-obsidian) 88%, transparent);
+}
+
+.jump:empty {
+  display: none;
+}
+
+.jump a {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+  color: var(--ox-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.jump a:hover,
+.jump a.current {
+  color: var(--ox-titanium);
+  border-color: var(--ox-accent);
+}
+
+fieldset[id] {
+  scroll-margin-top: 64px;
+}
+
+/* ---- Profiles ---- */
+
+.row.profiles {
+  grid-template-columns: 1fr;
+}
+
+.row.profiles .buttons {
+  justify-self: start;
+  justify-content: flex-start;
+}
+
+.row.profiles .buttons select,
+.row.profiles .buttons input {
+  width: auto;
+  min-width: 0;
+}
+
+.row.profiles .buttons input {
+  width: 15em;
+}
+
+/* Engine pages: the page list next to its Open button. */
+.row .buttons select#engine-page {
+  width: auto;
+  min-width: 12em;
+}
+
+/* A setting that takes effect without a restart. */
+/* The Maximum blocker's lists, folded under its row. */
+.row details.lists {
+  grid-column: 1 / -1;
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.row details.lists p {
+  margin: 4px 0 0;
+}
+
+.row small.live {
+  color: var(--ox-accent);
+}
+
+/* A protection below the recommended level (said in words too). */
+.row small.weakened {
+  color: var(--ox-amber);
+  font-weight: 600;
+}
+
+.row.is-weakened {
+  box-shadow: inset 3px 0 0 var(--ox-amber);
+}
+
+/* The AI-agent log entries. */
+.agent-log {
+  margin: 0.5rem 0 0.25rem;
+  padding-left: 1.25rem;
+  max-height: 16rem;
+  overflow: auto;
+  font: 0.8rem/1.5 ui-monospace, monospace;
+  color: var(--ox-muted);
+}
+
+/* Under a row's title and button, the whole width. */
+.row-extra {
+  grid-column: 1 / -1;
+}
+
+/* Pictures of the agent log (opt-in). */
+.agent-shots-switch {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: normal;
+}
+
+.agent-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  max-height: 22rem;
+  overflow: auto;
+  margin: 0.5rem 0;
+}
+
+.agent-shots figure {
+  margin: 0;
+}
+
+.agent-shots img {
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+}
+
+.agent-shots figcaption {
+  font-size: 0.75rem;
+  color: var(--ox-muted);
+}
+
+/* A changed setting: its default and a one-click reset. */
+.row small.default {
+  color: var(--ox-muted);
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ox-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.link:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 2px;
+}
+
+/* ---- In-page confirmations (instead of confirm()/prompt()) ---- */
+
+.ask p {
+  margin: 0 0 var(--ox-space-3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ask input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+}
+
+.ask .primary.danger {
+  border-color: #c42b1c;
+  background: #c42b1c;
+  color: #fff;
+}
+
+/* ---- Update history (Settings > System > Updates) ---- */
+
+.update-history {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.update-history summary {
+  cursor: pointer;
+}
+
+.update-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-family: var(--ox-mono, ui-monospace, monospace);
+}
+
+/* Protection card: the real state above the form. */
+.protection {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.3));
+  border-left: 4px solid var(--ox-green);
+  border-radius: var(--ox-radius);
+}
+.protection.lowered {
+  border-left-color: var(--ox-amber);
+}
+.protection h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.protection dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.protection dt {
+  opacity: 0.75;
+}
+.protection dd {
+  margin: 0;
+}
+.protection dd.lowered {
+  color: var(--ox-amber);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* "My OxideFox data": the opt-in for sensitive items, under the row. */
+.row .data-sensitive {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ox-titanium);
+}

@@ -1,0 +1,449 @@
+/* OxideFox HUD sidebar — Obsidian tokens, hairlines, tabular numbers. */
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 14px;
+  flex: 1;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px 12px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+}
+
+main > section,
+.slot,
+.row {
+  min-width: 0;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--ox-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+p {
+  margin: 4px 0;
+}
+
+.muted,
+.hint {
+  color: var(--ox-muted);
+}
+
+.hint {
+  font-size: 12px;
+}
+
+code,
+pre,
+input {
+  font-family: var(--ox-font-mono);
+}
+
+button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--ox-titanium);
+  background: var(--ox-carbon);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--ox-rust);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--ox-rust);
+  border-color: var(--ox-rust);
+  color: var(--ox-obsidian);
+  font-weight: 600;
+}
+
+button.mini {
+  padding: 0 6px;
+  margin-left: auto;
+}
+
+input {
+  width: 100%;
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+input:focus,
+button:focus-visible {
+  outline: none;
+  border-color: var(--ox-rust);
+}
+
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ox-muted);
+  font-size: 12px;
+}
+
+.ctl input {
+  width: 72px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.pill {
+  font: 600 10.5px var(--ox-font-mono);
+  padding: 2px 8px;
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-hairline);
+  white-space: nowrap;
+}
+
+.pill.online {
+  background: rgb(16 185 129 / 0.2);
+  color: var(--ox-green);
+}
+
+.pill.offline {
+  background: rgb(255 79 0 / 0.2);
+  color: var(--ox-red);
+}
+
+.pill.connecting {
+  background: rgb(255 176 0 / 0.2);
+  color: var(--ox-amber);
+}
+
+/* ---- Command list (m11) ---- */
+.cmds,
+.list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.cmds li {
+  display: flex;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--ox-radius-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.cmds li:hover,
+.cmds li.active {
+  border-color: var(--ox-rust);
+  background: var(--ox-carbon);
+}
+
+.cmds li .cat {
+  margin-left: auto;
+  color: var(--ox-muted);
+  font: 11px var(--ox-font-mono);
+}
+
+.list li {
+  background: var(--ox-carbon);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Vertical tab rail (m15) ---- */
+#tabbrowser-tabs {
+  display: grid;
+  gap: 2px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.tabbrowser-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--ox-radius-sm);
+  border-bottom: 1px solid var(--ox-hairline);
+  cursor: pointer;
+  min-height: 28px;
+}
+
+.tabbrowser-tab:hover {
+  background: var(--ox-carbon);
+}
+
+.tabbrowser-tab[selected="true"] {
+  background: var(--ox-rust);
+  color: var(--ox-obsidian);
+}
+
+.tabbrowser-tab img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tabbrowser-tab .tab-label-container {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tabbrowser-tab .close {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  opacity: 0.6;
+  color: inherit;
+}
+
+#tabbrowser-tabs[data-rail="collapsed"]:not([zen-overlay="true"]) .tab-label-container,
+#tabbrowser-tabs[data-rail="collapsed"]:not([zen-overlay="true"]) .close {
+  display: none;
+}
+
+/* ---- Slots ---- */
+.slots {
+  display: grid;
+  gap: 6px;
+}
+
+.slot {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  padding: 8px;
+  background: var(--ox-carbon);
+}
+
+.slot header {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.slot header b {
+  font: 700 11px var(--ox-font-mono);
+  color: var(--ox-rust);
+}
+
+.slot header span {
+  flex: 1;
+  font-weight: 600;
+}
+
+.slot header kbd {
+  font: 10.5px var(--ox-font-mono);
+  color: var(--ox-muted);
+}
+
+.slot p {
+  font-size: 12px;
+  color: var(--ox-muted);
+}
+
+.panel[data-highlight="true"] {
+  outline: 1px solid var(--ox-rust);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+#m04-canvas {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  image-rendering: pixelated;
+}
+
+.oxf-workspaces {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.oxf-workspaces button[aria-current="true"] {
+  border-color: var(--ox-rust);
+}
+
+.out {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+  background: var(--ox-carbon);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  padding: 8px;
+}
+
+/* ---- Telemetry status bar (m15) ---- */
+#ox-telemetry-status {
+  display: flex;
+  gap: 12px;
+  padding: 4px 10px;
+  background: var(--ox-obsidian);
+  color: var(--ox-green);
+  font: 11px var(--ox-font-mono);
+  border-top: 1px solid var(--ox-hairline);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#ox-telemetry-status .ox-stat--warn {
+  color: var(--ox-amber);
+}
+
+#ox-telemetry-status .ox-stat--err {
+  color: var(--ox-rust);
+}
+
+#ox-telemetry-status[stale="true"] .ox-stat--stale {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+#m04-summary,
+#captures li,
+.slot p {
+  overflow-wrap: anywhere;
+}
+
+/* Protection level pill (launcher settings). */
+.pill.full {
+  color: var(--ox-green);
+}
+.pill.lowered {
+  color: var(--ox-amber);
+}
+
+/* AI assistant */
+#panel-ai details summary {
+  cursor: pointer;
+  color: var(--ox-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+#panel-ai textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+
+#panel-ai select,
+#panel-ai input[type="text"],
+#panel-ai input[type="url"],
+#panel-ai input[type="password"] {
+  min-width: 0;
+  flex: 1;
+}
+
+#panel-ai .consent {
+  border: 1px solid var(--ox-accent, #ff4f00);
+  border-radius: 6px;
+  padding: 8px;
+  margin: 6px 0;
+}
+
+.ai-log li {
+  display: grid;
+  gap: 4px;
+}
+
+.ai-log .ai-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-log .ai-user .ai-text {
+  color: var(--ox-muted);
+}
+
+/* "Ask your tabs": the tabs an answer comes from. */
+.ai-log .ai-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ai-log .ai-sources button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Connections (live, while open) */
+#connections > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+#connections > summary h2.inline {
+  display: inline;
+}
+.pill.warn {
+  background: rgb(255 176 0 / 0.2);
+  color: var(--ox-amber);
+}
+#connections li .pill {
+  margin-inline-start: 6px;
+}

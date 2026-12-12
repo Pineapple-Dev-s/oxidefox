@@ -1,0 +1,92 @@
+# Contribuer à OxideFox
+
+*Version française de [CONTRIBUTING.md](../CONTRIBUTING.md). En cas de
+différence, la version anglaise fait foi.*
+
+OxideFox est fait pour être construit **par des humains et des agents en
+parallèle**, sans que deux contributeurs se marchent dessus.
+
+## Le modèle des emplacements (« slots »)
+
+OxideFox a **15 emplacements de fonctionnalités** (`m01`–`m15`). Chacun
+possède ses propres fichiers, côté Rust, côté interface et dans
+`docs/specs/` :
+
+```
+crates/oxidefox-daemon/src/capabilities/m01_element_stealer.rs   ← Rust
+browser-ui/src/capabilities/m01-element-stealer/index.mjs          ← interface
+docs/specs/m01.md                                                  ← spécification
+```
+
+La règle :
+
+> **Ne modifiez que les fichiers de votre emplacement.** Pas le module Rust,
+> le module d'interface ou la spécification d'un autre. Les fichiers communs
+> (`slot-registry.mjs`, `CapabilityRegistry`, `lib.rs`) demandent d'abord une
+> proposition.
+
+La CI le vérifie avec `scripts/check-slot-boundaries.mjs`.
+
+## Premiers pas (5 minutes)
+
+1. Choisissez un emplacement libre dans le tableau du [README](../README.md),
+   ou ouvrez une [proposition](../.github/ISSUE_TEMPLATE/capability_proposal.yml).
+2. Réservez-le dans le ticket correspondant (`[m01]` … `[m15]`).
+3. Travaillez seulement dans ses **fichiers autorisés**.
+4. Lancez `bash scripts/verify.sh` : tout doit être vert. Le script inclut
+   `node scripts/lint-js.mjs` (JSDoc sur chaque export, pas d'`eval`, pas
+   d'`innerHTML` dans l'interface, pas de `console.log`, pas d'espaces en fin
+   de ligne).
+5. Ouvrez une PR qui cite votre ticket (`Closes #<numéro>`).
+
+## Règles du dépôt
+
+- **Aucune dépendance externe** : Rust n'utilise que `std`, l'interface se
+  teste avec `node --test`, sans `npm install`.
+- `execute_sample` reste **déterministe et hors ligne**.
+- Le contrat JSON-RPC ne change pas de forme (on ajoute, on ne casse pas).
+- `cargo fmt`, documentation et commentaires du code **en anglais**, JSDoc
+  sur chaque export.
+
+## Environnement
+
+```bash
+cargo test --workspace --offline          # Rust, sans réseau
+node --test browser-ui/tests/*.test.mjs   # interface, sans réseau
+bash scripts/verify.sh                    # tout, comme la CI
+```
+
+Sous Windows, ces commandes marchent dans Git Bash ; `scripts/verify.sh`
+n'exige ni `npm` ni accès à crates.io.
+
+## Ajouts courants
+
+- **Un raccourci de recherche** (`@alias`) : `SEARCH_SHORTCUTS` dans
+  `crates/oxidefox-cli/src/personalize.rs` et le même alias dans `KEYWORDS`
+  de `browser-ui/src/hud/start-model.mjs`. Les tests vérifient que les deux
+  listes concordent.
+- **Une liste uBlock Origin** pour le bloqueur Maximum : `MAX_BLOCKER_LISTS`
+  dans `personalize.rs` ; l'identifiant doit exister dans `assets.json` de
+  uBlock (copie figée `UBLOCK_CATALOG` dans les tests).
+- **Un réglage** : le champ dans `Config` avec sa valeur par défaut, une
+  `KeyDoc`, les libellés fr/en dans `browser-ui/src/hud/settings-model.mjs` et
+  une ligne dans le tableau des réglages de [USAGE.md](USAGE.md#personalise-it). S'il peut abaisser une
+  protection, ajoutez-le à `config::weakened()` (et à `weakenedKeys` côté
+  interface) : OxideFox demandera alors confirmation.
+- **Une connexion réseau** : une ligne dans [PRIVACY.md](PRIVACY.md). Aucune
+  connexion silencieuse.
+- **Une méthode `browser.*`** : la route dans `browser_host.rs` et une ligne
+  dans [API.md](API.md) (un test le vérifie).
+
+## Commits et PR
+
+- Des commits courts qui disent *quoi* et *pourquoi*.
+- Une modification logique par PR.
+- Jamais de fusion si `scripts/verify.sh` n'est pas vert.
+- Notes de version : les premières puces sont celles que l'avis de mise à
+  jour affiche ; un correctif de sécurité se signale par « Correctif de
+  sécurité : », un identifiant MFSA ou CVE.
+
+## Code de conduite
+
+En participant, vous acceptez le [Code de conduite](../CODE_OF_CONDUCT.md).

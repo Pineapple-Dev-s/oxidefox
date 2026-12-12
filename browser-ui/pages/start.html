@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <script type="module" src="start.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <span id="daemon" class="pill" role="status"><span class="dot"></span><span id="daemon-text"></span> <a id="daemon-help" href="help.html#trouble" hidden></a></span>
+      <span class="profile-wrap">
+        <a id="profile" class="pill profile" href="settings.html#system" hidden></a>
+        <span id="profile-menu" class="profile-menu" role="menu" hidden></span>
+      </span>
+      <a id="update" class="pill update" hidden></a>
+      <p id="notice" class="notice" role="status" hidden></p>
+    </header>
+    <main>
+      <img class="logo" src="../icons/icon.svg" alt="" width="72" height="72" />
+      <h1 id="hello"><span id="greeting"></span><span class="clock" id="clock"></span></h1>
+      <form id="search-form" role="search">
+        <input id="search" type="search" autocomplete="off" spellcheck="false" autofocus list="search-history" />
+        <datalist id="search-history"></datalist>
+        <span id="bang-hint" class="bang-hint" role="status" hidden></span>
+        <button type="submit" aria-label="Go">↵</button>
+      </form>
+      <section id="sites-section" aria-labelledby="sites-title">
+        <h2 id="sites-title"></h2>
+        <ol id="sites" class="tiles"></ol>
+        <p id="no-sites" class="hint" hidden></p>
+      </section>
+      <section id="recent-section" aria-labelledby="recent-title" hidden>
+        <h2 id="recent-title"></h2>
+        <ol id="recent" class="recent"></ol>
+      </section>
+      <section id="downloads-section" aria-labelledby="downloads-title" hidden>
+        <h2 id="downloads-title"></h2>
+        <ol id="downloads" class="recent"></ol>
+      </section>
+      <section id="notes-section" aria-labelledby="notes-title" hidden>
+        <h2 id="notes-title"></h2>
+        <textarea id="notes" class="notes" rows="4" spellcheck="true"></textarea>
+      </section>
+      <section id="tools-section" aria-labelledby="tools-title">
+        <h2 id="tools-title"></h2>
+        <div class="tools">
+          <button type="button" id="open-hud"></button>
+          <button type="button" id="open-wall"></button>
+          <button type="button" id="open-private"></button>
+          <button type="button" id="open-settings"></button>
+          <button type="button" id="import-bookmarks"></button>
+        </div>
+        <p class="hint"><span id="keys"></span> · <button type="button" id="open-keys" class="link" aria-haspopup="dialog"></button></p>
+        <p id="settings-help" class="hint" hidden></p>
+        <p id="tip" class="hint tip"></p>
+      </section>
+    </main>
+    <button type="button" id="customize" class="customize" aria-haspopup="dialog">⚙</button>
+    <dialog id="look" class="look" aria-labelledby="look-title">
+      <form method="dialog">
+        <h2 id="look-title"></h2>
+        <h3 id="look-bg-title"></h3>
+        <div id="look-bgs" class="swatches" role="radiogroup" aria-labelledby="look-bg-title"></div>
+        <div class="look-photo">
+          <label class="file"><input id="look-file" type="file" accept="image/jpeg,image/png,image/webp" /><span id="look-upload"></span></label>
+          <button type="button" id="look-remove" class="link" hidden></button>
+        </div>
+        <label class="check" id="look-blur-row" hidden><input type="checkbox" id="look-blur" /> <span id="look-blur-text"></span></label>
+        <label class="check" id="look-dim-row" hidden><input type="checkbox" id="look-dim" /> <span id="look-dim-text"></span></label>
+        <p id="look-error" class="hint error" hidden></p>
+        <h3 id="look-sections"></h3>
+        <label class="check"><input type="checkbox" id="look-clock" /> <span id="look-clock-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-sites" /> <span id="look-sites-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-recent" /> <span id="look-recent-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-tools" /> <span id="look-tools-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-notes" /> <span id="look-notes-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-searches" /> <span id="look-searches-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-hour" /> <span id="look-hour-text"></span></label>
+        <label class="check"><input type="checkbox" id="look-list" /> <span id="look-list-text"></span></label>
+        <label class="check size-row"><span id="look-tiles-text"></span> <select id="look-tiles"></select></label>
+        <h3 id="look-order-title"></h3>
+        <ol id="look-order" class="look-order"></ol>
+        <h3 id="look-layout-title"></h3>
+        <div class="layout-row">
+          <button type="button" id="layout-export" class="link"></button>
+          <label class="file"><input id="layout-file" type="file" accept="application/json,.json" /><span id="layout-import"></span></label>
+          <p id="layout-hint" class="hint"></p>
+          <p id="layout-error" class="hint error" role="alert" hidden></p>
+        </div>
+        <footer>
+          <button type="button" id="look-reset" class="link"></button>
+          <button type="submit" id="look-done" class="primary"></button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="key-sheet" class="look keys-sheet" aria-labelledby="key-sheet-title">
+      <form method="dialog">
+        <h2 id="key-sheet-title"></h2>
+        <div id="key-groups" class="key-groups"></div>
+        <footer>
+          <span></span>
+          <button type="submit" id="key-sheet-done" class="primary"></button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>

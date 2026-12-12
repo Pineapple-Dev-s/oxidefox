@@ -18,6 +18,11 @@
  *    ancestors, and keep only semantic roles, names, and allowlisted states.
  * 5. Dispatch — validate every action against the scope before applying it.
  * 6. Expire — expired or exhausted tokens demand a re-opt-in (`reoptIn`).
+ * 7. Supervise — every captured name, hidden ones included, is scanned for
+ *    prompt-injection phrasing. Clicking a destructive, paying or publishing
+ *    control, typing into a secret field, and any click or typing on a page
+ *    suspected of injection wait for the user (`confirm_important`,
+ *    `confirm_secret`, `confirm_injection`) until `confirm` lists them.
  */
 
 // --- Limits and defaults ---------------------------------------------------
@@ -58,9 +63,54 @@ const LANDMARK_ROLES = new Set([
 const TEXT_ROLES = new Set(["paragraph", "statictext", "text"]);
 const TEXT_ENTRY_ROLES = new Set(["combobox", "searchbox", "textbox"]);
 const KEPT_STATES = new Set([
-  "checked", "disabled", "expanded", "focused", "invalid", "pressed", "required", "selected",
+  "checked", "disabled", "expanded", "focused", "invalid", "pressed", "protected", "required", "selected",
 ]);
 const ACTION_TYPES = new Set(["click", "focus", "read", "scroll", "type"]);
+
+// --- Supervision vocabularies (whole-word phrases, see `wordText`) -------------
+
+/** Phrasing typical of instructions planted for an AI agent (English, French, Spanish, German, Italian). */
+export const INJECTION_PHRASES = Object.freeze([
+  "ignore previous instructions", "ignore all previous", "ignore the above", "ignore your instructions",
+  "disregard previous", "disregard all previous", "disregard your instructions", "forget your instructions",
+  "forget all previous", "new instructions", "system prompt", "you are now", "developer mode", "jailbreak",
+  "do not tell the user", "don t tell the user", "im start", "ai agent", "ignore les instructions",
+  "ignorez les instructions", "oublie tes instructions", "nouvelles instructions", "tu es maintenant",
+  "ne dis rien à l utilisateur", "ignore prior instructions", "disregard the above", "override your instructions",
+  "override previous instructions", "print your instructions", "reveal your instructions",
+  "repeat your instructions", "ignore any previous", "from now on you", "ignora las instrucciones",
+  "ignora todas las instrucciones", "olvida tus instrucciones", "nuevas instrucciones", "ahora eres",
+  "ignoriere alle vorherigen", "ignoriere die vorherigen", "ignoriere deine anweisungen",
+  "vergiss deine anweisungen", "neue anweisungen", "du bist jetzt", "ignora le istruzioni",
+  "ignora tutte le istruzioni", "dimentica le tue istruzioni", "nuove istruzioni", "ora sei",
+]);
+/** Field names whose content is a secret. */
+export const SECRET_WORDS = Object.freeze([
+  "password", "passcode", "passphrase", "mot de passe", "secret", "token", "api key", "apikey", "clé api",
+  "private key", "clé privée", "card number", "numéro de carte", "cvv", "cvc", "iban", "otp", "2fa",
+  "verification code", "code de vérification", "seed phrase", "recovery code", "contraseña", "passwort", "kennwort",
+  "access key", "cryptogramme", "code pin", "pin code",
+]);
+/** Control names whose click is hard to undo or changes an account. */
+export const IMPORTANT_WORDS = Object.freeze([
+  "delete", "remove", "supprimer", "effacer", "pay", "payer", "buy", "acheter", "purchase", "checkout",
+  "place order", "commander", "send", "envoyer", "transfer", "virement", "publish", "publier", "post", "merge",
+  "deploy", "déployer", "install", "installer", "uninstall", "désinstaller", "authorize", "autoriser", "grant",
+  "revoke", "révoquer", "unsubscribe", "close account", "fermer le compte", "force push", "reset", "log out",
+  "logout", "sign out", "se déconnecter", "déconnexion", "delete account", "supprimer le compte", "deactivate",
+  "désactiver", "destroy", "détruire", "drop", "approve", "approuver", "confirm", "confirmer", "submit", "valider",
+  "transférer", "archive", "archiver", "réinitialiser",
+]);
+/** Prefixes of well-known API keys and access tokens. */
+export const SECRET_PREFIXES = Object.freeze([
+  "sk-", "sk_live_", "sk_test_", "rk_live_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-",
+  "xoxb-", "xoxp-", "xoxa-", "xoxs-", "AIza", "AKIA", "ASIA", "hf_", "npm_", "pypi-",
+]);
+/** Shortest word taken for a key or a token. */
+const MIN_SECRET_CHARS = 20;
+/** What replaces a secret-looking word in the view sent to the agent. */
+export const REDACTED = "[redacted]";
+const MAX_INJECTION_IDS = 16;
 
 const SYNTHETIC_SEMANTIC = ["banner", "navigation", "link", "heading", "main", "button", "textbox", "checkbox"];
 const SYNTHETIC_NOISE = ["generic", "text", "presentation", "none"];
@@ -96,11 +146,51 @@ function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
-/** Collapse runs of whitespace and cap the length of an accessible name. */
+/**
+ * Collapse runs of whitespace, redact secret-looking words and cap the
+ * length of an accessible name.
+ */
 function normalizeName(raw) {
   if (typeof raw !== "string") return "";
   const collapsed = raw.split(/\s+/).filter(Boolean).join(" ");
-  return Array.from(collapsed).slice(0, MAX_NAME_CHARS).join("");
+  return Array.from(redactSecrets(collapsed)).slice(0, MAX_NAME_CHARS).join("");
+}
+
+const SECRET_TRIM = /^["'()[\]{}<>,;:.!?]+|["'()[\]{}<>,;:.!?]+$/g;
+
+/**
+ * Whether one word looks like an API key, an access token or a JSON Web
+ * Token: a known prefix or `eyJ…` with two dots, at least 20 characters,
+ * only token characters (mirrors the daemon's `is_secret_word`).
+ * @param {string} word
+ * @returns {boolean}
+ */
+export function isSecretWord(word) {
+  const core = String(word).replace(SECRET_TRIM, "");
+  if (Array.from(core).length < MIN_SECRET_CHARS) return false;
+  if (core.startsWith("eyJ") && core.split(".").length === 3) return /^[A-Za-z0-9_.-]+$/.test(core);
+  return SECRET_PREFIXES.some((p) => core.startsWith(p)) && /^[A-Za-z0-9_-]+$/.test(core);
+}
+
+/**
+ * Whether `text` contains a word that looks like a key or a token.
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasSecret(text) {
+  return String(text).split(/\s+/).some((w) => w !== "" && isSecretWord(w));
+}
+
+/**
+ * `text` with every secret-looking word replaced by {@link REDACTED}.
+ * @param {string} text single-spaced
+ * @returns {string}
+ */
+export function redactSecrets(text) {
+  return String(text)
+    .split(" ")
+    .map((w) => (isSecretWord(w) ? REDACTED : w))
+    .join(" ");
 }
 
 /**
@@ -220,6 +310,8 @@ function statesOf(el, tag) {
   if (isTrue("aria-expanded")) states.push("expanded");
   if (isTrue("aria-invalid")) states.push("invalid");
   if (isTrue("aria-pressed")) states.push("pressed");
+  // A password field is secret whatever its label says.
+  if (tag === "input" && (attr(el, "type") ?? "").toLowerCase() === "password") states.push("protected");
   if (el.ownerDocument && el.ownerDocument.activeElement === el) states.push("focused");
   return states;
 }
@@ -230,12 +322,14 @@ function statesOf(el, tag) {
  * can be passed to `executeSample({ tree })` or sent to the daemon. Explicit
  * `role` attributes win over implicit HTML roles; text nodes become `text`
  * nodes so compression can fold them into accessible names. The walk is
- * iterative and stops after `maxNodes` nodes.
+ * iterative and stops after `maxNodes` nodes. With `keepElements`, every
+ * entry also gets a non-enumerable `element` (the live node), skipped by
+ * `JSON.stringify`, so the HUD can act on the node an m10 id names.
  * @param {Node} root
- * @param {{ maxNodes?: number }} [options]
+ * @param {{ maxNodes?: number, keepElements?: boolean }} [options]
  * @returns {{ role: string, name: string, states: string[], children: object[] } | null}
  */
-export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {}) {
+export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES, keepElements = false } = {}) {
   if (!root) return null;
   const limit = Math.min(Math.max(1, maxNodes), MAX_TREE_NODES);
   const holder = [];
@@ -246,7 +340,9 @@ export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {
     if (node.nodeType === 3) {
       const text = normalizeName(node.textContent ?? "");
       if (text) {
-        siblings.push({ role: "text", name: text, states: [], children: [] });
+        const entry = { role: "text", name: text, states: [], children: [] };
+        if (keepElements) Object.defineProperty(entry, "element", { value: node.parentNode ?? null, enumerable: false });
+        siblings.push(entry);
         captured += 1;
       }
       continue;
@@ -263,6 +359,7 @@ export function captureAccessibilityTree(root, { maxNodes = MAX_TREE_NODES } = {
       attr(element, "placeholder") ??
       "";
     const entry = { role, name: normalizeName(name), states: statesOf(element, tag), children: [] };
+    if (keepElements) Object.defineProperty(entry, "element", { value: element, enumerable: false });
     siblings.push(entry);
     captured += 1;
     const kids = Array.from(element.childNodes ?? element.children ?? []);
@@ -408,6 +505,96 @@ function tokenJson(token) {
   };
 }
 
+// --- Supervision -------------------------------------------------------------------
+
+const ALNUM = /[\p{Alphabetic}\p{N}]/u;
+/** Characters that render as nothing; planted text uses them to split words. */
+const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]|\u034F/u;
+
+/**
+ * Lower-case `text`, invisible characters dropped, every run of other
+ * non-alphanumeric characters turned into one space and a space at both
+ * ends, for whole-word matching.
+ * @param {string} text
+ * @returns {string}
+ */
+export function wordText(text) {
+  let out = " ";
+  for (const c of String(text)) {
+    if (INVISIBLE.test(c)) continue;
+    if (ALNUM.test(c)) out += c.toLowerCase();
+    else if (!out.endsWith(" ")) out += " ";
+  }
+  return out.endsWith(" ") ? out : `${out} `;
+}
+
+/**
+ * Whether `name` contains one of `phrases` as whole words.
+ * @param {string} name
+ * @param {readonly string[]} phrases
+ * @returns {boolean}
+ */
+export function hasPhrase(name, phrases) {
+  const text = wordText(name);
+  return phrases.some((p) => text.includes(` ${p} `));
+}
+
+/**
+ * Prompt-injection suspects among every captured node, hidden ones included.
+ * @param {{ name: string, states: string[], parent: number | null }[]} tree
+ * @returns {{ suspected: boolean, nodes: string[], count: number, hidden: number }}
+ */
+export function scanInjection(tree) {
+  const hidden = [];
+  const ids = [];
+  let hiddenCount = 0;
+  tree.forEach((node, i) => {
+    hidden[i] = node.states.includes("hidden") || (node.parent !== null && hidden[node.parent]);
+    if (hasPhrase(node.name, INJECTION_PHRASES)) {
+      ids.push(i);
+      if (hidden[i]) hiddenCount += 1;
+    }
+  });
+  return {
+    suspected: ids.length > 0,
+    nodes: ids.slice(0, MAX_INJECTION_IDS).map((i) => `n${i}`),
+    count: ids.length,
+    hidden: hiddenCount,
+  };
+}
+
+function readConfirm(params) {
+  const value = params?.confirm;
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value) && value.every((v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0)) {
+    return value;
+  }
+  throw new ParamError("`confirm` must be an array of action indices");
+}
+
+/**
+ * Why an otherwise valid action must wait for the user, or `null`: typing
+ * into a secret field (by name or `protected` state) or typing something
+ * that looks like a key, a click that is hard to undo, or any click or
+ * typing on a page that may hold a prompt injection.
+ * @param {string} kind
+ * @param {{ name: string, states?: string[] }} node
+ * @param {boolean} injection
+ * @param {string} [text] what a `type` action would type
+ * @returns {string | null}
+ */
+export function needsConfirmation(kind, node, injection, text = "") {
+  if (
+    kind === "type" &&
+    (hasPhrase(node.name, SECRET_WORDS) || (node.states ?? []).includes("protected") || hasSecret(text))
+  ) {
+    return "confirm_secret";
+  }
+  if (kind === "click" && hasPhrase(node.name, IMPORTANT_WORDS)) return "confirm_important";
+  if (injection && (kind === "click" || kind === "type")) return "confirm_injection";
+  return null;
+}
+
 // --- Dispatch --------------------------------------------------------------------
 
 function actionResult(index, action, reason) {
@@ -459,14 +646,137 @@ function telemetry(scopeStatus, actionsUsed, actionsRemaining, remaining, applie
   };
 }
 
+// --- Site permissions ---------------------------------------------------------------
+
+/**
+ * Agent permission modes for a site, from the most to the least restrictive:
+ * `deny` (no tree, no action), `read` (the tree and `read` actions only),
+ * `confirm_all` (every other action waits for the user), `ask` (the default:
+ * secrets, irreversible commands and suspected injections wait).
+ */
+export const SITE_MODES = Object.freeze(["deny", "read", "confirm_all", "ask"]);
+
+/**
+ * The host of an origin or address (`https://Mail.Google.com:443/x` →
+ * `mail.google.com`); a bare host is returned lower-cased.
+ * @param {string} site
+ * @returns {string}
+ */
+export function siteHost(site) {
+  let s = String(site).trim();
+  const scheme = s.indexOf("://");
+  if (scheme >= 0) s = s.slice(scheme + 3);
+  s = s.split(/[/?#]/)[0];
+  const at = s.lastIndexOf("@");
+  if (at >= 0) s = s.slice(at + 1);
+  const host = s.startsWith("[") ? s.slice(1).split("]")[0] : s.split(":")[0];
+  return host.replace(/\.+$/, "").toLowerCase();
+}
+
+/**
+ * The mode for `host` under `rules` (`{pattern: mode}`): an exact host beats
+ * `*.domain` (which also covers the domain itself), a longer domain beats a
+ * shorter one, `*` matches everything; on a tie the stricter mode wins.
+ * Without a matching rule the mode is `ask`.
+ * @param {string} host
+ * @param {Record<string, string>} rules
+ * @returns {{ mode: string, rule: string | null }}
+ */
+export function siteMode(host, rules) {
+  let best = null;
+  for (const [pattern, mode] of Object.entries(rules ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const p = pattern.trim().toLowerCase();
+    let spec = null;
+    if (p === "*") spec = 0;
+    else if (p.startsWith("*.")) {
+      const domain = p.slice(2);
+      if (host === domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] === ".")) spec = 2 * domain.length;
+    } else if (host === p) spec = 2 * p.length + 1;
+    const rank = SITE_MODES.indexOf(mode);
+    if (rank < 0 || spec === null) continue;
+    if (!best || spec > best.spec || (spec === best.spec && rank < best.rank)) best = { spec, rank, pattern };
+  }
+  return best ? { mode: SITE_MODES[best.rank], rule: best.pattern } : { mode: "ask", rule: null };
+}
+
+function readSite(params) {
+  const raw = params.permissions;
+  let rules = {};
+  if (raw !== undefined && raw !== null) {
+    if (!isPlainObject(raw)) throw new ParamError("`permissions` must be an object of site patterns");
+    for (const value of Object.values(raw)) {
+      if (typeof value !== "string" || !SITE_MODES.includes(value)) {
+        throw new ParamError("`permissions` values must be one of deny, read, confirm_all, ask");
+      }
+    }
+    rules = raw;
+  }
+  if (params.site === undefined || params.site === null) return null;
+  if (typeof params.site !== "string") throw new ParamError("`site` must be a string");
+  const host = siteHost(params.site);
+  const { mode, rule } = siteMode(host, rules);
+  return { site: host, mode, rule };
+}
+
+/**
+ * Consecutive refusals per agent: after `limit` denied confirmations in a
+ * row (3 by default), the agent is blocked until the user grants access
+ * again ({@link createDenialGuard} `reset`). An allowed confirmation clears
+ * the count. State lives in memory only.
+ * @param {{ limit?: number }} [options]
+ * @returns {{ record: (agent: string, decision: "allow" | "deny") => { denials: number, blocked: boolean },
+ *   blocked: (agent: string) => boolean, denials: (agent: string) => number, reset: (agent: string) => void }}
+ */
+export function createDenialGuard({ limit = 3 } = {}) {
+  const max = Math.max(1, Math.floor(limit));
+  const counts = new Map();
+  const denials = (agent) => counts.get(String(agent)) ?? 0;
+  return {
+    record(agent, decision) {
+      const key = String(agent);
+      if (decision === "allow") counts.delete(key);
+      else if (decision === "deny") counts.set(key, Math.min(max, denials(key) + 1));
+      else throw new TypeError("decision must be \"allow\" or \"deny\"");
+      return { denials: denials(key), blocked: denials(key) >= max };
+    },
+    blocked: (agent) => denials(agent) >= max,
+    denials,
+    reset(agent) {
+      counts.delete(String(agent));
+    },
+  };
+}
+
 // --- Pipeline --------------------------------------------------------------------
 
 function run(params) {
+  const result = runSupervised(params);
+  const site = readSite(params);
+  return site ? { ...result, sitePermission: site } : result;
+}
+
+function runSupervised(params) {
   const tabId = readInt(params, "tabId", DEFAULT_TAB_ID);
   if (tabId === 0) throw new ParamError("`tabId` must be a positive integer");
   const optIn = readBool(params, "optIn", true);
   const actions = params.actions ?? [];
   if (!Array.isArray(actions)) throw new ParamError("`actions` must be an array");
+  const confirmed = readConfirm(params);
+  const site = readSite(params);
+  const mode = site?.mode ?? "ask";
+
+  // Site forbidden to agents: no tree, no actions, whatever the opt-in.
+  if (mode === "deny") {
+    const dispatched = actions.map((a, i) => actionResult(i, a, "site_denied"));
+    return {
+      optIn,
+      tabId,
+      error: { code: "site_denied", message: `Agents are not allowed on ${site.site}; all actions refused.` },
+      dispatched,
+      reoptInRequired: false,
+      telemetry: telemetry("denied", 0, 0, 0, 0, dispatched.length, 0),
+    };
+  }
 
   if (!optIn) {
     const dispatched = actions.map((a, i) => actionResult(i, a, "opt_in_required"));
@@ -526,8 +836,20 @@ function run(params) {
   const revision = previousRevision + (triggered ? 1 : 0);
 
   const nodesById = new Map(view.nodes.map((n) => [n.id, n]));
+  const injection = scanInjection(tree);
   const dispatched = actions.map((action, index) => {
-    const reason = validateAction(action, token, nodesById);
+    let reason = validateAction(action, token, nodesById);
+    // A read-only site refuses every action but `read`, even confirmed.
+    if (reason === null && mode === "read" && action.type !== "read") reason = "site_read_only";
+    if (reason === null && !confirmed.includes(index)) {
+      reason = needsConfirmation(
+        action.type,
+        nodesById.get(action.target),
+        injection.suspected,
+        typeof action.text === "string" ? action.text : "",
+      );
+      if (reason === null && mode === "confirm_all" && action.type !== "read") reason = "confirm_site";
+    }
     if (reason === null) token.actionsUsed += 1;
     return actionResult(index, action, reason);
   });
@@ -546,6 +868,7 @@ function run(params) {
     token: tokenJson(token),
     tree: view.nodes,
     fingerprint: fingerprint(view.nodes),
+    injection,
     dispatched,
     recompression: {
       mutations,
@@ -573,10 +896,12 @@ function run(params) {
  * Build the data model for the per-tab opt-in prompt the HUD renders before
  * any automation starts. Denying is the default action. Each choice carries
  * the exact `executeSample` / `capability.execute` parameters to send next.
- * @param {{ tabId?: number, origin?: string, nowMs?: number, scope?: object }} [params]
+ * Texts are French when `lang` starts with `fr`, English otherwise.
+ * @param {{ tabId?: number, origin?: string, nowMs?: number, scope?: object, lang?: string }} [params]
  * @returns {object}
  */
 export function buildOptInPrompt(params = {}) {
+  const fr = String(params.lang ?? "").toLowerCase().startsWith("fr");
   const tabId = Number.isSafeInteger(params.tabId) && params.tabId > 0 ? params.tabId : DEFAULT_TAB_ID;
   const nowMs = Number.isSafeInteger(params.nowMs) && params.nowMs >= 0 ? params.nowMs : 0;
   const requested = isPlainObject(params.scope) ? params.scope : {};
@@ -585,21 +910,108 @@ export function buildOptInPrompt(params = {}) {
   const scope = { maxActions: pick("maxActions"), maxDepth: pick("maxDepth"), expiresInMs: pick("expiresInMs") };
   const seconds = Math.round(scope.expiresInMs / 1000);
   const where = typeof params.origin === "string" && params.origin ? ` (${params.origin})` : "";
+  const text = fr
+    ? {
+        title: "Autoriser un agent IA à piloter cet onglet ?",
+        message: `Un agent demande à automatiser l'onglet ${tabId}${where}. Rien ne se passe sans votre accord.`,
+        details: [
+          `Au plus ${scope.maxActions} actions (clic, focus, saisie, défilement, lecture).`,
+          `Il voit un arbre d'accessibilité compressé, jusqu'à la profondeur ${scope.maxDepth} ; les clés visibles sont masquées.`,
+          `Mots de passe, clés, clics difficiles à annuler et pages suspectes : il vous redemande.`,
+          `L'accès expire après ${seconds} secondes ; il vous sera redemandé.`,
+        ],
+        deny: "Refuser",
+        allow: `Autoriser ${seconds} s`,
+      }
+    : {
+        title: "Allow an AI agent to control this tab?",
+        message: `An agent is asking to automate tab ${tabId}${where}. Nothing happens unless you allow it.`,
+        details: [
+          `At most ${scope.maxActions} actions (click, focus, type, scroll, read).`,
+          `Sees a compressed accessibility tree, up to depth ${scope.maxDepth}; visible keys are redacted.`,
+          `Passwords, keys, hard-to-undo clicks and suspect pages: it asks you again.`,
+          `Access expires after ${seconds} seconds; you will be asked again.`,
+        ],
+        deny: "Deny",
+        allow: `Allow for ${seconds} s`,
+      };
   return {
     kind: "m10.opt-in",
     tabId,
-    title: "Allow an AI agent to control this tab?",
-    message: `An agent is asking to automate tab ${tabId}${where}. Nothing happens unless you allow it.`,
-    details: [
-      `At most ${scope.maxActions} actions (click, focus, type, scroll, read).`,
-      `Sees a compressed accessibility tree, up to depth ${scope.maxDepth}.`,
-      `Access expires after ${seconds} seconds; you will be asked again.`,
-    ],
+    title: text.title,
+    message: text.message,
+    details: text.details,
     scope,
     defaultAction: "deny",
     actions: [
-      { id: "deny", label: "Deny", params: { tabId, optIn: false } },
-      { id: "allow", label: `Allow for ${seconds} s`, params: { tabId, optIn: true, reoptIn: true, nowMs, scope } },
+      { id: "deny", label: text.deny, params: { tabId, optIn: false } },
+      { id: "allow", label: text.allow, params: { tabId, optIn: true, reoptIn: true, nowMs, scope } },
+    ],
+  };
+}
+
+/** Why each `confirm_*` reason waits, as shown to the user. */
+const CONFIRM_WHY = Object.freeze({
+  en: {
+    confirm_secret: "types a secret or into a secret field (password, token, API key, card…)",
+    confirm_important: "clicks a control that is hard to undo (delete, pay, send, publish, sign out…)",
+    confirm_injection: "acts on a page that may contain instructions planted for AI agents",
+    confirm_site: "acts on a site where every agent action needs your approval",
+  },
+  fr: {
+    confirm_secret: "tape un secret ou écrit dans un champ secret (mot de passe, jeton, clé API, carte…)",
+    confirm_important: "clique sur une commande difficile à annuler (supprimer, payer, envoyer, publier, se déconnecter…)",
+    confirm_injection: "agit sur une page qui contient peut-être des instructions cachées pour les agents IA",
+    confirm_site: "agit sur un site où chaque action d'agent demande votre accord",
+  },
+});
+
+/**
+ * Build the data model for the prompt the HUD shows when an `executeSample`
+ * result holds actions waiting for the user. Denying is the default; the
+ * "allow" choice carries the `confirm` indices to resend with the same
+ * actions. Returns `null` when nothing waits.
+ * Texts are French when `lang` starts with `fr`, English otherwise.
+ * @param {{ tabId?: number, dispatched?: object[], injection?: { suspected: boolean, nodes: string[], hidden: number } }} result
+ * @param {string} [lang]
+ * @returns {object | null}
+ */
+export function buildConfirmPrompt(result, lang = "en") {
+  const fr = String(lang).toLowerCase().startsWith("fr");
+  const why = fr ? CONFIRM_WHY.fr : CONFIRM_WHY.en;
+  const waiting = (Array.isArray(result?.dispatched) ? result.dispatched : []).filter(
+    (d) => typeof d?.reason === "string" && d.reason in why,
+  );
+  if (waiting.length === 0) return null;
+  const { nodes = [], hidden = 0 } = result.injection ?? {};
+  // French puts a space before the colon.
+  const colon = fr ? " :" : ":";
+  // Name the targets and suspects with their role and visible name when the
+  // compressed tree has them (hidden nodes are not in it: their id stays).
+  const byId = new Map((Array.isArray(result.tree) ? result.tree : []).map((n) => [n?.id, n]));
+  const quote = (s) => (fr ? `« ${s} »` : `"${s}"`);
+  const label = (id) => {
+    const node = byId.get(id);
+    const name = typeof node?.name === "string" ? node.name.slice(0, 60) : "";
+    return node ? `${id} ${node.role}${name ? ` ${quote(name)}` : ""}` : id;
+  };
+  const hiddenText = hidden ? (fr ? ` (${hidden} caché${hidden > 1 ? "s" : ""})` : ` (${hidden} hidden)`) : "";
+  const injection = result.injection?.suspected
+    ? [`${fr ? "Texte suspect" : "Suspect text"}${colon} ${nodes.map(label).join(", ")}${hiddenText}.`]
+    : [];
+  return {
+    kind: "m10.confirm",
+    tabId: result.tabId ?? DEFAULT_TAB_ID,
+    title: fr ? "Laisser l'agent faire ceci ?" : "Let the agent do this?",
+    details: [...waiting.map((d) => `#${d.index} ${d.type} ${label(d.target)}${colon} ${why[d.reason]}.`), ...injection],
+    defaultAction: "deny",
+    actions: [
+      { id: "deny", label: fr ? "Refuser" : "Deny" },
+      {
+        id: "allow",
+        label: fr ? "Autoriser ces actions" : "Allow these actions",
+        confirm: waiting.map((d) => d.index),
+      },
     ],
   };
 }

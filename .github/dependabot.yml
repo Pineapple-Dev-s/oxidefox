@@ -1,0 +1,11 @@
+# The workflows pin every action to a commit; Dependabot proposes the update
+# when a new version is tagged (the Rust and JS code has no dependency).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

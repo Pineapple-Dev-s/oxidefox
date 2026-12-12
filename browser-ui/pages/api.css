@@ -1,0 +1,215 @@
+/* OxideFox API sandbox (builds on start.css). */
+
+.api {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--ox-space-4) var(--ox-space-4) var(--ox-space-6, 48px);
+  display: grid;
+  gap: var(--ox-space-3);
+}
+
+.api header {
+  display: flex;
+  gap: var(--ox-space-3);
+  align-items: center;
+}
+
+.api h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.api h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.api .card {
+  display: grid;
+  gap: var(--ox-space-2);
+}
+
+.api .line {
+  display: flex;
+  gap: var(--ox-space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.api .spacer {
+  flex: 1;
+}
+
+.api .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.api input[type="text"],
+.api select,
+.api textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 7px 10px;
+}
+
+.api #url {
+  flex: 1;
+  min-width: 240px;
+  font-family: var(--ox-font-mono);
+}
+
+.api textarea {
+  font-family: var(--ox-font-mono);
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.api input:focus-visible,
+.api select:focus-visible,
+.api textarea:focus-visible,
+.api button:focus-visible,
+.api pre:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 1px;
+}
+
+.api button {
+  font: inherit;
+  color: inherit;
+  background: var(--ox-hover);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.api button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.api button.primary {
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  border-color: transparent;
+}
+
+.api .check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.api .error {
+  margin: 0;
+  color: var(--ox-red);
+}
+
+.api .status {
+  font-family: var(--ox-font-mono);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid currentcolor;
+}
+
+.api .status[data-kind="ok"] {
+  color: var(--ox-green);
+}
+
+.api .status[data-kind="redirect"],
+.api .status[data-kind="info"] {
+  color: var(--ox-amber);
+}
+
+.api .status[data-kind="client"],
+.api .status[data-kind="server"] {
+  color: var(--ox-red);
+}
+
+.api pre {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  font-family: var(--ox-font-mono);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  padding: var(--ox-space-2);
+}
+
+.api pre:empty {
+  display: none;
+}
+
+.api table {
+  border-collapse: collapse;
+  font-family: var(--ox-font-mono);
+  font-size: 0.8rem;
+}
+
+.api th,
+.api td {
+  text-align: left;
+  vertical-align: top;
+  padding: 2px 12px 2px 0;
+  word-break: break-all;
+}
+
+.api th {
+  color: var(--ox-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.api .history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.api .history li button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  font-family: var(--ox-font-mono);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.api .history li button:hover {
+  background: var(--ox-hover);
+}
+
+.api .history .verb {
+  display: inline-block;
+  min-width: 5.5em;
+  color: var(--ox-accent);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .api .status {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .api button.primary {
+    border-color: ButtonText;
+  }
+}

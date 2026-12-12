@@ -43,7 +43,7 @@ test("the summary gives the medians and the ratio", () => {
 });
 
 test("Windows: a process tree's private working set, through an exited parent", async () => {
-  const { windowsTreeFromRows } = await import("../../scripts/memory-lab.mjs");
+  const { windowsTreeFromRows, parseLab } = await import("../../scripts/memory-lab.mjs");
   const MB = 1048576;
   const rows = [
     { IDProcess: 0, CreatingProcessID: 0, WorkingSetPrivate: 999 * MB, WorkingSet: 999 * MB },
@@ -57,8 +57,19 @@ test("Windows: a process tree's private working set, through an exited parent", 
   assert.deepEqual(windowsTreeFromRows(rows, 10), { processes: 4, privateMb: 255, workingSetMb: 389, commitMb: 0 });
   rows[2].PrivateBytes = 400 * MB;
   assert.equal(windowsTreeFromRows(rows, 10).commitMb, 400);
+  const commands = new Map([
+    [10, "C:\\OxideFox\\oxidefox.exe launch"],
+    [11, '"C:\\OxideFox\\gecko\\firefox.exe" -profile p'],
+    [13, "C:\\OxideFox\\gecko\\firefox.exe -contentproc -isForBrowser -prefsHandle 1 {a} 13 tab"],
+  ]);
+  assert.deepEqual(windowsTreeFromRows(rows, 10, commands).largest, ["firefox 400/200", "oxidefox 0/5", "tab 0/50", "? 0/0"]);
+  const { processKind } = await import("../../scripts/memory-lab.mjs");
+  assert.equal(processKind('"C:\\Brave\\brave.exe" --type=renderer --lang=en'), "renderer");
+  assert.equal(processKind("firefox.exe -contentproc 5 gpu"), "gpu");
+  assert.equal(processKind(""), "?");
+  const settledLine = 'browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 150 s later {"processes":14,"privateMb":290,"commitMb":874,"largest":["firefox 400/150","tab 90/20"]}';
+  assert.equal(parseLab(settledLine).largestOxidefox, "firefox 400/150, tab 90/20");
   // The lab reads the private working set where there is no PSS.
-  const { parseLab } = await import("../../scripts/memory-lab.mjs");
   const lab = parseLab('browser-e2e: memory-bench saver+ublock [run 1] 6 sites {"processes":12,"privateMb":700,"workingSetMb":1500}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites (7 tabs) {"processes":20,"privateMb":650,"workingSetMb":2000}');
   assert.deepEqual([lab.oxidefox, lab.brave], [[700], [650]]);
 });

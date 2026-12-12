@@ -64,7 +64,7 @@ export function engineAgeWarning(info, lang) {
  * A warning when the ad blocker is on in the settings but uBlock Origin is
  * not running: removed (it comes back at the next start), or turned off —
  * by hand, or by OxideFox because its Mozilla signature was missing.
- * @param {{ adblock?: boolean } | null} config
+ * @param {{ adblock?: boolean, blocker?: string } | null} config
  * @param {{ enabled?: boolean } | null | undefined} addon `management.get` of uBlock Origin, null when absent
  * @param {"fr" | "en"} lang
  * @returns {string} the warning, or "" when there is nothing to say
@@ -72,17 +72,27 @@ export function engineAgeWarning(info, lang) {
 export function blockerMissingWarning(config, addon, lang) {
   if (config?.adblock === false || addon === undefined) return "";
   const fr = lang === "fr";
+  const name = config?.blocker === "lite" ? "uBlock Origin Lite" : "uBlock Origin";
   if (!addon) {
     return fr
-      ? "uBlock Origin n'est pas installé : publicités et pisteurs ne sont pas bloqués. Il revient au prochain démarrage d'OxideFox (connexion nécessaire)."
-      : "uBlock Origin is not installed: ads and trackers are not blocked. It comes back at OxideFox's next start (needs a connection).";
+      ? `${name} n'est pas installé : publicités et pisteurs ne sont pas bloqués. Il revient au prochain démarrage d'OxideFox (connexion nécessaire).`
+      : `${name} is not installed: ads and trackers are not blocked. It comes back at OxideFox's next start (needs a connection).`;
   }
   if (addon.enabled === false) {
     return fr
-      ? "uBlock Origin est désactivé : publicités et pisteurs ne sont pas bloqués. Réactivez-le dans Modules complémentaires (s'il y reste désactivé, sa signature Mozilla manque : réinstallez-le)."
-      : "uBlock Origin is turned off: ads and trackers are not blocked. Turn it back on in Add-ons (if it stays off, its Mozilla signature is missing: reinstall it).";
+      ? `${name} est désactivé : publicités et pisteurs ne sont pas bloqués. Réactivez-le dans Modules complémentaires (s'il y reste désactivé, sa signature Mozilla manque : réinstallez-le).`
+      : `${name} is turned off: ads and trackers are not blocked. Turn it back on in Add-ons (if it stays off, its Mozilla signature is missing: reinstall it).`;
   }
   return "";
+}
+
+/**
+ * The add-on id of the content blocker a configuration installs.
+ * @param {{ blocker?: string } | null | undefined} config
+ * @returns {string}
+ */
+export function blockerAddonId(config) {
+  return config?.blocker === "lite" ? "uBOLiteRedux@raymondhill.net" : "uBlock0@raymondhill.net";
 }
 
 /**
@@ -304,7 +314,7 @@ export const LABELS = Object.freeze({
       search_suggestions: "Propositions du moteur pendant la saisie (ce que vous tapez lui est envoyé).",
       ctrl_tab_recent: "Ctrl+Tab revient au dernier onglet consulté, avec aperçus.",
       adblock: "Installe uBlock Origin au démarrage.",
-      blocker: "Maximum active aussi les listes anti-gêne, bannières de cookies, réseaux sociaux, pistage par URL, hameçonnage, attaques du réseau local et la liste de votre langue.",
+      blocker: "Maximum active aussi les listes anti-gêne, bannières de cookies, réseaux sociaux, pistage par URL, hameçonnage, attaques du réseau local et la liste de votre langue. Lite remplace uBlock Origin par uBlock Origin Lite : environ 60 Mo de moins, mais il bloque moins (pas de filtrage dynamique) et vos filtres uBlock Origin sont supprimés.",
       check_updates: "Affiche un bouton sur la page de démarrage quand une version sort.",
       agent_permissions: "Ex. {\"*.banque.fr\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny : aucun accès ; read : lecture seule ; confirm_all : chaque action vous est demandée ; ask (par défaut) : secrets, actions irréversibles et injections suspectes vous sont demandés.",
       ai_endpoint: "Une API compatible OpenAI : https://openrouter.ai/api/v1, https://api.openai.com/v1, https://api.groq.com/openai/v1, https://api.mistral.ai/v1… ou http://localhost:11434/v1 pour un modèle local (Ollama). La clé se règle dans la barre latérale (Assistant) ; elle est chiffrée sur ce PC.",
@@ -490,7 +500,7 @@ export const LABELS = Object.freeze({
     options: {
       theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
       privacy: { balanced: "Équilibré", strict: "Strict", paranoid: "Paranoïaque" },
-      blocker: { standard: "Celles d'uBlock Origin", max: "Maximum" },
+      blocker: { standard: "Celles d'uBlock Origin", max: "Maximum", lite: "uBlock Origin Lite (plus léger)" },
       frame_rate: { auto: "Celle de l'écran", 60: "60 par seconde", 30: "30 par seconde (batterie)" },
       translate_to: { auto: "Langue de l'interface" },
       doh: { off: "Désactivé" },
@@ -639,7 +649,7 @@ export const LABELS = Object.freeze({
       search_suggestions: "Engine suggestions as you type (what you type is sent to it).",
       ctrl_tab_recent: "Ctrl+Tab goes back to the last tab you viewed, with previews.",
       adblock: "Installs uBlock Origin at start.",
-      blocker: "Maximum also turns on the annoyance, cookie-notice, social, URL-tracking, phishing, local-network-attack lists and the one for your language.",
+      blocker: "Maximum also turns on the annoyance, cookie-notice, social, URL-tracking, phishing, local-network-attack lists and the one for your language. Lite swaps uBlock Origin for uBlock Origin Lite: about 60 MB less, but it blocks less (no dynamic filtering) and your uBlock Origin filters are removed.",
       check_updates: "Shows a button on the start page when a release is out.",
       agent_permissions: "E.g. {\"*.bank.example\": \"deny\", \"github.com\": \"confirm_all\", \"*.google.com\": \"read\"}. deny: no access; read: read only; confirm_all: you approve every action; ask (default): secrets, irreversible actions and suspected injections are asked.",
       ai_endpoint: "An OpenAI-compatible API: https://openrouter.ai/api/v1, https://api.openai.com/v1, https://api.groq.com/openai/v1, https://api.mistral.ai/v1… or http://localhost:11434/v1 for a local model (Ollama). Set the key in the sidebar (Assistant); it is encrypted on this PC.",
@@ -825,7 +835,7 @@ export const LABELS = Object.freeze({
     options: {
       theme: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Same as the system" },
       privacy: { balanced: "Balanced", strict: "Strict", paranoid: "Paranoid" },
-      blocker: { standard: "uBlock Origin's own", max: "Maximum" },
+      blocker: { standard: "uBlock Origin's own", max: "Maximum", lite: "uBlock Origin Lite (lighter)" },
       frame_rate: { auto: "The screen's", 60: "60 per second", 30: "30 per second (battery)" },
       translate_to: { auto: "Interface language" },
       doh: { off: "Off" },
@@ -1196,10 +1206,21 @@ export const WEAKENED_COST = Object.freeze({
 export function loweredBy(before, diff, lang) {
   const old = new Set(weakenedKeys(before));
   const costs = WEAKENED_COST[lang] ?? WEAKENED_COST.en;
-  return weakenedKeys({ ...before, ...diff })
+  const after = { ...before, ...diff };
+  // Switching to uBlock Origin Lite also removes uBlock Origin and the
+  // filters kept in it: asked even when the lists were already standard.
+  const toLite = after.blocker === "lite" && before?.blocker !== "lite" && after.adblock !== false;
+  if (toLite) old.delete("blocker");
+  return weakenedKeys(after)
     .filter((k) => !old.has(k))
-    .map((key) => ({ key, cost: costs[key] }));
+    .map((key) => ({ key, cost: key === "blocker" && toLite ? (LITE_COST[lang] ?? LITE_COST.en) : costs[key] }));
 }
+
+/** What switching to uBlock Origin Lite costs, as told before saving. */
+export const LITE_COST = Object.freeze({
+  fr: "uBlock Origin Lite : pas de filtrage dynamique, moins de listes ; uBlock Origin et vos filtres sont supprimés",
+  en: "uBlock Origin Lite: no dynamic filtering, fewer lists; uBlock Origin and your filters in it are removed",
+});
 
 /**
  * The keys whose value changed, ready for `browser.config.set`.

@@ -300,6 +300,10 @@ test("lowering a protection is detected, explained and never silent", async () =
   assert.match(lowered[0].cost, /Équilibré/);
   assert.deepEqual(weakenedKeys({ ...base, adblock: false, blocker: "standard" }), ["adblock"]);
   assert.deepEqual(loweredBy({ ...base, https_only: false }, { https_only: false }, "en"), [], "already lowered");
+  const lite = loweredBy({ ...base, blocker: "standard" }, { blocker: "lite" }, "en");
+  assert.equal(lite.length, 1, "standard to Lite is asked: uBlock Origin and its filters go");
+  assert.match(lite[0].cost, /filters in it are removed/);
+  assert.deepEqual(loweredBy({ ...base, blocker: "lite" }, { blocker: "lite" }, "en"), [], "already Lite");
   assert.deepEqual(weakenedKeys({ ...base, prefs: { "x.y": 1 } }), ["prefs"]);
   assert.deepEqual(weakenedKeys({ ...base, sync: "off", https_exceptions: "" }), []);
   assert.deepEqual(weakenedKeys({ ...base, sync: "mozilla", https_exceptions: "printer.lan", prefs: { "x.y": 1 } }), ["sync", "https_exceptions", "prefs"], "same order as config::weakened");
@@ -404,11 +408,16 @@ test("the network check says offline, blocked HTTPS or a blocked Quad9, in both 
   assert.match(networkLine(null, "fr"), /Quad9/);
 });
 
-test("the ad blocker setting warns when uBlock Origin is missing or turned off", () => {
+test("the ad blocker setting warns when uBlock Origin is missing or turned off", async () => {
   assert.match(blockerMissingWarning({ adblock: true }, null, "fr"), /n'est pas installé/);
   assert.match(blockerMissingWarning({}, null, "en"), /not installed/, "on by default");
   assert.match(blockerMissingWarning({ adblock: true }, { enabled: false }, "en"), /turned off.*signature/);
   assert.equal(blockerMissingWarning({ adblock: true }, { enabled: true }, "fr"), "", "running: nothing to say");
   assert.equal(blockerMissingWarning({ adblock: false }, null, "fr"), "", "blocker off by choice: no nagging");
   assert.equal(blockerMissingWarning({ adblock: true }, undefined, "fr"), "", "unknown (no management API): silent");
+  assert.match(blockerMissingWarning({ blocker: "lite" }, null, "en"), /^uBlock Origin Lite is not installed/);
+  const { blockerAddonId } = await import("../src/hud/settings-model.mjs");
+  assert.equal(blockerAddonId({ blocker: "lite" }), "uBOLiteRedux@raymondhill.net");
+  assert.equal(blockerAddonId({ blocker: "max" }), "uBlock0@raymondhill.net");
+  assert.equal(blockerAddonId(null), "uBlock0@raymondhill.net");
 });

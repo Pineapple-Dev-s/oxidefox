@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **`blocker = "lite"`: uBlock Origin Lite instead of uBlock Origin**, for
+  the lightest setup (−59 MB settled, −125 MB at idle in the memory lab,
+  installed then by an administrator policy). OxideFox's own policies now
+  install it from addons.mozilla.org with optimal filtering, no first-run
+  tab, and its cookie-notice, overlay and LAN-intrusion rulesets; uBlock
+  Origin is removed (never two blockers), and switching back removes
+  Lite. Settings ask before the switch, as uBlock Origin's
+  own filters go with it; the protection summary, `doctor`, `version` and
+  backups know Lite. It blocks less: `max` stays the default.
 - **Windows: background tabs give their memory back** (*saver* and
   *extreme*). Gecko moves the processes of background tabs to idle priority
   but, unlike Chromium, never empties their working set, which is why Brave

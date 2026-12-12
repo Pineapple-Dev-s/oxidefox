@@ -17,6 +17,43 @@ pub const UBLOCK_ID: &str = "uBlock0@raymondhill.net";
 /// uBlock Origin's latest signed release on addons.mozilla.org.
 pub const UBLOCK_URL: &str =
     "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
+/// The uBlock Origin Lite add-on id (`blocker = "lite"`).
+pub const UBOL_ID: &str = "uBOLiteRedux@raymondhill.net";
+/// uBlock Origin Lite's latest signed release on addons.mozilla.org.
+pub const UBOL_URL: &str =
+    "https://addons.mozilla.org/firefox/downloads/latest/uBOLiteRedux@raymondhill.net/latest.xpi";
+
+/// The add-on id of the content blocker `config` installs: uBlock Origin
+/// Lite for `blocker = "lite"`, uBlock Origin otherwise.
+pub fn blocker_id(config: &Config) -> &'static str {
+    if config.blocker == "lite" {
+        UBOL_ID
+    } else {
+        UBLOCK_ID
+    }
+}
+
+/// uBlock Origin Lite's managed settings (`blocker = "lite"`): optimal
+/// filtering everywhere, no first-run tab, and on top of its default
+/// rulesets the cookie-notice, overlay and local-network-attack ones,
+/// the nearest it has to the Maximum lists (it picks the regional ruleset
+/// of the browser's language by itself).
+pub fn ubol_managed() -> Json {
+    Json::obj(vec![
+        ("defaultFiltering", Json::String("optimal".into())),
+        ("disableFirstRunPage", Json::Bool(true)),
+        (
+            "rulesets",
+            Json::Array(
+                ["+annoyances-cookies", "+annoyances-overlays", "+block-lan"]
+                    .iter()
+                    .map(|r| Json::String((*r).into()))
+                    .collect(),
+            ),
+        ),
+    ])
+}
+
 /// Marks the HUD as a distribution add-on (see [`prefs`]).
 pub const DISTRO_PREF: &str = "extensions.installedDistroAddon.oxidefox@oxidefox.dev";
 /// Release feed the start page checks for updates.
@@ -1624,15 +1661,26 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         policies["RequestedLocales"] = Json::Array(vec![Json::String(config.language.clone())]);
     }
     if config.adblock {
-        policies["ExtensionSettings"][UBLOCK_ID] = Json::obj(vec![
+        // One blocker at a time: the other one is removed (two would filter
+        // every request twice, and keep two pages running).
+        let (wanted, url, other) = if config.blocker == "lite" {
+            (UBOL_ID, UBOL_URL, UBLOCK_ID)
+        } else {
+            (UBLOCK_ID, UBLOCK_URL, UBOL_ID)
+        };
+        policies["ExtensionSettings"][wanted] = Json::obj(vec![
             ("installation_mode", Json::String("normal_installed".into())),
-            ("install_url", Json::String(UBLOCK_URL.into())),
+            ("install_url", Json::String(url.into())),
             ("private_browsing", Json::Bool(true)),
         ]);
+        policies["ExtensionSettings"][other] =
+            Json::obj(vec![("installation_mode", Json::String("blocked".into()))]);
     }
     let mut extensions = vec![(EXTENSION_ID, managed_storage(config, daemon_port))];
     if config.adblock {
-        if let Some(ublock) = ublock_managed(config) {
+        if config.blocker == "lite" {
+            extensions.push((UBOL_ID, ubol_managed()));
+        } else if let Some(ublock) = ublock_managed(config) {
             extensions.push((UBLOCK_ID, ublock));
         }
     }
@@ -2516,6 +2564,59 @@ mod tests {
             "https://github.com/search?type=code&q=tokio%20spawn"
         );
         assert_eq!(encode_query("a-b_c.d~e/f"), "a-b_c.d~e%2Ff");
+    }
+
+    #[test]
+    fn the_lite_blocker_swaps_ublock_origin_for_ublock_origin_lite() {
+        let base = Json::parse(r#"{"policies":{}}"#).unwrap();
+        let mut c = Config::default();
+        assert_eq!(blocker_id(&c), UBLOCK_ID);
+        let doc = policies(&base, &c, 1);
+        let settings = &doc["policies"]["ExtensionSettings"];
+        assert_eq!(
+            settings[UBOL_ID]["installation_mode"],
+            Json::String("blocked".into()),
+            "with uBlock Origin, Lite is removed"
+        );
+        c.blocker = "lite".into();
+        assert_eq!(blocker_id(&c), UBOL_ID);
+        let doc = policies(&base, &c, 1);
+        let p = &doc["policies"];
+        let lite = &p["ExtensionSettings"][UBOL_ID];
+        assert_eq!(
+            lite["installation_mode"],
+            Json::String("normal_installed".into())
+        );
+        assert_eq!(lite["install_url"], Json::String(UBOL_URL.into()));
+        assert_eq!(lite["private_browsing"], Json::Bool(true));
+        assert_eq!(
+            p["ExtensionSettings"][UBLOCK_ID]["installation_mode"],
+            Json::String("blocked".into()),
+            "never two blockers"
+        );
+        let managed = &p["3rdparty"]["Extensions"];
+        assert!(managed.get(UBLOCK_ID).is_none());
+        assert_eq!(
+            managed[UBOL_ID]["defaultFiltering"],
+            Json::String("optimal".into())
+        );
+        assert_eq!(managed[UBOL_ID]["disableFirstRunPage"], Json::Bool(true));
+        let Json::Array(rulesets) = &managed[UBOL_ID]["rulesets"] else {
+            panic!("rulesets must be a list");
+        };
+        // Ruleset ids from uBlock Origin Lite's platform/mv3/rulesets.json.
+        for r in rulesets {
+            let Json::String(r) = r else { panic!() };
+            assert!(
+                ["+annoyances-cookies", "+annoyances-overlays", "+block-lan"].contains(&r.as_str()),
+                "{r}"
+            );
+        }
+        c.adblock = false;
+        let doc = policies(&base, &c, 1);
+        let settings = doc["policies"].get("ExtensionSettings");
+        assert!(settings.and_then(|s| s.get(UBOL_ID)).is_none());
+        assert!(settings.and_then(|s| s.get(UBLOCK_ID)).is_none());
     }
 
     #[test]

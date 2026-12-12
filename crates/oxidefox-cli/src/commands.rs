@@ -506,6 +506,13 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             "blocker",
             "uBlock Origin with the Maximum lists (re-applied at every start)".into(),
         );
+    } else if loaded.config.adblock && loaded.config.blocker == "lite" {
+        doc.report(
+            true,
+            "blocker",
+            "uBlock Origin Lite: lighter, blocks less (oxidefox config set blocker max for uBlock Origin)"
+                .into(),
+        );
     }
     let net = oxidefox_cli::netcheck::run();
     let outcomes: Vec<_> = net.iter().map(|(_, _, o)| o.clone()).collect();
@@ -2620,6 +2627,7 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
         &launch::default_profile_dir(&env_var),
         personalize::UBLOCK_ID,
     );
+    let lite = addon_version(&launch::default_profile_dir(&env_var), personalize::UBOL_ID);
     if flag(&flags, "--json").is_some() {
         let pair = |p: &Option<(String, PathBuf)>| match p {
             Some((version, path)) => Json::obj(vec![
@@ -2643,6 +2651,7 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
                 ("engine", pair(&engine)),
                 ("hud", pair(&hud)),
                 ("ublock", ublock.clone().map_or(Json::Null, Json::String)),
+                ("ublock_lite", lite.clone().map_or(Json::Null, Json::String)),
                 ("data", Json::String(data.display().to_string())),
             ])
         );
@@ -2663,9 +2672,12 @@ pub fn cmd_version(rest: &[String]) -> ExitCode {
         Some((version, dir)) => println!("hud       {version} — {}", dir.display()),
         None => println!("hud       not found"),
     }
-    match ublock {
-        Some(version) => println!("ublock    uBlock Origin {version} (updates itself)"),
-        None => println!("ublock    not installed in this profile yet"),
+    match (ublock, lite) {
+        (Some(version), _) => println!("ublock    uBlock Origin {version} (updates itself)"),
+        (None, Some(version)) => {
+            println!("ublock    uBlock Origin Lite {version} (updates itself)")
+        }
+        (None, None) => println!("ublock    not installed in this profile yet"),
     }
     println!("data      {}", data.display());
     ExitCode::SUCCESS

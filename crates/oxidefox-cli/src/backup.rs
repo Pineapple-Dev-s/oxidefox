@@ -44,8 +44,13 @@ pub const FILES: &[&str] = &[
 pub const DIRS: &[&str] = &["bookmarkbackups", "sessionstore-backups"];
 
 /// Extensions whose storage is saved too: uBlock Origin (its settings, your
-/// filters and list choices) and the OxideFox HUD (vault, captures).
-pub const EXTENSIONS: &[&str] = &[crate::personalize::UBLOCK_ID, crate::profile::EXTENSION_ID];
+/// filters and list choices), uBlock Origin Lite (its per-site modes) and
+/// the OxideFox HUD (vault, captures).
+pub const EXTENSIONS: &[&str] = &[
+    crate::personalize::UBLOCK_ID,
+    crate::personalize::UBOL_ID,
+    crate::profile::EXTENSION_ID,
+];
 
 /// An extension storage folder larger than this is left out of backups
 /// (uBlock's compiled-list cache can grow; it is rebuilt from the lists).

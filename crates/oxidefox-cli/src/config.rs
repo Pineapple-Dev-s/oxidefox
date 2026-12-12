@@ -408,7 +408,7 @@ pub const AUTOPLAY: &[&str] = &["allow", "block_audio", "block_all"];
 pub const NOTIFICATIONS: &[&str] = &["ask", "block"];
 
 /// Accepted `blocker` values.
-pub const BLOCKERS: &[&str] = &["standard", "max"];
+pub const BLOCKERS: &[&str] = &["standard", "max", "lite"];
 
 /// Accepted `frame_rate` values.
 pub const FRAME_RATES: &[&str] = &["auto", "60", "30"];
@@ -756,8 +756,8 @@ pub const KEYS: &[KeyDoc] = &[
     },
     KeyDoc {
         key: "blocker",
-        values: "standard | max",
-        help: "uBlock Origin lists: its defaults, or max (annoyances, cookie notices, phishing, LAN intrusion…)",
+        values: "standard | max | lite",
+        help: "uBlock Origin lists: its defaults, or max (annoyances, cookie notices, phishing, LAN intrusion…); lite swaps it for uBlock Origin Lite (about 60 MB lighter, blocks less; removes uBlock Origin and its own filters)",
     },
     KeyDoc {
         key: "vertical_tabs",
@@ -1942,6 +1942,11 @@ pub fn weakened(config: &Config) -> Vec<(&'static str, &'static str)> {
         out.push((
             "adblock",
             "no content blocker: ads, trackers and malware domains load",
+        ));
+    } else if config.blocker == "lite" {
+        out.push((
+            "blocker",
+            "uBlock Origin Lite: no dynamic filtering, fewer lists, cosmetic filters only where allowed",
         ));
     } else if config.blocker != "max" {
         out.push((

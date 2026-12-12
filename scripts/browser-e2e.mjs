@@ -31,7 +31,8 @@
  * extreme` picks the level, so one run per level compares OxideFox with the
  * stock engine settings (`standard`). `--adblock on` keeps uBlock Origin as
  * users get it (installed by policy; the run waits for it), with the Maximum
- * lists unless `--blocker standard` asks for uBlock's defaults. It then
+ * lists unless `--blocker standard` asks for uBlock's defaults (`--blocker
+ * lite`: uBlock Origin Lite instead, as `blocker = "lite"`). It then
  * measures the memory after Gecko's "Minimize memory usage" with every tab awake, then
  * puts the background tabs to sleep, as `tab_sleep` does, and measures again.
  * `--workload mixed20` opens the reference scenario instead: twenty tabs
@@ -97,7 +98,7 @@ const benchBlocker = opt("blocker", null);
 // administrator's policy (admin-policies.json) installs another one than
 // uBlock Origin (uBlock Origin Lite, to measure it). Its background page is
 // not awaited: an event page sleeps when it has nothing to do.
-const blockerId = opt("blocker-id", "uBlock0@raymondhill.net");
+const blockerId = opt("blocker-id", benchBlocker === "lite" ? "uBOLiteRedux@raymondhill.net" : "uBlock0@raymondhill.net");
 // --pref name=value (repeatable): an extra Gecko pref for this run, to
 // measure one change at a time (true/false and integers are typed).
 const extraPrefs = Object.fromEntries(
@@ -114,8 +115,8 @@ const memoryReport = args.includes("--memory-report");
 // --settle <seconds>: measure once more that long after the first figure,
 // nothing touched in between (what memory looks like once things calm down).
 const settleSeconds = Number(opt("settle", "0")) || 0;
-if (benchBlocker && !["standard", "max"].includes(benchBlocker)) {
-  console.error(`browser-e2e: --blocker must be standard or max, not ${benchBlocker}`);
+if (benchBlocker && !["standard", "max", "lite"].includes(benchBlocker)) {
+  console.error(`browser-e2e: --blocker must be standard, max or lite, not ${benchBlocker}`);
   process.exit(2);
 }
 /**
@@ -1818,7 +1819,7 @@ async function idleCpu(measure, seconds = 20) {
  * parent of every process and its memory, so the tree is followed even
  * through a parent that has exited (the launcher, a broker).
  * @param {number} rootPid
- * @returns {{ processes: number, privateMb: number, workingSetMb: number, commitMb: number } | null}
+ * @returns {{ processes: number, privateMb: number, workingSetMb: number, commitMb: number, largest?: string[] } | null}
  */
 function windowsTreeMemory(rootPid) {
   let rows;
@@ -1828,7 +1829,15 @@ function windowsTreeMemory(rootPid) {
   } catch {
     return null;
   }
-  return windowsTreeFromRows(Array.isArray(rows) ? rows : [rows], rootPid);
+  // Command lines, to tell the main process, tabs, GPU… apart in "largest".
+  const commands = new Map();
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"], { encoding: "utf8", timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    for (const p of [JSON.parse(out)].flat()) if (p?.ProcessId > 0 && p.CommandLine) commands.set(p.ProcessId, String(p.CommandLine));
+  } catch {
+    // Without them the totals are still right.
+  }
+  return windowsTreeFromRows(Array.isArray(rows) ? rows : [rows], rootPid, commands);
 }
 
 /**
@@ -2165,6 +2174,11 @@ try {
             if (!ready) await new Promise((r) => setTimeout(r, 1500));
           }
           console.log(`browser-e2e: ${blockerId === "uBlock0@raymondhill.net" ? "uBlock Origin" : blockerId} ${ready ? "active" : "not installed (offline?)"}`);
+          if (benchBlocker === "lite") {
+            // blocker = "lite" removes uBlock Origin: never two blockers.
+            const both = await chromeScript('return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager.getAddonByID("uBlock0@raymondhill.net").then((a) => Boolean(a));').catch(() => "unknown");
+            console.log(`browser-e2e: uBlock Origin also installed beside uBlock Origin Lite: ${both}`);
+          }
           // Enabled is not enough: its background page must run (Gecko
           // starts it only once the session is restored, at a later start).
           const benchLabel = `${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""}`;

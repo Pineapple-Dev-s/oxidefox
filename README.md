@@ -245,7 +245,7 @@ GPU-less CI machine), six site processes 280 MB, uBlock Origin's own process
   Gecko, no page kept running): −59 MB (1.17 ×), −125 MB at idle; with
   *extreme*, 745 vs 656 MB (1.14 ×; 1.03 × right after loading). It blocks
   less (no dynamic filtering, cosmetic filters need a permission): not the
-  default;
+  default, but one setting away (`oxidefox config set blocker lite`);
 - no blocker at all: only −32 MB, as ads then fill the pages;
 - nothing measurable, so not shipped: extensions in the main process (and
   less safe), smaller caches, one process per site, fewer GC threads, a

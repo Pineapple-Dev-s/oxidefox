@@ -11,7 +11,7 @@ import { VAULT_KEY, entriesToImport, exportVault, openVault, skillFiles, userEnt
 import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildExport, exportFileName, parseImport, summarize, MAX_IMPORT_CHARS, IMPORT_TOO_BIG } from "../src/hud/data-export-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, shotCaption } from "../src/hud/agent-shots-model.mjs";
-import { buildForm, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerMissingWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
+import { buildForm, blockerAddonId, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerMissingWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
 import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
 import { BATTERY_KEY, BATTERY_MODES, batteryMode } from "../src/hud/power-model.mjs";
@@ -379,7 +379,7 @@ function render(lang) {
       // Ad blocker on, uBlock Origin missing or off: say so under the switch.
       if (field.key === "adblock" && api?.management?.get) {
         api.management
-          .get("uBlock0@raymondhill.net")
+          .get(blockerAddonId(snapshot.config))
           .catch(() => null)
           .then((addon) => {
             const text = blockerMissingWarning(snapshot.config, addon, lang === "fr" ? "fr" : "en");
@@ -1378,7 +1378,10 @@ async function aboutRow() {
   const [info, health] = await Promise.all(["browser.info", "health.status"].map((m) => rpc(m).catch(() => null)));
   const hud = api?.runtime?.getManifest?.().version ?? "";
   // The blocker's version (it updates itself, apart from the engine).
-  const ublock = (await api?.management?.get?.("uBlock0@raymondhill.net").catch(() => null))?.version ?? "";
+  const ids = ["uBlock0@raymondhill.net", "uBOLiteRedux@raymondhill.net"];
+  const addons = await Promise.all(ids.map((id) => api?.management?.get?.(id).catch(() => null)));
+  const lite = !addons[0]?.version && addons[1]?.version;
+  const ublock = lite ? `Lite ${addons[1].version}` : (addons[0]?.version ?? "");
   const { row, button } = actionRow(L.about, aboutLine({ info, health, hud, ublock }), L.releaseNotes, "about-notes");
   row.dataset.key = "about";
   const stale = engineAgeWarning(info, document.documentElement.lang === "fr" ? "fr" : "en");

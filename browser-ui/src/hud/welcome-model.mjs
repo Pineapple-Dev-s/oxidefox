@@ -28,6 +28,7 @@ export const WELCOME_STRINGS = Object.freeze({
     blockerLevels: {
       max: "Maximum (recommandé) — pubs, pisteurs, bannières de cookies, widgets sociaux, gênes",
       standard: "Listes d'uBlock Origin — moins de filtres, moins de protection",
+      lite: "uBlock Origin Lite — environ 60 Mo de mémoire en moins, bloque moins",
     },
     profilesTip: "Conseil : gardez ce profil pour votre compte Google au quotidien et créez un profil « Dev » séparé (Réglages > Système > Profils) : cookies et connexions ne se mélangent jamais.",
     start: "Fond de la page de démarrage",
@@ -61,6 +62,7 @@ export const WELCOME_STRINGS = Object.freeze({
     blockerLevels: {
       max: "Maximum (recommended) — ads, trackers, cookie banners, social widgets, annoyances",
       standard: "uBlock Origin's lists — fewer filters, less protection",
+      lite: "uBlock Origin Lite — about 60 MB less memory, blocks less",
     },
     profilesTip: "Tip: keep this profile for your everyday Google account and create a separate \"Dev\" profile (Settings > System > Profiles): cookies and sign-ins never mix.",
     start: "Start page background",

@@ -220,15 +220,19 @@ Two cases where OxideFox now measures lighter than Brave (same lab):
   1,047 vs 1,316 MB right after (0.80 ×); on a brand-new profile 1,030 vs
   1,143 MB (0.90 ×). Gecko keeps less per page you have left than Chromium.
 - **Windows 11, twenty tabs or browsing, once the tabs rest** (private
-  working set, every process): 879 vs 970 MB on twenty sites (0.91 ×),
-  454 vs 553 MB browsing (0.82 ×), one lab run each. Gecko moves the
+  working set, every process): 733 vs 889 MB on twenty sites (0.82 ×),
+  455 vs 528 MB browsing (0.86 ×), three lab runs each. Gecko moves the
   processes of background tabs to idle priority but, unlike Chromium, never
   hands their memory back to Windows; with *saver* or *extreme* the
   launcher now does (never the active tab or the browser itself; Windows
-  reads the pages back if the tab is used again).
+  reads the pages back if the tab is used again), and empties uBlock
+  Origin's process as well once it has rested for a minute (on twenty
+  sites it falls from 160 to 7 MB private).
 - **Windows 11, six sites: Brave is still much lighter.** Settled, 396 to
   421 MB against 208 to 226 MB in six runs (about 1.9 ×; one run gave
-  290 MB, not reproduced), 434 MB before the trimmer. The bench names the
+  290 MB, not reproduced), 434 MB before the trimmer; 413 and 414 MB with
+  the extension-process trim, which does not fire within the bench's
+  150 s there. The bench names the
   largest processes: uBlock Origin's keeps 160–170 MB at normal priority
   (with uBlock Origin Lite: 294 vs 227 MB, 1.30 ×), and the main process
   commits 300–410 MB against Brave's browser process 100 MB. Windows'

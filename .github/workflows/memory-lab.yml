@@ -206,7 +206,10 @@ jobs:
           # Two style threads 417 (nothing). uBlock's process keeps 160-172
           # MB private at normal priority.
           # Round 15: the engine script names the resting extension process
-          # to the launcher, which empties its working set too.
+          # to the launcher, which empties its working set too. Twenty
+          # sites 733 / 889 (0.82 x, was 879 / 970), uBlock's process 7 MB
+          # private; browsing 455 / 528 (0.86 x); six sites 414 and 413
+          # (not quiet for a minute within 150 s, still 160 MB private).
           - name: saver, 6 sites, used profile (A)
             warm: true
             args: ""

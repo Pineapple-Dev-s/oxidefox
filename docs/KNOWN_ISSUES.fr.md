@@ -7,11 +7,15 @@ version imprime cette liste (en anglais) sous ses notes. Signalez un
 nouveau problème avec *Aide > Signaler un problème* (cela ouvre un ticket
 GitHub prérempli ; rien n'est envoyé tout seul).
 
-- **Mémoire :** environ 2,4 Go pour 20 onglets lourds et 1,25 Go pour six
-  sites courants, environ 930 Mo après la passe mémoire (CI, Linux,
-  *Économe* avec uBlock Origin). Chrome sur la même machine en utilise moins
-  (1,7 Go et 1,1 Go). L'objectif de 1 Go pour 20 onglets n'est **pas**
-  atteint ; OxideFox ne décharge jamais un onglet pour y arriver.
+- **Mémoire : Brave est plus léger** avec des onglets ouverts (labo mémoire
+  de la CI, trois passages chacun, mesures stabilisées). Linux, *Économe*
+  avec uBlock Origin, profil déjà utilisé : 856 contre 660 Mo sur six sites
+  (1,30 ×), 1 759 contre 1 380 Mo sur vingt (1,27 ×). Windows, six sites :
+  environ 400 contre 215 Mo de mémoire privée (1,9 ×), dont le processus
+  d'uBlock Origin est la plus grosse part ; `blocker = "lite"` ramène à
+  1,30 ×. OxideFox est plus léger en navigation (pages quittées : 0,78 ×
+  sous Linux, 0,86 × sous Windows) et avec vingt onglets au repos sous
+  Windows (0,82 ×). Il ne décharge jamais un onglet pour y arriver.
 - **Windows SmartScreen** avertit au premier démarrage : les exécutables ne
   sont pas encore signés (pas de certificat de signature de code).
   Vérifiez l'archive avec `SHA256SUMS.txt` (voir le guide).

@@ -7,6 +7,23 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.12",
+    fr: [
+      "Windows : les onglets en arrière-plan et uBlock Origin au repos rendent leur mémoire à Windows (niveaux Économe et Ultra-léger) ; Gecko ne le faisait jamais, Chromium si.",
+      "Nouveau choix de bloqueur : uBlock Origin Lite (Réglages › Navigation › Listes de blocage) — environ 60 Mo de moins, mais il bloque moins ; Maximum reste le défaut.",
+      "Plus léger que Brave quand on navigue de lien en lien (mesuré en CI : 0,78 × sous Linux) ; avec beaucoup d'onglets ouverts, Brave reste plus léger, et nous le disons.",
+      "Mémoire : tas JavaScript plus serré et passes mémoire 30 s et 2 min après le démarrage, sans jamais décharger d'onglet.",
+      "Sécurité : une extension sans signature Mozilla valide est désactivée ; la Recherche OxideFox n'envoie ni cookie ni référent (vérifié en CI).",
+    ],
+    en: [
+      "Windows: background tabs and a resting uBlock Origin hand their memory back to Windows (Saver and Ultra-light levels); Gecko never did, Chromium does.",
+      "A new blocker choice: uBlock Origin Lite (Settings › Browsing › Block lists) — about 60 MB less, but it blocks less; Maximum stays the default.",
+      "Lighter than Brave when you browse from link to link (measured in CI: 0.78 × on Linux); with many open tabs Brave stays lighter, and we say so.",
+      "Memory: a tighter JavaScript heap and memory passes 30 s and 2 min after the start, never unloading a tab.",
+      "Security: an extension without a valid Mozilla signature is turned off; OxideFox Search sends no cookie and no referrer (checked in CI).",
+    ],
+  },
+  {
     version: "0.11",
     fr: [
       "Recherche OxideFox : tapez « !all » après vos mots (page de démarrage ou barre d'adresse) et sept sources répondent en même temps — DuckDuckGo, Wikipédia, MDN, Stack Overflow, GitHub, Hacker News, npm — fusionnées en une seule liste sans doublons ; vos onglets, favoris et historique correspondants en tête.",

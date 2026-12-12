@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.12.0-preview.1
+
 - **A memory pass when uBlock Origin has finished its list work**: the
   engine script looks at the extension process every 30 s and, once it has
   grown by 48 MB and stays under 3 % of one core, runs a pass
@@ -36,9 +38,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   Measured honestly: one lab run gave 290 MB settled on six sites (Brave
   215), but six more runs of the same build gave 396–421 MB (was 434
   before), so the background-tab part alone is worth about 30 MB on six
-  sites; twenty sites 879 vs 970 MB (0.91 ×), browsing 454 vs 553 MB
-  (0.82 ×), one run each. Windows' commit does not move (about 935 vs
-  485 MB); the bench prints it, and names the largest processes: the main
+  sites. With the extension process too (lab round 15, three runs each):
+  twenty sites 733 vs 889 MB settled (0.82 ×; was 879 vs 970, 0.91 ×,
+  without it), uBlock's process down to 7 MB private; browsing 455 vs
+  528 MB (0.86 ×). On six sites it does not fire within the bench's 150 s
+  (uBlock's process still 160 MB, 413–414 vs 209–217 MB, 1.9 ×): it is
+  not yet quiet for a minute by then. Windows' commit does not move (about
+  935 vs 485 MB); the bench prints it, and names the largest processes: the main
   process commits 300–410 MB against Brave's browser process 100 MB.
 - **Lighter than Brave when browsing** (six tabs that each follow two links,
   `--workload browse`): Linux 923 vs 1,184 MB settled (0.78 ×), 0.90 × on a

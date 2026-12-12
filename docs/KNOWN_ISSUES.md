@@ -6,12 +6,16 @@ What is known not to work yet, or not as well as it should; each release
 prints this list under its notes. Report a new problem with *Help > Report
 a problem* (it opens a pre-filled GitHub issue; nothing is sent by itself).
 
-- **Memory:** about 2.4 GB for 20 heavy tabs and 1.25 GB for six usual
-  sites, about 930 MB after the memory pass (CI, Linux, *Saver* with uBlock
-  Origin). Chrome on the same machine uses less (1.7 GB and 1.1 GB). The
-  1 GB goal for 20 tabs is **not** met; OxideFox never unloads a tab to get
-  there. / *~2.4 GB for 20 heavy tabs; Chrome uses less; the 1 GB goal is
-  not met.*
+- **Memory: Brave is lighter** on open tabs (CI memory lab, three runs
+  each, settled). Linux, *Saver* with uBlock Origin, used profile: 856 vs
+  660 MB on six sites (1.30 ×), 1,759 vs 1,380 MB on twenty (1.27 ×).
+  Windows, six sites: about 400 vs 215 MB of private working set (1.9 ×),
+  uBlock Origin's process being the largest part; `blocker = "lite"`
+  brings it to 1.30 ×. OxideFox is lighter when browsing (pages left
+  behind: 0.78 × on Linux, 0.86 × on Windows) and with twenty resting tabs
+  on Windows (0.82 ×). It never unloads a tab to get there. / *Brave
+  uses less with open tabs (1.3 × on Linux, 1.9 × on Windows with six
+  sites); OxideFox uses less when browsing.*
 - **Windows SmartScreen** warns on the first start: the executables are
   not signed yet (no code-signing certificate). Check the archive against
   `SHA256SUMS.txt` (see the guide). / *Unsigned executables.*

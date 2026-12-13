@@ -1,0 +1,57 @@
+# Memory lab: the rounds
+
+What each round of `.github/workflows/memory-lab.yml` measured, moved
+here from the workflow's comments when the lab was made to run in a few
+minutes (December 2026). Figures are MB, OxideFox / Brave on the same
+runner; until round 15 the settled figure was taken 150 s after the first
+one, since then 150 s after the browser started (both browsers).
+
+## Linux (PSS of the whole process group)
+
+Round 1 (December 2026): extreme, uBlock's standard lists, small caches, one process per site, fewer GC threads and site isolation off were all within the noise (1.56 x Brave); only the JS heap settings gained (1.49 x).
+
+Round 2: those settings again (1.51 x, now shipped in saver); a smaller nursery, one WebRender thread and no Ion gave nothing more.
+
+Round 3 (Brave drawn at 1366 x 768 like OxideFox; it was 800 x 600): smaller WebRender tiles or surfaces nothing.
+
+Round 4: a first memory pass after 30 s 1.30 x (1.21 x in round 3; after 20 s, during the loads, 1.47 x; after 60 s, past the measure, 1.47 x), extreme with it 1.18 x: 30 s is now the default. On warm profiles uBlock's background page did not start: the bench rewrote the extension UUIDs at every start (fixed).
+
+Round 5: every figure is also taken again 45 s later, for both browsers.
+
+Round 5 (45 s later): fresh profiles grew back (saver 1,014 MB, then 1,291 MB; Brave 838 then 752 MB) while uBlock fetched and compiled the lists it does not ship.
+
+Round 6, with a second start-up pass at 120 s, figures again 150 s later: fresh saver 1.21 x then 1.31 x, extreme 1.26 then 1.28, uBlock's default lists 1.16 then 1.26; warm saver 1.03 x and extreme 0.98 x once settled.
+
+Round 7, twenty sites, settled: warm saver 0.78 x (1,753 vs 2,246 MB), warm extreme 0.71 x; fresh saver 1.39 x, fresh extreme 1.14 x; no spare privileged process (6 sites) within the noise. Those warm figures were wrong: Brave's kept profile reopened the previous run's tabs (14 tabs on its second launch). With that fixed (reference set, same commit): used profile, six sites, saver 1.14 x then 1.26 x settled (864 / 756, 855 / 679 MB); twenty sites 1.28 x then 1.26 x; new profile 1.29 / 1.36 and 1.45 / 1.42.
+
+Round 8: the language detector's worker (17 MB in the main process, kept all session) released by every memory pass; on a used profile, three more levers.
+
+Round 8 (used profile, six sites, settled): shipped 856 / 660 MB (1.30 x); uBlock's default lists 825 (1.25 x); extreme 803 (1.19 x); extensions in the main process 840 (1.28 x, and less safe: not shipped); the detector's worker left the report but the total did not move. uBlock Origin's own process: 130 MB.
+
+Round 9: uBlock Origin Lite instead (its filters run inside Gecko, declarativeNetRequest; no page kept running), and no blocker at all, to know what the blocker costs.
+
+Round 9 (same, settled): uBlock Origin Lite 797 / 679 MB (1.17 x; idle 502 MB instead of 627), new profile 1.20 x, twenty sites 1.30 x, with extreme 745 / 656 (1.14 x); no blocker 824 (1.24 x: ads fill the pages). Lite blocks less: not the default.
+
+Round 10 (used profile, six sites, settled): within the noise (±40 MB between identical runs), so not shipped: background dirty pages freed 894 MB, background heap-minimize 893, no larger foreground page cache 856, both 892 (shipped 896); twenty sites with both 1.28 x.
+
+Round 11 (used profile, settled): browsing (two links followed in each of six tabs) 923 vs Brave 1,184 MB, 0.78 x: Brave keeps the pages left behind; Gecko's back-forward cache limited to 2 pages or none changed nothing (964, 958). Idle CPU once settled about 1 % of one core for both. Windows (private working set): 1.65 to 1.97 x, and Brave halves untouched (430 -> 223 MB) as Chromium empties background renderers' working sets.
+
+Round 12: the launcher now does that on Windows for the content processes Gecko keeps at idle priority; Linux browsing, new profile.
+
+Round 12 (settled): browsing, new profile 1,030 vs 1,143 MB (0.90 x); saver, six sites, used profile 896 / 679 (1.32 x). Windows with the trimmer: six sites used 290 / 215 (1.35 x, was 1.95), twenty 879 / 970 (0.91 x), browsing 454 / 553 (0.82 x); commit unchanged (874 / 493).
+
+Round 13: blocker = "lite" as shipped (uBlock Origin Lite set up by OxideFox's own policies, not an administrator's).
+
+Round 13 (settled): blocker lite, used profile 801 / 666 MB (1.20 x), new profile 856 / 712 (1.20 x; saver 960 / 710, 1.35 x). The blocker-settled pass never fired (2 passes).
+
+Round 14 (settled): lite, twenty sites, used profile 1,722 / 1,373 MB (1.25 x).
+
+Round 15: Linux browsing again (the Windows change below does nothing here).
+
+## Windows 11 (private working set of the whole process tree)
+
+Round 13 (settled, private working set): saver used 398 / 208 (1.91 x; round 12 gave 290 / 215); background heap-minimize 411 / 221 (nothing); lite used 294 / 227 (1.30 x), lite new 361 / 240 (1.50 x); saver new 460 / 267. Commit: the main process 300-410 MB against Brave's browser process 100 MB.
+
+Round 14 (settled): blocker watch on 414 / 216 and 421 / 212, off 396 / 226 and 408 / 212: noise, not the watch; round 12's 290 was a lucky run (typical ~405, was 434 before the trimmer). Two style threads 417 (nothing). uBlock's process keeps 160-172 MB private at normal priority.
+
+Round 15: the engine script names the resting extension process to the launcher, which empties its working set too. Twenty sites 733 / 889 (0.82 x, was 879 / 970), uBlock's process 7 MB private; browsing 455 / 528 (0.86 x); six sites 414 and 413 (not quiet for a minute within 150 s, still 160 MB private).

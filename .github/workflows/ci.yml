@@ -618,83 +618,6 @@ jobs:
           if ($failures.Count) { "::error title=windows-integration::$summary"; exit 1 }
           "::notice title=windows-integration::$summary"
 
-      - name: Memory with six real sites, per memory level (Linux)
-        if: matrix.target == 'linux-x64'
-        continue-on-error: true
-        shell: bash
-        run: |
-          stage=dist/OxideFox-ci-${{ matrix.target }}
-          # Stock engine settings without a blocker, then OxideFox as shipped.
-          run() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
-          run --memory standard --adblock off
-          run --memory saver --adblock off
-          run --memory saver --adblock on
-          run --memory saver --adblock on --blocker standard
-          run --memory extreme --adblock on
-          run --memory saver --adblock on --workload mixed20
-          # Cold then warm start on the same profile: the second launch finds
-          # uBlock's lists compiled and the caches filled.
-          prof=$(mktemp -d)
-          run --memory saver --adblock on --profile-dir "$prof/p" --run-label "1st launch"
-          run --memory saver --adblock on --profile-dir "$prof/p" --run-label "2nd launch"
-          # Other browsers on the same sites, measured the same way.
-          chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
-          if [ -n "$chrome" ]; then
-            node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome 2>&1 | tee -a bench.log || true
-            node scripts/browser-e2e.mjs --compare "$chrome" --compare-name Chrome --workload mixed20 2>&1 | tee -a bench.log || true
-          fi
-          # Microsoft Edge comes with the Ubuntu runners.
-          edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
-          if [ -n "$edge" ]; then
-            # Its sandbox helper must be setuid root, as a package install
-            # leaves it; the runner image does not (Edge refuses to start
-            # rather than run unsandboxed).
-            helper=/opt/microsoft/msedge/msedge-sandbox
-            if [ -f "$helper" ]; then sudo chown root:root "$helper" && sudo chmod 4755 "$helper" || true; fi
-            node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge 2>&1 | tee -a bench.log || true
-            node scripts/browser-e2e.mjs --compare "$edge" --compare-name Edge --workload mixed20 2>&1 | tee -a bench.log || true
-          fi
-          # Stock Firefox: Mozilla's own release, a fresh profile, its defaults.
-          if curl -fsSL -o /tmp/firefox.tar "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" && tar -xf /tmp/firefox.tar -C /tmp; then
-            node scripts/browser-e2e.mjs --compare /tmp/firefox/firefox --compare-name Firefox 2>&1 | tee -a bench.log || true
-            node scripts/browser-e2e.mjs --compare /tmp/firefox/firefox --compare-name Firefox --workload mixed20 2>&1 | tee -a bench.log || true
-          fi
-          if curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg; then
-            sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
-            echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
-            sudo apt-get update -qq > /dev/null 2>&1 && sudo apt-get install -y -qq brave-browser > /dev/null 2>&1 || true
-          fi
-          if command -v brave-browser > /dev/null; then
-            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave 2>&1 | tee -a bench.log || true
-            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --workload mixed20 2>&1 | tee -a bench.log || true
-            # Brave's first and second launch on one profile too, like
-            # OxideFox above: its blocking lists arrive after the first start.
-            bprof=$(mktemp -d)
-            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "1st launch" 2>&1 | tee -a bench.log || true
-            node scripts/browser-e2e.mjs --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "2nd launch" 2>&1 | tee -a bench.log || true
-          fi
-          # Notices are cut at ~4 kB: ten lines per notice.
-          grep -E "memory-bench|failed" bench.log | cut -c1-330 | split -l 10 - bench-part-
-          for part in bench-part-*; do
-            [ -f "$part" ] || continue
-            echo "::notice title=memory-bench ${{ matrix.target }} ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
-          done
-          grep -E "memory-bench" bench.log > memory-bench.txt || true
-
-      - name: Memory budget (fails on a regression, see scripts/memory-gate.mjs)
-        if: matrix.target == 'linux-x64'
-        run: node scripts/memory-gate.mjs bench.log --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Keep the memory measurements (published with the release)
-        if: matrix.target == 'linux-x64'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: memory-bench
-          path: memory-bench.txt
-          if-no-files-found: ignore
-          retention-days: 90
-
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -746,3 +669,164 @@ jobs:
           name: OxideFox-standalone-${{ matrix.target }}
           path: dist/OxideFox-ci-${{ matrix.target }}/
           retention-days: 14
+
+  # The memory bench, in shards run side by side (it took 14 minutes in one
+  # job): OxideFox per memory level, then the other browsers on the same
+  # six (and twenty) sites, measured the same way, each shard on its own
+  # runner of the same kind. bench-gate puts the shards together.
+  bench:
+    name: Memory bench · ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [levels, levers, twenty, warm, chromium, firefox, brave]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-linux-x64-
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Measure
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          started=$(date +%s)
+          stage=dist/OxideFox-ci-linux-x64
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
+          other() { node scripts/browser-e2e.mjs "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench" || true; }
+          case "$SHARD" in levels|levers|twenty|warm)
+            cargo build --release --offline -p oxidefox-cli
+            python scripts/package-browser.py --target linux-x64 --version ci \
+              --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+          esac
+          case "$SHARD" in
+            levels)
+              # Stock engine settings without a blocker, then OxideFox as shipped.
+              ox --memory standard --adblock off
+              ox --memory saver --adblock off
+              ox --memory saver --adblock on ;;
+            levers)
+              ox --memory saver --adblock on --blocker standard
+              ox --memory extreme --adblock on ;;
+            twenty)
+              ox --memory saver --adblock on --workload mixed20 ;;
+            warm)
+              # Cold then warm start on the same profile: the second launch
+              # finds uBlock's lists compiled and the caches filled.
+              prof=$(mktemp -d)
+              ox --memory saver --adblock on --profile-dir "$prof/p" --run-label "1st launch"
+              ox --memory saver --adblock on --profile-dir "$prof/p" --run-label "2nd launch" ;;
+            chromium)
+              chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
+              if [ -n "$chrome" ]; then
+                other --compare "$chrome" --compare-name Chrome
+                other --compare "$chrome" --compare-name Chrome --workload mixed20
+              fi
+              # Microsoft Edge comes with the Ubuntu runners. Its sandbox
+              # helper must be setuid root, as a package install leaves it;
+              # the runner image does not (Edge refuses to start unsandboxed).
+              edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
+              if [ -n "$edge" ]; then
+                helper=/opt/microsoft/msedge/msedge-sandbox
+                if [ -f "$helper" ]; then sudo chown root:root "$helper" && sudo chmod 4755 "$helper" || true; fi
+                other --compare "$edge" --compare-name Edge
+                other --compare "$edge" --compare-name Edge --workload mixed20
+              fi ;;
+            firefox)
+              # Stock Firefox: Mozilla's own release, a fresh profile, its defaults.
+              if curl -fsSL -o /tmp/firefox.tar "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" && tar -xf /tmp/firefox.tar -C /tmp; then
+                other --compare /tmp/firefox/firefox --compare-name Firefox
+                other --compare /tmp/firefox/firefox --compare-name Firefox --workload mixed20
+              fi ;;
+            brave)
+              curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+              sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+              echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+              sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
+              sudo apt-get install -y -qq --no-install-recommends brave-browser > /dev/null 2>&1 || true
+              if command -v brave-browser > /dev/null; then
+                other --compare brave-browser --compare-name Brave
+                other --compare brave-browser --compare-name Brave --workload mixed20
+                # Its first and second launch on one profile too, like
+                # OxideFox's: its blocking lists arrive after the first start.
+                bprof=$(mktemp -d)
+                other --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "1st launch"
+                other --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "2nd launch"
+              fi ;;
+          esac
+          touch bench.log
+          echo "shard $SHARD took $(( $(date +%s) - started )) s"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-${{ matrix.shard }}
+          path: bench.log
+          retention-days: 7
+
+  bench-gate:
+    name: Memory budget (fails on a regression, see scripts/memory-gate.mjs)
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: bench-*
+          path: shards
+
+      - name: Put the shards together, check the budget
+        run: |
+          for shard in levels levers twenty warm chromium firefox brave; do
+            cat "shards/bench-$shard/bench.log" 2>/dev/null || echo "browser-e2e: memory-bench shard $shard failed (no log)"
+          done > bench.log
+          # Notices are cut at ~4 kB: ten lines per notice.
+          grep -E "memory-bench|failed" bench.log | cut -c1-330 | split -l 10 - bench-part-
+          for part in bench-part-*; do
+            [ -f "$part" ] || continue
+            echo "::notice title=memory-bench linux-x64 ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
+          done
+          grep -E "memory-bench" bench.log > memory-bench.txt || true
+          node scripts/memory-gate.mjs bench.log --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the memory measurements (published with the release)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: memory-bench
+          path: memory-bench.txt
+          if-no-files-found: ignore
+          retention-days: 90

@@ -43,6 +43,10 @@
  * so a second run measures a warm start (uBlock's lists already compiled,
  * caches filled); `--run-label <text>` tags its lines ("2nd launch").
  * `--settle <s>` measures the same tabs again `<s>` seconds later, untouched;
+ * `--settle-at <s>` takes that figure `<s>` seconds after the browser started
+ * instead (the memory lab: the same moment for both browsers); `--quick`
+ * only prepares a profile (sites loaded, then quit); `--lab` leaves out the
+ * figures the lab does not read (heap-minimize, slept tabs);
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
  * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
  * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
@@ -54,7 +58,8 @@
  * command line.
  * `--site-check` (Linux) opens the hundred popular sites of scripts/sites.mjs
  * one by one instead, with or without uBlock (`--adblock`), and prints what
- * each page shows; `node scripts/sites.mjs` judges the log.
+ * each page shows; `node scripts/sites.mjs` judges the log. `--site-shard
+ * i/n` checks only every n-th site from the i-th (n jobs side by side).
  */
 
 import { spawn, execFileSync } from "node:child_process";
@@ -83,6 +88,14 @@ const expectStart = args.includes("--expect-start-page");
 // --site-check: the popular sites of scripts/sites.mjs, each loaded and
 // probed (error page, blank page, bot wall), instead of the memory figures.
 const siteCheck = args.includes("--site-check");
+// --site-shard i/n: only every n-th site from the i-th (0-based), so that n
+// jobs side by side cover the list in a fraction of the time.
+const siteShard = /^(\d+)\/(\d+)$/.exec(opt("site-shard", "0/1"));
+if (!siteShard || Number(siteShard[1]) >= Number(siteShard[2])) {
+  console.error("browser-e2e: --site-shard must be i/n with 0 <= i < n");
+  process.exit(2);
+}
+const shardSites = TOP_SITES.filter((_, i) => i % Number(siteShard[2]) === Number(siteShard[1]));
 const memoryBench = args.includes("--memory-bench") || siteCheck;
 // --engine-checks: what only the real engine can prove (HTTPS-Only
 // exceptions written by the engine script, prefs as Gecko read them, the
@@ -115,6 +128,22 @@ const memoryReport = args.includes("--memory-report");
 // --settle <seconds>: measure once more that long after the first figure,
 // nothing touched in between (what memory looks like once things calm down).
 const settleSeconds = Number(opt("settle", "0")) || 0;
+// --settle-at <seconds>: the settled figure that long after the browser
+// started instead (the same moment for every browser, however long its
+// sites took to load); printed as "settled N s later" like --settle.
+const settleAt = Number(opt("settle-at", "0")) || 0;
+// --quick: only prepare a profile (warm-up): the sites loaded, then quit,
+// with none of the waits or extra figures.
+const quick = args.includes("--quick");
+// --lab: the memory lab's run: the figures it reads and nothing else (no
+// heap-minimize, no slept tabs, a 10 s idle-CPU window).
+const lab = args.includes("--lab") || quick;
+/**
+ * How long to wait for the settled figure, in ms (0: no settled figure).
+ * @param {number} startedAt when the browser was started (Date.now())
+ * @returns {number}
+ */
+const settleWait = (startedAt) => (quick ? 0 : settleAt > 0 ? Math.max(1, startedAt + settleAt * 1000 - Date.now()) : settleSeconds * 1000);
 if (benchBlocker && !["standard", "max", "lite"].includes(benchBlocker)) {
   console.error(`browser-e2e: --blocker must be standard, max or lite, not ${benchBlocker}`);
   process.exit(2);
@@ -1126,7 +1155,7 @@ async function clipboardGuardCheck(m, chrome) {
 async function checkSites(m, label) {
   await m.send("WebDriver:SetTimeouts", { pageLoad: 25000, script: 10000 }).catch(() => {});
   const counts = { ok: 0, blank: 0, error: 0, wall: 0 };
-  for (const url of TOP_SITES) {
+  for (const url of shardSites) {
     const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
     await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
     const t0 = Date.now();
@@ -1949,6 +1978,7 @@ if (compareBinary) {
   // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
   // Chromium's headless window is 800 × 600 by default: the same size as
   // OxideFox's instead (more pixels, more memory to draw them).
+  const otherStartedAt = Date.now();
   const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // The end of what it printed, shown if it does not start.
   let said = "";
@@ -1963,8 +1993,10 @@ if (compareBinary) {
     console.log(`browser-e2e: memory-bench ${name} is ${ready.Browser}`);
     // Its memory with nothing open yet, as OxideFox's "idle" (3 s after the
     // start, one blank tab).
-    await new Promise((r) => setTimeout(r, 3000));
-    console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} start-up: idle ${JSON.stringify(treeMemory(other.pid, true))}`);
+    if (!quick) {
+      await new Promise((r) => setTimeout(r, 3000));
+      console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} start-up: idle ${JSON.stringify(treeMemory(other.pid, true))}`);
+    }
     for (const url of workload) {
       const target = await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
       const next = followUps(url);
@@ -1974,14 +2006,16 @@ if (compareBinary) {
         for (const page of next) await devtoolsNavigate(target.webSocketDebuggerUrl, page);
       }
     }
-    await new Promise((r) => setTimeout(r, 15000));
+    await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);
     console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
-    if (settleSeconds > 0) {
-      await new Promise((r) => setTimeout(r, settleSeconds * 1000));
-      console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
-      const cpu = await idleCpu(() => treeMemory(other.pid, true));
+    const wait = settleWait(otherStartedAt);
+    if (wait > 0) {
+      const firstAt = Date.now();
+      await new Promise((r) => setTimeout(r, wait));
+      console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 10 : 20);
       if (cpu !== null) console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
     }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
@@ -2120,7 +2154,7 @@ try {
     if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
     // Idle CPU: the share of one core the whole tree uses over 10 s with
     // only the start page open (timers, the HUD, the daemon).
-    const cpuBefore = treeCpuSeconds(child.pid);
+    const cpuBefore = lab ? null : treeCpuSeconds(child.pid);
     if (cpuBefore !== null) {
       await new Promise((r) => setTimeout(r, 10000));
       const percent = ((treeCpuSeconds(child.pid) - cpuBefore) / 10) * 100;
@@ -2226,16 +2260,18 @@ try {
             await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
             for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${err.message.trim()}`));
           }
-          await new Promise((r) => setTimeout(r, 15000));
+          await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
           const usage = treeMemory(child.pid);
           const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
           console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
           console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites ${JSON.stringify(usage)}`);
           if (memoryReport) await printMemoryReport(`${label} with ${workload.length} sites`);
-          if (settleSeconds > 0) {
-            await new Promise((r) => setTimeout(r, settleSeconds * 1000));
-            console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${settleSeconds} s later ${JSON.stringify(treeMemory(child.pid))}`);
-            const cpu = await idleCpu(() => treeMemory(child.pid));
+          const wait = settleWait(launchedAt);
+          if (wait > 0) {
+            const firstAt = Date.now();
+            await new Promise((r) => setTimeout(r, wait));
+            console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(child.pid))}`);
+            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 10 : 20);
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
             // Which automatic memory passes ran by then, and the last one.
             const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");
@@ -2245,7 +2281,7 @@ try {
           // The reference workload also waits for the launcher's automatic
           // trim (AutoConfig, 30 s after the start, then never twice within
           // 10 minutes) by 140 s, every tab still loaded.
-          if (workload === MIXED_20) {
+          if (workload === MIXED_20 && !lab) {
             const due = launchedAt + 140000 - Date.now();
             if (due > 0) await new Promise((r) => setTimeout(r, due));
             const trims = await chromeScript('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.memory.trims", -1);').catch(() => -1);
@@ -2253,13 +2289,13 @@ try {
           }
           // Every tab still awake, after Gecko's "Minimize memory usage"
           // (about:memory): what a heap-minimize pass could give back.
-          const minimized = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
+          const minimized = !lab && await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
           if (minimized) {
             await new Promise((r) => setTimeout(r, 8000));
             console.log(`browser-e2e: memory-bench ${label} after heap-minimize, all awake ${JSON.stringify(treeMemory(child.pid))}`);
           }
           // Sleeping tabs: discard every background tab, as tabs.discard does.
-          const slept = await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
+          const slept = lab ? null : await chromeScript("let n = 0; for (const t of gBrowser.tabs) if (!t.selected && !t.pinned) { gBrowser.discardBrowser(t); n += 1; } return n;").catch(() => null);
           if (slept !== null) {
             await new Promise((r) => setTimeout(r, 8000));
             console.log(`browser-e2e: memory-bench ${label} after ${slept} tabs slept ${JSON.stringify(treeMemory(child.pid))}`);

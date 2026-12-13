@@ -24,9 +24,16 @@ concurrency:
 
 jobs:
   sites:
-    name: A hundred popular sites in the real browser (with and without uBlock)
+    # Four shards of 25 sites, with and without uBlock: eight jobs side by
+    # side instead of 200 pages one after another (16 minutes).
+    name: Popular sites · uBlock ${{ matrix.blocker }} · shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        blocker: ["off", "on"]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -36,6 +43,13 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
           toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-linux-x64-
 
       - name: Set up Node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -51,24 +65,51 @@ jobs:
         run: |
           cargo build --release --offline -p oxidefox-cli
           python scripts/package-browser.py --target linux-x64 --version ci \
-            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist
+            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
 
       - name: Load the sites
         shell: bash
         run: |
-          stage=dist/OxideFox-ci-linux-x64
-          for blocker in off on; do
-            node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --site-check --adblock "$blocker" 2>&1 \
-              | tee -a sites.log | grep -E "site-check .* done|uBlock|failed" || true
-          done
+          node scripts/browser-e2e.mjs --launcher dist/OxideFox-ci-linux-x64/oxidefox-cli --site-check \
+            --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/4" 2>&1 \
+            | tee sites.log | grep -E "site-check .* done|uBlock|failed" || true
 
-      - name: Judge (fails on broken sites, see scripts/sites.mjs)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sites-${{ matrix.blocker }}-${{ matrix.shard }}
+          path: sites.log
+          retention-days: 7
+
+  judge:
+    name: Judge (fails on broken sites, see scripts/sites.mjs)
+    needs: sites
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: sites-*
+          path: shards
+
+      - name: Judge
         shell: bash
         run: |
+          missing=0
+          for blocker in off on; do for shard in 0 1 2 3; do
+            f="shards/sites-$blocker-$shard/sites.log"
+            if [ -f "$f" ]; then cat "$f"; else echo "shard $blocker $shard: no log" >&2; missing=1; fi
+          done; done > sites.log
           set +e
           node scripts/sites.mjs sites.log --summary "$GITHUB_STEP_SUMMARY" | tee verdict.txt
           status=${PIPESTATUS[0]}
           echo "::notice title=popular sites::$(sed -e 's/%/%25/g' verdict.txt | cut -c1-200 | head -40 | awk '{printf "%s%%0A", $0}')"
+          [ "$missing" = 0 ] || { echo "::error title=popular sites::a shard left no log"; exit 1; }
           exit "$status"
 
       - name: Keep the log

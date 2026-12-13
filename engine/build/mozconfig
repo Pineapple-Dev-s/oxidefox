@@ -1,0 +1,31 @@
+# OxideFox's own Gecko build (scripts/engine-build.sh). Mozilla's release
+# source, compiled with OxideFox's branding and without the parts OxideFox
+# never runs. Kept short on purpose: every line is a difference from
+# Mozilla's own release build that has to be justified.
+
+ac_add_options --enable-application=browser
+# Fetch the compilers, Rust and the sysroots Mozilla pins (reproducible).
+ac_add_options --enable-bootstrap
+
+# OxideFox's name and icons, built in (no more rebranding after the fact).
+# The binary keeps Gecko's name (firefox, firefox.exe): the launcher and
+# the packaging look for it.
+ac_add_options --with-branding=browser/branding/oxidefox
+ac_add_options --enable-release
+ac_add_options --enable-optimize
+ac_add_options --disable-debug
+ac_add_options --disable-debug-symbols
+ac_add_options --disable-tests
+
+# Never run by OxideFox: it updates itself, crash dumps are off, telemetry
+# is off by policy and the default-browser agent only reports to Mozilla.
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-maintenance-service
+ac_add_options --disable-default-browser-agent
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-oxidefox
+# No telemetry upload code path is switched on (only official Mozilla
+# builds set these).
+unset MOZ_TELEMETRY_REPORTING
+unset MOZ_DATA_REPORTING

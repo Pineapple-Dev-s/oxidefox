@@ -25,3 +25,12 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = "symbols"
+
+# CI's package for the real-browser checks and the memory bench: the
+# release settings without link-time optimisation, compiled on every core
+# (a minute less on Windows; releases and the reproducible-build check use
+# the profile above).
+[profile.ci]
+inherits = "release"
+lto = false
+codegen-units = 16

@@ -8,7 +8,7 @@ name: Memory lab
 # its own job, then each row runs three times, as three jobs in parallel;
 # each job measures one pair: the packaged browser (saver, uBlock Origin)
 # and Brave, started together on the same machine, every tab opened at
-# once in both, the settled figure 60 s after each browser started (150 s
+# once in both, the settled figure 45 s after each browser started (150 s
 # until round 16). The summary job puts the three pairs of each row
 # together (medians, ratio) as annotations. What each round found:
 # docs/MEMORY-LAB.md.
@@ -32,7 +32,7 @@ permissions:
 
 env:
   # Seconds after each browser's start for the settled figure.
-  SETTLE_AT: "60"
+  SETTLE_AT: "45"
 
 jobs:
   package:
@@ -81,9 +81,9 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.os }}" = windows ]; then exe=.exe; else exe=; fi
-          cargo build --release --offline -p oxidefox-cli
+          cargo build --profile ci --offline -p oxidefox-cli
           python scripts/package-browser.py --target "${{ matrix.os }}-x64" --version ci --engine-cache engine-cache --no-archive \
-            --cli "target/release/oxidefox$exe" --browser "target/release/oxidefox-browser$exe" --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+            --cli "target/ci/oxidefox$exe" --browser "target/ci/oxidefox-browser$exe" --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
           tar -cf - "dist/OxideFox-ci-${{ matrix.os }}-x64" | gzip -1 > lab-package.tgz
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -100,7 +100,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
+      - name: This week (Brave is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # Chocolatey takes about 100 s: the Application folder is kept a week.
+      - name: Cache Brave
+        id: brave-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: brave-app
+          key: brave-windows-${{ steps.week.outputs.week }}
+
       - name: Install Brave, keep its Application folder
+        if: steps.brave-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           choco install brave -y --no-progress > brave-install.log 2>&1 || { tail -30 brave-install.log; exit 1; }
@@ -108,7 +122,11 @@ jobs:
             [ -f "$dir/brave.exe" ] && { app=$dir; break; }
           done
           [ -n "${app:-}" ] || { echo "brave not found after install"; exit 1; }
-          tar -C "$app" -cf - . | gzip -1 > lab-brave.tgz
+          mkdir -p brave-app && cp -r "$app"/. brave-app/
+
+      - name: Pack Brave
+        shell: bash
+        run: tar -C brave-app -cf - . | gzip -1 > lab-brave.tgz
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -57,9 +57,9 @@ jobs:
 
       - name: Build and package the standalone browser
         run: |
-          cargo build --release --offline -p oxidefox-cli
+          cargo build --profile ci --offline -p oxidefox-cli
           python3 scripts/package-browser.py --target linux-x64 --version ci --engine-cache engine-cache --no-archive \
-            --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+            --cli target/ci/oxidefox --browser target/ci/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
           tar -cf - dist/OxideFox-ci-linux-x64 | gzip -1 > sites-package.tgz
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -70,10 +70,10 @@ jobs:
           retention-days: 1
 
   sites:
-    # Ten shards of 10 sites, with and without uBlock: twenty jobs side by
-    # side, each under two minutes (issue #2), instead of 200 pages one
+    # Fifteen shards of 6 or 7 sites, with and without uBlock: thirty jobs
+    # side by side, each under two minutes (issue #2), instead of 200 pages one
     # after another (16 minutes).
-    name: Popular sites · uBlock ${{ matrix.blocker }} · shard ${{ matrix.shard }}/10
+    name: Popular sites · uBlock ${{ matrix.blocker }} · shard ${{ matrix.shard }}/15
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         blocker: ["off", "on"]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -101,7 +101,7 @@ jobs:
         run: |
           tar -xzf sites-package.tgz
           node scripts/browser-e2e.mjs --launcher dist/OxideFox-ci-linux-x64/oxidefox-cli --site-check \
-            --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/10" 2>&1 \
+            --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/15" 2>&1 \
             | tee sites.log | grep -E "site-check .* done|uBlock|failed" || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -131,7 +131,7 @@ jobs:
         shell: bash
         run: |
           missing=0
-          for blocker in off on; do for shard in 0 1 2 3 4 5 6 7 8 9; do
+          for blocker in off on; do for shard in $(seq 0 14); do
             f="shards/sites-$blocker-$shard/sites.log"
             if [ -f "$f" ]; then cat "$f"; else echo "shard $blocker $shard: no log" >&2; missing=1; fi
           done; done > sites.log

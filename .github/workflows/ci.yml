@@ -450,7 +450,7 @@ jobs:
         run: node scripts/coverage-gate.mjs js-coverage.txt rust-coverage.txt --summary "$GITHUB_STEP_SUMMARY"
 
   windows:
-    name: Windows (Rust tests · release build · launcher dry run)
+    name: Windows (Rust tests · smoke test · launcher dry run)
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -492,19 +492,21 @@ jobs:
         shell: bash
         run: node --test browser-ui/tests/*.test.mjs
 
-      - name: Release build and smoke test
+      # The release build itself: the reproducible-build job (twice) and
+      # the package job (without LTO); here the tests' debug build.
+      - name: Smoke test
         shell: bash
         run: |
-          cargo build --release --offline -p oxidefox-cli
-          ./target/release/oxidefox.exe capabilities
-          ./target/release/oxidefox.exe profile-build "$RUNNER_TEMP/profile"
+          cargo build --offline -p oxidefox-cli
+          ./target/debug/oxidefox.exe capabilities
+          ./target/debug/oxidefox.exe profile-build "$RUNNER_TEMP/profile"
           test -f "$RUNNER_TEMP/profile/distribution/policies.json"
-          node scripts/hud-e2e.mjs target/release/oxidefox.exe
+          node scripts/hud-e2e.mjs target/debug/oxidefox.exe
 
       - name: Stage and dry-run the Windows launcher
         shell: powershell
         run: |
-          node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/release/oxidefox.exe --out dist
+          node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/debug/oxidefox.exe --out dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
 
@@ -561,22 +563,22 @@ jobs:
           key: engine-${{ matrix.target }}-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
 
       - name: Build
-        run: cargo build --release --offline -p oxidefox-cli
+        run: cargo build --profile ci --offline -p oxidefox-cli
 
       - name: Package the standalone browser (Mozilla unbranded Gecko)
         shell: bash
         run: |
-          ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
+          ./target/ci/oxidefox${{ matrix.exe }} launch --dry-run
           python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
-            --cli target/release/oxidefox${{ matrix.exe }} \
-            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist --engine-cache engine-cache --no-archive 2>&1 | tee package.log
+            --cli target/ci/oxidefox${{ matrix.exe }} \
+            --browser target/ci/oxidefox-browser${{ matrix.exe }} --out dist --engine-cache engine-cache --no-archive 2>&1 | tee package.log
           test "${PIPESTATUS[0]}" = 0
           echo "::notice title=language packs ${{ matrix.target }}::$(grep -E "language pack|languages:" package.log | tr -d '\r' | cut -c1-300 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
           echo "::notice title=engine ${{ matrix.target }}::$(tr -d '\r\n' < dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json | cut -c1-3500)"
           # One file for the jobs below (an artifact keeps no executable bit):
           # the package, and the bare launcher for the system-Firefox run.
-          tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/release/oxidefox${{ matrix.exe }} target/release/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz
+          tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/ci/oxidefox${{ matrix.exe }} target/ci/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz
           ls -l OxideFox-ci-${{ matrix.target }}.tgz
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -596,10 +598,10 @@ jobs:
       fail-fast: false
       matrix:
         target: [linux-x64, windows-x64]
-        # system-firefox: the HUD in the runner's Firefox; tour-a / tour-b:
-        # the two halves of the screenshot tour; engine: the engine checks;
+        # system-firefox: the HUD in the runner's Firefox; tour-a / -b / -c:
+        # the three parts of the screenshot tour; engine: the engine checks;
         # desktop: the double-click entry point (and Windows integration).
-        check: [system-firefox, tour-a, tour-b, engine, desktop]
+        check: [system-firefox, tour-a, tour-b, tour-c, engine, desktop]
         include:
           - target: linux-x64
             os: ubuntu-latest
@@ -633,9 +635,9 @@ jobs:
         if: matrix.check == 'system-firefox'
         shell: bash
         run: |
-          ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
+          ./target/ci/oxidefox${{ matrix.exe }} launch --dry-run
           set +e
-          node scripts/browser-e2e.mjs --launcher target/release/oxidefox${{ matrix.exe }} 2>&1 | tee rdp-e2e.log
+          node scripts/browser-e2e.mjs --launcher target/ci/oxidefox${{ matrix.exe }} 2>&1 | tee rdp-e2e.log
           status=${PIPESTATUS[0]}
           if [ "$status" != 0 ]; then
             summary=$(grep -vE "^\s*$" rdp-e2e.log | tail -40 | cut -c1-400 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
@@ -647,7 +649,7 @@ jobs:
         if: startsWith(matrix.check, 'tour')
         shell: bash
         env:
-          PART: ${{ matrix.check == 'tour-a' && 'a' || 'b' }}
+          PART: ${{ matrix.check == 'tour-a' && 'a' || matrix.check == 'tour-b' && 'b' || 'c' }}
         run: |
           "$STAGE/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt

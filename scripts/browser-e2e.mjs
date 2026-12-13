@@ -138,17 +138,18 @@ const quick = args.includes("--quick");
 // --lab: the memory lab's run: the figures it reads and nothing else (no
 // heap-minimize, no slept tabs, a 10 s idle-CPU window).
 const lab = args.includes("--lab") || quick;
-// --tour-part a|b: half of the screenshot tour, so two browsers run the
-// halves side by side (CI: every job under two minutes). a = start page,
+// --tour-part a|b|c: a third of the screenshot tour, so three browsers run
+// the parts side by side (CI: every job under two minutes). a = start page,
 // customize, settings, welcome, what's new, search; b = accessibility
-// audit, API sandbox, web page, agent, macros, tool pages, prefs, window.
+// audit, API sandbox, web page, prefs, window; c = agent, macros, tool pages.
 const tourPart = opt("tour-part", "all");
-if (!["a", "b", "all"].includes(tourPart)) {
-  console.error("browser-e2e: --tour-part must be a, b or all");
+if (!["a", "b", "c", "all"].includes(tourPart)) {
+  console.error("browser-e2e: --tour-part must be a, b, c or all");
   process.exit(2);
 }
-const partA = tourPart !== "b";
-const partB = tourPart !== "a";
+const partA = tourPart === "a" || tourPart === "all";
+const partB = tourPart === "b" || tourPart === "all";
+const partC = tourPart === "c" || tourPart === "all";
 // --parallel-load: open the workload's tabs all at once and wait until
 // every one has loaded, instead of one after the other (the CI memory
 // budget; the memory lab keeps the sequential order Brave is driven in).
@@ -1051,13 +1052,15 @@ async function tour(port, daemon = null) {
         console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
       }
     }
-    if (!partB) return results;
+    if (!partB && !partC) return results;
     mark("audit and sandbox");
-    await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
-    await shot("03-web-page");
-    // Global Privacy Control, as a web page sees it.
-    results.gpcPage = await run("return navigator.globalPrivacyControl === true;");
-    if (daemon) {
+    if (partB) {
+      await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
+      await shot("03-web-page");
+      // Global Privacy Control, as a web page sees it.
+      results.gpcPage = await run("return navigator.globalPrivacyControl === true;");
+    }
+    if (partC && daemon) {
       try {
         results.agent = await agentProbe(m, daemon);
         console.log(`browser-e2e: agent on a real tab ${JSON.stringify(results.agent)}`);
@@ -1066,27 +1069,27 @@ async function tour(port, daemon = null) {
       }
     }
     // The macro recorder, record then replay (informational).
-    results.macro = await macroProbe(m, startUrl).catch((err) => ({ ok: false, error: err.message }));
-    console.log(`browser-e2e: macro recorder ${JSON.stringify(results.macro)}`);
-    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Macro recorder (real engine)::${JSON.stringify(results.macro).replace(/[\r\n%]/g, " ")}`);
+    if (partC) results.macro = await macroProbe(m, startUrl).catch((err) => ({ ok: false, error: err.message }));
+    if (partC) console.log(`browser-e2e: macro recorder ${JSON.stringify(results.macro)}`);
+    if (partC && process.env.GITHUB_ACTIONS) console.log(`::notice title=Macro recorder (real engine)::${JSON.stringify(results.macro).replace(/[\r\n%]/g, " ")}`);
     if (results.macro?.ok) results.panels.push("macros");
     if (results.macro?.formOk) results.panels.push("formSteps");
     if (results.macro?.askTabsOk) results.panels.push("askTabs");
-    results.pages = await pagesProbe(m, startUrl).catch((err) => ({ error: err.message }));
-    console.log(`browser-e2e: tool pages ${JSON.stringify(results.pages)}`);
-    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
+    if (partC) results.pages = await pagesProbe(m, startUrl).catch((err) => ({ error: err.message }));
+    if (partC) console.log(`browser-e2e: tool pages ${JSON.stringify(results.pages)}`);
+    if (partC && process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
     if (results.pages?.jsonDiffOk) results.panels.push("jsonDiff");
     if (results.pages?.snippetOk) results.panels.push("snippets");
     if (results.pages?.annotateOk) results.panels.push("annotate");
     if (results.pages?.deviceOk) results.panels.push("device");
-    if (chrome) {
+    if (partB && chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });
       results.prefs = await run(PROTECTION_PREFS);
       await m.send("Marionette:SetContext", { value: "content" });
     }
-    console.log(`browser-e2e: navigator.globalPrivacyControl ${results.gpcPage}; protection prefs ${JSON.stringify(results.prefs ?? null)}`);
-    if (chrome) {
+    if (partB) console.log(`browser-e2e: navigator.globalPrivacyControl ${results.gpcPage}; protection prefs ${JSON.stringify(results.prefs ?? null)}`);
+    if (partB && chrome) {
       await m.send("Marionette:SetContext", { value: "chrome" });
       await shot("04-browser-window");
     }

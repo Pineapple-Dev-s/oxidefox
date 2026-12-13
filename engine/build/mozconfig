@@ -4,7 +4,8 @@
 # Mozilla's own release build that has to be justified.
 
 ac_add_options --enable-application=browser
-# Fetch the compilers, Rust and the sysroots Mozilla pins (reproducible).
+# `mach build` fetches the compilers, Rust, Node, cbindgen and the Linux
+# sysroot Mozilla pins for this release (reproducible, no system toolchain).
 ac_add_options --enable-bootstrap
 
 # OxideFox's name and icons, built in (no more rebranding after the fact).

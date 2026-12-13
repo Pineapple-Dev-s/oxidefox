@@ -42,9 +42,6 @@ jobs:
         # admin (an administrator's policies JSON, e.g. another blocker).
         row:
           - { id: linux-saver-6, os: linux, name: "saver, 6 sites, used profile", warm: true, workload: six, args: "" }
-          # Lever: the Remote Settings worker held 79 MB in the parent at
-          # measure time (a66864a); let it exit after 2 s idle instead of 30.
-          - { id: linux-saver-6-rs-idle, os: linux, name: "saver, 6 sites, Remote Settings worker idle 2 s", warm: true, workload: six, args: "--pref services.settings.worker_idle_max_milliseconds=2000" }
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", warm: true, workload: six, args: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", warm: true, workload: mixed20, args: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", warm: true, workload: browse, args: "" }
@@ -178,7 +175,8 @@ jobs:
         run: |
           failed=0
           for id in $(ls logs | sed -E 's/^lab-(.*)-[0-9]+$/\1/' | sort -u); do
-            dirs=$(ls -d logs/lab-"$id"-* | sort)
+            # -[0-9]*: "linux-saver-6" must not take "linux-saver-6-lever" pairs.
+            dirs=$(ls -d logs/lab-"$id"-[0-9]* | sort)
             name=$(cat $(echo "$dirs" | head -1)/row-name)
             os=$(cat $(echo "$dirs" | head -1)/row-os)
             label="$name"; [ "$os" = windows ] && label="Windows, $name"

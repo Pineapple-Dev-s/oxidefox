@@ -141,7 +141,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **S11** Horloge du PC décalée : détecter et l'expliquer
 - [x] **S12** Strict : `network.lna.block_trackers` vérifié en CI (fait) — *vérifié dans le vrai navigateur par `browser-e2e.mjs`*
 - [ ] **S13** Pare-feu Windows : le démon n'ouvre aucun port vers l'extérieur (vérifié en CI)
-- [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen
+- [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen — *en partie : workflow `sign-windows.yml` prêt (SignPath ou certificat propre), coupé tant qu'il n'y a pas de certificat ; docs/SIGNING.md*
 - [ ] **S15** Empreintes SHA-256 des archives vérifiées automatiquement par la mise à jour (déjà) et affichées dans les Réglages
 - [x] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière) — *la mise à jour ne propose que plus récent (`--previous` seul revient en arrière), test `picks_the_newest_installable_release`*
 - [x] **S17** Le démon refuse les requêtes sans en-tête Origin attendu (vérifier tous les points d'entrée) — *vérifié par les tests du démon : une origine autre que le HUD (autre extension, site web, `null`) reçoit 403, en HTTP comme en WebSocket (`the_extension_gate_keeps_other_extensions_out`) ; sans Origin (client hors navigateur), le jeton est exigé, sinon 401*
@@ -542,14 +542,14 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 ## Chaîne d'approvisionnement et publication
 
-- [ ] **Z01** Archives signées (certificat de code)
+- [ ] **Z01** Archives signées (certificat de code) — *en partie : workflow prêt et coupé, docs/SIGNING.md (SignPath Foundation, Certum)*
 - [ ] **Z02** Attestation de provenance (SLSA) des archives
 - [ ] **Z03** SBOM publié avec chaque version
 - [x] **Z04** Empreintes publiées (fait) aussi dans les notes de version — *`checksumsSection` (release-notes.mjs) copie le SHA-256 des archives, du HUD et du SBOM depuis `SHA256SUMS.txt` ; testé (packaging.test.mjs) ; visible à la prochaine version publiée*
 - [ ] **Z05** Construction reproductible du lanceur
 - [ ] **Z06** Moteur : vérifier la signature de Mozilla de l'archive téléchargée
 - [x] **Z07** uBlock : vérifier sa signature (fait par Gecko) documenté — *Gecko vérifie la signature mais, signatures non obligatoires, chargerait une extension non signée : le script du moteur désactive toute extension (sauf le HUD) sous `SIGNEDSTATE_SIGNED` ; SECURITY.md ; CI 48427712923 en vrai navigateur, Linux et Windows : uBlock `signedState` 2, 1 extension vérifiée, aucune désactivée*
-- [ ] **Z08** Paquets winget/scoop/choco soumis aux dépôts officiels
+- [ ] **Z08** Paquets winget/scoop/choco soumis aux dépôts officiels — *en partie : marche à suivre pour le mainteneur, packaging/SUBMIT.md (aucune soumission faite)*
 - [x] **Z09** Notes de version générées depuis le CHANGELOG — *`scripts/release-notes.mjs` en CI de publication ; preuve : la section « Full changelog » des notes publiées de v0.11.0-preview.1*
 - [ ] **Z10** Version bêta séparée
 - [ ] **Z11** Retour à la version précédente (fait) testé en CI
@@ -963,7 +963,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Terminal intégré relié au démon, avec confirmation de chaque commande
 - [x] Recherche fédérée : une requête ouverte sur plusieurs moteurs à la fois (`!all`)
 - [x] Recherche fédérée : moteurs choisis dans les Réglages
-- [ ] Moteur Gecko compilé par OxideFox avec ses propres correctifs (au lieu de l'édition non marquée de Mozilla)
+- [ ] Moteur Gecko compilé par OxideFox avec ses propres correctifs (au lieu de l'édition non marquée de Mozilla) — *en partie : compilation depuis les sources de Mozilla (marque OxideFox intégrée, sans updater ni crash reporter), workflow Engine build Linux x64, docs/ENGINE.md ; pas encore dans les releases*
 - [x] Bac à sable Windows des processus de contenu vérifié au niveau maximal
 
 ## Accessibilité des nouveautés
@@ -1122,7 +1122,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 ## (Revue 0.6) Démarrage et installation Windows
 
 - [x] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
-- [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen
+- [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen — *en partie : sign-windows.yml prêt et coupé, docs/SIGNING.md*
 - [ ] Proposer un .msi ou un .exe d'installation en plus du .zip
 - [x] Détecter un antivirus qui bloque Gecko et le dire
 - [x] Afficher une notification si le démarrage prend plus de 20 secondes

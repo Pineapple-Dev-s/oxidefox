@@ -48,6 +48,8 @@ Round 14 (settled): lite, twenty sites, used profile 1,722 / 1,373 MB (1.25 x).
 
 Round 15: Linux browsing again (the Windows change below does nothing here).
 
+Round 16 (December 2026, used profile, six sites, settled): the Remote Settings worker (79 MB in the main process in the memory report) allowed to exit after 2 s idle instead of 30 s: 936 MB vs 937 shipped (Brave 773 / 703), within the noise, not shipped. The lab now takes 7 min (four rows, pairs in parallel).
+
 ## Windows 11 (private working set of the whole process tree)
 
 Round 13 (settled, private working set): saver used 398 / 208 (1.91 x; round 12 gave 290 / 215); background heap-minimize 411 / 221 (nothing); lite used 294 / 227 (1.30 x), lite new 361 / 240 (1.50 x); saver new 460 / 267. Commit: the main process 300-410 MB against Brave's browser process 100 MB.

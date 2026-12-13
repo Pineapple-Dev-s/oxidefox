@@ -6,8 +6,8 @@ Usage: python3 scripts/engine-build.py --version 162.0.1 [--work DIR] [--out DIR
 Steps: download firefox-<version>.source.tar.xz from archive.mozilla.org and
 check its SHA-256 against Mozilla's SHA256SUMS; add OxideFox's branding
 (browser/branding/oxidefox, made from Mozilla's "unofficial" one with
-OxideFox's name and icons); copy engine/build/mozconfig; `./mach bootstrap`,
-`./mach build`, `./mach package`. The result is a normal Gecko archive
+OxideFox's name and icons); copy engine/build/mozconfig; `./mach build` (which
+fetches Mozilla's pinned toolchains), `./mach package`. The result is a normal Gecko archive
 (firefox/application.ini…) that scripts/package-browser.py takes with
 --gecko-archive. ENGINE-BUILD.txt records the source, its hash and the
 mozconfig.
@@ -19,6 +19,8 @@ releases until it has proven as fast and as light (see docs/ENGINE.md).
 
 import argparse
 import hashlib
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,8 +145,27 @@ def brand(src: Path) -> int:
 
 
 def mach(src: Path, *args: str) -> None:
+    """Run mach, streaming its output; on failure, surface the last lines
+    and every error line as CI annotations (job logs are not always
+    readable)."""
     log("./mach " + " ".join(args))
-    subprocess.run([sys.executable, "mach", *args], cwd=src, check=True)
+    env = dict(os.environ, MOZBUILD_STATE_PATH=str(src.parent / "mozbuild"), MACH_NO_TERMINAL_FOOTER="1", MOZ_NOSPAM="1")
+    tail: list[str] = []
+    errors: list[str] = []
+    proc = subprocess.Popen([sys.executable, "mach", "--no-interactive", *args], cwd=src, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        sys.stdout.write(line)
+        tail = (tail + [line.rstrip()])[-40:]
+        if re.search(r"\berror\b|Error:|ERROR", line) and len(errors) < 30:
+            errors.append(line.rstrip()[:300])
+    if proc.wait() != 0:
+        if os.environ.get("GITHUB_ACTIONS"):
+            def esc(text: str) -> str:
+                return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=mach {args[0]} errors::{esc(chr(10).join(errors) or '(none matched)')}")
+            print(f"::error title=mach {args[0]} last lines::{esc(chr(10).join(tail))}")
+        raise SystemExit(f"./mach {' '.join(args)} failed ({proc.returncode})")
 
 
 def main() -> int:
@@ -161,7 +182,6 @@ def main() -> int:
     shutil.copyfile(ROOT / "engine/build/mozconfig", src / "mozconfig")
     if args.prepare_only:
         return 0
-    mach(src, "--no-interactive", "bootstrap", "--application-choice=browser")
     mach(src, "build")
     mach(src, "package")
     dist = src / "obj-oxidefox/dist"

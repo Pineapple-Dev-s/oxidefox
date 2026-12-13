@@ -30,7 +30,7 @@ checked against Mozilla's `SHA256SUMS`):
 
 The **Engine build** workflow (`.github/workflows/engine-build.yml`) runs it
 on Linux x64 when the recipe changes, every Sunday and by hand: download,
-verify, brand, `mach bootstrap`, `mach build`, `mach package`, then a smoke
+verify, brand, `mach build` (which fetches Mozilla's pinned toolchains), `mach package`, then a smoke
 test (the engine starts headless and draws a page, and the branding is in
 `omni.ja`). The archive is kept 30 days as the `oxidefox-gecko-linux-x64`
 artifact; `scripts/package-browser.py --gecko-archive <it>` turns it into

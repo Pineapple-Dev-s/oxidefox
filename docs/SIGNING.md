@@ -24,8 +24,8 @@ virus was found.
 2. **Unblock the zip before extracting** (right-click › Properties ›
    *Unblock* › OK, or `Unblock-File .\OxideFox-*.zip`). Windows then does not
    mark every extracted file as coming from the Internet.
-3. If the blue window still appears: **More info › Run anyway**
-   (*Informations complémentaires › Exécuter quand même*). Windows remembers
+3. If the blue window still appears: **More info › Run anyway** (in French: see
+   [GUIDE.fr.md](GUIDE.fr.md)). Windows remembers
    the choice for that file.
 4. Installed with **winget, Scoop or Chocolatey** (once published), the
    package manager checks the SHA-256 for you.

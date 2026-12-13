@@ -20,7 +20,8 @@ l'essentiel en cinq chapitres (4 min 30).
 3. Double-cliquez sur **`OxideFox.exe`**. Au premier lancement, Windows
    SmartScreen peut afficher « Windows a protégé votre ordinateur » (les
    exécutables ne sont pas encore signés) : *Informations
-   complémentaires* > *Exécuter quand même*.
+   complémentaires* > *Exécuter quand même*. Vérifier le téléchargement
+   avant : voir [SIGNING.md](SIGNING.md).
 
 **Version portable** (clé USB) : créez un fichier vide `portable.txt` à côté
 d'`OxideFox.exe` ; profil, réglages, sauvegardes et journaux iront dans un

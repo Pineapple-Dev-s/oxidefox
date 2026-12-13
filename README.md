@@ -30,7 +30,8 @@ developer toolkit and a local API that AI coding agents can use — but only
 after asking you. Everything stays on your computer.
 
 > **Preview software.** The builds are not code-signed yet (Windows shows
-> *SmartScreen*: **More info › Run anyway**), and some features are only
+> *SmartScreen*: **More info › Run anyway**, see
+> [SIGNING.md](docs/SIGNING.md)), and some features are only
 > tested in CI. What does not work yet is listed, honestly, in
 > [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and the
 > [self-critique](docs/AUTOCRITIQUE.md).

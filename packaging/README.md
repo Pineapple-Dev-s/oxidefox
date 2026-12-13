@@ -28,4 +28,7 @@ After each release, bump the version, URL and SHA-256 in every file to the
 published archive (its SHA-256 is in the release's `SHA256SUMS.txt`); the
 test `browser-ui/tests/packaging.test.mjs` checks that the files agree with
 each other and never point at a version newer than `Cargo.toml`.
-Nothing here is signed yet: Windows SmartScreen may warn on first start.
+Nothing here is signed yet: Windows SmartScreen may warn on first start
+(docs/SIGNING.md explains it, and the signing workflow waiting for a
+certificate). How to submit each manifest, by the maintainer only:
+[SUBMIT.md](SUBMIT.md).

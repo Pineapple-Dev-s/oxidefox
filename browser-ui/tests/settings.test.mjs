@@ -10,7 +10,7 @@ const SNAPSHOT = {
   restartNeeded: false,
   config: { theme: "dark", accent: "#ff4f00", vertical_tabs: true, doh: "https://doh.example/dns-query", daemon_port: 9477, prefs: {}, future_key: "x" },
   keys: [
-    { key: "theme", help: "chrome colour scheme", values: "dark | light | system", options: [{ value: "dark", label: "Obsidian (dark)" }, { value: "light", label: "Paper (light)" }] },
+    { key: "theme", help: "chrome colour scheme", values: "dark | light | system", options: [{ value: "dark", label: "Nocturne (dark)" }, { value: "light", label: "Paper (light)" }] },
     { key: "accent", help: "accent colour", values: "#rrggbb" },
     { key: "vertical_tabs", help: "tabs in a sidebar", values: "true | false" },
     { key: "doh", help: "DNS over HTTPS", values: "off | …", options: [{ value: "off", label: "Off" }, { value: "quad9", label: "quad9" }] },
@@ -25,7 +25,7 @@ test("form: groups, controls, translated options, custom values kept, unknown ke
   assert.deepEqual(form.map((g) => g.id), ["look", "privacy", "advanced"]);
   const fields = Object.fromEntries(form.flatMap((g) => g.fields).map((f) => [f.key, f]));
   assert.equal(fields.theme.kind, "select");
-  assert.equal(fields.theme.options[0].label, "Obsidian (sombre)");
+  assert.equal(fields.theme.options[0].label, "Nocturne (sombre)");
   assert.equal(fields.accent.kind, "color");
   assert.equal(fields.vertical_tabs.kind, "toggle");
   assert.equal(fields.daemon_port.kind, "number");

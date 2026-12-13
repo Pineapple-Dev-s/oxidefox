@@ -4,7 +4,7 @@
   max-inline-size: 70ch;
   margin: 0 auto;
   padding: var(--ox-space-5, 32px) var(--ox-space-4) var(--ox-space-6, 48px);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--ox-font-sans);
   font-size: 1.0625rem;
   line-height: 1.65;
 }

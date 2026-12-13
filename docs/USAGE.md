@@ -99,7 +99,7 @@ Every setting lives in one file, `config.json`, in the data folder. You can chan
 | `bookmarks_file` | keep bookmarks in step between PCs through an `.html` file (e.g. in OneDrive): written when OxideFox closes, imported at launch when another PC changed it (the last PC closed wins) | `""` |
 | `daemon_token` | daemon clients other than the HUD must present the token written at each launch to `daemon-token.txt` next to the settings (`oxidefox call` reads it, or takes `--token`) | `false` |
 | `agent_permissions` | what AI agents may do per site, `{"pattern": mode}` with `example.org`, `*.example.org` (the domain and its subdomains) or `*`; modes `deny` (no page, no action), `read` (read only), `confirm_all` (every action waits for you), `ask` (secrets, irreversible commands and suspected injections wait). The most specific pattern wins, then the strictest. The launcher hands these rules to m10 on every call, replacing any an agent sends | `{}` (every site: `ask`) |
-| `mica` · `frame_rate` | Windows 11 Mica backdrop behind the tabs (System theme) · repaint rate `auto`, `60`, `30` (battery; background tabs are never repainted) | `false` · `auto` |
+| `mica` · `frame_rate` | Windows 11 Mica backdrop behind the tabs, under the Spaces gradient (System theme) · repaint rate `auto`, `60`, `30` (battery; background tabs are never repainted) | `false` · `auto` |
 | `translate_to` · `ua_compat` | language on-device translation offers first (`auto`: the interface's) · hosts that refuse Gecko and get Chrome's user-agent, nowhere else | `auto` · `""` |
 | `history_days` · `https_exceptions` | erase history older than this many days (0–3650, 0 keeps all) · hosts allowed over plain HTTP despite HTTPS-Only (bundled engine; each is a lowered protection) | `0` · `""` |
 | `primary_password` · `sync` | ask for a primary password (encrypts saved passwords) · Firefox Sync, end-to-end encrypted: `off`, `mozilla`, or a self-hosted `https://` token server (a lowered protection: data leaves the PC) | `false` · `off` |
@@ -186,7 +186,7 @@ scripts/launch-gecko.sh                 # Firefox Developer Edition / Nightly / 
 scripts/launch-gecko.sh --dry-run       # print the plan without running it
 ```
 
-One command builds the CLI, writes a hardened isolated profile (prefs, policies, Obsidian chrome with the m15 rail, the HUD extension linked from `browser-ui/`), starts the Rust daemon on `127.0.0.1:9477`, launches Gecko with `--no-remote --profile` and a loopback debugger server on `9478`, installs the HUD over the Remote Debugging Protocol, and stops the daemon when the browser exits.
+One command builds the CLI, writes a hardened isolated profile (prefs, policies, the Spaces chrome with the m15 rail, the HUD extension linked from `browser-ui/`), starts the Rust daemon on `127.0.0.1:9477`, launches Gecko with `--no-remote --profile` and a loopback debugger server on `9478`, installs the HUD over the Remote Debugging Protocol, and stops the daemon when the browser exits.
 
 In the browser:
 

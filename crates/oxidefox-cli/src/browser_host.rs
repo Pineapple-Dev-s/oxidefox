@@ -1194,7 +1194,7 @@ fn options(key: &str) -> Option<Json> {
             .map(|e| (e.id.into(), e.name.into()))
             .collect(),
         "theme" => vec![
-            ("dark".into(), "Obsidian (dark)".into()),
+            ("dark".into(), "Nocturne (dark)".into()),
             ("light".into(), "Paper (light)".into()),
             ("system".into(), "System".into()),
         ],

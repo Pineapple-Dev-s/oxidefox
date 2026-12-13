@@ -1,31 +1,27 @@
 /* Try OxideFox search: a plain page on the browser's design tokens. */
 
 :root {
-  color-scheme: light dark;
-  --try-bg: #f3f3f3;
-  --try-card: #ffffff;
-  --try-text: #1b1b1b;
-  --try-muted: #5d5d5d;
-  --try-line: #d6d6d6;
-  --try-accent: #c43e00;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --try-bg: #202020;
-    --try-card: #2b2b2b;
-    --try-text: #ffffff;
-    --try-muted: #c5c5c5;
-    --try-line: #3a3a3a;
-    --try-accent: #ff8a4c;
-  }
+  /* The Spaces palette from tokens.css (Nocturne, or Paper with the
+     system's light theme). */
+  --try-bg: var(--ox-obsidian);
+  --try-card: var(--ox-carbon);
+  --try-text: var(--ox-titanium);
+  --try-muted: var(--ox-muted);
+  --try-line: var(--ox-hairline);
+  --try-accent: var(--ox-accent, var(--ox-rust));
+  /* Accent as text: pulled toward the text colour so it stays readable on
+     both palettes (lighter on Nocturne, darker on Paper). */
+  --try-accent-text: color-mix(in oklch, var(--try-accent) 65%, var(--ox-titanium));
 }
 
 body {
   margin: 0;
   background: var(--try-bg);
   color: var(--try-text);
-  font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 15px/1.5 var(--ox-font-sans);
+  background-image: var(--ox-space-bg, none);
+  background-attachment: fixed;
+  min-height: 100vh;
 }
 
 .try {
@@ -71,8 +67,9 @@ body {
 .card {
   background: var(--try-card);
   border: 1px solid var(--try-line);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: var(--ox-radius-lg, 16px);
+  padding: 18px;
+  box-shadow: var(--ox-shadow);
   display: grid;
   gap: 8px;
 }
@@ -82,9 +79,8 @@ input {
   color: inherit;
   background: var(--try-bg);
   border: 1px solid var(--try-line);
-  border-bottom: 2px solid var(--try-accent);
-  border-radius: 4px;
-  padding: 8px 10px;
+  border-radius: var(--ox-radius, 12px);
+  padding: 10px 14px;
 }
 
 button {
@@ -92,14 +88,15 @@ button {
   color: inherit;
   background: var(--try-card);
   border: 1px solid var(--try-line);
-  border-radius: 4px;
-  padding: 4px 10px;
+  border-radius: var(--ox-radius-pill, 999px);
+  padding: 5px 12px;
   cursor: pointer;
 }
 
 button[aria-pressed="true"] {
   border-color: var(--try-accent);
-  color: var(--try-accent);
+  background: var(--ox-accent-soft);
+  color: var(--try-accent-text);
 }
 
 :focus-visible {
@@ -108,7 +105,7 @@ button[aria-pressed="true"] {
 }
 
 a {
-  color: var(--try-accent);
+  color: var(--try-accent-text);
 }
 
 #becomes {
@@ -144,7 +141,7 @@ a {
 }
 
 .warn {
-  color: var(--try-accent);
+  color: var(--try-accent-text);
   font-weight: 600;
 }
 

@@ -1,20 +1,25 @@
-/* m15 — Vertical Zen Chrome.
-   120fps collapsible vertical tab rail, borderless Zen mode, and a Rust
-   telemetry status bar. Owned exclusively by the m15 slot. */
+/* m15 — Vertical Zen Chrome, in the Spaces look (userChrome.css).
+   A collapsible vertical tab rail drawn as soft cards on the frame's
+   space gradient, a borderless Zen mode, and a Rust telemetry status bar.
+   Owned exclusively by the m15 slot. */
 
 :root {
   /* Driven by the m15 slot (`chrome.variables` in its result). */
   --ox-zen-rail-width: 40px;
   --ox-zen-rail-expanded: 240px;
   --ox-zen-content-inset: 40px;
-  --ox-zen-rail-bg: var(--ox-obsidian, #202020);
-  --ox-zen-rail-hairline: var(--ox-hairline, #3a3a3a);
-  --ox-zen-accent: #ff4f00;
-  --ox-zen-amber: var(--ox-amber, #fce100);
-  --ox-zen-green: var(--ox-green, #6ccb5f);
+  --ox-zen-rail-bg: transparent;
+  --ox-zen-rail-hairline: var(--ox-hairline, #2f2d38);
+  --ox-zen-accent: var(--ox-accent, var(--ox-rust, #ff4f00));
+  --ox-zen-amber: var(--ox-amber, #f5c451);
+  --ox-zen-green: var(--ox-green, #5ad19a);
+  --ox-zen-card: var(--ox-raised, #26252e);
+  --ox-zen-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* ---- Collapsible vertical tab rail ---- */
+/* The rail sits on the frame's gradient (no panel of its own): tabs are
+   rounded rows, the selected one a raised card with an accent edge. */
 #tabbrowser-tabs[zen-vertical="true"] {
   flex-direction: column !important;
   width: var(--ox-zen-rail-width) !important;
@@ -22,6 +27,8 @@
   background: var(--ox-zen-rail-bg) !important;
   border: none !important;
   overflow: hidden !important;
+  padding: 4px !important;
+  gap: 2px;
 }
 
 /* Layering, bottom to top: content (0), rail (10), toolbar (20),
@@ -29,20 +36,26 @@
 #tabbrowser-tabs[zen-vertical="true"] {
   position: relative;
   z-index: 10;
-  transition: width 120ms linear, min-width 120ms linear;
+  transition: width 160ms var(--ox-zen-ease), min-width 160ms var(--ox-zen-ease);
 }
 
-/* Hovering a collapsed rail expands it over the content without reflow. */
+/* Hovering a collapsed rail expands it over the content without reflow,
+   as a floating glass panel. */
 #tabbrowser-tabs[zen-vertical="true"][zen-overlay="true"] {
   position: absolute !important;
-  inset-block: 0;
-  inset-inline-start: 0;
+  inset-block: 8px;
+  inset-inline-start: 4px;
   z-index: 30;
-  box-shadow: 1px 0 0 var(--ox-zen-rail-hairline);
+  width: var(--ox-zen-rail-expanded) !important;
+  background: color-mix(in srgb, var(--ox-carbon, #1e1d24) 92%, transparent) !important;
+  border: 1px solid var(--ox-zen-rail-hairline) !important;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 12px 32px -8px rgb(0 0 0 / 0.45);
 }
 
-/* Collapsed rail: icons only. */
-#tabbrowser-tabs[zen-vertical="true"][zen-collapsed="true"]:not([zen-overlay="true"]) .tab-label-container {
+/* Collapsed rail: favicons only. */
+#tabbrowser-tabs[zen-vertical="true"][zen-collapsed="true"]:not([zen-overlay="true"]) .tab-label-container,
+#tabbrowser-tabs[zen-vertical="true"][zen-collapsed="true"]:not([zen-overlay="true"]) .tab-close-button {
   display: none !important;
 }
 
@@ -54,17 +67,45 @@
 }
 
 #tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
   border: none !important;
-  border-bottom: 1px solid var(--ox-zen-rail-hairline) !important;
-  padding: 12px 4px !important;
-  max-height: 48px !important;
+  border-radius: 10px !important;
+  padding: 0 !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  margin: 0 !important;
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tab-background {
+  border-radius: 10px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color 120ms var(--ox-zen-ease);
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab:hover .tab-background {
+  background: var(--ox-hover, rgb(255 255 255 / 0.06)) !important;
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab[selected="true"] .tab-background {
+  background: var(--ox-zen-card) !important;
+  box-shadow: inset 3px 0 0 var(--ox-zen-accent), 0 1px 2px rgb(0 0 0 / 0.2) !important;
 }
 
 #tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab[selected="true"] {
-  background: var(--ox-zen-accent) !important;
-  color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium, #f5f4f8) !important;
+}
+
+#tabbrowser-tabs[zen-vertical="true"] .tabbrowser-tab:focus-visible .tab-background {
+  outline: 2px solid var(--ox-zen-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tabbrowser-tabs[zen-vertical="true"],
+  #tabbrowser-tabs[zen-vertical="true"] .tab-background {
+    transition: none !important;
+  }
 }
 
 /* ---- Zen mode: borderless, distraction-free ---- */
@@ -82,17 +123,19 @@ body[zen-mode="true"] #content {
 /* ---- Rust telemetry status bar ---- */
 #ox-telemetry-status {
   position: fixed;
-  right: 0;
-  bottom: 0;
+  right: 10px;
+  bottom: 10px;
   display: flex;
   gap: 12px;
-  padding: 4px 10px;
-  background: var(--ox-zen-rail-bg);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ox-carbon, #1e1d24) 92%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 24px -6px rgb(0 0 0 / 0.4);
   color: var(--ox-zen-green);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  border-top: 1px solid var(--ox-zen-rail-hairline);
+  border: 1px solid var(--ox-zen-rail-hairline);
   z-index: 2147483647;
 }
 

@@ -498,7 +498,7 @@ export const LABELS = Object.freeze({
     restartNow: "Redémarrer maintenant",
     safeMode: "Mode sans échec (deux plantages au démarrage, ou Maj maintenue au lancement) : les préférences avancées sont mises de côté pour cette session. Corrigez-les ci-dessous puis redémarrez.",
     options: {
-      theme: { dark: "Obsidian (sombre)", light: "Paper (clair)", system: "Comme le système" },
+      theme: { dark: "Nocturne (sombre)", light: "Paper (clair)", system: "Comme le système" },
       privacy: { balanced: "Équilibré", strict: "Strict", paranoid: "Paranoïaque" },
       blocker: { standard: "Celles d'uBlock Origin", max: "Maximum", lite: "uBlock Origin Lite (plus léger)" },
       frame_rate: { auto: "Celle de l'écran", 60: "60 par seconde", 30: "30 par seconde (batterie)" },
@@ -833,7 +833,7 @@ export const LABELS = Object.freeze({
     restartNow: "Restart now",
     safeMode: "Safe mode (two start-up crashes, or Shift held at launch): the advanced prefs are left out for this session. Fix them below, then restart.",
     options: {
-      theme: { dark: "Obsidian (dark)", light: "Paper (light)", system: "Same as the system" },
+      theme: { dark: "Nocturne (dark)", light: "Paper (light)", system: "Same as the system" },
       privacy: { balanced: "Balanced", strict: "Strict", paranoid: "Paranoid" },
       blocker: { standard: "uBlock Origin's own", max: "Maximum", lite: "uBlock Origin Lite (lighter)" },
       frame_rate: { auto: "The screen's", 60: "60 per second", 30: "30 per second (battery)" },

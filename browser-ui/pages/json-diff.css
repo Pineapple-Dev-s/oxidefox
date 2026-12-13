@@ -60,47 +60,21 @@
 }
 
 .json-diff .kind {
-  font-family: var(--ox-font, "Segoe UI", system-ui, sans-serif);
+  font-family: var(--ox-font-sans);
   font-size: 0.75rem;
   font-weight: 600;
   margin-inline-end: 6px;
 }
 
-/* Dark by default (tokens.css); the light palette when the theme is light. */
+/* tokens.css switches green, red and amber between Nocturne and Paper. */
 .json-diff .added {
-  color: #6ccb5f;
+  color: var(--ox-green);
 }
 
 .json-diff .removed {
-  color: #ff99a4;
+  color: var(--ox-red);
 }
 
 .json-diff .changed {
-  color: #fce100;
-}
-
-:root[data-theme="light"] .json-diff .added {
-  color: #0f7b0f;
-}
-
-:root[data-theme="light"] .json-diff .removed {
-  color: #c42b1c;
-}
-
-:root[data-theme="light"] .json-diff .changed {
-  color: #9d5d00;
-}
-
-@media (prefers-color-scheme: light) {
-  :root[data-theme="system"] .json-diff .added {
-    color: #0f7b0f;
-  }
-
-  :root[data-theme="system"] .json-diff .removed {
-    color: #c42b1c;
-  }
-
-  :root[data-theme="system"] .json-diff .changed {
-    color: #9d5d00;
-  }
+  color: var(--ox-amber);
 }

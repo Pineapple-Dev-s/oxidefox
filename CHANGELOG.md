@@ -5,6 +5,21 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Gecko built from Mozilla's source** (`scripts/engine-build.py`,
+  `engine/build/mozconfig`, *Engine build* workflow, docs/ENGINE.md): the
+  release source, its SHA-256 checked, OxideFox's branding compiled in and
+  Mozilla's updater, crash reporter, maintenance service and
+  default-browser agent left out. Linux x64 first, with a smoke test. The
+  releases keep Mozilla's PGO-optimised build until this one is proven as
+  fast and as light.
+- **Signing ready, switched off** (docs/SIGNING.md,
+  `sign-windows.yml`): SignPath Foundation (free for open source) or your
+  own certificate; how to check a download and get past SmartScreen.
+  `packaging/SUBMIT.md`: how the maintainer submits to Scoop, winget, AUR,
+  Flathub and Chocolatey.
+- The Spaces look reaches the vertical tab rail (m15), the JSON diff, the
+  reader, the workbench site and "Try the search"; the dark theme is
+  called **Nocturne**.
 - **A new look, "Spaces" (issue #3)**, in the spirit of Arc and Zen after a
   round of design research (Arc, Zen, Linear's LCH themes, Refactoring UI,
   Butterick, Rams). The window is a soft gradient generated from your

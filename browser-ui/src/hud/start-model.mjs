@@ -466,7 +466,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "Image illisible ou trop grande (20 Mo maximum).",
     done: "Terminé",
     resetLook: "Par défaut",
-    backgrounds: { accent: "Mica", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", oxide: "Oxyde", bloom: "Éclosion", dune: "Dunes", image: "Photo" },
+    backgrounds: { accent: "Espace", none: "Uni", aurora: "Aurore", sunset: "Crépuscule", ocean: "Océan", forest: "Forêt", ember: "Braise", oxide: "Oxyde", bloom: "Éclosion", dune: "Dunes", image: "Photo" },
     pin: "Épingler",
     unpin: "Retirer",
     askUrl: "Adresse du site à épingler :",
@@ -563,7 +563,7 @@ export const STRINGS = Object.freeze({
     imageTooBig: "The image is unreadable or too large (20 MB max).",
     done: "Done",
     resetLook: "Defaults",
-    backgrounds: { accent: "Mica", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", oxide: "Oxide", bloom: "Bloom", dune: "Dunes", image: "Photo" },
+    backgrounds: { accent: "Space", none: "Plain", aurora: "Aurora", sunset: "Sunset", ocean: "Ocean", forest: "Forest", ember: "Ember", oxide: "Oxide", bloom: "Bloom", dune: "Dunes", image: "Photo" },
     pin: "Pin",
     unpin: "Remove",
     askUrl: "Address of the site to pin:",
@@ -1227,8 +1227,9 @@ export function movePin(pins, url, to) {
 }
 
 /**
- * Start-page backgrounds. `accent` (shown as "Mica") is the default: the
- * plain Windows 11 base colour of the theme, no glow;
+ * Start-page backgrounds. `accent` (shown as "Space") is the default: the
+ * soft gradient generated from the user's accent (`--ox-space-bg` in
+ * tokens.css);
  * `image` is the user's own photo (a data URL kept in storage.local).
  */
 export const BACKGROUNDS = Object.freeze({

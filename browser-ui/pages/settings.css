@@ -33,7 +33,7 @@ main.settings > * {
   margin-bottom: var(--ox-space-4);
 }
 
-.head {
+main.settings > .head {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -57,7 +57,7 @@ main.settings > * {
 
 /* ---- Section list (left) ---- */
 
-.jump {
+main.settings > .jump {
   grid-column: 1;
   grid-row: 2 / span 9;
   position: sticky;
@@ -827,12 +827,13 @@ button.link:focus-visible {
   }
 
   main.settings > *,
-  .jump {
+  main.settings > .head,
+  main.settings > .jump {
     grid-column: 1;
     grid-row: auto;
   }
 
-  .jump {
+  main.settings > .jump {
     top: 0;
     flex-direction: row;
     overflow-x: auto;

@@ -299,7 +299,7 @@ h2 {
 
 /* The start page's section titles are labels, not headlines: small,
    faint, spaced. */
-main > section > h2[id$="-title"] {
+:is(#sites-section, #recent-section, #downloads-section, #notes-section, #tools-section) > h2 {
   font-size: var(--ox-text-xs);
   line-height: 16px;
   font-weight: 600;
@@ -915,6 +915,7 @@ html:root.on-photo {
   --ox-titanium: #fafafa;
   --ox-muted: #dedce6;
   --ox-faint: #c4c1cf;
+  --ox-dialog: #1a1920;
   color-scheme: dark;
 }
 
@@ -957,7 +958,8 @@ html:root.on-photo {
   max-height: calc(100vh - 48px);
   border: 1px solid var(--ox-hairline);
   border-radius: var(--ox-radius-xl);
-  background: var(--ox-carbon);
+  background: var(--ox-dialog, var(--ox-carbon));
+  backdrop-filter: blur(28px) saturate(1.3);
   color: var(--ox-titanium);
   padding: var(--ox-space-6);
   box-shadow: var(--ox-flyout-shadow);
@@ -1193,7 +1195,7 @@ html:root.on-photo {
   margin: var(--ox-space-6) calc(-1 * var(--ox-space-6)) calc(-1 * var(--ox-space-6));
   padding: var(--ox-space-4) var(--ox-space-6);
   border-top: 1px solid var(--ox-hairline);
-  background: var(--ox-carbon);
+  background: var(--ox-dialog, var(--ox-carbon));
 }
 
 .look .primary {

@@ -22,8 +22,13 @@ ac_add_options --disable-tests
 # is off by policy and the default-browser agent only reports to Mozilla.
 ac_add_options --disable-crashreporter
 ac_add_options --disable-updater
-ac_add_options --disable-maintenance-service
-ac_add_options --disable-default-browser-agent
+# Windows-only parts (configure refuses the options elsewhere).
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN* | Windows_NT)
+    ac_add_options --disable-maintenance-service
+    ac_add_options --disable-default-browser-agent
+    ;;
+esac
 
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-oxidefox
 # No telemetry upload code path is switched on (only official Mozilla

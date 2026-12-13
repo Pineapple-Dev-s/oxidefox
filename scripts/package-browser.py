@@ -45,6 +45,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -419,6 +420,13 @@ def main() -> int:
     parser.add_argument("--no-langpacks", action="store_true", help="ship English only")
     parser.add_argument("--ublock-xpi", type=Path, help="bundle this uBlock Origin .xpi instead of downloading it")
     parser.add_argument("--no-ublock", action="store_true", help="do not bundle uBlock Origin (it installs at first launch)")
+    parser.add_argument("--no-archive", action="store_true", help="leave the folder only, no .zip / .tar.gz (CI's tests)")
+    parser.add_argument(
+        "--engine-cache",
+        type=Path,
+        help="keep the prepared engine (extracted, renamed, trimmed, language packs and uBlock Origin) in this folder "
+        "and reuse it while Mozilla's build, this script and the week are the same (CI)",
+    )
     args = parser.parse_args()
 
     windows = args.target.startswith("windows")
@@ -429,40 +437,74 @@ def main() -> int:
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
 
-    # Engine.
-    engine_source = "local archive"
-    with tempfile.TemporaryDirectory() as tmp:
-        archive = args.gecko_archive
-        if archive is None:
-            url, engine_source = resolve_engine(args.target)
-            archive = Path(tmp) / url.rsplit("/", 1)[-1]
-            download(url, archive)
-        extract_engine(archive, stage / "gecko")
+    # Engine: from the cache when the same build was prepared this week by
+    # this same script (CI), else downloaded and prepared.
     gecko = stage / "gecko"
-    version = engine_version(gecko)
-    log(f"engine: Gecko {version} from {engine_source}")
-    floor = engine_floor()
-    if floor and version_tuple(version) < version_tuple(floor):
-        message = f"engine Gecko {version} is older than the floor in packaging/engine-floor.txt ({floor})"
-        if args.gecko_archive is None:
-            # A stale mirror or cache must not put an old engine in a release.
-            raise SystemExit(f"error: {message}")
-        log(f"warning: {message} (local archive, allowed)")
+    cached = None
+    cache_key = None
+    if args.engine_cache is not None and args.gecko_archive is None:
+        url, engine_source = resolve_engine(args.target)
+        recipe = "|".join(
+            [url, args.target, str(args.no_langpacks), str(args.no_ublock), time.strftime("%G-%V"), hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]
+        )
+        cache_key = hashlib.sha256(recipe.encode()).hexdigest()[:16]
+        entry = args.engine_cache / cache_key
+        if (entry / "meta.json").is_file() and (entry / "gecko").is_dir():
+            cached = json.loads((entry / "meta.json").read_text(encoding="utf-8"))
+            shutil.copytree(entry / "gecko", gecko)
+            log(f"engine: prepared engine reused from the cache ({cache_key})")
+    if cached is not None:
+        engine_source = cached["source"]
+        version = cached["version"]
+        languages = cached["languages"]
+        ublock = cached["ublock"]
+        log(f"engine: Gecko {version} from {engine_source}")
+    else:
+        if cache_key is None:
+            engine_source = "local archive"
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = args.gecko_archive
+            if archive is None:
+                if cache_key is None:
+                    url, engine_source = resolve_engine(args.target)
+                archive = Path(tmp) / url.rsplit("/", 1)[-1]
+                download(url, archive)
+            extract_engine(archive, stage / "gecko")
+        gecko = stage / "gecko"
+        version = engine_version(gecko)
+        log(f"engine: Gecko {version} from {engine_source}")
+        floor = engine_floor()
+        if floor and version_tuple(version) < version_tuple(floor):
+            message = f"engine Gecko {version} is older than the floor in packaging/engine-floor.txt ({floor})"
+            if args.gecko_archive is None:
+                # A stale mirror or cache must not put an old engine in a release.
+                raise SystemExit(f"error: {message}")
+            log(f"warning: {message} (local archive, allowed)")
 
-    omni = gecko / "browser" / "omni.ja"
-    try:
-        changed = rebrand_omni(omni) if omni.exists() else 0
-        log(f"brand: {changed} brand file(s) in browser/omni.ja renamed to {BRAND}")
-    except (zipfile.BadZipFile, UnicodeDecodeError, OSError) as err:
-        log(f"warning: brand strings left unchanged ({err})")
+        omni = gecko / "browser" / "omni.ja"
+        try:
+            changed = rebrand_omni(omni) if omni.exists() else 0
+            log(f"brand: {changed} brand file(s) in browser/omni.ja renamed to {BRAND}")
+        except (zipfile.BadZipFile, UnicodeDecodeError, OSError) as err:
+            log(f"warning: brand strings left unchanged ({err})")
 
-    log(f"trim: {trim_engine(gecko) / 1e6:.1f} MB of unused engine files removed")
-    log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
-    languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
-    log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")
-    ublock = None if args.no_ublock else install_ublock(gecko, args.ublock_xpi)
-    if ublock:
-        log(f"uBlock Origin {ublock} bundled (blocks from the first page, offline too)")
+        log(f"trim: {trim_engine(gecko) / 1e6:.1f} MB of unused engine files removed")
+        log(f"icons: {install_icons(gecko)} OxideFox window icons installed")
+        languages = [] if args.no_langpacks else install_langpacks(gecko, args.target, version, args.langpacks_dir)
+        log(f"languages: en-US (built in){''.join(', ' + l for l in languages)}")
+        ublock = None if args.no_ublock else install_ublock(gecko, args.ublock_xpi)
+        if ublock:
+            log(f"uBlock Origin {ublock} bundled (blocks from the first page, offline too)")
+
+        if cache_key is not None:
+            entry = args.engine_cache / cache_key
+            if args.engine_cache.exists():
+                shutil.rmtree(args.engine_cache)
+            shutil.copytree(gecko, entry / "gecko")
+            (entry / "meta.json").write_text(
+                json.dumps({"source": engine_source, "version": version, "languages": languages, "ublock": ublock}), encoding="utf-8"
+            )
+            log(f"engine: prepared engine kept in the cache ({cache_key})")
 
     # Policies (written again at each launch, with the chosen daemon port) and
     # the about-dialog customization line.
@@ -663,6 +705,9 @@ Mozilla Public License 2.0, like OxideFox.
     check_case_collisions(stage)
 
     # Archive.
+    if args.no_archive:
+        print(stage)
+        return 0
     if windows:
         archive_path = args.out / f"{name}.zip"
         with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

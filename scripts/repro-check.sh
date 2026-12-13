@@ -30,9 +30,10 @@ case "$(uname -s)" in
     ;;
 esac
 
-sums=()
-for copy in a b; do
-  dir="$work/$copy/oxidefox"
+# Both builds side by side (each in its own folder and target): with LTO
+# and one codegen unit, the end of a build uses one core.
+build() {
+  local dir="$work/$1/oxidefox"
   mkdir -p "$dir"
   git -C "$root" archive "$rev" | tar -x -C "$dir"
   (
@@ -41,7 +42,14 @@ for copy in a b; do
       RUSTFLAGS="${RUSTFLAGS:-} $link --remap-path-prefix=$(native "$dir")=/build --remap-path-prefix=$(native "${CARGO_HOME:-$HOME/.cargo}")=/cargo" \
       cargo build --release --offline --quiet -p oxidefox-cli
   )
-  sums+=("$(cd "$dir/target/release" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")")
+}
+build a &
+first=$!
+build b
+wait "$first"
+sums=()
+for copy in a b; do
+  sums+=("$(cd "$work/$copy/oxidefox/target/release" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")")
 done
 
 echo "${sums[0]}"

@@ -138,6 +138,28 @@ const quick = args.includes("--quick");
 // --lab: the memory lab's run: the figures it reads and nothing else (no
 // heap-minimize, no slept tabs, a 10 s idle-CPU window).
 const lab = args.includes("--lab") || quick;
+// --tour-part a|b: half of the screenshot tour, so two browsers run the
+// halves side by side (CI: every job under two minutes). a = start page,
+// customize, settings, welcome, what's new, search; b = accessibility
+// audit, API sandbox, web page, agent, macros, tool pages, prefs, window.
+const tourPart = opt("tour-part", "all");
+if (!["a", "b", "all"].includes(tourPart)) {
+  console.error("browser-e2e: --tour-part must be a, b or all");
+  process.exit(2);
+}
+const partA = tourPart !== "b";
+const partB = tourPart !== "a";
+// --parallel-load: open the workload's tabs all at once and wait until
+// every one has loaded, instead of one after the other (the CI memory
+// budget; the memory lab keeps the sequential order Brave is driven in).
+const parallelLoad = args.includes("--parallel-load");
+// --trim-wait: with the twenty-site workload, also wait for the launcher's
+// automatic trim (140 s after the start) and print the figure after it
+// (left out of CI, where every job stays under two minutes).
+const trimWait = args.includes("--trim-wait");
+// Seconds since the script started, for the phase timings in the log.
+const t0 = Date.now();
+const mark = (phase) => console.log(`browser-e2e: time ${phase} at ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 /**
  * How long to wait for the settled figure, in ms (0: no settled figure).
  * @param {number} startedAt when the browser was started (Date.now())
@@ -746,8 +768,8 @@ async function agentProbe(m, daemon) {
   out.before = (await rpc(daemon, "browser.agent.status"))?.result ?? null;
   const url = "https://example.org/?oxidefox-agent-e2e";
   let reply = null;
-  const act = rpc(daemon, "browser.agent.act", { agent: "e2e", open: url, actions: [{ type: "read", target: "n1" }], timeoutMs: 30000 }, 45000).then((r) => (reply = r));
-  const deadline = Date.now() + 32000;
+  const act = rpc(daemon, "browser.agent.act", { agent: "e2e", open: url, actions: [{ type: "read", target: "n1" }], timeoutMs: 10000 }, 20000).then((r) => (reply = r));
+  const deadline = Date.now() + 12000;
   while (reply === null && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1500));
     const got = await m.send("WebDriver:GetWindowHandles").catch(() => null);
@@ -778,7 +800,7 @@ async function tour(port, daemon = null) {
     await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     await m.send("WebDriver:SetWindowRect", { width: 1366, height: 860 }).catch(() => {});
     const shot = async (name) => {
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 700));
       let value;
       try {
         ({ value } = await m.send("WebDriver:TakeScreenshot", { full: false }));
@@ -842,7 +864,8 @@ async function tour(port, daemon = null) {
     }
     results.startPage = startUrl.startsWith("moz-extension://") && startUrl.includes("/pages/start.html") && title === "OxideFox";
     console.log(`browser-e2e: new tab → ${startUrl || "(default)"} ("${title}")`);
-    await shot("01-start-page");
+    if (partA) await shot("01-start-page");
+    mark("start page");
     // Page script helper: returns null when the page refuses inspection.
     const run = async (script) => {
       try {
@@ -861,15 +884,17 @@ async function tour(port, daemon = null) {
       console.error(`browser-e2e: hidden elements are visible on the start page: ${stray.join(", ")}`);
     }
     // The Customize panel with a background preset, then back to the defaults.
-    const opened = await run(
-      'document.getElementById("customize").click(); document.querySelector(".swatch-aurora")?.click(); return document.getElementById("look").open && document.documentElement.classList.contains("custom-bg");',
-    );
+    const opened = partA
+      ? await run(
+          'document.getElementById("customize").click(); document.querySelector(".swatch-aurora")?.click(); return document.getElementById("look").open && document.documentElement.classList.contains("custom-bg");',
+        )
+      : false;
     if (opened) {
       results.panels.push("customize");
       await shot("05-customize");
       await run('document.getElementById("look-reset").click(); document.getElementById("look").close(); return true;');
     }
-    if (startUrl.startsWith("moz-extension://")) {
+    if (partA && startUrl.startsWith("moz-extension://")) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
       await new Promise((r) => setTimeout(r, 2000));
       let rows = 0;
@@ -953,7 +978,12 @@ async function tour(port, daemon = null) {
         await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
       }
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/search.html?q=rust%20async%20runtime") }).catch(() => {});
-      await new Promise((r) => setTimeout(r, 8000));
+      // Until every source asked has answered (8 s at most).
+      for (let waited = 0; waited < 8000; waited += 500) {
+        await new Promise((r) => setTimeout(r, 500));
+        const pending = await run('const s = [...document.querySelectorAll(".state")].filter((e) => e.dataset.state && e.dataset.state !== "idle"); return s.length > 0 && s.every((e) => !/^(loading|pending|asking)$/.test(e.dataset.state)) && document.querySelectorAll("#results .result").length > 0 ? 0 : 1;');
+        if (pending === 0 && waited >= 1500) break;
+      }
       if (headersWatched) {
         try {
           await m.send("Marionette:SetContext", { value: "chrome" });
@@ -985,13 +1015,14 @@ async function tour(port, daemon = null) {
       await new Promise((r) => setTimeout(r, 2500));
       const landed = await run("return location.href;");
       console.log(`browser-e2e: "!all" in the address bar lands on ${String(landed).replace(/^moz-extension:\/\/[^/]+/, "moz-extension://…")}`);
-      await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") }).catch(() => {});
-      await new Promise((r) => setTimeout(r, 1500));
+      mark("part a");
+    }
+    if (partB && startUrl.startsWith("moz-extension://")) {
       // Accessibility audit of every OxideFox page in the real engine.
       results.a11y = {};
       for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "pages/search.html?q=a11y", "pages/api.html", "sidebar/sidebar.html"]) {
         await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, page) }).catch(() => {});
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => setTimeout(r, 700));
         const problems = await run(A11Y_AUDIT);
         if (Array.isArray(problems)) results.a11y[page.split("?")[0]] = problems;
       }
@@ -1020,6 +1051,8 @@ async function tour(port, daemon = null) {
         console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
       }
     }
+    if (!partB) return results;
+    mark("audit and sandbox");
     await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
     await shot("03-web-page");
     // Global Privacy Control, as a web page sees it.
@@ -2154,7 +2187,9 @@ try {
     if (memory) console.log(`browser-e2e: memory at idle ${JSON.stringify(memory)} (daemon ${last?.memory_mb ?? "?"} MB)`);
     // Idle CPU: the share of one core the whole tree uses over 10 s with
     // only the start page open (timers, the HUD, the daemon).
-    const cpuBefore = lab ? null : treeCpuSeconds(child.pid);
+    // Not in the tour or the engine checks: the double-click run and the
+    // system-Firefox run measure it (each CI job stays under two minutes).
+    const cpuBefore = lab || shotsDir || engineChecks ? null : treeCpuSeconds(child.pid);
     if (cpuBefore !== null) {
       await new Promise((r) => setTimeout(r, 10000));
       const percent = ((treeCpuSeconds(child.pid) - cpuBefore) / 10) * 100;
@@ -2254,13 +2289,33 @@ try {
               check();
             });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
           console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
-          for (const url of workload) {
-            const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
-            await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
-            await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
-            for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${err.message.trim()}`));
+          if (parallelLoad && workloadName !== "browse") {
+            // Every tab at once, the last one in front (as the sequential
+            // order leaves it), then until none is still loading (60 s at most).
+            // (Marionette's script time-out is 30 s: polled from here.)
+            const opened = await chromeScript(`
+              window.oxideFoxBench = ${JSON.stringify(workload)}.map((url) => gBrowser.addTrustedTab(url, { inBackground: true }));
+              gBrowser.selectedTab = window.oxideFoxBench.at(-1);
+              return window.oxideFoxBench.length;`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+            const loadStart = Date.now();
+            let busy = null;
+            while (Date.now() - loadStart < 60000) {
+              await new Promise((r) => setTimeout(r, 500));
+              busy = await chromeScript('return window.oxideFoxBench.filter((t) => t.hasAttribute("busy")).length;').catch(() => null);
+              if (busy === 0) break;
+            }
+            const loadedIn = { opened, seconds: Math.round((Date.now() - loadStart) / 1000), busy };
+            console.log(`browser-e2e: ${workload.length} tabs opened together, loaded ${JSON.stringify(loadedIn)}`);
+            await new Promise((r) => setTimeout(r, quick ? 3000 : 10000));
+          } else {
+            for (const url of workload) {
+              const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+              await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+              await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${err.message.trim()}`));
+              for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${err.message.trim()}`));
+            }
+            await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
           }
-          await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
           const usage = treeMemory(child.pid);
           const label = `${memoryLevel ?? "saver"}${benchAdblock ? `+ublock${benchBlocker === "standard" ? "(standard lists)" : ""}` : ""}${runLabel ? ` [${runLabel}]` : ""}`;
           console.log(`browser-e2e: memory-bench ${label} start-up: HUD connected after ${startupSeconds} s, idle ${JSON.stringify(idleMemory)}`);
@@ -2278,10 +2333,10 @@ try {
             if (passes) console.log(`browser-e2e: memory-bench ${label} memory passes once settled: ${passes}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
           }
-          // The reference workload also waits for the launcher's automatic
-          // trim (AutoConfig, 30 s after the start, then never twice within
+          // With --trim-wait, the reference workload also waits for the
+          // launcher's automatic trim (AutoConfig, 30 s after the start, then never twice within
           // 10 minutes) by 140 s, every tab still loaded.
-          if (workload === MIXED_20 && !lab) {
+          if (workload === MIXED_20 && !lab && trimWait) {
             const due = launchedAt + 140000 - Date.now();
             if (due > 0) await new Promise((r) => setTimeout(r, due));
             const trims = await chromeScript('return Services.prefs.getDefaultBranch("").getIntPref("oxidefox.memory.trims", -1);').catch(() => -1);
@@ -2320,30 +2375,35 @@ try {
         const t = await tour(marionettePort, daemonPort);
         console.log(`browser-e2e: screenshots ${t.shots.join(", ")} in ${shotsDir}`);
         if (!t.startPage) console.error("browser-e2e: the new tab is not the OxideFox start page");
-        if (!t.settings) console.error("browser-e2e: the settings page did not render its settings");
+        if (partA && !t.settings) console.error("browser-e2e: the settings page did not render its settings");
         console.log(`browser-e2e: panels ${t.panels.join(", ") || "(none)"}`);
         if (t.rafCapture?.withinBudget === false) console.error("browser-e2e: m01 captures exceed the 120 Hz frame budget (p95 ≥ 8.3 ms)");
         const after = treeMemory(child.pid);
         if (after) console.log(`browser-e2e: memory after the tour ${JSON.stringify(after)}`);
-        // Through the launcher, the settings page must offer the backups.
-        if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
-        if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
-        if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
-        if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
-        if (t.apiSandboxTried && !t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
-        // Only a wrong answer fails: no record means the check could not run.
+        // Part a: through the launcher, the settings page must offer the
+        // backups; the welcome page, search and instant answers work.
         const leaks = t.searchHeaders ? [...t.searchHeaders.withCookie, ...t.searchHeaders.withReferer] : [];
-        if (leaks.length) console.error(`browser-e2e: OxideFox Search sent a cookie or a referrer to ${leaks.join(", ")}`);
-        if (t.searchHeaders && t.searchHeaders.requests === 0) console.error("browser-e2e: no OxideFox Search request was recorded");
+        if (partA) {
+          if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
+          if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
+          if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+          if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
+          // Only a wrong answer fails: no record means the check could not run.
+          if (leaks.length) console.error(`browser-e2e: OxideFox Search sent a cookie or a referrer to ${leaks.join(", ")}`);
+          if (t.searchHeaders && t.searchHeaders.requests === 0) console.error("browser-e2e: no OxideFox Search request was recorded");
+        }
         const a11yProblems = Object.entries(t.a11y ?? {}).filter(([, list]) => list.length > 0);
         for (const [page, list] of a11yProblems) console.error(`browser-e2e: accessibility problems on ${page}: ${list.join(", ")}`);
         // A null answer means the check could not run (no chrome context or
         // a refused script); only a wrong answer fails.
-        const gpcOk = t.gpcPage !== false;
-        const prefsOk = t.prefs == null || strictPrefsOk(t.prefs);
+        const gpcOk = !partB || t.gpcPage !== false;
+        const prefsOk = !partB || t.prefs == null || strictPrefsOk(t.prefs);
+        if (partB && t.apiSandboxTried && !t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        if (expectStart && !(t.startPage && t.settings && t.hiddenOk && gpcOk && prefsOk && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && t.welcomeAuto !== false && a11yProblems.length === 0 && leaks.length === 0 && t.searchHeaders?.requests !== 0)) ok = false;
+        const aOk = !partA || (t.settings && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.welcomeAuto !== false && leaks.length === 0 && t.searchHeaders?.requests !== 0);
+        const bOk = !partB || (gpcOk && prefsOk && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && a11yProblems.length === 0);
+        if (expectStart && !(t.startPage && t.hiddenOk && aOk && bOk)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

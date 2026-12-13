@@ -120,10 +120,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Release branch commit
+        id: gecko
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(gh api repos/mozilla-firefox/firefox/commits/release --jq .sha)" >> "$GITHUB_OUTPUT"
+
+      # The source tarball takes about 100 s to fetch: kept until Mozilla's
+      # release branch moves.
+      - name: Cache the Gecko source
+        id: gecko-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /tmp/gecko
+          key: gecko-release-src-${{ steps.gecko.outputs.sha }}
+
       - name: Gecko source (release branch, code files only)
+        if: steps.gecko-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/gecko
-          curl -sSfL --retry 3 https://codeload.github.com/mozilla-firefox/firefox/tar.gz/refs/heads/release \
+          curl -sSfL --retry 3 "https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}" \
             | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
                 --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
                 '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
@@ -205,10 +221,11 @@ jobs:
         shell: bash
         run: bash scripts/repro-check.sh
 
-  supply-chain:
-    name: Supply chain (reproducible build · fuzzing · SBOM · advisories)
+  # Supply chain, in four jobs side by side (every CI job under two minutes).
+  repro:
+    name: Reproducible build on Linux (two folders, identical bytes)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -219,37 +236,60 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Reproducible build (two folders, identical bytes)
+      - name: Reproducible build (two folders built side by side, identical bytes)
         run: bash scripts/repro-check.sh
+
+  fuzz:
+    name: Fuzz the daemon's inputs (JSON, JSON-RPC, WebSocket, HTTP heads)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
 
       - name: Fuzz the daemon's inputs (JSON, JSON-RPC, WebSocket, HTTP heads; 200 000 cases each)
         env:
           OXIDEFOX_FUZZ_ITERS: "200000"
         run: cargo test --release --offline -p oxidefox-daemon --test fuzz
 
+  mutation:
+    name: Mutation testing (HUD models, one tree copy per module, side by side)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
       # Every operator of the guard modules is flipped in turn; the tests
       # must notice each one (a surviving mutant is a line nothing checks).
       - name: Mutation testing (guard, containers, notes, API sandbox, macros, AI assistant, forms, snap, snippets, JSON diff, data export, annotator, offline copies, agent pictures, reading memory, battery, downloads, connections)
-        run: |
-          node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guard.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/container-model.mjs browser-ui/tests/containers.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/notes-model.mjs browser-ui/tests/notes.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/api-model.mjs browser-ui/tests/api-sandbox.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/macro-model.mjs browser-ui/tests/macro.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/ai-model.mjs browser-ui/tests/ai.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/form-model.mjs browser-ui/tests/form.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/snap-model.mjs browser-ui/tests/snap.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/snippet-model.mjs browser-ui/tests/snippets.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/json-diff-model.mjs browser-ui/tests/json-diff.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/data-export-model.mjs browser-ui/tests/data-export.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/annotate-model.mjs browser-ui/tests/annotate.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/offline-model.mjs browser-ui/tests/offline.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/agent-shots-model.mjs browser-ui/tests/agent-shots.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/device-model.mjs browser-ui/tests/device.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/reading-model.mjs browser-ui/tests/reading.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/power-model.mjs browser-ui/tests/power.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/download-model.mjs browser-ui/tests/hud.test.mjs --min-score 1
-          node scripts/mutate.mjs browser-ui/src/hud/connections-model.mjs browser-ui/tests/connections.test.mjs --min-score 1
+        run: bash scripts/mutate-all.sh
+
+  supply-chain:
+    name: Supply chain (SBOM · advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
 
       - name: SBOM (CycloneDX)
         run: |
@@ -265,9 +305,9 @@ jobs:
         run: cargo audit --deny warnings
 
   linux-packages:
-    name: Linux packages (AUR built in Arch, Flatpak built, desktop and AppStream files)
+    name: Linux packages (desktop and AppStream files, Windows package hashes)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -275,7 +315,7 @@ jobs:
 
       - name: Desktop entry and AppStream metadata are valid
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils appstream flatpak flatpak-builder > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils appstream > /dev/null
           # Problems become annotations (job logs are not always at hand).
           report() { status=$?; sed -e 's/%/%25/g' "$1" | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=Linux package metadata::/'; echo; exit "$status"; }
           desktop-file-validate packaging/linux/oxidefox.desktop > desktop.log 2>&1 || report desktop.log
@@ -302,6 +342,15 @@ jobs:
             exit 1
           fi
 
+  aur:
+    name: AUR package (makepkg in Arch Linux, installed with its dependencies, then started)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
       - name: AUR package (makepkg in Arch Linux, installed with its dependencies, then started)
         run: |
           mkdir aur
@@ -326,6 +375,18 @@ jobs:
             if LD_LIBRARY_PATH=/opt/oxidefox/gecko ldd /opt/oxidefox/gecko/libxul.so | grep "not found"; then exit 1; fi
           ' > aur.log 2>&1 || report aur.log
           tail -5 aur.log
+
+  flatpak:
+    name: Flatpak (built with flatpak-builder from Flathub's runtime, then started inside it)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install flatpak-builder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends flatpak flatpak-builder > /dev/null
 
       - name: Flatpak (built with flatpak-builder from Flathub's runtime, then started inside it)
         run: |
@@ -447,11 +508,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
 
-  browser:
-    permissions:
-      contents: read
-      checks: write
-    name: Real browser · ${{ matrix.target }} (system Firefox + standalone OxideFox)
+  # The standalone browser is built and packaged once per system; the real
+  # browser checks and the memory bench then run side by side on that
+  # package, each in its own job (every CI job under two minutes, issue #2).
+  package:
+    name: Package · ${{ matrix.target }} (release build + Mozilla unbranded Gecko)
     strategy:
       fail-fast: false
       matrix:
@@ -463,7 +524,7 @@ jobs:
             target: windows-x64
             exe: .exe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -481,20 +542,95 @@ jobs:
           key: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-
 
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
+      - name: This week (the prepared engine is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The engine archive, language packs and uBlock Origin, prepared once
+      # (the packager keys its cache on the same week and on itself).
+      - name: Cache the prepared engine
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: engine-cache
+          key: engine-${{ matrix.target }}-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
+
       - name: Build
         run: cargo build --release --offline -p oxidefox-cli
 
+      - name: Package the standalone browser (Mozilla unbranded Gecko)
+        shell: bash
+        run: |
+          ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
+          python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
+            --cli target/release/oxidefox${{ matrix.exe }} \
+            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist --engine-cache engine-cache --no-archive 2>&1 | tee package.log
+          test "${PIPESTATUS[0]}" = 0
+          echo "::notice title=language packs ${{ matrix.target }}::$(grep -E "language pack|languages:" package.log | tr -d '\r' | cut -c1-300 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
+          echo "::notice title=engine ${{ matrix.target }}::$(tr -d '\r\n' < dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json | cut -c1-3500)"
+          # One file for the jobs below (an artifact keeps no executable bit):
+          # the package, and the bare launcher for the system-Firefox run.
+          tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/release/oxidefox${{ matrix.exe }} target/release/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz
+          ls -l OxideFox-ci-${{ matrix.target }}.tgz
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+          path: OxideFox-ci-${{ matrix.target }}.tgz
+          compression-level: 0
+          retention-days: 14
+
+  browser:
+    needs: package
+    permissions:
+      contents: read
+      checks: write
+    name: Real browser · ${{ matrix.target }} · ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, windows-x64]
+        # system-firefox: the HUD in the runner's Firefox; tour-a / tour-b:
+        # the two halves of the screenshot tour; engine: the engine checks;
+        # desktop: the double-click entry point (and Windows integration).
+        check: [system-firefox, tour-a, tour-b, engine, desktop]
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+            exe: ""
+          - target: windows-x64
+            os: windows-latest
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      STAGE: dist/OxideFox-ci-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+
+      - name: Unpack the package
+        shell: bash
+        run: tar -xzf OxideFox-ci-${{ matrix.target }}.tgz
+
       - name: HUD inside the runner's Firefox (installed over RDP)
+        if: matrix.check == 'system-firefox'
         shell: bash
         run: |
           ./target/release/oxidefox${{ matrix.exe }} launch --dry-run
@@ -507,38 +643,29 @@ jobs:
           fi
           exit $status
 
-      - name: Package the standalone browser (Mozilla unbranded Gecko)
+      - name: HUD inside the bundled engine, screenshot tour (no system Firefox involved)
+        if: startsWith(matrix.check, 'tour')
         shell: bash
+        env:
+          PART: ${{ matrix.check == 'tour-a' && 'a' || 'b' }}
         run: |
-          python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
-            --cli target/release/oxidefox${{ matrix.exe }} \
-            --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist 2>&1 | tee package.log
-          test "${PIPESTATUS[0]}" = 0
-          echo "::notice title=language packs ${{ matrix.target }}::$(grep -E "language pack|languages:" package.log | tr -d '\r' | cut -c1-300 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
-          echo "::notice title=engine ${{ matrix.target }}::$(tr -d '\r\n' < dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json | cut -c1-3500)"
-
-      - name: HUD inside the bundled engine (no system Firefox involved)
-        shell: bash
-        run: |
-          stage=dist/OxideFox-ci-${{ matrix.target }}
-          "$stage/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
+          "$STAGE/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt
           set +e
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}" \
-            --screenshots screenshots-${{ matrix.target }} --expect-start-page 2>&1 | tee e2e.log
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --tour-part "$PART" \
+            --screenshots screenshots-${{ matrix.target }}-${{ matrix.check }} --expect-start-page 2>&1 | tee e2e.log
           status=${PIPESTATUS[0]}
           # Surface the summary as an annotation (readable without the logs).
           summary=$(grep -E "browser-e2e|warning|error" e2e.log | tail -30 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::notice title=browser-e2e ${{ matrix.target }}::$summary"
+          echo "::notice title=browser-e2e ${{ matrix.target }} ${{ matrix.check }}::$summary"
           exit $status
 
       - name: Engine checks (HTTPS exceptions, sandbox, rendering, uBlock lists, HTTP/3, crashed tab)
+        if: matrix.check == 'engine'
         shell: bash
         run: |
-          stage=dist/OxideFox-ci-${{ matrix.target }}
           set +e
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli${{ matrix.exe }}" --engine-checks --timeout 180 2>&1 | tee engine.log
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --engine-checks --timeout 180 2>&1 | tee engine.log
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" engine.log | tail -20 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=engine-checks ${{ matrix.target }}::$summary"
@@ -549,21 +676,21 @@ jobs:
           exit $status
 
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
+        if: matrix.check == 'desktop'
         shell: bash
         run: |
-          stage=dist/OxideFox-ci-${{ matrix.target }}
           # The package must hold two distinct programs: the GUI entry point
           # and the CLI (Windows names ignore case; they once collided).
-          test -f "$stage/OxideFox${{ matrix.exe }}" && test -f "$stage/oxidefox-cli${{ matrix.exe }}"
-          if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
-          node scripts/browser-e2e.mjs --launcher "$stage/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
+          test -f "$STAGE/OxideFox${{ matrix.exe }}" && test -f "$STAGE/oxidefox-cli${{ matrix.exe }}"
+          if cmp -s "$STAGE/OxideFox${{ matrix.exe }}" "$STAGE/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          node scripts/browser-e2e.mjs --launcher "$STAGE/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=double-click ${{ matrix.target }}::$summary"
           exit $status
 
       - name: Windows desktop integration (profile shortcut, default browser, per-user install and uninstall)
-        if: matrix.target == 'windows-x64'
+        if: matrix.check == 'desktop' && matrix.target == 'windows-x64'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -619,18 +746,24 @@ jobs:
           "::notice title=windows-integration::$summary"
 
       - name: Screenshots of the real browser (start page, settings, web page, window)
-        if: always()
+        if: always() && startsWith(matrix.check, 'tour')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: OxideFox-screenshots-${{ matrix.target }}
-          path: screenshots-${{ matrix.target }}/
+          name: OxideFox-screenshots-${{ matrix.target }}-${{ matrix.check }}
+          path: screenshots-${{ matrix.target }}-${{ matrix.check }}/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Set up Python (screenshot previews)
+        if: always() && matrix.target == 'linux-x64' && startsWith(matrix.check, 'tour')
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
 
       - name: Screenshot previews (JPEGs in neutral check runs, readable through the API)
         # ubuntu-24.04 images ship no ImageMagick: Pillow (CI-only) shrinks the
         # PNGs; each JPEG is published base64-encoded in <= 60 000-char chunks.
-        if: always() && matrix.target == 'linux-x64'
+        if: always() && matrix.target == 'linux-x64' && startsWith(matrix.check, 'tour')
         continue-on-error: true
         shell: bash
         env:
@@ -640,7 +773,7 @@ jobs:
           set +e
           report() { echo "$*"; notes="$notes$*%0A"; }
           notes=""
-          dir=screenshots-${{ matrix.target }}
+          dir=screenshots-${{ matrix.target }}-${{ matrix.check }}
           report "files: $(ls "$dir" 2>&1 | tr '\n' ' ')"
           python -m pip install --quiet --disable-pip-version-check pillow > /tmp/pip.log 2>&1 \
             || report "pip: $(tail -c 300 /tmp/pip.log | tr '\n' ' ')"
@@ -664,125 +797,137 @@ jobs:
           done
           echo "::notice title=screenshot-preview::$notes"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: OxideFox-standalone-${{ matrix.target }}
-          path: dist/OxideFox-ci-${{ matrix.target }}/
-          retention-days: 14
-
-  # The memory bench, in shards run side by side (it took 14 minutes in one
-  # job): OxideFox per memory level, then the other browsers on the same
-  # six (and twenty) sites, measured the same way, each shard on its own
-  # runner of the same kind. bench-gate puts the shards together.
-  bench:
-    name: Memory bench · ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [levels, levers, twenty, warm, chromium, firefox, brave]
+  # The Windows installer (.exe) the release publishes, built from the
+  # package, installed silently for the current user, started dry, removed.
+  installer:
+    name: Windows installer (Inno Setup, install and uninstall)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      - name: Set up Rust
-        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          toolchain: stable
+          name: OxideFox-standalone-windows-x64
 
-      - name: Cache the Rust build
-        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Build the installer, install it, start it dry, remove it
+        shell: pwsh
+        run: |
+          tar -xzf OxideFox-ci-windows-x64.tgz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./packaging/windows/build-installer.ps1 -Version ci -Source dist\OxideFox-ci-windows-x64 -Out out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./packaging/windows/test-installer.ps1 -Setup (Get-ChildItem out\*-setup.exe | Select-Object -First 1).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  # The memory bench: one browser launch per job, side by side on runners
+  # of the same kind (every CI job under two minutes): OxideFox per memory
+  # level and blocker, then the other browsers on the same six (and twenty)
+  # sites, measured the same way. bench-gate puts the shards together.
+  bench:
+    name: Memory bench · ${{ matrix.shard }}
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Stock engine settings without a blocker, then OxideFox as shipped.
+          - shard: standard
+            run: ox --memory standard --adblock off
+          - shard: saver
+            run: ox --memory saver --adblock off
+          - shard: saver-ublock
+            run: ox --memory saver --adblock on
+          - shard: standard-lists
+            run: ox --memory saver --adblock on --blocker standard
+          - shard: extreme
+            run: ox --memory extreme --adblock on
+          # Twenty tabs opened together (one after the other took 3 minutes).
+          - shard: twenty
+            run: ox --memory saver --adblock on --workload mixed20 --parallel-load
+          # Warm start: a quick first launch prepares the profile (uBlock's
+          # lists compiled, caches filled), the second one is measured.
+          - shard: warm
+            run: ox --memory saver --adblock on --profile-dir "$RUNNER_TEMP/p" --run-label "warm-up" --quick && ox --memory saver --adblock on --profile-dir "$RUNNER_TEMP/p" --run-label "2nd launch"
+          - shard: chrome
+            run: chrome
+          - shard: edge
+            run: edge
+          - shard: firefox
+            run: firefox
+          - shard: brave
+            run: brave && other --compare brave-browser --compare-name Brave && other --compare brave-browser --compare-name Brave --workload mixed20
+          # Its first and second launch on one profile too, like OxideFox's:
+          # its blocking lists arrive after the first start.
+          - shard: brave-warm
+            run: brave && other --compare brave-browser --compare-name Brave --profile-dir "$RUNNER_TEMP/b" --run-label "1st launch" && other --compare brave-browser --compare-name Brave --profile-dir "$RUNNER_TEMP/b" --run-label "2nd launch"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          path: target
-          key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-browser-linux-x64-
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
 
-      - name: Set up Python
-        if: contains(fromJSON('["levels","levers","twenty","warm"]'), matrix.shard)
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: startsWith(matrix.run, 'ox ')
         with:
-          python-version: "3.12"
+          name: OxideFox-standalone-linux-x64
 
       - name: Measure
         shell: bash
-        env:
-          SHARD: ${{ matrix.shard }}
         run: |
           started=$(date +%s)
+          [ -f OxideFox-ci-linux-x64.tgz ] && tar -xzf OxideFox-ci-linux-x64.tgz
           stage=dist/OxideFox-ci-linux-x64
-          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock" || true; }
+          ox() { node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli" --memory-bench "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench|uBlock|time " || true; }
           other() { node scripts/browser-e2e.mjs "$@" 2>&1 | tee -a bench.log | grep -E "memory-bench" || true; }
-          case "$SHARD" in levels|levers|twenty|warm)
-            cargo build --release --offline -p oxidefox-cli
-            python scripts/package-browser.py --target linux-x64 --version ci \
-              --cli target/release/oxidefox --browser target/release/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
-          esac
-          case "$SHARD" in
-            levels)
-              # Stock engine settings without a blocker, then OxideFox as shipped.
-              ox --memory standard --adblock off
-              ox --memory saver --adblock off
-              ox --memory saver --adblock on ;;
-            levers)
-              ox --memory saver --adblock on --blocker standard
-              ox --memory extreme --adblock on ;;
-            twenty)
-              ox --memory saver --adblock on --workload mixed20 ;;
-            warm)
-              # Cold then warm start on the same profile: the second launch
-              # finds uBlock's lists compiled and the caches filled.
-              prof=$(mktemp -d)
-              ox --memory saver --adblock on --profile-dir "$prof/p" --run-label "1st launch"
-              ox --memory saver --adblock on --profile-dir "$prof/p" --run-label "2nd launch" ;;
-            chromium)
-              chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
-              if [ -n "$chrome" ]; then
-                other --compare "$chrome" --compare-name Chrome
-                other --compare "$chrome" --compare-name Chrome --workload mixed20
-              fi
-              # Microsoft Edge comes with the Ubuntu runners. Its sandbox
-              # helper must be setuid root, as a package install leaves it;
-              # the runner image does not (Edge refuses to start unsandboxed).
-              edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
-              if [ -n "$edge" ]; then
-                helper=/opt/microsoft/msedge/msedge-sandbox
-                if [ -f "$helper" ]; then sudo chown root:root "$helper" && sudo chmod 4755 "$helper" || true; fi
-                other --compare "$edge" --compare-name Edge
-                other --compare "$edge" --compare-name Edge --workload mixed20
-              fi ;;
-            firefox)
-              # Stock Firefox: Mozilla's own release, a fresh profile, its defaults.
-              if curl -fsSL -o /tmp/firefox.tar "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" && tar -xf /tmp/firefox.tar -C /tmp; then
-                other --compare /tmp/firefox/firefox --compare-name Firefox
-                other --compare /tmp/firefox/firefox --compare-name Firefox --workload mixed20
-              fi ;;
-            brave)
-              curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
-              sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
-              echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
-              sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
-              sudo apt-get install -y -qq --no-install-recommends brave-browser > /dev/null 2>&1 || true
-              if command -v brave-browser > /dev/null; then
-                other --compare brave-browser --compare-name Brave
-                other --compare brave-browser --compare-name Brave --workload mixed20
-                # Its first and second launch on one profile too, like
-                # OxideFox's: its blocking lists arrive after the first start.
-                bprof=$(mktemp -d)
-                other --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "1st launch"
-                other --compare brave-browser --compare-name Brave --profile-dir "$bprof/p" --run-label "2nd launch"
-              fi ;;
-          esac
+          chrome() {
+            local chrome
+            chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
+            if [ -n "$chrome" ]; then
+              other --compare "$chrome" --compare-name Chrome
+              other --compare "$chrome" --compare-name Chrome --workload mixed20
+            fi
+          }
+          edge() {
+            # Microsoft Edge comes with the Ubuntu runners. Its sandbox
+            # helper must be setuid root, as a package install leaves it;
+            # the runner image does not (Edge refuses to start unsandboxed).
+            local edge helper=/opt/microsoft/msedge/msedge-sandbox
+            edge=$(command -v microsoft-edge-stable || command -v microsoft-edge || true)
+            if [ -n "$edge" ]; then
+              if [ -f "$helper" ]; then sudo chown root:root "$helper" && sudo chmod 4755 "$helper" || true; fi
+              other --compare "$edge" --compare-name Edge
+              other --compare "$edge" --compare-name Edge --workload mixed20
+            fi
+          }
+          firefox() {
+            # Stock Firefox: Mozilla's own release, a fresh profile, its defaults.
+            if curl -fsSL -o /tmp/firefox.tar "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" && tar -xf /tmp/firefox.tar -C /tmp; then
+              other --compare /tmp/firefox/firefox --compare-name Firefox
+              other --compare /tmp/firefox/firefox --compare-name Firefox --workload mixed20
+            fi
+          }
+          brave() {
+            # Installed from Brave's own repository (only that list refreshed).
+            curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+            sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+            echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+            sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
+            sudo apt-get install -y -qq --no-install-recommends brave-browser > /dev/null 2>&1 || true
+            command -v brave-browser > /dev/null
+          }
+          ${{ matrix.run }} || true
           touch bench.log
-          echo "shard $SHARD took $(( $(date +%s) - started )) s"
+          echo "shard ${{ matrix.shard }} took $(( $(date +%s) - started )) s"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -809,7 +954,7 @@ jobs:
 
       - name: Put the shards together, check the budget
         run: |
-          for shard in levels levers twenty warm chromium firefox brave; do
+          for shard in standard saver saver-ublock standard-lists extreme twenty warm chrome edge firefox brave brave-warm; do
             cat "shards/bench-$shard/bench.log" 2>/dev/null || echo "browser-e2e: memory-bench shard $shard failed (no log)"
           done > bench.log
           # Notices are cut at ~4 kB: ten lines per notice.

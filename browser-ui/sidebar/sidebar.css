@@ -1,4 +1,5 @@
-/* OxideFox HUD sidebar — Obsidian tokens, hairlines, tabular numbers. */
+/* OxideFox HUD sidebar — the "Spaces" tokens: a glass header over the
+   accent's soft glow, labels in small caps, cards for the slots. */
 
 html,
 body {
@@ -13,18 +14,25 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+body {
+  background: radial-gradient(120% 220px at 0% 0%, color-mix(in oklch, var(--ox-accent, var(--ox-rust)) 22%, transparent), transparent 70%), var(--ox-obsidian);
+}
+
 .top {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--ox-hairline);
-  background: var(--ox-carbon);
+  background: var(--ox-glass);
+  backdrop-filter: blur(16px);
 }
 
 .top h1 {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   flex: 1;
 }
 
@@ -47,9 +55,12 @@ main > section,
 }
 
 h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 11px;
-  color: var(--ox-muted);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ox-faint);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -318,7 +329,9 @@ button:focus-visible {
 }
 
 .oxf-workspaces button[aria-current="true"] {
-  border-color: var(--ox-rust);
+  border-color: var(--ox-accent-line);
+  background: var(--ox-accent-soft);
+  font-weight: 600;
 }
 
 .out {

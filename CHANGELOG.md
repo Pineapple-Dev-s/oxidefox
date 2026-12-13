@@ -5,6 +5,25 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **A new look, "Spaces" (issue #3)**, in the spirit of Arc and Zen after a
+  round of design research (Arc, Zen, Linear's LCH themes, Refactoring UI,
+  Butterick, Rams). The window is a soft gradient generated from your
+  accent colour in OKLCH (two neighbouring hues, as in Zen's gradient
+  generator) and the page floats on it as a rounded card; vertical tabs
+  are cards in a rail that expands on hover, the address bar a soft pill
+  with the accent's halo. New palettes, *Nocturne* (ink, dark) and *Paper*
+  (warm off-white, light), with three text greys that all pass WCAG AA.
+  Inter and Instrument Serif are bundled (OFL, 176 KB, never downloaded).
+  The start page has a big serif greeting, one glass command field and
+  app-like site tiles; settings get a sticky section list on the left,
+  soft cards and new toggles; the welcome page, the tool pages, the HUD
+  sidebar, the command bar and Firefox's own about: pages follow. Spacing
+  and type now follow fixed scales (`docs/BRAND.md`).
+- **Faster checks (issue #2)**: CI's memory bench runs as seven parallel
+  shards and the popular-sites check as eight (about 6 minutes each
+  instead of 14 and 16); the memory lab measures OxideFox and Brave side
+  by side. The lab's history moved to `docs/MEMORY-LAB.md`.
+
 ## 0.12.0-preview.1
 
 - **A memory pass when uBlock Origin has finished its list work**: the

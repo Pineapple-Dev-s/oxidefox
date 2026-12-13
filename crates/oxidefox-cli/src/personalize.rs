@@ -1439,10 +1439,12 @@ pub fn on_accent(accent: &str) -> &'static str {
     }
 }
 
-/// Windows 11's Mica palettes (base, layer, stroke, text, secondary text,
-/// hover fill), the same values as `browser-ui/src/design/tokens.css`.
-const DARK_PALETTE: &str = "--ox-obsidian: #202020;\n    --ox-carbon: #2b2b2b;\n    --ox-hairline: #3a3a3a;\n    --ox-titanium: #ffffff;\n    --ox-muted: #c5c5c5;\n    --ox-hover: rgb(255 255 255 / 0.06);";
-const LIGHT_PALETTE: &str = "--ox-obsidian: #f3f3f3;\n    --ox-carbon: #fbfbfb;\n    --ox-hairline: #e0e0e0;\n    --ox-titanium: #1b1b1b;\n    --ox-muted: #5d5d5d;\n    --ox-hover: rgb(0 0 0 / 0.04);";
+/// The "Spaces" palettes, Nocturne (dark) and Paper (light): base, surface,
+/// raised surface, stroke, text, secondary text, hover fill and the
+/// strength of the accent's gradient glow — the same values as
+/// `browser-ui/src/design/tokens.css`.
+const DARK_PALETTE: &str = "--ox-obsidian: #141318;\n    --ox-carbon: #1e1d24;\n    --ox-raised: #26252e;\n    --ox-hairline: #2f2d38;\n    --ox-titanium: #f5f4f8;\n    --ox-muted: #bcb9c8;\n    --ox-hover: rgb(255 255 255 / 0.06);\n    --ox-glow-alpha: 34%;";
+const LIGHT_PALETTE: &str = "--ox-obsidian: #f6f4f0;\n    --ox-carbon: #ffffff;\n    --ox-raised: #ffffff;\n    --ox-hairline: #e6e1d9;\n    --ox-titanium: #1c1a21;\n    --ox-muted: #55515c;\n    --ox-hover: rgb(28 26 33 / 0.05);\n    --ox-glow-alpha: 26%;";
 
 /// Firefox's own about: pages (crashed tab, network and certificate
 /// errors, preferences, add-ons, passwords…) in OxideFox's theme and accent,
@@ -1466,8 +1468,8 @@ pub fn content_palette_css(config: &Config) -> String {
          --button-text-color-primary: {on} !important;\n    --in-content-primary-button-text-color: {on} !important;\n    \
          --link-color: {accent} !important;\n    --focus-outline-color: {accent} !important;\n"
     );
-    let dark = vars("#202020", "#2b2b2b", "#3a3a3a", "#ffffff", "#c5c5c5");
-    let light = vars("#f3f3f3", "#fbfbfb", "#e0e0e0", "#1b1b1b", "#5d5d5d");
+    let dark = vars("#141318", "#1e1d24", "#2f2d38", "#f5f4f8", "#bcb9c8");
+    let light = vars("#f6f4f0", "#ffffff", "#e6e1d9", "#1c1a21", "#55515c");
     let body = match config.theme {
         Theme::Dark => format!("  :root {{\n{dark}{accents}  }}\n"),
         Theme::Light => format!("  :root {{\n{light}{accents}  }}\n"),
@@ -2309,19 +2311,19 @@ mod tests {
         c.accent = "#1e3a8a".into();
         let css = content_palette_css(&c);
         assert!(css.contains("@-moz-document url-prefix(\"about:\")"));
-        assert!(css.contains("--background-color-canvas: #f3f3f3"));
-        assert!(css.contains("--in-content-page-background: #f3f3f3"));
+        assert!(css.contains("--background-color-canvas: #f6f4f0"));
+        assert!(css.contains("--in-content-page-background: #f6f4f0"));
         assert!(css.contains("--color-accent-primary: #1e3a8a"));
         assert!(css.contains("--button-text-color-primary: #ffffff"));
         assert_eq!(css.matches('{').count(), css.matches('}').count());
         c.theme = Theme::System;
         let css = content_palette_css(&c);
-        assert!(css.contains("prefers-color-scheme: light") && css.contains("#202020"));
+        assert!(css.contains("prefers-color-scheme: light") && css.contains("#141318"));
         assert_eq!(css.matches('{').count(), css.matches('}').count());
     }
 
     #[test]
-    fn chrome_and_pages_share_the_windows_11_palette() {
+    fn chrome_and_pages_share_the_spaces_palette() {
         let tokens = include_str!("../../../browser-ui/src/design/tokens.css");
         for palette in [DARK_PALETTE, LIGHT_PALETTE] {
             for decl in palette.split(';').map(str::trim).filter(|d| !d.is_empty()) {

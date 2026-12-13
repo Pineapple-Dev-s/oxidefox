@@ -186,12 +186,19 @@ jobs:
             echo "slowest pair: ${seconds:-?} s from the start of its build" >> "$id.txt"
             cat "$id.txt"
             echo "::notice title=$title::$(sed -e 's/%/%25/g' "$id.txt" | awk '{printf "%s%%0A", $0}')"
-            grep -E "memory-report" "$id.log" | cut -c1-2000 | split -l 2 - "$id-report-"
-            for part in "$id"-report-*; do
-              [ -f "$part" ] || continue
-              echo "::notice title=report $label ($part)::$(sed -e 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')"
-            done
             # Nothing measured is a failure, not a silent "n/a".
             grep -q "OxideFox/Brave [0-9]" "$id.txt" || failed=1
           done
           exit "$failed"
+
+      # GitHub keeps 10 annotations per step: the rows above come first, the
+      # engine's memory reports (only useful when digging) in their own step.
+      - name: Memory reports (about:memory tops)
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12" | head -2 | cut -c1-1500 > "${log%.log}.report"
+            [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
+          done
+          true

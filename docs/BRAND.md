@@ -16,39 +16,57 @@ and contributions stay consistent. The values below are the ones in
 
 ## Colours
 
-The interface is **native Windows 11**: the pages and the browser frame use
-Fluent's Mica base colour, layers one step lighter and 1 px strokes, so
-they fade behind the sites you open. No gradients, no glows, no cards
-around everything; the accent marks only focus, the primary action and the
-current choice.
+The interface is **"Spaces"**, in the spirit of Arc and Zen: the browser is
+a calm frame around the page. The window is a soft gradient generated from
+the user's accent; the page floats on it as a rounded card; tabs live in a
+vertical rail that expands on hover. Chrome recedes, the page is the
+figure.
 
 | Role | Token | Value (dark · light) | Use |
 |---|---|---|---|
-| Accent (rust oxide) | `--ox-rust` | `#ff4f00` | the default accent: primary buttons, focus, the current tab's marker |
-| Base (Mica) | `--ox-obsidian` | `#202020` · `#f3f3f3` | page and window background |
-| Layer | `--ox-carbon` | `#2b2b2b` · `#fbfbfb` | text boxes, menus, dialogs |
-| Stroke | `--ox-hairline` | `#3a3a3a` · `#e0e0e0` | separators, outlines (1 px) |
-| Text | `--ox-titanium` | `#ffffff` · `#1b1b1b` | body text |
-| Secondary text | `--ox-muted` | `#c5c5c5` · `#5d5d5d` | hints, counts, captions |
-| Caution · Success | `--ox-amber` · `--ox-green` | `#fce100` · `#6ccb5f` | states only, never decoration |
+| Accent (rust oxide) | `--ox-rust` | `#ff4f00` | the default accent: primary buttons, focus, the current choice |
+| Base (Nocturne · Paper) | `--ox-obsidian` | `#141318` · `#f6f4f0` | page and window background |
+| Surface | `--ox-carbon` | `#1e1d24` · `#ffffff` | cards, text boxes, menus, dialogs |
+| Stroke | `--ox-hairline` | `#2f2d38` · `#e6e1d9` | separators, outlines (1 px) |
+| Text | `--ox-titanium` | `#f5f4f8` · `#1c1a21` | body text |
+| Secondary text | `--ox-muted` | `#bcb9c8` · `#55515c` | descriptions, captions |
+| Tertiary text | `--ox-faint` | `#9792a6` · `#686370` | labels, hints, counts |
+| Caution · Success | `--ox-amber` · `--ox-green` | `#f5c451` · `#5ad19a` | states only, never decoration |
 
-The token names are historical (`obsidian`, `carbon`…); the values are
-Windows 11's. Numbers use `tabular-nums`; corners follow Windows 11: 4 px
-for controls (`--ox-radius-sm`), 8 px for surfaces and menus
-(`--ox-radius`); spacing follows the 4 px scale (`--ox-space-*`).
+**Generated colour.** Everything colourful comes from the one accent the
+user picks (`accent`), mixed in OKLCH: `--ox-accent-2` and `--ox-accent-3`
+are its neighbours on the colour wheel (±40°, an analogous harmony, as in
+Zen's gradient generator), `--ox-space-bg` the soft "space" gradient behind
+the start page and the window, `--ox-grad` the small gradient of the
+primary marks. Any accent therefore gives a coherent space, never a clash.
 
-The accent can be changed by the user (`accent`); everything OxideFox draws
-must read well with any accent, so text on the accent is always the
-background colour, never white on a light accent. Contrast is at least
-4.5:1 for text (WCAG AA).
+**Hierarchy by weight and colour, not size** (Refactoring UI): three text
+greys (text, muted, faint), weights 400/500/600–650, one primary
+accent-filled action per screen; everything else is quiet until hovered.
+
+**Scales.** Spacing 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 px
+(`--ox-space-*`); type 12 · 13 · 14 · 16 · 18 · 20 · 24 · 30 · 36 px
+(`--ox-text-*`); corners 8 px for controls (`--ox-radius-sm`), 12 px for
+surfaces (`--ox-radius`), 16 px for cards (`--ox-radius-lg`), 22 px for the
+big command field (`--ox-radius-xl`); short soft motion
+(`--ox-fast` 120 ms, `--ox-slow` 240 ms), none with reduced motion.
+
+The token names are historical (`obsidian`, `carbon`…). Text on the
+accent is dark or light by its luminance, never white on a light accent.
+Contrast is at least 4.5:1 for every text colour on the base and surface,
+in both themes (WCAG AA; a test checks it).
 
 ## Type
 
-- Interface: the system font (Segoe UI Variable on Windows 11, `system-ui` elsewhere), 14 px body, 28 px titles in its Display cut; never a downloaded web font.
+- Interface: **Inter** (variable, latin and latin-ext, 133 KB), 14 px body,
+  line height 1.5, with its `cv11`/`ss01`/`ss03` alternates.
+- Display: **Instrument Serif** for the few big titles (the start page's
+  greeting, the welcome page) — the serif accent of Arc's style.
+- Both are bundled in `browser-ui/src/design/fonts/` (SIL Open Font
+  License, texts alongside) and never downloaded: the browser makes no
+  request for its own look.
 - Code, ports, selectors and slot ids: the system monospace (`ui-monospace`,
   Cascadia/Consolas on Windows).
-- No web fonts are downloaded: the browser makes no request for its own
-  look.
 
 ## Logo
 

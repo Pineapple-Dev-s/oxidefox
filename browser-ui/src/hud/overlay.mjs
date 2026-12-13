@@ -20,7 +20,7 @@ const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
 export const OVERLAY_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.root { position: fixed; inset: 0; pointer-events: none; font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; color: #ffffff; }
+.root { position: fixed; inset: 0; pointer-events: none; font: 13px/1.45 "Inter", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; color: #ffffff; }
 .toasts { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
 .toast { pointer-events: auto; background: #2b2b2b; border: 1px solid #3a3a3a; border-left: 3px solid #ff4f00; padding: 8px 14px; border-radius: 8px; box-shadow: 0 8px 16px rgb(0 0 0 / .26); max-width: 560px; }
 .toast.ok { border-left-color: #10b981; } .toast.warn { border-left-color: #ffb000; } .toast.err { border-left-color: #ef4444; }

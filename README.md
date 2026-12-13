@@ -169,8 +169,11 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
   into one list without duplicates (pages several sources agree on first),
   straight from your browser; `-word` and `site:` narrow it, the arrow keys
   walk it; 36 `!bangs` (`!w`, `!gh`, `!yt`, `!maps`…) for the rest.
-- A **native Windows 11 look**: Mica palette, Segoe UI Variable, Windows
-  corners, light or dark with the system.
+- A **"Spaces" look** in the spirit of Arc and Zen: the window is a soft
+  gradient generated from your accent colour, the page floats on it as a
+  rounded card, tabs live in a vertical rail that expands on hover; Inter
+  and Instrument Serif bundled (never downloaded); light or dark with the
+  system.
 - A **start page** with search suggestions, shortcuts in folders (keyboard
   friendly), recent downloads and closed tabs, and a layout you can export.
 - **Profiles** (Perso, Travail…), a guest window, **backups** every week with

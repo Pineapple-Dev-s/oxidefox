@@ -180,7 +180,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: brave-deb
-          key: brave-linux-deb-${{ steps.week.outputs.week }}
+          key: brave-linux-debs-${{ steps.week.outputs.week }}
 
       - name: Unpack, Brave
         shell: bash
@@ -193,15 +193,15 @@ jobs:
           else
             # Brave's package, fetched from its signed apt repository once a
             # week (cached), then installed with dpkg: a few seconds.
-            if ! ls brave-deb/brave-browser_*.deb > /dev/null 2>&1; then
+            if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
               curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
               sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
               echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
               sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
-              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser)
+              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser brave-keyring)
             fi
             # apt waits for the dpkg lock a fresh runner may still hold.
-            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/brave-browser_*.deb > /tmp/brave-install.log 2>&1; then
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/*.deb > /tmp/brave-install.log 2>&1; then
               tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
             fi
             command -v brave-browser > brave-path
@@ -278,7 +278,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: brave-deb
-          key: brave-linux-deb-${{ steps.week.outputs.week }}
+          key: brave-linux-debs-${{ steps.week.outputs.week }}
 
       - name: Unpack, Brave
         shell: bash
@@ -291,15 +291,15 @@ jobs:
           else
             # Brave's package, fetched from its signed apt repository once a
             # week (cached), then installed with dpkg: a few seconds.
-            if ! ls brave-deb/brave-browser_*.deb > /dev/null 2>&1; then
+            if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
               curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
               sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
               echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
               sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
-              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser)
+              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser brave-keyring)
             fi
             # apt waits for the dpkg lock a fresh runner may still hold.
-            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/brave-browser_*.deb > /tmp/brave-install.log 2>&1; then
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/*.deb > /tmp/brave-install.log 2>&1; then
               tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
             fi
             command -v brave-browser > brave-path

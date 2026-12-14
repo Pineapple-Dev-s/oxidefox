@@ -151,3 +151,12 @@ test("Windows: CPU time of a process tree (idle CPU)", async () => {
   assert.equal(windowsTreeCpuSeconds(processes, 10), 5);
   assert.equal(windowsTreeCpuSeconds(processes, 99), null, "the browser is gone");
 });
+
+test("time to the first window, from Gecko's start-up timestamps", async () => {
+  const { firstWindowSeconds } = await import("../../scripts/memory-lab.mjs");
+  // The launcher started 1.2 s before Gecko; Gecko painted 2.34 s later.
+  assert.deepEqual(firstWindowSeconds({ process: 10_000_000, firstPaint: 10_002_340 }, 9_998_800), { fromProcess: 2.3, fromLauncher: 3.5 });
+  assert.equal(firstWindowSeconds({ process: 10_000_000, firstPaint: null }, 0), null, "no paint recorded");
+  assert.equal(firstWindowSeconds(null, 0), null);
+});
+

@@ -257,6 +257,22 @@ export function windowsTreeCpuSeconds(processes, rootPid) {
   return total / 1e7;
 }
 
+/**
+ * Seconds from Gecko's process start, and from the launcher's start, to the
+ * first paint of the first window (`Services.startup.getStartupInfo()`,
+ * milliseconds since the epoch); null when Gecko did not record a paint.
+ * @param {{ process: number | null, firstPaint: number | null } | null} info
+ * @param {number} launchedAt
+ * @returns {{ fromProcess: number, fromLauncher: number } | null}
+ */
+export function firstWindowSeconds(info, launchedAt) {
+  const paint = Number(info?.firstPaint);
+  const started = Number(info?.process);
+  if (!Number.isFinite(paint) || !Number.isFinite(started) || paint <= 0 || started <= 0 || paint < started) return null;
+  const round = (ms) => Math.round(ms / 100) / 10;
+  return { fromProcess: round(paint - started), fromLauncher: round(Math.max(paint - launchedAt, paint - started)) };
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const nameAt = args.indexOf("--name");

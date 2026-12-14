@@ -71,7 +71,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
-import { exposedListeners, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
+import { exposedListeners, firstWindowSeconds, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
@@ -2307,6 +2307,13 @@ try {
             await m.send("Marionette:SetContext", { value: "content" });
           }
         };
+        // Time to the first window: Gecko's own start-up timestamps (the
+        // process start and the first paint of the first window), and the
+        // same paint counted from the launcher's start (the launcher's work
+        // before Gecko included).
+        const firstPaint = await chromeScript("const i = Services.startup.getStartupInfo(); return { process: i.process?.getTime?.() ?? null, firstPaint: i.firstPaint?.getTime?.() ?? null };").catch(() => null);
+        const shown = firstWindowSeconds(firstPaint, launchedAt);
+        if (shown) console.log(`browser-e2e: memory-bench start-up: first window painted ${shown.fromProcess} s after Gecko started, ${shown.fromLauncher} s after the launcher started`);
         /**
          * Gecko's memory reporters, printed as memory-report lines.
          * @param {string} when

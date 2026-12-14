@@ -217,14 +217,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
-        with:
-          toolchain: stable
-
+      # The runner's own stable Rust (no toolchain download: 6 to 19 s);
+      # both copies run on the same image, and the version is printed.
       - name: Build copy ${{ matrix.copy }} (its own folder)
         shell: bash
-        run: bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
+        run: |
+          rustc --version
+          bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
+          rustc --version > repro-${{ matrix.copy }}/rustc.txt
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -248,7 +248,13 @@ jobs:
 
       - name: Compare
         shell: bash
-        run: bash scripts/repro-check.sh --compare repro-windows-a repro-windows-b
+        run: |
+          # Two runner images during a rollout can carry two Rust versions.
+          if ! cmp -s repro-windows-a/rustc.txt repro-windows-b/rustc.txt; then
+            echo "::warning title=Reproducible build::two Rust versions: $(cat repro-windows-a/rustc.txt) / $(cat repro-windows-b/rustc.txt); run the job again"
+            exit 1
+          fi
+          bash scripts/repro-check.sh --compare repro-windows-a repro-windows-b
 
   # Supply chain, in four jobs side by side (every CI job under two minutes).
   repro:

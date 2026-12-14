@@ -157,13 +157,6 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 28: background-tab timers given a third of their CPU
-          # budget (Gecko's budget throttling; tabs playing sound or holding
-          # a WebSocket, a call or an IndexedDB database are exempt), twice
-          # with twenty sites and once with six.
-          - { id: windows-saver-20-budget, os: windows, name: "saver, 20 sites, background timers a third of their budget", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-20-budget2, os: windows, name: "saver, 20 sites, background timers a third of their budget (second job)", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-6-budget, os: windows, name: "saver, 6 sites, background timers a third of their budget", workload: six, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -269,13 +262,6 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 28: background-tab timers given a third of their CPU
-          # budget (Gecko's budget throttling; tabs playing sound or holding
-          # a WebSocket, a call or an IndexedDB database are exempt), twice
-          # with twenty sites and once with six.
-          - { id: windows-saver-20-budget, os: windows, name: "saver, 20 sites, background timers a third of their budget", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-20-budget2, os: windows, name: "saver, 20 sites, background timers a third of their budget (second job)", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-6-budget, os: windows, name: "saver, 6 sites, background timers a third of their budget", workload: six, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

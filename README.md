@@ -5,7 +5,7 @@
 <p>
   <a href="https://github.com/Pineapple-Dev-s/oxidefox/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Pineapple-Dev-s/oxidefox?include_prereleases&style=flat-square&color=ff4f00&label=download"/></a>
   <a href="https://github.com/Pineapple-Dev-s/oxidefox/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Pineapple-Dev-s/oxidefox/actions/workflows/ci.yml/badge.svg"/></a>
-  <img alt="Windows · Linux · macOS" src="https://img.shields.io/badge/Windows%20·%20Linux%20·%20macOS-27272a?style=flat-square"/>
+  <img alt="Windows 10 · 11" src="https://img.shields.io/badge/Windows%2010%20·%2011-27272a?style=flat-square"/>
   <img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-10b981?style=flat-square"/>
   <img alt="License MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-ffb000?style=flat-square"/>
 </p>
@@ -88,22 +88,27 @@ after asking you. Everything stays on your computer.
 
 | System | Download | What you get |
 |---|---|---|
-| **Windows 10/11** (x64) | `OxideFox-…-windows-x64.zip` | the complete browser, engine included |
-| **Linux** (x64) | `OxideFox-…-linux-x64.tar.gz` | the complete browser, engine included |
-| **macOS** (Apple silicon) | `OxideFox-…-macos-arm64.tar.gz` | `OxideFox.app`, which runs on an installed Firefox |
+| **Windows 10/11** (x64), installer | `OxideFox-…-windows-x64-setup.exe` | the complete browser, installed for you only (no administrator rights) |
+| **Windows 10/11** (x64), portable | `OxideFox-…-windows-x64.zip` | the same browser, to extract anywhere |
 | Extension only | `oxidefox-hud-….xpi` | the HUD, for an existing Firefox |
 
-1. Download the archive for your system from the
+1. Download the installer (or the zip) from the
    [Releases page](https://github.com/Pineapple-Dev-s/oxidefox/releases).
-2. **Extract the whole archive** (on Windows: right-click › *Extract All…*).
-3. Double-click **`OxideFox.exe`** (Windows), `./OxideFox` (Linux) or
-   `OxideFox.app` (macOS: right-click › *Open* the first time).
+2. Run the installer; with the zip, **extract the whole archive**
+   (right-click › *Extract All…*).
+3. Start **OxideFox** from the Start menu, or double-click **`OxideFox.exe`**.
+   Windows may warn about an unknown publisher the first time (the program
+   is not signed yet): [SIGNING.md](docs/SIGNING.md) explains why and what
+   to click.
+
+OxideFox is built for **Windows only for now**: the Linux and macOS
+packages are paused ([PLATFORMS.md](docs/PLATFORMS.md));
+v0.13.0-preview.1 is the last release that has them.
 
 The welcome page lets you choose the theme, accent colour and search engine,
 import from another browser, and make OxideFox your default browser.
-Your data live in `%LOCALAPPDATA%\OxideFox` (Windows) or
-`~/.local/share/oxidefox` (Linux), apart from any other browser; deleting
-the program folder keeps them.
+Your data live in `%LOCALAPPDATA%\OxideFox`, apart from any other browser;
+uninstalling or deleting the program folder keeps them.
 
 <details>
 <summary><b>Other ways to install</b></summary>
@@ -113,10 +118,6 @@ scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/pa
 winget install --manifest packaging\winget
 oxidefox-cli install --desktop      # copy to %LOCALAPPDATA%\Programs, no admin rights
 ```
-
-On Linux, `packaging/aur/PKGBUILD` (Arch, `makepkg -si`) and
-`packaging/flatpak/` (`flatpak-builder --user --install`) build packages
-from the release archive; CI builds and starts both on every change.
 
 An empty `portable.txt` next to `OxideFox.exe` keeps everything in a `data`
 folder beside it (USB stick). Administrators: [ENTERPRISE.md](docs/ENTERPRISE.md)

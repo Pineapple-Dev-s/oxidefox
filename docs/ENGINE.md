@@ -29,7 +29,9 @@ checked against Mozilla's `SHA256SUMS`):
   reproducible from the recipe.
 
 The **Engine build** workflow (`.github/workflows/engine-build.yml`) runs it
-on Linux x64 when the recipe changes, every Sunday and by hand: download,
+on Linux x64, by hand only since December 2026 (OxideFox ships for
+Windows only for now, see [PLATFORMS.md](PLATFORMS.md); it used to run when
+the recipe changed and every Sunday): download,
 verify, brand, `mach build` (which fetches Mozilla's pinned toolchains), `mach package`, then a smoke
 test (the engine starts headless and draws a page, and the branding is in
 `omni.ja`), in a short job of its own that can also be run alone on an
@@ -49,8 +51,11 @@ an OxideFox release folder.
   engine" would be false.
 - **Windows and macOS** builds from source are not set up: Windows needs
   Mozilla's clang-cl cross toolchain and the Windows SDK (or a 6-hour
-  native build), macOS an Apple SDK. Linux comes first because it is the
-  only one a free CI runner finishes.
+  native build), macOS an Apple SDK. Linux came first because it was the
+  only one a free CI runner finished. With Windows the only system shipped
+  for now, the Windows releases keep Mozilla's PGO-optimised Windows
+  engine; a Windows build from source is the next step for this work, not
+  started.
 - **Engine-level memory changes** (the reason to own the build: allocator
   settings, process limits that preferences cannot reach) are only worth
   making once the plain build is proven equal; each will go through the

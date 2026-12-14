@@ -26,6 +26,7 @@ if (-not $iscc) {
 if (-not $iscc) { Write-Error 'Inno Setup 6 (ISCC.exe) not found'; exit 1 }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $script = Join-Path $PSScriptRoot 'oxidefox.iss'
-& $iscc /Q "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$((Resolve-Path $Source).Path)" "/DOutputDir=$((Resolve-Path $Out).Path)" $script
+# The file is named after the tag, like the zip: OxideFox-<tag>-windows-x64-setup.exe.
+& $iscc /Q "/DAppVersion=$version" "/DTag=$Version" "/DNumericVersion=$numeric" "/DSourceDir=$((Resolve-Path $Source).Path)" "/DOutputDir=$((Resolve-Path $Out).Path)" $script
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Get-ChildItem (Join-Path $Out '*-setup.exe') | ForEach-Object { "installer: $($_.FullName) ($([math]::Round($_.Length / 1MB, 1)) MB)" }

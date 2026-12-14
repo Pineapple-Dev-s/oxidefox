@@ -70,8 +70,6 @@ test("release notes add the version's CHANGELOG section, and releases wait for a
   assert.match(workflow, /needs: ci-green/);
   assert.match(workflow, /node scripts\/release-notes\.mjs "\$GITHUB_REF_NAME"/);
   assert.match(workflow, /gh run download/, "the release fetches its CI memory measurements");
-  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(ci, /name: memory-bench/);
 });
 
 test("the JS lint flags undocumented exports, eval, HTML injection and console.log", async () => {
@@ -104,7 +102,8 @@ test("the engine watch flags a release whose Gecko is behind Mozilla's", async (
   assert.match(watch, /node scripts\/engine-watch\.mjs/);
 });
 
-test("AUR and Flatpak use the same Linux archive, version and file checksums as each other", async () => {
+// Linux packaging is paused (docs/PLATFORMS.md): its files stay at 0.13.
+test("AUR and Flatpak use the same Linux archive, version and file checksums as each other", { skip: "Linux paused, see docs/PLATFORMS.md" }, async () => {
   const { createHash } = await import("node:crypto");
   const sha = (path) => createHash("sha256").update(readFileSync(new URL(`../../${path}`, import.meta.url))).digest("hex");
   const version = JSON.parse(read("packaging/scoop/oxidefox.json")).version;

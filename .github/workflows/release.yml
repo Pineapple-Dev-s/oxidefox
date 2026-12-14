@@ -3,13 +3,15 @@ name: Release
 # Push a tag such as `v0.3.0-preview.1` to build OxideFox and publish a GitHub
 # release with SHA-256 checksums:
 #
-# - Windows and Linux: the standalone browser (OxideFox launcher + Mozilla's
-#   unbranded Gecko engine + HUD + daemon), tested headless before upload.
-# - Windows: also an installer, OxideFox-<version>-windows-x64-setup.exe
-#   (Inno Setup, per user, no administrator rights), installed and removed
-#   once before upload.
-# - macOS: the launcher package that runs on an installed Firefox.
+# - Windows: the standalone browser (OxideFox launcher + Mozilla's
+#   unbranded Gecko engine + HUD + daemon), tested headless before upload,
+#   and its installer, OxideFox-<version>-windows-x64-setup.exe (Inno Setup,
+#   per user, no administrator rights), installed and removed once before
+#   upload.
 # - The HUD as an .xpi.
+#
+# Windows only for now: the Linux and macOS packages are paused
+# (docs/PLATFORMS.md says how to bring them back).
 #
 # Every job stays under two minutes (issue #2): build, package, tests,
 # installer and the smaller update each run in their own job, side by side.
@@ -65,16 +67,6 @@ jobs:
             standalone: true
             # No build time in the executables (scripts/repro-check.sh).
             link: -C link-arg=/Brepro
-          - os: ubuntu-latest
-            target: linux-x64
-            bin: oxidefox
-            exe: ""
-            standalone: true
-          - os: macos-latest
-            target: macos-arm64
-            bin: oxidefox
-            exe: ""
-            standalone: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -148,9 +140,6 @@ jobs:
           - os: windows-latest
             target: windows-x64
             exe: .exe
-          - os: ubuntu-latest
-            target: linux-x64
-            exe: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -196,11 +185,22 @@ jobs:
           # What users double-click: OxideFox(.exe), no subcommand.
           if cmp -s "$stage/OxideFox${{ matrix.exe }}" "$stage/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
 
+      # Python's zipfile: Git Bash on Windows has no zip; entries use
+      # forward slashes, as an .xpi needs.
       - name: HUD extension (.xpi)
-        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          cd "dist/OxideFox-$GITHUB_REF_NAME-linux-x64/browser-ui"
-          zip -qr "../../oxidefox-hud-$GITHUB_REF_NAME.xpi" .
+          python - "dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}/browser-ui" "dist/oxidefox-hud-$GITHUB_REF_NAME.xpi" <<'PY'
+          import os, sys, zipfile
+          root, out = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for folder, dirs, files in os.walk(root):
+                  dirs.sort()
+                  for name in sorted(files):
+                      path = os.path.join(folder, name)
+                      z.write(path, os.path.relpath(path, root).replace(os.sep, "/"))
+          PY
+          python -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert 'manifest.json' in z.namelist(), 'no manifest.json'; print(len(z.namelist()), 'files')" "dist/oxidefox-hud-$GITHUB_REF_NAME.xpi"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -221,17 +221,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [windows-x64, linux-x64]
+        target: [windows-x64]
         check: [hud, double-click]
         include:
           - target: windows-x64
             os: windows-latest
             exe: .exe
             ext: zip
-          - target: linux-x64
-            os: ubuntu-latest
-            exe: ""
-            ext: tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     steps:
@@ -302,8 +298,6 @@ jobs:
         include:
           - os: windows-latest
             target: windows-x64
-          - os: ubuntu-latest
-            target: linux-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     steps:

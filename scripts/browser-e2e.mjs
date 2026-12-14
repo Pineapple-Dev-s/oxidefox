@@ -138,20 +138,22 @@ const quick = args.includes("--quick");
 // --lab: the memory lab's run: the figures it reads and nothing else (no
 // heap-minimize, no slept tabs, a 10 s idle-CPU window).
 const lab = args.includes("--lab") || quick;
-// --tour-part a|b|c|d: a quarter of the screenshot tour, so four browsers
-// run the parts side by side (CI: every job under two minutes). a = start
-// page, customize, settings, welcome, what's new, search; b = accessibility
-// audit, API sandbox, web page, prefs, window; c = agent, macros; d = tool
-// pages.
+// --tour-part a|b|c|d|e: a fifth of the screenshot tour, so five browsers
+// run the parts side by side (CI: every job under two minutes, even on a
+// slow runner). a = start page, customize, settings, welcome, what's new;
+// b = accessibility audit, API sandbox, web page, prefs, window; c = macros;
+// d = tool pages; e = OxideFox Search (headers, instant answer, !all) and
+// the agent on a real tab.
 const tourPart = opt("tour-part", "all");
-if (!["a", "b", "c", "d", "all"].includes(tourPart)) {
-  console.error("browser-e2e: --tour-part must be a, b, c, d or all");
+if (!["a", "b", "c", "d", "e", "all"].includes(tourPart)) {
+  console.error("browser-e2e: --tour-part must be a, b, c, d, e or all");
   process.exit(2);
 }
 const partA = tourPart === "a" || tourPart === "all";
 const partB = tourPart === "b" || tourPart === "all";
 const partC = tourPart === "c" || tourPart === "all";
 const partD = tourPart === "d" || tourPart === "all";
+const partE = tourPart === "e" || tourPart === "all";
 // --parallel-load: open the workload's tabs all at once and wait until
 // every one has loaded (60 s at most, 30 s with --lab), instead of one
 // after the other; with --workload browse, every chain of links in its own
@@ -947,6 +949,9 @@ async function tour(port, daemon = null) {
       console.log(`browser-e2e: what's new page lists ${news} items`);
       if (news > 0) results.panels.push("whatsNew");
       await shot("08-whats-new");
+      mark("part a");
+    }
+    if (partE && startUrl.startsWith("moz-extension://")) {
       // OxideFox Search: every source asked from the real engine (the
       // runner's network), one merged list; then `!all` typed as an engine
       // search must land on the same page.
@@ -1020,7 +1025,7 @@ async function tour(port, daemon = null) {
       await new Promise((r) => setTimeout(r, 2500));
       const landed = await run("return location.href;");
       console.log(`browser-e2e: "!all" in the address bar lands on ${String(landed).replace(/^moz-extension:\/\/[^/]+/, "moz-extension://…")}`);
-      mark("part a");
+      mark("part e");
     }
     if (partB && startUrl.startsWith("moz-extension://")) {
       // Accessibility audit of every OxideFox page in the real engine.
@@ -1062,7 +1067,7 @@ async function tour(port, daemon = null) {
         console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
       }
     }
-    if (!partB && !partC && !partD) return results;
+    if (!partB && !partC && !partD && !partE) return results;
     mark("audit and sandbox");
     if (partB) {
       await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
@@ -1070,7 +1075,7 @@ async function tour(port, daemon = null) {
       // Global Privacy Control, as a web page sees it.
       results.gpcPage = await run("return navigator.globalPrivacyControl === true;");
     }
-    if (partC && daemon) {
+    if (partE && daemon) {
       try {
         results.agent = await agentProbe(m, daemon);
         console.log(`browser-e2e: agent on a real tab ${JSON.stringify(results.agent)}`);
@@ -2434,12 +2439,15 @@ try {
         const after = treeMemory(child.pid);
         if (after) console.log(`browser-e2e: memory after the tour ${JSON.stringify(after)}`);
         // Part a: through the launcher, the settings page must offer the
-        // backups; the welcome page, search and instant answers work.
+        // backups and the welcome page its choices; part e: search and
+        // instant answers work, without cookies or referrers.
         const leaks = t.searchHeaders ? [...t.searchHeaders.withCookie, ...t.searchHeaders.withReferer] : [];
         if (partA) {
           if (!t.panels.includes("backups")) console.error("browser-e2e: the settings page shows no profile backups section");
           if (!t.panels.includes("welcome")) console.error("browser-e2e: the welcome page did not offer the launcher's choices");
           if (t.welcomeAuto === false) console.error("browser-e2e: the welcome page did not open by itself on the fresh profile");
+        }
+        if (partE) {
           if (!t.panels.includes("instant")) console.error("browser-e2e: the search page gave no instant answer for a unit conversion");
           // Only a wrong answer fails: no record means the check could not run.
           if (leaks.length) console.error(`browser-e2e: OxideFox Search sent a cookie or a referrer to ${leaks.join(", ")}`);
@@ -2454,9 +2462,10 @@ try {
         if (partB && t.apiSandboxTried && !t.panels.includes("apiSandbox")) console.error("browser-e2e: the API sandbox did not get the daemon's /health through the launcher");
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
-        const aOk = !partA || (t.settings && t.panels.includes("backups") && t.panels.includes("welcome") && t.panels.includes("instant") && t.welcomeAuto !== false && leaks.length === 0 && t.searchHeaders?.requests !== 0);
+        const aOk = !partA || (t.settings && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false);
+        const eOk = !partE || (t.panels.includes("instant") && leaks.length === 0 && t.searchHeaders?.requests !== 0);
         const bOk = !partB || (gpcOk && prefsOk && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && a11yProblems.length === 0);
-        if (expectStart && !(t.startPage && t.hiddenOk && aOk && bOk)) ok = false;
+        if (expectStart && !(t.startPage && t.hiddenOk && aOk && bOk && eOk)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

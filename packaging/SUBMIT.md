@@ -10,9 +10,10 @@ be in the Windows files.
 
 Order that makes sense: **Scoop** (no review, works today) → **winget**
 (reviewed by Microsoft's bots, an unsigned portable zip is accepted but may
-be flagged by SmartScreen checks) → **AUR** (instant) → **Flathub** (human
-review, takes weeks) → Chocolatey (moderated, rejects unsigned executables
-less often than it delays them).
+be flagged by SmartScreen checks) → Chocolatey (moderated, rejects unsigned
+executables less often than it delays them). **AUR and Flathub: not now**,
+Linux is paused ([docs/PLATFORMS.md](../docs/PLATFORMS.md)); their sections
+below stay for when it comes back.
 
 ## Scoop — no submission needed
 

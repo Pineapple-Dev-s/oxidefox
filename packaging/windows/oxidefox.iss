@@ -1,9 +1,10 @@
 ; OxideFox installer for Windows (Inno Setup 6), built by the release
 ; workflow from the standalone package and published as
-; OxideFox-<version>-windows-x64-setup.exe beside the zip.
+; OxideFox-<tag>-windows-x64-setup.exe beside the zip of the same name.
 ;
 ;   iscc /DAppVersion=0.13.0-preview.1 /DNumericVersion=0.13.0.1 ^
-;        /DSourceDir=dist\OxideFox-0.13.0-preview.1-windows-x64 ^
+;        /DTag=v0.13.0-preview.1 ^
+;        /DSourceDir=dist\OxideFox-v0.13.0-preview.1-windows-x64 ^
 ;        /DOutputDir=dist packaging\windows\oxidefox.iss
 ;
 ; A per-user install, no administrator rights (the folder `oxidefox
@@ -16,6 +17,9 @@
 
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
+#endif
+#ifndef Tag
+  #define Tag "v" + AppVersion
 #endif
 #ifndef NumericVersion
   #define NumericVersion "0.0.0.0"
@@ -59,7 +63,7 @@ Compression=lzma2/fast
 SolidCompression=yes
 LZMANumBlockThreads=4
 OutputDir={#OutputDir}
-OutputBaseFilename=OxideFox-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=OxideFox-{#Tag}-windows-x64-setup
 ; A running OxideFox holds its files open.
 CloseApplications=yes
 RestartApplications=no

@@ -1,8 +1,10 @@
 name: Sign the Windows release (off until a certificate exists)
 
 # Signs OxideFox's own executables (OxideFox.exe, oxidefox-cli.exe — never
-# Mozilla's files inside gecko/) in a published release's Windows zip, then
-# replaces the zip and its line in SHA256SUMS.txt. Nothing runs until the
+# Mozilla's files inside gecko/) in a published release's Windows zip,
+# rebuilds the installer around the signed executables and signs it too,
+# then replaces the zip, the installer, the smaller update and their lines
+# in SHA256SUMS.txt. Nothing runs until the
 # repository variable SIGNING is set (Settings > Secrets and variables >
 # Actions > Variables):
 #   SIGNING = signpath  free for open source (SignPath Foundation); secrets
@@ -106,8 +108,85 @@ jobs:
           path: signed/*.exe
           retention-days: 7
 
+      # The installer, rebuilt around the signed executables (the published
+      # one carries the unsigned ones), then signed itself.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          path: repo
+          sparse-checkout: packaging/windows
+
+      - name: Rebuild the installer with the signed executables
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+          ZIP: ${{ needs.pack.outputs.zip }}
+        run: |
+          $name = $env:ZIP -replace '\.zip$', ''
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern $env:ZIP --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:WINDIR\System32\tar.exe" -xf (Join-Path $env:RUNNER_TEMP $env:ZIP) -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $tree = Join-Path $env:RUNNER_TEMP $name
+          Copy-Item signed\*.exe $tree -Force
+          & ./repo/packaging/windows/build-installer.ps1 -Version $env:TAG -Source $tree -Out installer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-ChildItem installer\*-setup.exe).Count -ne 1) { "::error::expected one installer"; exit 1 }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        id: installer
+        with:
+          name: unsigned-installer
+          path: installer/*-setup.exe
+          compression-level: 0
+          retention-days: 1
+
+      - name: SignPath, the installer (a second approval)
+        if: vars.SIGNING == 'signpath'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+
+      - name: Own certificate, the installer
+        if: vars.SIGNING == 'pfx'
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.SIGNING_PFX }}
+          PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          New-Item -ItemType Directory -Force signed-installer | Out-Null
+          Copy-Item installer\*-setup.exe signed-installer\
+          $pfx = Join-Path $env:RUNNER_TEMP "code.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://time.certum.pl /f $pfx /p $env:PFX_PASSWORD (Get-ChildItem signed-installer\*.exe).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item $pfx
+
+      - name: Check the installer's signature
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem signed-installer\*-setup.exe | Select-Object -First 1
+          $s = Get-AuthenticodeSignature $f.FullName
+          "$($f.Name): $($s.Status) — $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { exit 1 }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: signed-installer
+          path: signed-installer/*-setup.exe
+          compression-level: 0
+          retention-days: 7
+
   publish:
-    name: Replace the zip, the smaller update and their checksums
+    name: Replace the zip, the installer, the smaller update and their checksums
     needs: [pack, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -121,6 +200,11 @@ jobs:
         with:
           name: signed
           path: signed
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: signed-installer
+          path: signed-installer
 
       # The updater checks every rebuilt file against <name>-files.txt, and
       # the smaller update (<name>-from-<previous>.tar.gz) carries the
@@ -140,6 +224,8 @@ jobs:
           rm "$ZIP" && (cd tree && zip -qr -X "../$ZIP" "$name")
           node ../scripts/delta-release.mjs manifest "tree/$name" > "$name-files.txt"
           upload=("$ZIP" "$name-files.txt")
+          # The signed installer keeps the published name (from the same tag).
+          for setup in ../signed-installer/*-setup.exe; do cp "$setup" . && upload+=("$(basename "$setup")"); done
           for delta in "$name"-from-*.tar.gz; do
             [ -f "$delta" ] || continue
             dir="${delta%.tar.gz}"
@@ -156,4 +242,4 @@ jobs:
             echo "$f $sum"
           done
           gh release upload "$TAG" "${upload[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
-          echo "::notice title=signed::$ZIP signed and replaced; new SHA-256 $(sha256sum "$ZIP" | cut -d' ' -f1) (update packaging/winget in UPPER CASE, scoop and choco)"
+          echo "::notice title=signed::$ZIP and the installer signed and replaced; new SHA-256 $(sha256sum "$ZIP" | cut -d' ' -f1) (update packaging/winget in UPPER CASE, scoop and choco)"

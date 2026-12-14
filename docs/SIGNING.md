@@ -81,17 +81,18 @@ the project.)
 `.github/workflows/sign-windows.yml` signs a **published** release's
 Windows zip: it takes the two executables out, signs them, checks the
 signatures, rebuilds the zip, the files list and the smaller update that
-carry them, and replaces them and their lines in `SHA256SUMS.txt`. It does
-nothing until the repository variable `SIGNING` is set (it does not sign
-the installer yet: the installer's own build would have to sign the files
-inside it first, then itself) (Settings › Secrets
-and variables › Actions › Variables):
+carry them, rebuilds the installer around the signed executables and signs
+the installer too, then replaces all of them and their lines in
+`SHA256SUMS.txt`. With SignPath that is two signing requests to approve
+(the executables, then the installer). It does nothing until the repository
+variable `SIGNING` is set (Settings › Secrets and variables › Actions ›
+Variables):
 
 - **SignPath**: `SIGNING = signpath`; variables `SIGNPATH_ORGANIZATION_ID`,
   `SIGNPATH_PROJECT`, `SIGNPATH_POLICY` (e.g. `release-signing`); secret
   `SIGNPATH_API_TOKEN`. In SignPath, create the project with the *GitHub
   Actions* trusted build system and an artifact configuration that signs
-  `*.exe` in the uploaded artifact.
+  `*.exe` in the uploaded artifact (it serves both requests).
 - **Own certificate (Certum…)**: `SIGNING = pfx`; secrets `SIGNING_PFX`
   (the `.pfx` file in base64: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("code.pfx"))`)
   and `SIGNING_PFX_PASSWORD`. With a cloud-only key (SimplySign), sign on
@@ -104,7 +105,8 @@ before submitting them (see [packaging/SUBMIT.md](../packaging/SUBMIT.md)).
 
 ## macOS
 
-The macOS archive is a launcher for a Gecko that is downloaded on first
+Paused, like Linux ([PLATFORMS.md](PLATFORMS.md)): v0.13.0-preview.1 has the
+last macOS archive. It is a launcher for a Gecko that is downloaded on first
 start; it is not notarised. Notarisation needs an Apple Developer
 membership ($99 / year); until then macOS asks to confirm in System
 Settings › Privacy & Security › *Open Anyway*.

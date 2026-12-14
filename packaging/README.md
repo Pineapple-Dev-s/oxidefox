@@ -1,10 +1,11 @@
 # Package manager manifests
 
-Manifests for installing OxideFox with the Windows and Linux package
-managers. They point at the release archive on GitHub and check its SHA-256.
-CI builds the AUR package in an Arch Linux container and the Flatpak with
-Flathub's runtime, starts both, and validates the desktop entry and the
-AppStream file. Neither is published to the AUR or Flathub yet.
+Manifests for installing OxideFox with the Windows package managers (and,
+paused, the Linux ones). They point at the release archive on GitHub and
+check its SHA-256. **Windows only for now** ([docs/PLATFORMS.md](../docs/PLATFORMS.md)):
+the AUR, Flatpak and desktop/AppStream files stay at 0.13.0-preview.1, no
+longer built or checked by CI and not to be submitted until Linux comes
+back.
 
 | Manager | Files | Install once published |
 |---|---|---|

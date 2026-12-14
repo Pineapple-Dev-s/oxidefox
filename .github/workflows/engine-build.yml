@@ -2,19 +2,15 @@ name: Engine build (Gecko from source)
 
 # OxideFox's own Gecko: Mozilla's release source, compiled with OxideFox's
 # branding and without Mozilla's updater, crash reporter and telemetry
-# agents (engine/build/mozconfig, scripts/engine-build.py). Long (2–3 h on
-# a 4-core runner): it runs when the build recipe changes, every Sunday,
-# or by hand. The archive is an artifact for 30 days; the releases keep
-# Mozilla's PGO-optimised build until this one has proven as fast and as
-# light in the memory lab (docs/ENGINE.md).
+# agents (engine/build/mozconfig, scripts/engine-build.py). Long (60–77 min
+# on a 4-core runner). The archive is an artifact for 30 days; the releases
+# keep Mozilla's PGO-optimised build until this one has proven as fast and
+# as light in the memory lab (docs/ENGINE.md).
+#
+# Paused: this builds the Linux engine, and OxideFox ships for Windows
+# only for now (docs/PLATFORMS.md). By hand only; the push and weekly
+# triggers come back with Linux, or with a Windows build of the engine.
 on:
-  push:
-    paths:
-      - engine/build/**
-      - scripts/engine-build.py
-      - .github/workflows/engine-build.yml
-  schedule:
-    - cron: "23 2 * * 0"
   workflow_dispatch:
     inputs:
       version:

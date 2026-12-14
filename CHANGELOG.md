@@ -5,6 +5,22 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Windows only, for now** ([docs/PLATFORMS.md](docs/PLATFORMS.md)): the
+  Linux archive and the macOS launcher package are paused; v0.13.0-preview.1
+  is the last release with them. The release publishes the Windows
+  installer, the Windows zip, its smaller update and the HUD extension.
+  CI drops the Linux real-browser checks, the Linux memory bench (the
+  Windows memory lab measures against Brave), the AUR, Flatpak and Linux
+  reproducible-build jobs; the popular-sites check runs on Windows. Nothing
+  was deleted: the commit before the pause holds every removed line.
+- **The installer is named like the zip**: `OxideFox-v<version>-windows-x64-setup.exe`
+  (it lacked the "v").
+- **The signing workflow signs the installer too**, rebuilt around the
+  signed executables (still off until a certificate exists).
+- **Screenshot tour in five parts**: OxideFox Search and the agent probe
+  have their own job, so a slow Windows runner stays under two minutes.
+- **GitHub actions on Node 24** (cache 5, upload-artifact 6,
+  download-artifact 7, setup-python 6, Pages 5): no more Node 20 warnings.
 - **Memory lab, fairer and steadier**: both browsers follow the browsing
   chains side by side, each in its own tab; Brave's tabs are still opened
   one DevTools request after the other (sent together, Brave kept 12 to 18

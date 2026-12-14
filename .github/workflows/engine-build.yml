@@ -114,7 +114,10 @@ jobs:
       - name: Smoke test
         run: |
           trap 'echo "::error title=engine smoke::line $LINENO failed: $BASH_COMMAND"' ERR
-          mkdir -p smoke && tar -xf dist/firefox-*.tar.* -C smoke
+          # The archive at the artifact's root or under dist/ (older runs).
+          archive=$(find dist -name 'firefox-*.tar.*' | head -1)
+          echo "archive: $archive"
+          mkdir -p smoke && tar -xf "$archive" -C smoke
           app=$(dirname "$(find smoke -maxdepth 2 -name application.ini | head -1)")
           echo "::notice title=engine package::$app: $(grep -E "^(Name|Version|Vendor|BuildID)=" "$app/application.ini" | tr '\n' ' ')"
           # omni.ja is Mozilla's optimised jar (index first): unzip reads it

@@ -151,10 +151,10 @@ jobs:
         # first one wins), admin (an administrator's policies JSON, e.g.
         # another blocker).
         row:
-          - { id: linux-saver-6, os: linux, name: "saver, 6 sites, used profile", workload: six, args: "" }
-          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "" }
-          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "" }
-          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "" }
+          - { id: linux-saver-6, os: linux, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -224,10 +224,10 @@ jobs:
       matrix:
         run: [1, 2, 3]
         row:
-          - { id: linux-saver-6, os: linux, name: "saver, 6 sites, used profile", workload: six, args: "" }
-          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "" }
-          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "" }
-          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "" }
+          - { id: linux-saver-6, os: linux, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

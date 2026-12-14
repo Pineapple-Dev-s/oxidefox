@@ -1431,6 +1431,10 @@ async function main() {
   $("restart-hint").textContent = L.restartHint;
   $("save-restart").textContent = L.saveRestart;
   $("reset").textContent = L.reset;
+  // Named before the first daemon call: a button never goes without a name,
+  // even while the settings load (the accessibility audit in CI).
+  $("export").textContent = L.exportSettings;
+  $("import-text").textContent = L.importSettings;
   try {
     snapshot = await rpc("browser.config.get");
   } catch {
@@ -1495,8 +1499,6 @@ async function main() {
     .catch(() => {});
   $("save").addEventListener("click", () => save(false));
   $("save-restart").addEventListener("click", () => save(true));
-  $("export").textContent = L.exportSettings;
-  $("import-text").textContent = L.importSettings;
   $("export").addEventListener("click", () => {
     const text = `${JSON.stringify(exportConfig(snapshot.config), null, 2)}\n`;
     const link = document.createElement("a");

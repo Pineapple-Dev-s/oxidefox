@@ -20,9 +20,13 @@ on:
       version:
         description: Firefox release to build (empty = the engine floor's latest patch)
         required: false
+      smoke_from_run:
+        description: Only test the engine built by this earlier run (its run id), without building again
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 # A two-hour build is never cancelled by a later push.
 concurrency:
@@ -32,6 +36,7 @@ concurrency:
 jobs:
   linux:
     name: Gecko from source · linux-x64
+    if: github.event.inputs.smoke_from_run == '' || github.event.inputs.smoke_from_run == null
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -80,35 +85,56 @@ jobs:
           echo "::notice title=engine build::Gecko ${{ steps.version.outputs.version }} built from source in $(( ($(date +%s) - start) / 60 )) min: $(ls dist | tr '\n' ' ')"
           df -h /
 
-      - name: Smoke test (the built engine draws a page)
-        run: |
-          mkdir -p smoke && tar -xf dist/firefox-*.tar.* -C smoke
-          ls smoke
-          app=$(dirname "$(find smoke -maxdepth 2 -name application.ini | head -1)")
-          echo "::notice title=engine package::$(grep -E "^(Name|Version|Vendor)=" "$app/application.ini" | tr '\n' ' ')"
-          # omni.ja is a compressed zip: look inside its branding files.
-          python3 - "$app/browser/omni.ja" <<'EOF'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              names = [n for n in z.namelist() if "branding" in n]
-              hit = [n for n in names if b"OxideFox" in z.read(n)]
-          print(f"branding files: {len(names)}, naming OxideFox: {hit[:5]}")
-          if not hit:
-              print("::error::the OxideFox branding is not in omni.ja")
-              sys.exit(1)
-          EOF
-          printf '<!doctype html><title>t</title><h1 style="font:48px sans-serif">OxideFox engine</h1>' > page.html
-          timeout 120 "$app/firefox" --headless --no-remote --profile "$(mktemp -d)" --screenshot shot.png "file://$PWD/page.html"
-          test -s shot.png && echo "::notice title=engine smoke::the source-built engine started and drew a page ($(stat -c %s shot.png) bytes)"
-
-      # Kept even when the smoke test fails: the build took over an hour.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && steps.build.outcome == 'success'
         with:
           name: oxidefox-gecko-linux-x64
           path: |
             dist/firefox-*
             dist/ENGINE-BUILD.txt
-            shot.png
           retention-days: 30
-          if-no-files-found: warn
+          if-no-files-found: error
+
+  # Its own short job, on the uploaded archive: the build (an hour) is kept
+  # whatever the test says, and the test can run again on an earlier
+  # build (workflow_dispatch, smoke_from_run).
+  smoke:
+    name: Smoke test (the built engine draws a page)
+    needs: linux
+    if: always() && (needs.linux.result == 'success' || needs.linux.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: oxidefox-gecko-linux-x64
+          path: dist
+          run-id: ${{ github.event.inputs.smoke_from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Smoke test
+        run: |
+          trap 'echo "::error title=engine smoke::line $LINENO failed: $BASH_COMMAND"' ERR
+          mkdir -p smoke && tar -xf dist/firefox-*.tar.* -C smoke
+          app=$(dirname "$(find smoke -maxdepth 2 -name application.ini | head -1)")
+          echo "::notice title=engine package::$app: $(grep -E "^(Name|Version|Vendor|BuildID)=" "$app/application.ini" | tr '\n' ' ')"
+          # omni.ja is Mozilla's optimised jar (index first): unzip reads it
+          # where Python's zipfile may not. The brand name in its branding.
+          brand=$(unzip -l "$app/browser/omni.ja" 2>/dev/null | awk '/branding/ {print $4}' | head -20 | tr '\n' ' ')
+          hits=$(unzip -p "$app/browser/omni.ja" '*branding*' 2>/dev/null | grep -c OxideFox || true)
+          echo "::notice title=engine branding::$hits lines naming OxideFox in: $brand"
+          [ "$hits" -gt 0 ] || { echo "::error title=engine smoke::the OxideFox branding is not in omni.ja"; exit 1; }
+          printf '<!doctype html><title>t</title><h1 style="font:48px sans-serif">OxideFox engine</h1>' > page.html
+          if ! timeout 120 "$app/firefox" --headless --no-remote --profile "$(mktemp -d)" --screenshot "$PWD/shot.png" "file://$PWD/page.html" > smoke.log 2>&1; then
+            tail -15 smoke.log | sed 's/^/::warning title=engine output::/'
+          fi
+          test -s shot.png || { echo "::error title=engine smoke::no screenshot"; tail -30 smoke.log; exit 1; }
+          echo "::notice title=engine smoke::the source-built engine started and drew a page ($(stat -c %s shot.png) bytes)"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: engine-smoke-shot
+          path: |
+            shot.png
+            smoke.log
+          if-no-files-found: ignore

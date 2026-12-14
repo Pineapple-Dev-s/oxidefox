@@ -314,7 +314,31 @@ def langpack_urls(version: str, target: str, locale: str) -> list[str]:
     urls = [f"{ARCHIVE}/{version}/{tail}"]
     for build in range(6, 0, -1):
         urls.append(f"{CANDIDATES}/{version}-candidates/build{build}/{tail}")
+    # A dot release (162.0.1) built before its folder is published: the
+    # language pack of the version it fixes (162.0) fits it, as Mozilla's
+    # language packs cover every 162.x.
+    parts = version.split(".")
+    if len(parts) > 2 and parts[2] not in ("", "0"):
+        urls.append(f"{ARCHIVE}/{parts[0]}.{parts[1]}/{tail}")
     return urls
+
+
+AMO_LANGUAGE_TOOLS = "https://addons.mozilla.org/api/v5/addons/language-tools/?app=firefox&type=language&appversion={version}"
+
+
+def amo_langpack_url(listing: dict, locale: str) -> str | None:
+    """The download URL of `locale`'s language pack in an addons.mozilla.org
+    language-tools listing (API v5 gives one `file`, older ones `files`)."""
+    for item in listing.get("results") or []:
+        if item.get("target_locale") != locale:
+            continue
+        version = item.get("current_compatible_version") or {}
+        files = [version.get("file")] if version.get("file") else list(version.get("files") or [])
+        for f in files:
+            url = (f or {}).get("url")
+            if isinstance(url, str) and url.startswith("https://"):
+                return url
+    return None
 
 
 def fetch_langpack(version: str, target: str, locale: str) -> bytes:
@@ -328,6 +352,18 @@ def fetch_langpack(version: str, target: str, locale: str) -> bytes:
             return data
         except OSError as err:
             last = err
+    # Last resort: the language pack addons.mozilla.org lists for this
+    # version (the same Mozilla-signed file).
+    try:
+        with urllib.request.urlopen(AMO_LANGUAGE_TOOLS.format(version=version), timeout=60) as response:
+            url = amo_langpack_url(json.loads(response.read().decode("utf-8")), locale)
+        if url:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                data = response.read()
+            log(f"language pack {locale}: {url} (addons.mozilla.org)")
+            return data
+    except (OSError, ValueError) as err:
+        last = OSError(f"{last}; addons.mozilla.org: {err}")
     raise last or OSError("no URL")
 
 

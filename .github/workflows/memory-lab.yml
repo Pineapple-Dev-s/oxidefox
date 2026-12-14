@@ -157,6 +157,11 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # Round 21 (one lever each, six sites, used profile).
+          - { id: windows-saver-6-timers, os: windows, name: "saver, 6 sites, background timers throttled after 3 s, up to 1 min", workload: six, args: "--pref dom.timeout.throttling_delay=3000 --pref dom.timeout.budget_throttling_max_delay=60000", admin: "" }
+          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion, animated images once", workload: six, args: "--pref ui.prefersReducedMotion=1 --pref image.animation_mode=once", admin: "" }
+          - { id: windows-saver-6-lists, os: windows, name: "saver, 6 sites, uBlock Origin's default lists", workload: six, args: "--blocker standard", admin: "" }
+          - { id: windows-saver-6-privabout, os: windows, name: "saver, 6 sites, no privileged about process kept alive", workload: six, args: "--pref dom.ipc.keepProcessesAlive.privilegedabout=0", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -262,6 +267,11 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # Round 21 (one lever each, six sites, used profile).
+          - { id: windows-saver-6-timers, os: windows, name: "saver, 6 sites, background timers throttled after 3 s, up to 1 min", workload: six, args: "--pref dom.timeout.throttling_delay=3000 --pref dom.timeout.budget_throttling_max_delay=60000", admin: "" }
+          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion, animated images once", workload: six, args: "--pref ui.prefersReducedMotion=1 --pref image.animation_mode=once", admin: "" }
+          - { id: windows-saver-6-lists, os: windows, name: "saver, 6 sites, uBlock Origin's default lists", workload: six, args: "--blocker standard", admin: "" }
+          - { id: windows-saver-6-privabout, os: windows, name: "saver, 6 sites, no privileged about process kept alive", workload: six, args: "--pref dom.ipc.keepProcessesAlive.privilegedabout=0", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -412,7 +422,7 @@ jobs:
         run: |
           for log in *.log; do
             [ -f "$log" ] || continue
-            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12" | head -2 | cut -c1-1500 > "${log%.log}.report"
+            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12|idle CPU by" | head -4 | cut -c1-1500 > "${log%.log}.report"
             [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
           done
           true

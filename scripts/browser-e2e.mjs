@@ -71,7 +71,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
-import { exposedListeners, firstWindowSeconds, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
+import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
@@ -1123,6 +1123,24 @@ async function tour(port, daemon = null) {
 }
 
 /**
+ * Chrome script: the CPU time (ns) used so far by every Gecko process and
+ * each of its threads, keyed "pid|kind" and "pid|kind|thread|tid"; kind is
+ * "main", or the content type and its site ("webIsolated=https://…").
+ */
+const PROC_CPU = `
+return ChromeUtils.requestProcInfo().then((info) => {
+  const out = { processes: {}, threads: {} };
+  const add = (p, kind) => {
+    out.processes[p.pid + "|" + kind] = Number(p.cpuTime) || 0;
+    for (const t of p.threads ?? []) out.threads[p.pid + "|" + kind + "|" + (t.name || "?") + "|" + t.tid] = Number(t.cpuTime) || 0;
+  };
+  add(info, "main");
+  for (const c of info.children ?? []) add(c, String(c.type) + (c.origin ? "=" + c.origin : ""));
+  return out;
+});
+`;
+
+/**
  * Chrome script (Windows): download a web page under a program's name
  * (never run) through Gecko's own download code, then read the
  * `Zone.Identifier` stream Gecko writes next to it: what makes Windows
@@ -1512,7 +1530,9 @@ async function runEngineChecks(port, daemon, pid) {
       };
       return { available, current: Services.locale.appLocaleAsBCP47, devtoolsEn: devtools("en-US"), devtoolsFr: devtools("fr") };`).catch((err) => ({ error: String(err.message ?? err) }));
     console.log(`browser-e2e: language packs ${JSON.stringify(l10n)}`);
-    if (Array.isArray(l10n?.available) && l10n.available.length > 1) {
+    // English alone fails too: it once passed unnoticed when
+    // Mozilla had not published the language packs of a dot release.
+    if (Array.isArray(l10n?.available)) {
       if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
       else if (typeof l10n.devtoolsEn === "string" && l10n.devtoolsEn && !String(l10n.devtoolsEn).startsWith("error") && l10n.devtoolsFr === l10n.devtoolsEn) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
     }
@@ -2483,8 +2503,20 @@ try {
             const firstAt = Date.now();
             await new Promise((r) => setTimeout(r, wait));
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(child.pid))}`);
+            // Gecko's own view of the same idle window: CPU time of each
+            // process (by kind and site) and of each thread, to know what
+            // runs while nothing happens.
+            const procBefore = await chromeScript(PROC_CPU).catch(() => null);
+            const procT0 = Date.now();
             const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 5 : 20, child.pid);
+            const procAfter = await chromeScript(PROC_CPU).catch(() => null);
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
+            const breakdown = procBefore && procAfter ? procCpuBreakdown(procBefore, procAfter, (Date.now() - procT0) / 1000) : null;
+            if (breakdown) {
+              const fmt = (rows) => rows.map(([name, pct]) => `${name} ${pct.toFixed(1)}%`).join(" · ");
+              console.log(`browser-e2e: memory-report ${label} settled: idle CPU by process ${fmt(breakdown.processes)}`);
+              console.log(`browser-e2e: memory-report ${label} settled: idle CPU by thread ${fmt(breakdown.threads)}`);
+            }
             // Which automatic memory passes ran by then, and the last one.
             const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");
             if (passes) console.log(`browser-e2e: memory-bench ${label} memory passes once settled: ${passes}`);

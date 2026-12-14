@@ -273,6 +273,39 @@ export function firstWindowSeconds(info, launchedAt) {
   return { fromProcess: round(paint - started), fromLauncher: round(Math.max(paint - launchedAt, paint - started)) };
 }
 
+/**
+ * Where idle CPU goes, from two Gecko snapshots (`ChromeUtils.requestProcInfo`
+ * CPU times in ns, keyed "pid|kind" and "pid|kind|thread|tid") `seconds`
+ * apart: the share of one core used by each process and by each thread
+ * name (summed over a process kind's threads of that name), largest first,
+ * at most `top` of each, nothing under 0.05 %.
+ * @param {{ processes: Record<string, number>, threads: Record<string, number> }} before
+ * @param {{ processes: Record<string, number>, threads: Record<string, number> }} after
+ * @param {number} seconds
+ * @param {number} [top]
+ * @returns {{ processes: [string, number][], threads: [string, number][] } | null}
+ */
+export function procCpuBreakdown(before, after, seconds, top = 8) {
+  if (!(seconds > 0) || !after?.processes) return null;
+  const shares = (now, then, name) => {
+    const sum = new Map();
+    for (const [key, ns] of Object.entries(now ?? {})) {
+      const delta = Number(ns) - (Number(then?.[key]) || 0);
+      if (!(delta > 0)) continue;
+      const label = name(key.split("|"));
+      sum.set(label, (sum.get(label) ?? 0) + (delta / 1e9 / seconds) * 100);
+    }
+    return [...sum].filter(([, pct]) => pct >= 0.05).sort((a, b) => b[1] - a[1]).slice(0, top);
+  };
+  // A web process's kind is its type and site; threads are grouped by the
+  // process type only ("webIsolated/DOM Worker"), sites apart.
+  const short = (kind) => kind.split("=")[0];
+  return {
+    processes: shares(after.processes, before?.processes, (k) => k[1]),
+    threads: shares(after.threads, before?.threads, (k) => `${short(k[1])}/${k[2]}`),
+  };
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const nameAt = args.indexOf("--name");

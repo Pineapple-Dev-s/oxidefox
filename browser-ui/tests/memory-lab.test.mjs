@@ -160,3 +160,17 @@ test("time to the first window, from Gecko's start-up timestamps", async () => {
   assert.equal(firstWindowSeconds(null, 0), null);
 });
 
+test("where idle CPU goes, from two Gecko process snapshots", async () => {
+  const { procCpuBreakdown } = await import("../../scripts/memory-lab.mjs");
+  const before = { processes: { "1|main": 1e9, "2|webIsolated=https://a": 0 }, threads: { "1|main|Renderer|7": 1e8, "2|webIsolated=https://a|DOM Worker|9": 0 } };
+  const after = {
+    processes: { "1|main": 1.5e9, "2|webIsolated=https://a": 2e8, "3|extension": 1e6 },
+    threads: { "1|main|Renderer|7": 4e8, "2|webIsolated=https://a|DOM Worker|9": 1e8, "3|extension|DOM Worker|4": 1e8 },
+  };
+  const b = procCpuBreakdown(before, after, 10);
+  // 0.5 s of CPU over 10 s = 5 % of one core; 1 ms over 10 s is dropped.
+  assert.deepEqual(b.processes, [["main", 5], ["webIsolated=https://a", 2]]);
+  assert.deepEqual(b.threads, [["main/Renderer", 3], ["webIsolated/DOM Worker", 1], ["extension/DOM Worker", 1]]);
+  assert.equal(procCpuBreakdown(before, after, 0), null);
+});
+

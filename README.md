@@ -203,7 +203,11 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 **Against Brave, on the same runner, same sites, same 1366 × 768 window**
 (the [memory lab](.github/workflows/memory-lab.yml): three runs each,
 interleaved, medians; PSS of every process; "settled" is the same tabs
-150 s later, untouched; December 2026):
+150 s later, untouched; December 2026). Since round 17 the lab reads the
+settled figure 45 s after the start, so that each of its jobs stays under
+two minutes: before the launcher's 2-minute memory pass, so its ratios are
+higher (Windows, twenty sites: 1.5 to 1.6 × instead of 0.82 ×) and are not
+compared with the ones below ([the rounds](docs/MEMORY-LAB.md)):
 
 | Profile | Sites | *saver* + uBlock vs Brave | *extreme* + uBlock vs Brave |
 |---|---|---|---|
@@ -225,7 +229,7 @@ Two cases where OxideFox now measures lighter than Brave (same lab):
   1,143 MB (0.90 ×). Gecko keeps less per page you have left than Chromium.
 - **Windows 11, twenty tabs or browsing, once the tabs rest** (private
   working set, every process): 733 vs 889 MB on twenty sites (0.82 ×),
-  455 vs 528 MB browsing (0.86 ×), three lab runs each. Gecko moves the
+  455 vs 528 MB browsing (0.86 ×), lab round 15. Gecko moves the
   processes of background tabs to idle priority but, unlike Chromium, never
   hands their memory back to Windows; with *saver* or *extreme* the
   launcher now does (never the active tab or the browser itself; Windows

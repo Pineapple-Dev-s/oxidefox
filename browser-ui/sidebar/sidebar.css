@@ -311,7 +311,7 @@ button:focus-visible {
 .panel[data-highlight="true"] {
   outline: 1px solid var(--ox-rust);
   outline-offset: 6px;
-  border-radius: 4px;
+  border-radius: var(--ox-radius-sm);
 }
 
 #m04-canvas {
@@ -412,7 +412,7 @@ button:focus-visible {
 
 #panel-ai .consent {
   border: 1px solid var(--ox-accent, #ff4f00);
-  border-radius: 6px;
+  border-radius: var(--ox-radius-sm);
   padding: 8px;
   margin: 6px 0;
 }

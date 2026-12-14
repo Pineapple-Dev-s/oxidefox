@@ -5,6 +5,20 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Memory lab, fairer and steadier**: both browsers follow the browsing
+  chains side by side, each in its own tab; Brave's tabs are still opened
+  one DevTools request after the other (sent together, Brave kept 12 to 18
+  of its 21 tabs: that run was discarded); Brave's profile carried from
+  another runner no longer keeps its lock (one Linux pair had no Brave
+  figure); Brave's Linux package is cached a week.
+- **CI**: Flathub's runtime cached a week for the Flatpak job (it once
+  took 138 s); the reproducible Windows build uses the runner's Rust and
+  stops if the two runners carry two versions.
+- **Engine build from source**: Gecko 162.0 compiled from Mozilla's source
+  on a GitHub runner in 77 minutes; the smoke test now reads the brand
+  name inside `omni.ja` (a compressed zip) and the build is kept even when
+  the test fails.
+
 ## 0.13.0-preview.1
 
 - **Windows installer** (`OxideFox-…-windows-x64-setup.exe`, Inno Setup,

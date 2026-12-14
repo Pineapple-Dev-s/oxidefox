@@ -34,7 +34,7 @@ jobs:
           components: rustfmt, clippy
 
       - name: Cache the Rust build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-verify-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
@@ -130,7 +130,7 @@ jobs:
       # release branch moves.
       - name: Cache the Gecko source
         id: gecko-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: /tmp/gecko
           key: gecko-release-src-${{ steps.gecko.outputs.sha }}
@@ -226,7 +226,7 @@ jobs:
           bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
           rustc --version > repro-${{ matrix.copy }}/rustc.txt
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: repro-windows-${{ matrix.copy }}
           path: repro-${{ matrix.copy }}/
@@ -242,7 +242,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: repro-windows-*
 
@@ -430,7 +430,7 @@ jobs:
       # The runtime, the SDK and the release archive took 40 to 110 s to
       # download: kept a week (saved only when missing).
       - name: Cache Flathub's runtime and the archive
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/.local/share/flatpak
@@ -517,7 +517,7 @@ jobs:
       # on Windows, and this job stays under two minutes). Node 22 is on
       # the runner.
       - name: Restore the Rust build
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
@@ -560,7 +560,7 @@ jobs:
 
       - name: Save the Rust build (main only)
         if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
@@ -593,14 +593,14 @@ jobs:
           toolchain: stable
 
       - name: Cache the Rust build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-
 
       - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
@@ -612,7 +612,7 @@ jobs:
       # The engine archive, language packs and uBlock Origin, prepared once
       # (the packager keys its cache on the same week and on itself).
       - name: Cache the prepared engine
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: engine-cache
           key: engine-${{ matrix.target }}-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
@@ -636,7 +636,7 @@ jobs:
           tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/ci/oxidefox${{ matrix.exe }} target/ci/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz
           ls -l OxideFox-ci-${{ matrix.target }}.tgz
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: OxideFox-standalone-${{ matrix.target }}
           path: OxideFox-ci-${{ matrix.target }}.tgz
@@ -673,7 +673,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: OxideFox-standalone-${{ matrix.target }}
 
@@ -799,7 +799,7 @@ jobs:
 
       - name: Screenshots of the real browser (start page, settings, web page, window)
         if: always() && startsWith(matrix.check, 'tour')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: OxideFox-screenshots-${{ matrix.target }}-${{ matrix.check }}
           path: screenshots-${{ matrix.target }}-${{ matrix.check }}/
@@ -808,7 +808,7 @@ jobs:
 
       - name: Set up Python (screenshot previews)
         if: always() && matrix.target == 'linux-x64' && startsWith(matrix.check, 'tour')
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
@@ -861,7 +861,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: OxideFox-standalone-windows-x64
 
@@ -923,7 +923,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: startsWith(matrix.run, 'ox ')
         with:
           name: OxideFox-standalone-linux-x64
@@ -976,7 +976,7 @@ jobs:
           touch bench.log
           echo "shard ${{ matrix.shard }} took $(( $(date +%s) - started )) s"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: bench-${{ matrix.shard }}
           path: bench.log
@@ -994,7 +994,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: bench-*
           path: shards
@@ -1016,7 +1016,7 @@ jobs:
       - name: Keep the memory measurements (published with the release)
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: memory-bench
           path: memory-bench.txt

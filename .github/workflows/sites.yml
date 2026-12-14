@@ -39,7 +39,7 @@ jobs:
           toolchain: stable
 
       - name: Cache the Rust build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-browser-linux-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
@@ -50,7 +50,7 @@ jobs:
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the prepared engine
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: engine-cache
           key: engine-linux-x64-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
@@ -62,7 +62,7 @@ jobs:
             --cli target/ci/oxidefox --browser target/ci/oxidefox-browser --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
           tar -cf - dist/OxideFox-ci-linux-x64 | gzip -1 > sites-package.tgz
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: sites-package
           path: sites-package.tgz
@@ -87,7 +87,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: sites-package
 
@@ -99,7 +99,7 @@ jobs:
             --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/20" 2>&1 \
             | tee sites.log | grep -E "site-check .* done|uBlock|failed" || true
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: sites-${{ matrix.blocker }}-${{ matrix.shard }}
           path: sites.log
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: sites-*-*
           path: shards
@@ -139,7 +139,7 @@ jobs:
 
       - name: Keep the log
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: popular-sites
           path: sites.log

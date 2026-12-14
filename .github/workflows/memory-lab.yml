@@ -55,14 +55,14 @@ jobs:
 
       # The same caches as CI's package job: usually nothing to rebuild.
       - name: Cache the Rust build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: target
           key: cargo-target-${{ runner.os }}-browser-${{ matrix.os }}-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.os }}-x64-
 
       - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
@@ -72,7 +72,7 @@ jobs:
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the prepared engine
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: engine-cache
           key: engine-${{ matrix.os }}-x64-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
@@ -86,7 +86,7 @@ jobs:
             --cli "target/ci/oxidefox$exe" --browser "target/ci/oxidefox-browser$exe" --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
           tar -cf - "dist/OxideFox-ci-${{ matrix.os }}-x64" | gzip -1 > lab-package.tgz
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: lab-package-${{ matrix.os }}
           path: lab-package.tgz
@@ -108,7 +108,7 @@ jobs:
       # Chocolatey takes about a minute: the packed folder is kept a week.
       - name: Cache Brave
         id: brave-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: lab-brave.tgz
           key: brave-windows-packed-${{ steps.week.outputs.week }}
@@ -130,7 +130,7 @@ jobs:
           du -sh brave-app
           tar -C brave-app -cf - . | gzip -1 > lab-brave.tgz
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: lab-brave-windows
           path: lab-brave.tgz
@@ -164,7 +164,7 @@ jobs:
             scripts
             browser-ui
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: lab-{package-${{ matrix.row.os }},brave-${{ matrix.row.os }}}
           merge-multiple: true
@@ -177,7 +177,7 @@ jobs:
 
       - name: Cache Brave's Linux package
         if: matrix.row.os == 'linux'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: brave-deb
           key: brave-linux-debs-${{ steps.week.outputs.week }}
@@ -240,7 +240,7 @@ jobs:
           tar -C "$tmp" -cf - ox brave | gzip -1 > lab-profile.tgz
           echo "profiles used once in $(( $(date +%s) - started )) s"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: lab-profile-${{ matrix.row.id }}
           path: lab-profile.tgz
@@ -270,7 +270,7 @@ jobs:
             scripts
             browser-ui
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: lab-{package-${{ matrix.row.os }},brave-${{ matrix.row.os }},profile-${{ matrix.row.id }}}
           merge-multiple: true
@@ -283,7 +283,7 @@ jobs:
 
       - name: Cache Brave's Linux package
         if: matrix.row.os == 'linux'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: brave-deb
           key: brave-linux-debs-${{ steps.week.outputs.week }}
@@ -355,7 +355,7 @@ jobs:
           echo "$(( $(date +%s) - started ))" > out/seconds
           echo "pair measured in $(cat out/seconds) s"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: pair-${{ matrix.row.id }}-${{ matrix.run }}
@@ -378,7 +378,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: pair-*
           path: logs

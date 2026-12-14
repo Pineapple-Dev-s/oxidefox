@@ -32,7 +32,12 @@ The **Engine build** workflow (`.github/workflows/engine-build.yml`) runs it
 on Linux x64 when the recipe changes, every Sunday and by hand: download,
 verify, brand, `mach build` (which fetches Mozilla's pinned toolchains), `mach package`, then a smoke
 test (the engine starts headless and draws a page, and the branding is in
-`omni.ja`). The archive is kept 30 days as the `oxidefox-gecko-linux-x64`
+`omni.ja`), in a short job of its own that can also be run alone on an
+earlier build (*Run workflow* with `smoke_from_run`). First result
+(December 2026): Gecko 162.0 compiled from source on a standard GitHub
+runner in 60 to 77 minutes; the smoke test found the OxideFox name in the
+branding (`brand.ftl` and the about-dialog files) and the engine started and
+drew a page. The archive is kept 30 days as the `oxidefox-gecko-linux-x64`
 artifact; `scripts/package-browser.py --gecko-archive <it>` turns it into
 an OxideFox release folder.
 

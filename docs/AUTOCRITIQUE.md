@@ -963,7 +963,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 - [ ] Terminal intégré relié au démon, avec confirmation de chaque commande
 - [x] Recherche fédérée : une requête ouverte sur plusieurs moteurs à la fois (`!all`)
 - [x] Recherche fédérée : moteurs choisis dans les Réglages
-- [ ] Moteur Gecko compilé par OxideFox avec ses propres correctifs (au lieu de l'édition non marquée de Mozilla) — *en partie : compilation depuis les sources de Mozilla (marque OxideFox intégrée, sans updater ni crash reporter), workflow Engine build Linux x64, docs/ENGINE.md ; pas encore dans les releases*
+- [ ] Moteur Gecko compilé par OxideFox avec ses propres correctifs (au lieu de l'édition non marquée de Mozilla) — *en partie : compilation depuis les sources de Mozilla (marque OxideFox intégrée, sans updater ni crash reporter), workflow Engine build Linux x64, docs/ENGINE.md ; compilé en 60 à 77 min sur un runner GitHub, démarre et affiche une page (test automatique) ; pas encore dans les releases*
 - [x] Bac à sable Windows des processus de contenu vérifié au niveau maximal
 
 ## Accessibilité des nouveautés

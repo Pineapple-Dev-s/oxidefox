@@ -14,10 +14,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **CI**: Flathub's runtime cached a week for the Flatpak job (it once
   took 138 s); the reproducible Windows build uses the runner's Rust and
   stops if the two runners carry two versions.
-- **Engine build from source**: Gecko 162.0 compiled from Mozilla's source
-  on a GitHub runner in 77 minutes; the smoke test now reads the brand
-  name inside `omni.ja` (a compressed zip) and the build is kept even when
-  the test fails.
+- **Engine build from source works**: Gecko 162.0 compiled from Mozilla's
+  source on a GitHub runner in 60 to 77 minutes, with the OxideFox name in
+  its branding; the smoke test (its own job now, under 15 s, rerunnable on
+  an earlier build) saw it start and draw a page. Releases still ship
+  Mozilla's PGO build until this one is measured as light and as fast.
 
 ## 0.13.0-preview.1
 

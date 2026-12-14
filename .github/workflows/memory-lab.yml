@@ -200,7 +200,10 @@ jobs:
               sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
               mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser)
             fi
-            sudo dpkg -i brave-deb/brave-browser_*.deb > /dev/null 2>&1 || sudo apt-get install -f -y -qq --no-install-recommends > /dev/null 2>&1
+            # apt waits for the dpkg lock a fresh runner may still hold.
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/brave-browser_*.deb > /tmp/brave-install.log 2>&1; then
+              tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
+            fi
             command -v brave-browser > brave-path
           fi
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
@@ -295,7 +298,10 @@ jobs:
               sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
               mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser)
             fi
-            sudo dpkg -i brave-deb/brave-browser_*.deb > /dev/null 2>&1 || sudo apt-get install -f -y -qq --no-install-recommends > /dev/null 2>&1
+            # apt waits for the dpkg lock a fresh runner may still hold.
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/brave-browser_*.deb > /tmp/brave-install.log 2>&1; then
+              tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
+            fi
             command -v brave-browser > brave-path
           fi
           [ -s brave-path ] || { echo "brave not found"; exit 1; }

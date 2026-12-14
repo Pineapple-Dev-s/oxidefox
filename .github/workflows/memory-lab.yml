@@ -192,7 +192,7 @@ jobs:
             cygpath -w "$app/brave.exe" > brave-path
           else
             # Brave's package, fetched from its signed apt repository once a
-            # week (cached), then installed with dpkg: a few seconds.
+            # week (cached), then installed from the file.
             if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
               curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
               sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
@@ -283,14 +283,17 @@ jobs:
       - name: Unpack, Brave
         shell: bash
         run: |
-          tar -xzf lab-package.tgz
+          # The package and the used profiles unpack while Brave installs.
+          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          (tar -xzf lab-package.tgz && tar -xzf lab-profile.tgz -C "$tmp") &
+          unpack=$!
           if [ "${{ matrix.row.os }}" = windows ]; then
             app=$(cygpath -u "$RUNNER_TEMP")/brave-app
             mkdir -p "$app" && tar -xzf lab-brave.tgz -C "$app"
             cygpath -w "$app/brave.exe" > brave-path
           else
             # Brave's package, fetched from its signed apt repository once a
-            # week (cached), then installed with dpkg: a few seconds.
+            # week (cached), then installed from the file.
             if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
               curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
               sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
@@ -304,9 +307,8 @@ jobs:
             fi
             command -v brave-browser > brave-path
           fi
+          wait "$unpack"
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
-          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
-          tar -xzf lab-profile.tgz -C "$tmp"
 
 
       - name: Measure one pair

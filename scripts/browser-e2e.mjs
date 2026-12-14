@@ -2014,7 +2014,9 @@ if (compareBinary) {
   if (keptDir) mkdirSync(keptDir, { recursive: true });
   // A kept profile keeps its caches and lists, never the previous run's
   // tabs: restored, they would be measured on top of the workload.
-  if (keptDir) for (const name of ["Default/Sessions", "Default/Current Session", "Default/Current Tabs", "Default/Last Session", "Default/Last Tabs"]) rmSync(join(keptDir, name), { recursive: true, force: true });
+  // Nor the lock of the browser that last used it (a profile carried to
+  // another machine, the memory lab: "in use by another computer").
+  if (keptDir) for (const name of ["Default/Sessions", "Default/Current Session", "Default/Current Tabs", "Default/Last Session", "Default/Last Tabs", "SingletonLock", "SingletonCookie", "SingletonSocket"]) rmSync(join(keptDir, name), { recursive: true, force: true });
   const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
   const compareLabel = opt("run-label", "");
   // --password-store=basic: no desktop keyring to wait for (Edge asks for one).
@@ -2067,7 +2069,7 @@ if (compareBinary) {
       const firstAt = Date.now();
       await new Promise((r) => setTimeout(r, wait));
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
-      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 10 : 20);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 5 : 20);
       if (cpu !== null) console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
     }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
@@ -2371,7 +2373,7 @@ try {
             const firstAt = Date.now();
             await new Promise((r) => setTimeout(r, wait));
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(child.pid))}`);
-            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 10 : 20);
+            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 5 : 20);
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
             // Which automatic memory passes ran by then, and the last one.
             const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");

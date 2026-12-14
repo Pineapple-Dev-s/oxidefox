@@ -157,9 +157,10 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 22 (one lever each, six sites, used profile).
-          - { id: windows-saver-6-lean, os: windows, name: "saver, 6 sites, maximum lists without AdGuard's duplicates of EasyList", workload: six, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"toOverwrite":{"filterLists":["user-filters","ublock-filters","ublock-badware","ublock-privacy","ublock-unbreak","ublock-quick-fixes","easylist","easyprivacy","urlhaus-1","plowe-0","adguard-spyware-url","block-lan","curben-phishing","fanboy-cookiemonster","ublock-cookies-easylist","fanboy-social","adguard-popup-overlays","easylist-annoyances","easylist-chat","fanboy-ai-suggestions","easylist-newsletters","easylist-notifications","ublock-annoyances"]}}}}}}' }
-          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion, animated images once", workload: six, args: "--pref ui.prefersReducedMotion=1 --pref image.animation_mode=once", admin: "" }
+          # Round 23 (one lever each, six sites, used profile): which half of
+          # round 22's reduced motion row cut the idle CPU.
+          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion only", workload: six, args: "--pref ui.prefersReducedMotion=1", admin: "" }
+          - { id: windows-saver-6-gif, os: windows, name: "saver, 6 sites, animated images played once only", workload: six, args: "--pref image.animation_mode=once", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -265,9 +266,10 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 22 (one lever each, six sites, used profile).
-          - { id: windows-saver-6-lean, os: windows, name: "saver, 6 sites, maximum lists without AdGuard's duplicates of EasyList", workload: six, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"toOverwrite":{"filterLists":["user-filters","ublock-filters","ublock-badware","ublock-privacy","ublock-unbreak","ublock-quick-fixes","easylist","easyprivacy","urlhaus-1","plowe-0","adguard-spyware-url","block-lan","curben-phishing","fanboy-cookiemonster","ublock-cookies-easylist","fanboy-social","adguard-popup-overlays","easylist-annoyances","easylist-chat","fanboy-ai-suggestions","easylist-newsletters","easylist-notifications","ublock-annoyances"]}}}}}}' }
-          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion, animated images once", workload: six, args: "--pref ui.prefersReducedMotion=1 --pref image.animation_mode=once", admin: "" }
+          # Round 23 (one lever each, six sites, used profile): which half of
+          # round 22's reduced motion row cut the idle CPU.
+          - { id: windows-saver-6-motion, os: windows, name: "saver, 6 sites, reduced motion only", workload: six, args: "--pref ui.prefersReducedMotion=1", admin: "" }
+          - { id: windows-saver-6-gif, os: windows, name: "saver, 6 sites, animated images played once only", workload: six, args: "--pref image.animation_mode=once", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

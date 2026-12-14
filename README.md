@@ -148,8 +148,8 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 - **Three levels** — *Balanced*, *Strict* (default: sign-ins keep working) and
   *Paranoid* (fingerprinting resistance, memory-only cache, DNS over HTTPS
   without fallback). Settings show the current level at a glance.
-- **uBlock Origin** bundled and signed, with the *Maximum* lists (AdGuard,
-  URL tracking, phishing, cookie notices, annoyances, your region) or its
+- **uBlock Origin** bundled and signed, with the *Maximum* lists (URL
+  tracking, phishing, cookie notices, annoyances, your region) or its
   standard set.
 - **Clipboard guard** — a password copied from the password manager leaves
   the clipboard 30 seconds later, unless you copied something else since.

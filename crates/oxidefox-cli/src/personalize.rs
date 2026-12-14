@@ -956,6 +956,12 @@ fn search_engine_entry(name: &str, url: &str, alias: Option<&str>) -> Json {
 }
 
 /// uBlock Origin lists for `blocker = "max"`, on top of its defaults.
+/// AdGuard's general, cookie, social, widget, mobile-banner and "other
+/// annoyances" lists are left out: they mostly repeat EasyList's (kept),
+/// and uBlock Origin held them all in memory twice over. The CI memory
+/// lab measured about 125 MB less with six sites on Windows (round 22);
+/// AdGuard's URL-tracking and pop-up overlay lists, which EasyList does
+/// not cover, stay.
 pub const MAX_BLOCKER_LISTS: &[&str] = &[
     "user-filters",
     "ublock-filters",
@@ -967,20 +973,13 @@ pub const MAX_BLOCKER_LISTS: &[&str] = &[
     "easyprivacy",
     "urlhaus-1",
     "plowe-0",
-    "adguard-generic",
     "adguard-spyware-url",
     "block-lan",
     "curben-phishing",
-    "adguard-cookies",
-    "ublock-cookies-adguard",
     "fanboy-cookiemonster",
     "ublock-cookies-easylist",
-    "adguard-social",
     "fanboy-social",
     "adguard-popup-overlays",
-    "adguard-mobile-app-banners",
-    "adguard-other-annoyances",
-    "adguard-widgets",
     "easylist-annoyances",
     "easylist-chat",
     "fanboy-ai-suggestions",

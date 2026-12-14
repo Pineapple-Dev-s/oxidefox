@@ -1125,17 +1125,16 @@ export const SEARCH_ALIASES = Object.freeze({
  * the ids); the regional list of {@link REGIONAL_BLOCKER_LISTS} comes on top.
  */
 export const BLOCKER_LIST_GROUPS = Object.freeze([
-  { fr: "Base", en: "Core", lists: [["user-filters", "My filters"], ["ublock-filters", "uBlock filters"], ["ublock-badware", "uBlock badware"], ["ublock-privacy", "uBlock privacy"], ["ublock-unbreak", "uBlock unbreak"], ["ublock-quick-fixes", "uBlock quick fixes"], ["easylist", "EasyList"], ["adguard-generic", "AdGuard Base"]] },
+  { fr: "Base", en: "Core", lists: [["user-filters", "My filters"], ["ublock-filters", "uBlock filters"], ["ublock-badware", "uBlock badware"], ["ublock-privacy", "uBlock privacy"], ["ublock-unbreak", "uBlock unbreak"], ["ublock-quick-fixes", "uBlock quick fixes"], ["easylist", "EasyList"]] },
   { fr: "Pistage", en: "Tracking", lists: [["easyprivacy", "EasyPrivacy"], ["adguard-spyware-url", "AdGuard URL Tracking"], ["plowe-0", "Peter Lowe"]] },
   { fr: "Sécurité", en: "Security", lists: [["urlhaus-1", "URLhaus (malware)"], ["curben-phishing", "Phishing URL Blocklist"], ["block-lan", "Block outsider intrusion into LAN"]] },
-  { fr: "Bandeaux de cookies", en: "Cookie notices", lists: [["adguard-cookies", "AdGuard Cookie Notices"], ["ublock-cookies-adguard", "uBlock (AdGuard cookies)"], ["fanboy-cookiemonster", "EasyList Cookie"], ["ublock-cookies-easylist", "uBlock (EasyList cookies)"]] },
-  { fr: "Réseaux sociaux", en: "Social", lists: [["adguard-social", "AdGuard Social Media"], ["fanboy-social", "Fanboy Social"]] },
+  { fr: "Bandeaux de cookies", en: "Cookie notices", lists: [["fanboy-cookiemonster", "EasyList Cookie"], ["ublock-cookies-easylist", "uBlock (EasyList cookies)"]] },
+  { fr: "Réseaux sociaux", en: "Social", lists: [["fanboy-social", "Fanboy Social"]] },
   {
     fr: "Nuisances",
     en: "Annoyances",
     lists: [
-      ["adguard-popup-overlays", "AdGuard Popup Overlays"], ["adguard-mobile-app-banners", "AdGuard Mobile App Banners"], ["adguard-other-annoyances", "AdGuard Other Annoyances"],
-      ["adguard-widgets", "AdGuard Widgets"], ["easylist-annoyances", "EasyList Annoyances"], ["easylist-chat", "EasyList Chat"], ["fanboy-ai-suggestions", "EasyList AI suggestions"],
+      ["adguard-popup-overlays", "AdGuard Popup Overlays"], ["easylist-annoyances", "EasyList Annoyances"], ["easylist-chat", "EasyList Chat"], ["fanboy-ai-suggestions", "EasyList AI suggestions"],
       ["easylist-newsletters", "EasyList Newsletters"], ["easylist-notifications", "EasyList Notifications"], ["ublock-annoyances", "uBlock annoyances"],
     ],
   },

@@ -229,6 +229,14 @@ jobs:
           wait "$oxpid" || true
           grep -E "memory-bench|uBlock" ox-warm.log brave-warm.log | cut -c1-300 || true
           tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          # Both browsers' HTTP and compiled-script caches stay behind (Gecko
+          # keeps its script cache in the HTTP cache; Brave in Code Cache):
+          # about 270 MB to download in every pair job otherwise. Cookies,
+          # site storage and uBlock Origin's compiled lists travel.
+          before=$(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}')
+          find "$tmp/ox" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} +
+          rm -rf "$tmp/brave/Default/Cache" "$tmp/brave/Default/Code Cache" "$tmp/brave/Default/GPUCache" "$tmp/brave/GrShaderCache" "$tmp/brave/GraphiteDawnCache" "$tmp/brave/ShaderCache" "$tmp/brave/component_crx_cache"
+          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}') MB without the caches"
           tar -C "$tmp" -cf - ox brave | gzip -1 > lab-profile.tgz
           echo "profiles used once in $(( $(date +%s) - started )) s"
 

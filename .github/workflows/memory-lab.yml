@@ -157,6 +157,11 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # Round 25 (one lever each, used profile): decoded images of unseen
+          # tabs dropped after 10 s instead of 60; an 8 MB memory cache.
+          - { id: windows-saver-6-imgexp, os: windows, name: "saver, 6 sites, unseen decoded images dropped after 10 s", workload: six, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
+          - { id: windows-saver-20-imgexp, os: windows, name: "saver, 20 sites, unseen decoded images dropped after 10 s", workload: mixed20, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
+          - { id: windows-saver-6-memcache, os: windows, name: "saver, 6 sites, 8 MB memory cache", workload: six, args: "--pref browser.cache.memory.capacity=8192", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -262,6 +267,11 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # Round 25 (one lever each, used profile): decoded images of unseen
+          # tabs dropped after 10 s instead of 60; an 8 MB memory cache.
+          - { id: windows-saver-6-imgexp, os: windows, name: "saver, 6 sites, unseen decoded images dropped after 10 s", workload: six, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
+          - { id: windows-saver-20-imgexp, os: windows, name: "saver, 20 sites, unseen decoded images dropped after 10 s", workload: mixed20, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
+          - { id: windows-saver-6-memcache, os: windows, name: "saver, 6 sites, 8 MB memory cache", workload: six, args: "--pref browser.cache.memory.capacity=8192", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

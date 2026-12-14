@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.13.0
 
-**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 164 faits** (cochés) et **336 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 165 faits** (cochés) et **335 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -10,7 +10,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Moteur : script AutoConfig | 7 | 20 |
 | Mémoire | 5 | 20 |
 | Démarrage et performances | 3 | 20 |
-| Sécurité réseau et TLS | 8 | 20 |
+| Sécurité réseau et TLS | 9 | 20 |
 | Vie privée | 7 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
 | Recherche OxideFox | 16 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 5 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **164** | **500** |
+| **Total** | **165** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -133,7 +133,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **S03** Avertir quand un proxy système intercepte HTTPS (certificat racine ajouté)
 - [ ] **S04** Lister les certificats racine ajoutés par l'utilisateur ou un antivirus dans `doctor`
 - [ ] **S05** HTTP/3 : documenter et mesurer
-- [ ] **S06** Avertissement avant d'ouvrir un `.exe`, `.msi`, `.bat`, `.ps1` téléchargé (vérifier sous Windows)
+- [x] **S06** Avertissement avant d'ouvrir un `.exe`, `.msi`, `.bat`, `.ps1` téléchargé (vérifier sous Windows) — *tour d de la CI sous Windows : un fichier téléchargé sous un nom de programme (jamais lancé) par le code de téléchargement de Gecko porte la marque du Web (`Zone.Identifier`, `ZoneId=3`, zone Internet), ce qui fait avertir SmartScreen et le gestionnaire de pièces jointes de Windows avant qu'il s'ouvre ; une marque absente fait échouer la CI (CI 49300755278)*
 - [x] **S07** Bloquer les téléchargements automatiques multiples sans geste de l'utilisateur — *`browser.download.enable_spam_prevention` (lue par nsExternalHelperAppService.cpp), test ; pas encore essayé à la main dans le navigateur*
 - [x] **S08** Paranoïaque : WebRTC coupé (fait), WebGPU coupé — *voir P07*
 - [ ] **S09** Vérifier la révocation CRLite dans le vrai navigateur (site révoqué de test)

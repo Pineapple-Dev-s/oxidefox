@@ -159,6 +159,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          # The scripts and the HUD sources they import, nothing else.
+          sparse-checkout: |
+            scripts
+            browser-ui
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -200,7 +204,7 @@ jobs:
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --workload "$WORKLOAD" --memory saver \
             --profile-dir "$RUNNER_TEMP/ox/p" --quick --run-label "warm-up" > ox-warm.log 2>&1 &
           oxpid=$!
-          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/brave" --quick --run-label "warm-up" > brave-warm.log 2>&1 || true
+          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/brave" --quick --run-label "warm-up" > brave-warm.log 2>&1 || true
           wait "$oxpid" || true
           grep -E "memory-bench|uBlock" ox-warm.log brave-warm.log | cut -c1-300 || true
           tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
@@ -232,6 +236,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          # The scripts and the HUD sources they import, nothing else.
+          sparse-checkout: |
+            scripts
+            browser-ui
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -281,7 +289,7 @@ jobs:
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --settle-at "$SETTLE_AT" \
             --workload "$WORKLOAD" --memory saver --profile-dir "$RUNNER_TEMP/ox/p" "${report[@]}" --run-label "run $RUN" > out/ox.log 2>&1 &
           oxpid=$!
-          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
+          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
             --profile-dir "$RUNNER_TEMP/brave" --run-label "run $RUN" > out/brave.log 2>&1 || true
           wait "$oxpid" || true
           cat out/ox.log out/brave.log > out/lab.log

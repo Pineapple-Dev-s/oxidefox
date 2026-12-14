@@ -1,5 +1,5 @@
 {
-    "version": "0.12.0-preview.1",
+    "version": "0.13.0-preview.1",
     "description": "OxideFox: a private, low-memory Gecko browser for developers, with a built-in blocker and supervised AI agents.",
     "homepage": "https://github.com/Pineapple-Dev-s/oxidefox",
     "license": "MPL-2.0",
@@ -10,9 +10,9 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.12.0-preview.1/OxideFox-v0.12.0-preview.1-windows-x64.zip",
-            "hash": "3f0f59245237e6b110452268d2c776dd9c52abe2ff33ef9d9af304aeb0bc2717",
-            "extract_dir": "OxideFox-v0.12.0-preview.1-windows-x64"
+            "url": "https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.13.0-preview.1/OxideFox-v0.13.0-preview.1-windows-x64.zip",
+            "hash": "807e5d92f5bd0ef6f16bf13e6afc14780ab509c21759a675b8f89692272d9fbe",
+            "extract_dir": "OxideFox-v0.13.0-preview.1-windows-x64"
         }
     },
     "bin": [

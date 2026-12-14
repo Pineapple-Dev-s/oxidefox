@@ -153,8 +153,10 @@ const partB = tourPart === "b" || tourPart === "all";
 const partC = tourPart === "c" || tourPart === "all";
 const partD = tourPart === "d" || tourPart === "all";
 // --parallel-load: open the workload's tabs all at once and wait until
-// every one has loaded, instead of one after the other (the CI memory
-// budget; the memory lab keeps the sequential order Brave is driven in).
+// every one has loaded (60 s at most, 30 s with --lab), instead of one
+// after the other; with --workload browse, every chain of links in its own
+// tab at the same time. The CI memory bench and the memory lab use it, in
+// both browsers (every job under two minutes).
 const parallelLoad = args.includes("--parallel-load");
 // --trim-wait: with the twenty-site workload, also wait for the launcher's
 // automatic trim (140 s after the start) and print the figure after it
@@ -2037,15 +2039,18 @@ if (compareBinary) {
       await new Promise((r) => setTimeout(r, 3000));
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} start-up: idle ${JSON.stringify(treeMemory(other.pid, true))}`);
     }
-    for (const url of workload) {
+    // One chain of pages per tab: the first page, 4 s to load, then the
+    // "links" in the same tab; with --parallel-load every chain at once.
+    const chain = async (url) => {
       const target = await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
       const next = followUps(url);
       if (next.length && target?.webSocketDebuggerUrl) {
-        // Let the first page load, then follow the "links" in the same tab.
         await new Promise((r) => setTimeout(r, 4000));
         for (const page of next) await devtoolsNavigate(target.webSocketDebuggerUrl, page);
       }
-    }
+    };
+    if (parallelLoad) await Promise.all(workload.map(chain));
+    else for (const url of workload) await chain(url);
     await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);
@@ -2296,22 +2301,48 @@ try {
               check();
             });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
           console.log(`browser-e2e: new tab (start page) ready in ${newTabMs} ms`);
-          if (parallelLoad && workloadName !== "browse") {
+          if (parallelLoad) {
             // Every tab at once, the last one in front (as the sequential
-            // order leaves it), then until none is still loading (60 s at most).
+            // order leaves it), then until none is still loading (60 s at
+            // most, 30 s in the lab). With chains of links (browse), each
+            // tab goes to its next page once it has loaded and rested 1.5 s,
+            // as the sequential order follows them.
             // (Marionette's script time-out is 30 s: polled from here.)
+            const chains = workload.map((url) => followUps(url));
             const opened = await chromeScript(`
               window.oxideFoxBench = ${JSON.stringify(workload)}.map((url) => gBrowser.addTrustedTab(url, { inBackground: true }));
+              window.oxideFoxChains = ${JSON.stringify(chains)};
+              window.oxideFoxNextAt = window.oxideFoxBench.map(() => Date.now() + 1500);
               gBrowser.selectedTab = window.oxideFoxBench.at(-1);
               return window.oxideFoxBench.length;`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+            const STEP = `
+              const system = Services.scriptSecurityManager.getSystemPrincipal();
+              let pending = 0;
+              window.oxideFoxBench.forEach((tab, i) => {
+                const rest = window.oxideFoxChains[i];
+                if (tab.hasAttribute("busy") || Date.now() < window.oxideFoxNextAt[i]) return void (pending += 1);
+                if (!rest.length) return;
+                const url = rest.shift();
+                const browser = tab.linkedBrowser;
+                if (typeof browser.fixupAndLoadURIString === "function") browser.fixupAndLoadURIString(url, { triggeringPrincipal: system });
+                else browser.loadURI(Services.io.newURI(url), { triggeringPrincipal: system });
+                window.oxideFoxNextAt[i] = Date.now() + 1500;
+                pending += 1;
+              });
+              return pending;`;
             const loadStart = Date.now();
+            const loadCap = lab ? 30000 : 60000;
             let busy = null;
-            while (Date.now() - loadStart < 60000) {
+            while (Date.now() - loadStart < loadCap) {
               await new Promise((r) => setTimeout(r, 500));
-              busy = await chromeScript('return window.oxideFoxBench.filter((t) => t.hasAttribute("busy")).length;').catch(() => null);
+              busy = await chromeScript(STEP).catch(() => null);
               if (busy === 0) break;
             }
-            const loadedIn = { opened, seconds: Math.round((Date.now() - loadStart) / 1000), busy };
+            // Where each tab ended (a chain cut short by the cap shows here).
+            const ended = await chromeScript("return window.oxideFoxBench.map((t) => t.linkedBrowser.currentURI?.spec ?? '');").catch(() => []);
+            const lastPages = workload.map((url) => [url, ...followUps(url)].at(-1));
+            const atLast = Array.isArray(ended) ? ended.filter((spec, i) => spec.split("#")[0].replace(/\/$/, "") === lastPages[i].replace(/\/$/, "") || spec.startsWith(lastPages[i])).length : null;
+            const loadedIn = { opened, seconds: Math.round((Date.now() - loadStart) / 1000), busy, atLastPage: atLast };
             console.log(`browser-e2e: ${workload.length} tabs opened together, loaded ${JSON.stringify(loadedIn)}`);
             await new Promise((r) => setTimeout(r, quick ? 3000 : 10000));
           } else {

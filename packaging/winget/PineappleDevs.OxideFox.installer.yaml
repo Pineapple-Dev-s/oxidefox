@@ -1,16 +1,16 @@
 PackageIdentifier: PineappleDevs.OxideFox
-PackageVersion: 0.12.0-preview.1
+PackageVersion: 0.13.0-preview.1
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: OxideFox-v0.12.0-preview.1-windows-x64\OxideFox.exe
+  - RelativeFilePath: OxideFox-v0.13.0-preview.1-windows-x64\OxideFox.exe
     PortableCommandAlias: oxidefox-browser
-  - RelativeFilePath: OxideFox-v0.12.0-preview.1-windows-x64\oxidefox-cli.exe
+  - RelativeFilePath: OxideFox-v0.13.0-preview.1-windows-x64\oxidefox-cli.exe
     PortableCommandAlias: oxidefox
 ArchiveBinariesDependOnPath: true
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.12.0-preview.1/OxideFox-v0.12.0-preview.1-windows-x64.zip
-    InstallerSha256: 3F0F59245237E6B110452268D2C776DD9C52ABE2FF33EF9D9AF304AEB0BC2717
+    InstallerUrl: https://github.com/Pineapple-Dev-s/oxidefox/releases/download/v0.13.0-preview.1/OxideFox-v0.13.0-preview.1-windows-x64.zip
+    InstallerSha256: 807E5D92F5BD0EF6F16BF13E6AFC14780AB509C21759A675B8F89692272D9FBE
 ManifestType: installer
 ManifestVersion: 1.6.0

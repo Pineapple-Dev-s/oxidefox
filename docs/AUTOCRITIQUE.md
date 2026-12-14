@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.13.0
 
-**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 159 faits** (cochés) et **341 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 160 faits** (cochés) et **340 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -10,7 +10,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Moteur : script AutoConfig | 7 | 20 |
 | Mémoire | 5 | 20 |
 | Démarrage et performances | 1 | 20 |
-| Sécurité réseau et TLS | 7 | 20 |
+| Sécurité réseau et TLS | 8 | 20 |
 | Vie privée | 7 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
 | Recherche OxideFox | 16 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 5 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **159** | **500** |
+| **Total** | **160** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -140,7 +140,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **S10** Pages d'erreur TLS : expliquer en français la cause probable (antivirus, horloge)
 - [ ] **S11** Horloge du PC décalée : détecter et l'expliquer
 - [x] **S12** Strict : `network.lna.block_trackers` vérifié en CI (fait) — *vérifié dans le vrai navigateur par `browser-e2e.mjs`*
-- [ ] **S13** Pare-feu Windows : le démon n'ouvre aucun port vers l'extérieur (vérifié en CI)
+- [x] **S13** Pare-feu Windows : le démon n'ouvre aucun port vers l'extérieur (vérifié en CI) — *le lancement par double-clic sous Windows liste les ports TCP en écoute du lanceur, du démon et du moteur (`Get-NetTCPConnection`) et échoue si l'un dépasse la boucle locale (`exposedListeners`, scripts/memory-lab.mjs, test memory-lab.test.mjs) ; CI 49289179364 : « listening ports 1, beyond loopback: none »*
 - [ ] **S14** Signature des archives (certificat) pour éviter SmartScreen — *en partie : workflow `sign-windows.yml` prêt (SignPath ou certificat propre), coupé tant qu'il n'y a pas de certificat ; docs/SIGNING.md*
 - [ ] **S15** Empreintes SHA-256 des archives vérifiées automatiquement par la mise à jour (déjà) et affichées dans les Réglages
 - [x] **S16** Mise à jour : refuser une version plus ancienne (anti-retour arrière) — *la mise à jour ne propose que plus récent (`--previous` seul revient en arrière), test `picks_the_newest_installable_release`*

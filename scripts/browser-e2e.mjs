@@ -1142,7 +1142,7 @@ return (async () => {
   }
   let zone = null;
   try {
-    zone = (await IOUtils.readUTF8(target + ":Zone.Identifier")).replace(/\r?\n/g, " ").trim();
+    zone = (await IOUtils.readUTF8(target + ":Zone.Identifier")).trim();
   } catch (err) {
     zone = "unreadable: " + String(err?.message ?? err).slice(0, 120);
   }

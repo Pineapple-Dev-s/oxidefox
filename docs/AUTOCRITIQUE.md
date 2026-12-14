@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.13.0
 
-**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 163 faits** (cochés) et **337 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 164 faits** (cochés) et **336 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -25,13 +25,13 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Téléchargements, PDF, fichiers | 2 | 20 |
 | Ligne de commande | 8 | 20 |
 | Démon et API | 4 | 20 |
-| Qualité du code Rust | 9 | 20 |
+| Qualité du code Rust | 10 | 20 |
 | Qualité du code JavaScript | 8 | 20 |
 | Tests et CI | 11 | 20 |
 | Chaîne d'approvisionnement et publication | 5 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **163** | **500** |
+| **Total** | **164** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -105,7 +105,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 
 ## Démarrage et performances
 
-- [x] **D01** Temps jusqu'à la première fenêtre mesuré sous Windows en CI — *job CI « memory » sous Windows : `Services.startup.getStartupInfo()` donne le premier affichage de la première fenêtre, compté depuis le démarrage de Gecko et depuis celui du lanceur (`firstWindowSeconds`, scripts/memory-lab.mjs, testé) ; la ligne « first window painted » part dans l'artefact `memory-bench` et donc dans les notes de version*
+- [x] **D01** Temps jusqu'à la première fenêtre mesuré sous Windows en CI — *job CI « memory » sous Windows : `Services.startup.getStartupInfo()` donne le premier affichage de la première fenêtre, compté depuis le démarrage de Gecko et depuis celui du lanceur (`firstWindowSeconds`, scripts/memory-lab.mjs, testé) ; la ligne « first window painted » part dans l'artefact `memory-bench` et donc dans les notes de version ; CI 49299102758 : 1,6 s après le démarrage de Gecko, 2 s après celui du lanceur*
 - [ ] **D02** Démarrage à froid et à chaud distingués dans le banc
 - [ ] **D03** Lancement : ne pas vérifier l'intégrité complète (SHA-256) à chaque démarrage, seulement les tailles (fait), documenter le coût
 - [ ] **D04** Précompiler les feuilles de style de la page de démarrage (moins de travail au premier affichage)
@@ -485,7 +485,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Q10** Code mort détecté (cargo-udeps impossible hors ligne : manuel)
 - [ ] **Q11** Erreurs : types dédiés plutôt que String
 - [ ] **Q12** Journalisation : niveaux cohérents
-- [ ] **Q13** Chemins Windows longs (\\?\) gérés
+- [x] **Q13** Chemins Windows longs (\\?\) gérés — *Rust transforme lui-même un chemin absolu long en chemin `\\?\` ; le test `backup::tests::long_paths_are_copied_and_measured` copie et mesure un profil à plus de 300 caractères de profondeur, et tourne dans le job CI Windows (tests Rust)*
 - [ ] **Q14** Encodage des chemins non UTF-8 géré
 - [x] **Q15** Tests sous Windows : tous ceux de Linux passent (fait en CI) — *job CI « Windows (Rust tests…) »*
 - [x] **Q16** Couverture Rust publiée (informative) : objectif fixé — fait : plancher Rust 80/80/80 bloquant en CI (`scripts/coverage-gate.mjs`, vert dans la CI 48415909400)

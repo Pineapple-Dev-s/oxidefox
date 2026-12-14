@@ -1077,6 +1077,37 @@ pub fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn long_paths_are_copied_and_measured() {
+        // Deeper than Windows' old 260-character limit (MAX_PATH): Rust
+        // turns long absolute paths into \\?\ paths itself, so profile
+        // backups and their sizes still work there (checked by the Windows
+        // CI job, which runs these tests).
+        let root = std::env::temp_dir().join(format!("oxf-long-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut deep = root.join("profile");
+        for i in 0..7 {
+            deep = deep.join(format!(
+                "{i}-a-folder-name-long-enough-to-pass-the-limit-xx"
+            ));
+        }
+        assert!(deep.as_os_str().len() > 300, "{}", deep.display());
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("places.sqlite"), b"0123456789").unwrap();
+        fs::write(root.join("profile").join("prefs.js"), b"abc").unwrap();
+        assert_eq!(super::dir_size(&root.join("profile")), 13);
+        assert_eq!(
+            super::copy_tree(&root.join("profile"), &root.join("copy")).unwrap(),
+            13
+        );
+        let copied = root
+            .join("copy")
+            .join(deep.strip_prefix(root.join("profile")).unwrap())
+            .join("places.sqlite");
+        assert_eq!(fs::read(copied).unwrap(), b"0123456789");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn bookmark_snapshots_are_staged_alone() {
         let root = std::env::temp_dir().join(format!("oxf-bm-stage-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);

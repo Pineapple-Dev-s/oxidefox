@@ -87,12 +87,8 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-
-      # The tests ran in the CI run of this commit (ci-green).
+      # The tests ran in the CI run of this commit (ci-green). Node 22 is on
+      # the runners.
       - name: Build
         shell: bash
         run: cargo build --release --offline -p oxidefox-cli
@@ -101,13 +97,15 @@ jobs:
           # Reproducible: no build folder in the binary (scripts/repro-check.sh).
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/build ${{ matrix.link }}
 
+      # The standalone archives get the full test (test job); the macOS
+      # launcher package only this one.
       - name: Smoke test
         shell: bash
         run: |
           ./target/release/${{ matrix.bin }} capabilities
           ./target/release/${{ matrix.bin }} profile-build "$RUNNER_TEMP/profile"
           test -f "$RUNNER_TEMP/profile/distribution/policies.json"
-          node scripts/hud-e2e.mjs target/release/${{ matrix.bin }}
+          if [ "${{ matrix.standalone }}" != true ]; then node scripts/hud-e2e.mjs target/release/${{ matrix.bin }}; fi
 
       - name: Keep the executables for packaging
         if: matrix.standalone
@@ -169,11 +167,25 @@ jobs:
         with:
           name: bin-${{ matrix.target }}
 
+      - name: This week (the prepared engine is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The same cache as CI's package job (a tag reads the default
+      # branch's caches); the packager keys each entry on the engine URL it
+      # resolves now, the week and its own hash.
+      - name: Cache the prepared engine
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: engine-cache
+          key: engine-${{ matrix.target }}-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
+
       - name: Package the standalone browser
         shell: bash
         run: |
           tar -xf bin.tar
-          python scripts/package-browser.py --target ${{ matrix.target }} --version "$GITHUB_REF_NAME" \
+          python scripts/package-browser.py --target ${{ matrix.target }} --version "$GITHUB_REF_NAME" --engine-cache engine-cache \
             --cli target/release/oxidefox${{ matrix.exe }} \
             --browser target/release/oxidefox-browser${{ matrix.exe }} --out dist
           stage="dist/OxideFox-$GITHUB_REF_NAME-${{ matrix.target }}"

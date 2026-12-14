@@ -1,6 +1,7 @@
 # Code signing and Windows SmartScreen
 
-OxideFox's Windows executables are **not signed yet**. This page says what
+OxideFox's Windows executables and its installer
+(`OxideFox-…-windows-x64-setup.exe`) are **not signed yet**. This page says what
 that means for users, and what the maintainer has to do to sign them. The
 signing workflow is ready and switched off until a certificate exists.
 
@@ -29,9 +30,14 @@ virus was found.
    the choice for that file.
 4. Installed with **winget, Scoop or Chocolatey** (once published), the
    package manager checks the SHA-256 for you.
+5. **The installer** (`…-setup.exe`) shows the same blue window before it
+   starts: check its SHA-256 the same way (its own line in
+   `SHA256SUMS.txt`), then *More info › Run anyway*.
 
 What OxideFox does not ask: no administrator rights, no driver, no
-service. It runs from its folder and writes to `%LOCALAPPDATA%\OxideFox`.
+service. It runs from its folder (the installer puts it in
+`%LOCALAPPDATA%\Programs\OxideFox`, for the current user only) and writes
+to `%LOCALAPPDATA%\OxideFox`.
 
 ## For the maintainer: getting a certificate
 
@@ -76,7 +82,9 @@ the project.)
 Windows zip: it takes the two executables out, signs them, checks the
 signatures, rebuilds the zip, the files list and the smaller update that
 carry them, and replaces them and their lines in `SHA256SUMS.txt`. It does
-nothing until the repository variable `SIGNING` is set (Settings › Secrets
+nothing until the repository variable `SIGNING` is set (it does not sign
+the installer yet: the installer's own build would have to sign the files
+inside it first, then itself) (Settings › Secrets
 and variables › Actions › Variables):
 
 - **SignPath**: `SIGNING = signpath`; variables `SIGNPATH_ORGANIZATION_ID`,

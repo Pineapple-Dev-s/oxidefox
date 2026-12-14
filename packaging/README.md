@@ -8,6 +8,7 @@ AppStream file. Neither is published to the AUR or Flathub yet.
 
 | Manager | Files | Install once published |
 |---|---|---|
+| Installer (Windows) | `windows/oxidefox.iss` (Inno Setup 6), `windows/build-installer.ps1`, `windows/test-installer.ps1` | run `OxideFox-…-windows-x64-setup.exe` from the release (per user, no administrator rights, `%LOCALAPPDATA%\Programs\OxideFox`; silent: `/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER`). CI builds it from the package, installs, starts dry and uninstalls it |
 | Scoop | `scoop/oxidefox.json` (with `checkver` / `autoupdate`) | `scoop install https://raw.githubusercontent.com/Pineapple-Dev-s/oxidefox/main/packaging/scoop/oxidefox.json` |
 | winget | `winget/*.yaml` (manifest 1.6, portable zip) | `winget install PineappleDevs.OxideFox` after the manifest is accepted in `microsoft/winget-pkgs`; before that, `winget install --manifest packaging\winget` |
 | Chocolatey | `choco/oxidefox.nuspec`, `choco/tools/*.ps1` | `choco pack packaging\choco\oxidefox.nuspec` then `choco install oxidefox --source .` |

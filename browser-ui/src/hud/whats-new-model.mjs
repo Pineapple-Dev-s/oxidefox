@@ -7,6 +7,21 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.13",
+    fr: [
+      "Nouveau look « Spaces », dans l'esprit d'Arc et de Zen : un dégradé doux tiré de votre couleur d'accent, la page posée dessus comme une carte, des onglets verticaux en cartes et une barre d'adresse en pilule.",
+      "Nouvelles palettes Nocturne (sombre) et Papier (claire), avec les polices Inter et Instrument Serif incluses : jamais téléchargées.",
+      "Windows : un installateur (…-setup.exe), pour vous seul et sans droits administrateur, avec un raccourci dans le menu Démarrer ; le .zip portable reste là.",
+      "Chaque vérification automatique tient maintenant en moins de 2 minutes : les corrections arrivent plus vite.",
+    ],
+    en: [
+      "A new look, Spaces, in the spirit of Arc and Zen: a soft gradient drawn from your accent colour, the page resting on it like a card, card-style vertical tabs and a pill-shaped address bar.",
+      "New palettes, Nocturne (dark) and Paper (light), with the Inter and Instrument Serif fonts bundled: never downloaded.",
+      "Windows: an installer (…-setup.exe), for you only and without administrator rights, with a Start-menu shortcut; the portable .zip stays.",
+      "Every automatic check now runs in under 2 minutes, so fixes ship sooner.",
+    ],
+  },
+  {
     version: "0.12",
     fr: [
       "Windows : les onglets en arrière-plan et uBlock Origin au repos rendent leur mémoire à Windows (niveaux Économe et Ultra-léger) ; Gecko ne le faisait jamais, Chromium si.",

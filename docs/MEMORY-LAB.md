@@ -4,7 +4,11 @@ What each round of `.github/workflows/memory-lab.yml` measured, moved
 here from the workflow's comments when the lab was made to run in a few
 minutes (December 2026). Figures are MB, OxideFox / Brave on the same
 runner; until round 15 the settled figure was taken 150 s after the first
-one, since then 150 s after the browser started (both browsers).
+one, then 150 s after the browser started (both browsers), and since
+round 17 45 s after the start (`SETTLE_AT`), every tab opened at once, so
+that each job of the lab stays under two minutes. Round 17's figures are
+not comparable with earlier rounds: at 45 s the 2-minute memory pass has
+not run yet, nor has the Windows trimmer emptied uBlock Origin's process.
 
 ## Linux (PSS of the whole process group)
 
@@ -57,3 +61,5 @@ Round 13 (settled, private working set): saver used 398 / 208 (1.91 x; round 12 
 Round 14 (settled): blocker watch on 414 / 216 and 421 / 212, off 396 / 226 and 408 / 212: noise, not the watch; round 12's 290 was a lucky run (typical ~405, was 434 before the trimmer). Two style threads 417 (nothing). uBlock's process keeps 160-172 MB private at normal priority.
 
 Round 15: the engine script names the resting extension process to the launcher, which empties its working set too. Twenty sites 733 / 889 (0.82 x, was 879 / 970), uBlock's process 7 MB private; browsing 455 / 528 (0.86 x); six sites 414 and 413 (not quiet for a minute within 150 s, still 160 MB private).
+
+Round 17 (December 2026, every job under two minutes; settled = 45 s after the start, all tabs opened together): six sites 832 / 422 (1.97 x), twenty sites 1,908 / 1,232 (1.55 x; round 15 read 0.82 x at 150 s, once the trimmer had emptied the resting tabs and uBlock's process), browsing 806 / 992 (0.81 x). Up to 18 background working sets emptied per run, but only the start-up memory pass had run. Earlier rounds' ratios stand for a browser left alone for a few minutes; round 17's are for the first 45 seconds.

@@ -16,9 +16,10 @@ a problem* (it opens a pre-filled GitHub issue; nothing is sent by itself).
   on Windows (0.82 ×). It never unloads a tab to get there. / *Brave
   uses less with open tabs (1.3 × on Linux, 1.9 × on Windows with six
   sites); OxideFox uses less when browsing.*
-- **Windows SmartScreen** warns on the first start: the executables are
-  not signed yet (no code-signing certificate). Check the archive against
-  `SHA256SUMS.txt` (see the guide). / *Unsigned executables.*
+- **Windows SmartScreen** warns on the first start, and before the
+  installer runs: the executables and the installer are not signed yet (no
+  code-signing certificate). Check the download against `SHA256SUMS.txt`
+  (see the guide). / *Unsigned executables and installer.*
 - **Archives are checked by SHA-256 only**, not by a signature: they prove
   the download is intact, not who built it. / *No signature yet.*
 - **macOS** gets the launcher only (an installed Firefox is needed);
@@ -29,8 +30,8 @@ a problem* (it opens a pre-filled GitHub issue; nothing is sent by itself).
 - **HTTP/3** is enabled but the CI network only ever used HTTP/2; it is
   not proven faster yet. / *HTTP/3 not observed in CI.*
 - **Not tried on a real Windows PC by the project:** the double-click on a
-  clean machine, Windows Defender scanning, Tor Browser hand-off, DPAPI
-  key storage. CI runs them on Windows Server runners only. / *Not tried
+  clean machine, the installer outside CI, Windows Defender scanning, Tor
+  Browser hand-off, DPAPI key storage. CI runs them on Windows Server runners only. / *Not tried
   on a clean consumer Windows PC.*
 - **Blocking is not undetectable:** some sites detect a blocker and refuse
   to work; OxideFox asks before weakening anything for them. / *Some

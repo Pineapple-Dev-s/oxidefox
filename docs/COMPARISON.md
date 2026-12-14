@@ -44,7 +44,8 @@ lower by unloading background tabs, which is off by default.
 
 Since then (December 2026, the CI *memory lab*: Brave on the same runner,
 same sites, same 1366 × 768 window, three runs each, figures 150 s after
-loading): Brave is still lighter. `saver` is at 1.30 × Brave's memory with
+loading; since round 17 the lab reads them 45 s after the start, every tab
+opened at once, see [MEMORY-LAB.md](MEMORY-LAB.md)): Brave is still lighter. `saver` is at 1.30 × Brave's memory with
 six sites and 1.27 × with twenty on a used profile, 1.26 × and 1.42 × on a
 brand-new one; `extreme` 1.19 × (used, six sites), 1.14 × with uBlock Origin
 Lite instead of uBlock Origin. OxideFox is lighter when browsing (tabs

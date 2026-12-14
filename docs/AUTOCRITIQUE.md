@@ -1,6 +1,6 @@
-# Autocritique d'OxideFox — 0.12.0
+# Autocritique d'OxideFox — 0.13.0
 
-**Revue après la 0.11, tenue à jour pour la 0.12 : 500 points, dont 159 faits** (cochés) et **341 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 159 faits** (cochés) et **341 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -555,7 +555,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **Z11** Retour à la version précédente (fait) testé en CI
 - [ ] **Z12** Taille des archives réduite (moteur allégé : mesurer)
 - [ ] **Z13** Archives ARM64 Windows
-- [ ] **Z14** Installateur MSI
+- [ ] **Z14** Installateur MSI — *en partie : un installateur .exe (Inno Setup) est publié depuis la 0.13 ; pas de .msi (déploiement par GPO)*
 - [ ] **Z15** Mises à jour delta
 - [ ] **Z16** Clé de publication documentée
 - [x] **Z17** Politique de sécurité : délai de correction annoncé — *SECURITY.md : réponse sous 3 jours ouvrés, correctif sous 30 jours*
@@ -1123,7 +1123,7 @@ Un point n'est coché que s'il est réellement en place dans le code et vérifi�
 
 - [x] Afficher un écran de démarrage pendant les premières secondes (le premier lancement prépare le profil)
 - [ ] Signer les exécutables (Authenticode) pour éviter SmartScreen — *en partie : sign-windows.yml prêt et coupé, docs/SIGNING.md*
-- [ ] Proposer un .msi ou un .exe d'installation en plus du .zip
+- [x] Proposer un .msi ou un .exe d'installation en plus du .zip — *fait : `OxideFox-…-windows-x64-setup.exe` (Inno Setup, par utilisateur, `packaging/windows/oxidefox.iss`), construit, installé, démarré à sec et désinstallé par le job `installer` de la CI et de la publication*
 - [x] Détecter un antivirus qui bloque Gecko et le dire
 - [x] Afficher une notification si le démarrage prend plus de 20 secondes
 - [x] Vérifier au démarrage l'intégrité de `gecko/` (sommes SHA-256 de l'archive)

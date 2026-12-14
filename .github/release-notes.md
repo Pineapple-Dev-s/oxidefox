@@ -2,12 +2,13 @@
 
 | Système | Fichier | Contenu |
 |---|---|---|
-| **Windows 10/11 (x64)** | `OxideFox-…-windows-x64.zip` | **navigateur complet** (moteur inclus) |
+| **Windows 10/11 (x64)** | `OxideFox-…-windows-x64-setup.exe` | **installateur** : navigateur complet, pour vous seul, sans droits administrateur |
+| Windows 10/11 (x64), portable | `OxideFox-…-windows-x64.zip` | **navigateur complet** (moteur inclus), sans installation |
 | Linux (x64) | `OxideFox-…-linux-x64.tar.gz` | **navigateur complet** (moteur inclus) |
 | macOS (Apple Silicon) | `OxideFox-…-macos-arm64.tar.gz` | lanceur, nécessite Firefox |
 | Extension seule | `oxidefox-hud-….xpi` | le HUD |
 
-**Windows :** extrayez **tout** le `.zip`, puis double-cliquez sur **`OxideFox.exe`**. C'est tout, pas besoin d'installer Firefox.
+**Windows :** lancez **`OxideFox-…-setup.exe`** : OxideFox s'installe pour vous seul dans `%LOCALAPPDATA%\Programs\OxideFox`, avec un raccourci dans le menu Démarrer, et se désinstalle depuis « Applications installées ». Ou bien extrayez **tout** le `.zip` et double-cliquez sur **`OxideFox.exe`**. Dans les deux cas, pas besoin d'installer Firefox.
 
 > **Corrigé dans 0.6.1 :** jusqu'à la 0.6.0, une fenêtre noire (cmd) s'ouvrait puis se fermait au lieu du navigateur. L'outil en ligne de commande `oxidefox.exe` portait le même nom que `OxideFox.exe` pour Windows (qui ignore les majuscules) et l'écrasait. Il s'appelle maintenant `oxidefox-cli.exe`. Supprimez l'ancien dossier et extrayez la nouvelle archive.
 
@@ -17,6 +18,13 @@ L'archive contient le navigateur entier :
 - le panneau OxideFox (HUD).
 
 Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDATA%\OxideFox\profile`, avec un journal dans `%LOCALAPPDATA%\OxideFox\launch.log`.
+
+**Nouveau dans 0.13 — nouveau look « Spaces », installateur Windows :**
+- **Nouveau look « Spaces »**, dans l'esprit d'Arc et de Zen : la fenêtre est un dégradé doux tiré de votre couleur d'accent et la page flotte dessus comme une carte arrondie ; onglets verticaux en cartes, barre d'adresse en pilule. Nouvelles palettes *Nocturne* (sombre) et *Papier* (claire), polices Inter et Instrument Serif incluses (jamais téléchargées). La page de démarrage, les Réglages, la page d'accueil, les pages d'outils et le HUD suivent.
+- **Installateur Windows** (`OxideFox-…-windows-x64-setup.exe`) : pour vous seul, sans droits administrateur, raccourci dans le menu Démarrer (et sur le bureau si vous le cochez), désinstallation depuis « Applications installées ». Vos profils restent dans `%LOCALAPPDATA%\OxideFox`. Avant chaque publication, la CI l'installe, le démarre à sec et le désinstalle. Le `.zip` portable reste disponible.
+- **Vérifications en moins de 2 minutes** : chaque tâche de la CI, du labo mémoire, de la publication et du contrôle des sites populaires tient en moins de 2 minutes, car elles tournent côte à côte. Seule exception, dite franchement : la compilation du moteur depuis les sources de Mozilla (2 à 3 heures), pas encore utilisée par les versions publiées.
+- **Signature prête, pas encore active** : `docs/SIGNING.md` explique comment vérifier un téléchargement et passer l'avertissement SmartScreen.
+- Toujours vrai : une installation existante garde ses réglages.
 
 **Nouveau dans 0.12 — mémoire mesurée face à Brave, uBlock Origin Lite :**
 - **Windows rend la mémoire des onglets en arrière-plan** (niveaux *Économe* et *Ultra-léger*) : Gecko met ces processus en priorité basse mais ne vidait jamais leur mémoire vive, contrairement à Chromium. Le lanceur le fait maintenant après 30 s, et aussi pour le processus d'uBlock Origin quand il se repose depuis une minute. Jamais l'onglet actif ni le navigateur lui-même.
@@ -118,9 +126,11 @@ Le profil est séparé de tout autre navigateur. Il se trouve dans `%LOCALAPPDAT
 
 ## Download (EN)
 
-Windows and Linux: extract the whole archive and run **`OxideFox.exe`** (`./OxideFox` on Linux). It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
+Windows: run **`OxideFox-…-windows-x64-setup.exe`** (installs for you only, without administrator rights, in `%LOCALAPPDATA%\Programs\OxideFox`, with a Start-menu shortcut and an Installed apps entry), or extract the whole `.zip` and run **`OxideFox.exe`**. Linux: extract the archive and run `./OxideFox`. It is a complete browser: Mozilla's official unbranded Gecko build, rebranded as OxideFox, plus the in-process Rust daemon and the HUD. No Firefox installation is needed.
 
 macOS: the archive is the launcher package and needs an installed Firefox.
+
+New in 0.13 (the Spaces look, a Windows installer): a new look in the spirit of Arc and Zen, the window a soft gradient drawn from your accent colour with the page floating on it as a rounded card, card-style vertical tabs and a pill-shaped address bar, new *Nocturne* (dark) and *Paper* (light) palettes with Inter and Instrument Serif bundled (never downloaded), followed by the start page, Settings, the welcome page, the tool pages and the HUD; a Windows installer (`OxideFox-…-windows-x64-setup.exe`: per user, no administrator rights, Start-menu shortcut, uninstall from Installed apps, profiles kept in `%LOCALAPPDATA%\OxideFox`), installed, started dry and uninstalled in CI before every release, the portable `.zip` still there; every job of CI, the memory lab, the release and the popular-sites check now finishes in under 2 minutes, the one exception being the engine build from Mozilla's source (2 to 3 hours, not used by releases yet); signing is ready but off (`docs/SIGNING.md`: checking a download, getting past SmartScreen). An existing install keeps its settings.
 
 New in 0.12 (memory measured against Brave, uBlock Origin Lite): on Windows, with *Saver* or *Ultra-light*, the launcher empties the working set of background-tab processes after 30 s at idle priority (Gecko lowers their priority but never did this; Chromium does) and of uBlock Origin's process once it has rested for a minute, never the active tab or the browser itself; `blocker = "lite"` swaps uBlock Origin for uBlock Origin Lite (about 60 MB less, blocks less, removes uBlock Origin and its filters after asking; *Maximum* stays the default); measured against Brave on the same CI machines, three runs each: OxideFox is lighter when browsing from link to link (0.78 × on Linux, 0.86 × on Windows) and with twenty resting tabs on Windows (0.82 ×, uBlock giving back 160 MB), **Brave stays lighter** with six open tabs (1.3 × on Linux, about 1.9 × on Windows, 1.3 × with Lite); a tighter JavaScript heap (about −100 MB), memory passes 30 s and 2 min after the start and once uBlock has compiled its lists; an extension without a valid Mozilla signature is turned off; OxideFox Search sends no cookie and no referrer (checked in CI). An existing install keeps its settings.
 

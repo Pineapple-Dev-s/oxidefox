@@ -16,9 +16,10 @@ GitHub prérempli ; rien n'est envoyé tout seul).
   1,30 ×. OxideFox est plus léger en navigation (pages quittées : 0,78 ×
   sous Linux, 0,86 × sous Windows) et avec vingt onglets au repos sous
   Windows (0,82 ×). Il ne décharge jamais un onglet pour y arriver.
-- **Windows SmartScreen** avertit au premier démarrage : les exécutables ne
-  sont pas encore signés (pas de certificat de signature de code).
-  Vérifiez l'archive avec `SHA256SUMS.txt` (voir le guide).
+- **Windows SmartScreen** avertit au premier démarrage, et avant
+  l'installateur : les exécutables et l'installateur ne sont pas encore
+  signés (pas de certificat de signature de code). Vérifiez le
+  téléchargement avec `SHA256SUMS.txt` (voir le guide).
 - **Les archives ne sont vérifiées que par SHA-256**, pas par une
   signature : elles prouvent que le téléchargement est intact, pas qui l'a
   construit.
@@ -29,7 +30,7 @@ GitHub prérempli ; rien n'est envoyé tout seul).
 - **HTTP/3** est activé, mais le réseau de la CI n'a jamais utilisé que
   HTTP/2 ; il n'est pas encore prouvé plus rapide.
 - **Pas essayé sur un vrai PC Windows par le projet :** le double-clic sur
-  une machine neuve, l'analyse par Windows Defender, le passage à Tor
+  une machine neuve, l'installateur hors CI, l'analyse par Windows Defender, le passage à Tor
   Browser, le stockage des clés par DPAPI. La CI les fait seulement sur des
   serveurs Windows.
 - **Le blocage n'est pas indétectable :** certains sites détectent un

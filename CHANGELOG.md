@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.13.0-preview.1
+
+- **Windows installer** (`OxideFox-…-windows-x64-setup.exe`, Inno Setup,
+  `packaging/windows/`): a per-user install without administrator rights
+  in `%LOCALAPPDATA%\Programs\OxideFox`, a Start-menu shortcut, an optional
+  desktop one and an Installed apps entry; profiles stay in
+  `%LOCALAPPDATA%\OxideFox`. CI and the release build it, install it
+  silently, start it dry and uninstall it. The portable `.zip` stays.
+
 - **Gecko built from Mozilla's source** (`scripts/engine-build.py`,
   `engine/build/mozconfig`, *Engine build* workflow, docs/ENGINE.md): the
   release source, its SHA-256 checked, OxideFox's branding compiled in and
@@ -34,10 +43,23 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   soft cards and new toggles; the welcome page, the tool pages, the HUD
   sidebar, the command bar and Firefox's own about: pages follow. Spacing
   and type now follow fixed scales (`docs/BRAND.md`).
-- **Faster checks (issue #2)**: CI's memory bench runs as seven parallel
-  shards and the popular-sites check as eight (about 6 minutes each
-  instead of 14 and 16); the memory lab measures OxideFox and Brave side
-  by side. The lab's history moved to `docs/MEMORY-LAB.md`.
+- **Every check under two minutes (issue #2)**: each job of CI, the
+  memory lab, the release and the popular-sites check now finishes in
+  under 2 minutes (the longest about 1 min 50 s; queueing for a Windows
+  runner not counted). The browser is built and packaged once per system,
+  with the prepared engine cached for a week, and the checks run side by
+  side on that package: the screenshot tour in four parts, the engine
+  checks, the double-click entry point, Windows integration and the
+  installer; the memory bench takes one browser launch per job (twenty
+  tabs opened together); supply chain, Linux packages and the Windows
+  reproducible build are split (`scripts/repro-check.sh --copy/--compare`,
+  `scripts/mutate-all.sh`); the Gecko source for the prefs check is
+  cached. The memory lab prepares the package, Brave and the used
+  profiles once, then measures one pair per job, every tab opened at once
+  in both browsers and the settled figure 45 s after the start (150 s
+  until then: its ratios are not comparable with earlier rounds). The one
+  exception is the engine build from source (2 to 3 hours), not used by
+  releases yet. The lab's history moved to `docs/MEMORY-LAB.md`.
 
 ## 0.12.0-preview.1
 

@@ -75,6 +75,24 @@ node scripts/mutate.mjs browser-ui/src/hud/guard-model.mjs browser-ui/tests/guar
 
 No `npm install` is required. No `crates.io` access is required.
 
+**Every CI job stays under two minutes** (issue #2). Keep it so when you add
+a check: split it rather than make one job longer. What already does:
+
+- `cargo build --profile ci` (in `Cargo.toml`: the release profile without
+  LTO, 16 codegen units, about 20 s instead of a minute) builds the package
+  the checks run on; releases and the reproducible-build check keep
+  `--release`. The Windows job smoke-tests a debug build.
+- `scripts/package-browser.py --engine-cache DIR` keeps the prepared engine
+  (CI caches it a week) and `--no-archive` skips the zip that checks do not
+  need.
+- `scripts/browser-e2e.mjs --tour-part a|b|c|d` runs a quarter of the
+  screenshot tour, `--parallel-load` opens the memory sites together,
+  `--trim-wait S` sets how long the Windows trimmer gets, and
+  `--site-shard i/n` checks one share of the popular sites.
+- `scripts/mutate-all.sh` runs the mutation testing of every module;
+  `scripts/repro-check.sh --copy a|b DIR` then `--compare A B` makes the two
+  reproducible builds on two runners.
+
 ## Common additions
 
 **A search shortcut (`@alias` in the address bar).** Add
@@ -176,7 +194,8 @@ merge it when the real-browser jobs are green, then release.
 4. Push, wait for CI to be green, then tag `vX.Y.Z-preview.N` and push the
    tag.
 5. Once the release is published, move the packaging manifests and
-   `RELEASED` to it, with the SHA-256 of its archives (`*.sha256` assets).
+   `RELEASED` to it, with the SHA-256 of its archives (the release's
+   `SHA256SUMS.txt`, or the `digest` the GitHub API gives for each asset).
 
 ## Code of Conduct
 

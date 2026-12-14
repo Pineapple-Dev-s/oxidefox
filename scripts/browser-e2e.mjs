@@ -138,18 +138,20 @@ const quick = args.includes("--quick");
 // --lab: the memory lab's run: the figures it reads and nothing else (no
 // heap-minimize, no slept tabs, a 10 s idle-CPU window).
 const lab = args.includes("--lab") || quick;
-// --tour-part a|b|c: a third of the screenshot tour, so three browsers run
-// the parts side by side (CI: every job under two minutes). a = start page,
-// customize, settings, welcome, what's new, search; b = accessibility
-// audit, API sandbox, web page, prefs, window; c = agent, macros, tool pages.
+// --tour-part a|b|c|d: a quarter of the screenshot tour, so four browsers
+// run the parts side by side (CI: every job under two minutes). a = start
+// page, customize, settings, welcome, what's new, search; b = accessibility
+// audit, API sandbox, web page, prefs, window; c = agent, macros; d = tool
+// pages.
 const tourPart = opt("tour-part", "all");
-if (!["a", "b", "c", "all"].includes(tourPart)) {
-  console.error("browser-e2e: --tour-part must be a, b, c or all");
+if (!["a", "b", "c", "d", "all"].includes(tourPart)) {
+  console.error("browser-e2e: --tour-part must be a, b, c, d or all");
   process.exit(2);
 }
 const partA = tourPart === "a" || tourPart === "all";
 const partB = tourPart === "b" || tourPart === "all";
 const partC = tourPart === "c" || tourPart === "all";
+const partD = tourPart === "d" || tourPart === "all";
 // --parallel-load: open the workload's tabs all at once and wait until
 // every one has loaded, instead of one after the other (the CI memory
 // budget; the memory lab keeps the sequential order Brave is driven in).
@@ -1052,7 +1054,7 @@ async function tour(port, daemon = null) {
         console.error(`browser-e2e: hidden elements are visible on the settings page: ${strayInSettings.join(", ")}`);
       }
     }
-    if (!partB && !partC) return results;
+    if (!partB && !partC && !partD) return results;
     mark("audit and sandbox");
     if (partB) {
       await m.send("WebDriver:Navigate", { url: "https://example.org/" }).catch(() => {});
@@ -1075,9 +1077,9 @@ async function tour(port, daemon = null) {
     if (results.macro?.ok) results.panels.push("macros");
     if (results.macro?.formOk) results.panels.push("formSteps");
     if (results.macro?.askTabsOk) results.panels.push("askTabs");
-    if (partC) results.pages = await pagesProbe(m, startUrl).catch((err) => ({ error: err.message }));
-    if (partC) console.log(`browser-e2e: tool pages ${JSON.stringify(results.pages)}`);
-    if (partC && process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
+    if (partD) results.pages = await pagesProbe(m, startUrl).catch((err) => ({ error: err.message }));
+    if (partD) console.log(`browser-e2e: tool pages ${JSON.stringify(results.pages)}`);
+    if (partD && process.env.GITHUB_ACTIONS) console.log(`::notice title=Tool pages (real engine)::${JSON.stringify(results.pages).replace(/[\r\n%]/g, " ")}`);
     if (results.pages?.jsonDiffOk) results.panels.push("jsonDiff");
     if (results.pages?.snippetOk) results.panels.push("snippets");
     if (results.pages?.annotateOk) results.panels.push("annotate");
@@ -1189,7 +1191,9 @@ async function clipboardGuardCheck(m, chrome) {
  * @returns {Promise<Record<string, number>>} the verdicts counted
  */
 async function checkSites(m, label) {
-  await m.send("WebDriver:SetTimeouts", { pageLoad: 25000, script: 10000 }).catch(() => {});
+  // 15 s per page at most: a page still loading then but already drawn
+  // counts as working (siteVerdict), one that shows nothing as blank.
+  await m.send("WebDriver:SetTimeouts", { pageLoad: 15000, script: 10000 }).catch(() => {});
   const counts = { ok: 0, blank: 0, error: 0, wall: 0 };
   for (const url of shardSites) {
     const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });

@@ -203,10 +203,15 @@ jobs:
           cargo +1.70 test --workspace --locked > msrv-test.log 2>&1 || { tail -60 msrv-test.log; report msrv-test.log; exit 1; }
           tail -5 msrv-test.log
 
+  # Reproducible build on Windows: the two builds on two runners, side by
+  # side (one LTO build takes about a minute there), then compared.
   repro-windows:
-    name: Reproducible build on Windows (two folders, identical bytes)
+    name: Reproducible build on Windows · copy ${{ matrix.copy }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        copy: [a, b]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -217,9 +222,33 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Reproducible build (two folders, identical bytes)
+      - name: Build copy ${{ matrix.copy }} (its own folder)
         shell: bash
-        run: bash scripts/repro-check.sh
+        run: bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repro-windows-${{ matrix.copy }}
+          path: repro-${{ matrix.copy }}/
+          retention-days: 3
+
+  repro-windows-compare:
+    name: Reproducible build on Windows (two folders, two runners, identical bytes)
+    needs: repro-windows
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: repro-windows-*
+
+      - name: Compare
+        shell: bash
+        run: bash scripts/repro-check.sh --compare repro-windows-a repro-windows-b
 
   # Supply chain, in four jobs side by side (every CI job under two minutes).
   repro:
@@ -598,10 +627,10 @@ jobs:
       fail-fast: false
       matrix:
         target: [linux-x64, windows-x64]
-        # system-firefox: the HUD in the runner's Firefox; tour-a / -b / -c:
-        # the three parts of the screenshot tour; engine: the engine checks;
+        # system-firefox: the HUD in the runner's Firefox; tour-a to -d:
+        # the four parts of the screenshot tour; engine: the engine checks;
         # desktop: the double-click entry point (and Windows integration).
-        check: [system-firefox, tour-a, tour-b, tour-c, engine, desktop]
+        check: [system-firefox, tour-a, tour-b, tour-c, tour-d, engine, desktop]
         include:
           - target: linux-x64
             os: ubuntu-latest
@@ -617,11 +646,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -649,7 +673,7 @@ jobs:
         if: startsWith(matrix.check, 'tour')
         shell: bash
         env:
-          PART: ${{ matrix.check == 'tour-a' && 'a' || matrix.check == 'tour-b' && 'b' || 'c' }}
+          PART: ${{ matrix.check == 'tour-a' && 'a' || matrix.check == 'tour-b' && 'b' || matrix.check == 'tour-c' && 'c' || 'd' }}
         run: |
           "$STAGE/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
           grep -q "bundled OxideFox engine" launch-plan.txt
@@ -872,11 +896,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: startsWith(matrix.run, 'ox ')

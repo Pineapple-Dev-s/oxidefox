@@ -7,9 +7,20 @@
 # /Brepro, as in the release workflow: no build time in the executables.
 #
 #   bash scripts/repro-check.sh [tag-name]
+#
+# Or on two machines (CI on Windows: one build per job, under two minutes):
+#
+#   bash scripts/repro-check.sh --copy a out-a    # one build, kept in out-a
+#   bash scripts/repro-check.sh --copy b out-b    # on another runner
+#   bash scripts/repro-check.sh --compare out-a out-b
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+mode=both
+case "${1:-}" in
+  --copy) mode=copy; only=$2; keep=$3; shift 3 ;;
+  --compare) mode=compare; left=$2; right=$3; shift 3 ;;
+esac
 tag=${1:-v0.0.0-repro}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -43,25 +54,41 @@ build() {
       cargo build --release --offline --quiet -p oxidefox-cli
   )
 }
-build a &
-first=$!
-build b
-wait "$first"
-sums=()
-for copy in a b; do
-  sums+=("$(cd "$work/$copy/oxidefox/target/release" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")")
-done
+# Compare the executables of two folders and explain a difference.
+compare() {
+  local sums_a sums_b
+  sums_a=$(cd "$1" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")
+  sums_b=$(cd "$2" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")
+  echo "$sums_a"
+  if [ "$sums_a" != "$sums_b" ]; then
+    echo "::error::the two builds differ:"
+    diff <(echo "$sums_a") <(echo "$sums_b") || true
+    # Where they differ (offset, then the two bytes in octal): a few bytes
+    # near the start of a PE file is a time stamp, a long run is a path.
+    for bin in "oxidefox$exe" "oxidefox-browser$exe"; do
+      echo "$bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l) bytes differ; first ones:"
+      cmp -l "$1/$bin" "$2/$bin" | head -12 || true
+    done
+    exit 1
+  fi
+  echo "reproducible: both builds are identical"
+}
 
-echo "${sums[0]}"
-if [ "${sums[0]}" != "${sums[1]}" ]; then
-  echo "::error::the two builds differ:"
-  diff <(echo "${sums[0]}") <(echo "${sums[1]}") || true
-  # Where they differ (offset, then the two bytes in octal): a few bytes
-  # near the start of a PE file is a time stamp, a long run is a path.
-  for bin in "oxidefox$exe" "oxidefox-browser$exe"; do
-    echo "$bin: $(cmp -l "$work/a/oxidefox/target/release/$bin" "$work/b/oxidefox/target/release/$bin" | wc -l) bytes differ; first ones:"
-    cmp -l "$work/a/oxidefox/target/release/$bin" "$work/b/oxidefox/target/release/$bin" | head -12 || true
-  done
-  exit 1
-fi
-echo "reproducible: both builds are identical"
+case "$mode" in
+  copy)
+    build "$only"
+    mkdir -p "$keep"
+    cp "$work/$only/oxidefox/target/release/oxidefox$exe" "$work/$only/oxidefox/target/release/oxidefox-browser$exe" "$keep/"
+    (cd "$keep" && sha256sum "oxidefox$exe" "oxidefox-browser$exe")
+    ;;
+  compare)
+    compare "$left" "$right"
+    ;;
+  both)
+    build a &
+    first=$!
+    build b
+    wait "$first"
+    compare "$work/a/oxidefox/target/release" "$work/b/oxidefox/target/release"
+    ;;
+esac

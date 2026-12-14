@@ -105,13 +105,13 @@ jobs:
         shell: bash
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
-      # Chocolatey takes about 100 s: the Application folder is kept a week.
+      # Chocolatey takes about a minute: the packed folder is kept a week.
       - name: Cache Brave
         id: brave-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: brave-app
-          key: brave-windows-${{ steps.week.outputs.week }}
+          path: lab-brave.tgz
+          key: brave-windows-packed-${{ steps.week.outputs.week }}
 
       - name: Install Brave, keep its Application folder
         if: steps.brave-cache.outputs.cache-hit != 'true'
@@ -122,11 +122,13 @@ jobs:
             [ -f "$dir/brave.exe" ] && { app=$dir; break; }
           done
           [ -n "${app:-}" ] || { echo "brave not found after install"; exit 1; }
+          # Without its installer copy and the other languages' resources:
+          # less to move to each job.
           mkdir -p brave-app && cp -r "$app"/. brave-app/
-
-      - name: Pack Brave
-        shell: bash
-        run: tar -C brave-app -cf - . | gzip -1 > lab-brave.tgz
+          rm -rf brave-app/*/Installer
+          find brave-app -path '*/Locales/*.pak' ! -name 'en-US.pak' -delete
+          du -sh brave-app
+          tar -C brave-app -cf - . | gzip -1 > lab-brave.tgz
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -157,11 +159,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -235,11 +232,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

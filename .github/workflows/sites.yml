@@ -70,10 +70,10 @@ jobs:
           retention-days: 1
 
   sites:
-    # Fifteen shards of 6 or 7 sites, with and without uBlock: thirty jobs
-    # side by side, each under two minutes (issue #2), instead of 200 pages one
+    # Twenty shards of 5 sites (15 s per page at most), with and without
+    # uBlock: forty jobs side by side, each under two minutes (issue #2), instead of 200 pages one
     # after another (16 minutes).
-    name: Popular sites · uBlock ${{ matrix.blocker }} · shard ${{ matrix.shard }}/15
+    name: Popular sites · uBlock ${{ matrix.blocker }} · shard ${{ matrix.shard }}/20
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -81,16 +81,11 @@ jobs:
       fail-fast: false
       matrix:
         blocker: ["off", "on"]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -101,7 +96,7 @@ jobs:
         run: |
           tar -xzf sites-package.tgz
           node scripts/browser-e2e.mjs --launcher dist/OxideFox-ci-linux-x64/oxidefox-cli --site-check \
-            --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/15" 2>&1 \
+            --adblock "${{ matrix.blocker }}" --site-shard "${{ matrix.shard }}/20" 2>&1 \
             | tee sites.log | grep -E "site-check .* done|uBlock|failed" || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -131,7 +126,7 @@ jobs:
         shell: bash
         run: |
           missing=0
-          for blocker in off on; do for shard in $(seq 0 14); do
+          for blocker in off on; do for shard in $(seq 0 19); do
             f="shards/sites-$blocker-$shard/sites.log"
             if [ -f "$f" ]; then cat "$f"; else echo "shard $blocker $shard: no log" >&2; missing=1; fi
           done; done > sites.log

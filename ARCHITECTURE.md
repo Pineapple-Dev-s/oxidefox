@@ -252,16 +252,19 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   timers are throttled after 10 s instead of 30 s (tabs playing sound or in
   a call are exempt) and a hidden tab's video stops being decoded after 5 s
   (its sound keeps playing). Firefox's hidden new-tab machinery (the
-  about:home cache, the story, discovery and weather feeds) stays off.
+  about:home cache, the story, discovery and weather feeds) stays off, no
+  process is kept for Firefox's own about: pages, and animated images (GIF,
+  APNG, animated WebP) play once and stop on their last frame
+  (`image.animation_mode`; `prefs = {"image.animation_mode": "normal"}`
+  keeps them looping): on Windows, about 80 to 100 MB less with six sites
+  and the idle CPU under 2 % of a core instead of 4 to 5 % (memory lab).
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
   no back/forward page cache, no background reader-mode parsing, no hover
   thumbnails, decoded images capped at 256 MB, Gecko's accessibility engine
   off even when a Windows tool asks for it (screen-reader users should pick
   `saver`) and reduced motion (`ui.prefersReducedMotion`: the interface
-  and the sites that honour it skip their animations), and animated images
-  (GIF, APNG, animated WebP) that play once and stop on their last frame
-  (`image.animation_mode`).
+  and the sites that honour it skip their animations).
 
 With `saver` and `extreme`, a bundled engine also gets the **memory
 trimmer** (`crates/oxidefox-cli/src/autoconfig.rs`): a Gecko AutoConfig

@@ -103,7 +103,8 @@ fn s(v: &str) -> Pref {
 /// speculative connections, and the refresh driver follows the display
 /// instead of a fixed 120 Hz, decoded images are capped at 512 MB, the
 /// JavaScript heap grows 1.1x to 1.5x between collections with balanced
-/// limits, and its nursery stops at 8 MB. With `unload_tabs` (`tab_sleep` is not
+/// limits, and its nursery stops at 8 MB, and animated images play once.
+/// With `unload_tabs` (`tab_sleep` is not
 /// `off`), tabs also unload early when the system runs low; without it,
 /// no tab is ever unloaded.
 ///
@@ -239,6 +240,14 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         ("dom.timeout.throttling_delay", Pref::Int(10_000)),
         ("media.suspend-background-video.enabled", Pref::Bool(true)),
         ("media.suspend-background-video.delay-ms", Pref::Int(5_000)),
+        // Animated images (GIF, APNG, animated WebP) play once and stop on
+        // their last frame instead of looping for as long as the page is
+        // open: Gecko keeps every decoded frame of an animation under 20 MB
+        // and draws a new one many times a second. The CI memory lab on
+        // Windows measured about 80 to 100 MB less with six sites and the
+        // idle CPU from 4-5 % down to under 2 % of a core (rounds 22-24).
+        // `prefs = {"image.animation_mode": "normal"}` brings the loops back.
+        ("image.animation_mode", Pref::Str("once".into())),
         // The hidden Firefox new-tab machinery OxideFox never shows (its
         // start page replaces it): no about:home cache written at exit, no
         // story, discovery or weather feeds loaded in the main process.
@@ -280,10 +289,6 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             // `prefers-reduced-motion` skip their animations (less work for
             // every frame; sites can read this one setting).
             ("ui.prefersReducedMotion", Pref::Int(1)),
-            // Animated images (GIF, APNG, animated WebP) play once and stop
-            // on their last frame, instead of being decoded again in a loop
-            // for as long as the page is open.
-            ("image.animation_mode", Pref::Str("once".into())),
         ]);
     } else {
         out.push(("browser.tabs.hoverPreview.showThumbnails", Pref::Bool(true)));
@@ -2059,6 +2064,10 @@ mod tests {
             pref(&saver, "dom.ipc.keepProcessesAlive.privilegedabout"),
             Some(&Pref::Int(0))
         );
+        assert_eq!(
+            pref(&saver, "image.animation_mode"),
+            Some(&Pref::Str("once".into()))
+        );
         assert!(pref(&saver, "fission.webContentIsolationStrategy").is_none());
         assert_eq!(
             pref(&saver, "image.mem.surfacecache.max_size_kb"),
@@ -2444,9 +2453,10 @@ mod tests {
             Some(&Pref::Int(0))
         );
         assert!(pref(&p, "accessibility.force_disabled").is_none());
-        assert!(
-            pref(&p, "image.animation_mode").is_none(),
-            "saver keeps animated images looping"
+        assert_eq!(
+            pref(&p, "image.animation_mode"),
+            Some(&Pref::Str("once".into())),
+            "saver plays animated images once (memory lab rounds 22-24)"
         );
         // Tab previews on hover: on everywhere, thumbnails except Ultra-light.
         assert_eq!(

@@ -5,6 +5,26 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Lighter on Windows (memory lab against Brave, six sites):** the
+  *Maximum* uBlock Origin lists leave out AdGuard's lists that repeat
+  EasyList's (AdGuard Base, its cookie, social, widget, mobile-banner and
+  other-annoyance lists; about 125 MB less, cookie notices, annoyances,
+  phishing and URL tracking still blocked); *Saver* plays animated images
+  (GIF, APNG, animated WebP) once instead of looping (about 80 to 100 MB
+  less and the idle CPU under 2 % of a core instead of 4 to 5 %;
+  `prefs = {"image.animation_mode": "normal"}` keeps them looping) and no
+  longer keeps a process running for Firefox's own about: pages. These
+  apply to existing installs at their next start.
+- **French is back in the engine's menus**: Gecko 162.0.1 shipped without
+  its language packs (Mozilla had not published that dot release's folder
+  yet); the packager now falls back to the 162.0 packs, then to
+  addons.mozilla.org, and CI fails when French is missing.
+- **Smaller installer**: LZMA2 at its maximum setting, 107.5 MB instead of
+  about 129 MB.
+- **More Windows checks in CI**: memory as shipped on six real sites (the
+  release notes' figures), idle CPU per process and thread, the time to the
+  first window (about 1.6 s), the file and link associations, the Internet
+  zone mark on downloaded programs, long paths.
 - **Windows only, for now** ([docs/PLATFORMS.md](docs/PLATFORMS.md)): the
   Linux archive and the macOS launcher package are paused; v0.13.0-preview.1
   is the last release with them. The release publishes the Windows

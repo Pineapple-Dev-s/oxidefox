@@ -1,0 +1,464 @@
+# Autocritique sans limite — décembre 2026
+
+Cette revue est demandée sans limite et sans complaisance. Elle porte sur tout ce qu'OxideFox fait mal, consomme pour rien, expose ou promet trop, et sur ma propre méthode de travail. Elle complète la revue 500 de `AUTOCRITIQUE.md` sans la remplacer : les points déjà faits là-bas ne sont pas recomptés ici. Tout point ouvert sera coché uniquement avec une preuve (test, job de CI, mesure du labo, fichier source de Gecko).
+
+Priorités :
+- **[P0]** urgent : sécurité, perte de données, mensonge par omission, ou gain mesurable important ;
+- **[P1]** important ;
+- **[P2]** utile ;
+- **[P3]** idée à évaluer, peut-être à rejeter.
+
+Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
+
+**318 points ouverts, dont 43 urgents (P0).**
+
+| Domaine | P0 | P1 | P2 | P3 | Total |
+|---|---|---|---|---|---|
+| Ma méthode : autocritique | 3 | 5 | 5 | 1 | 14 |
+| RAM : processus principal | 3 | 8 | 7 | 2 | 20 |
+| RAM : processus de contenu et sites | 2 | 8 | 6 | 2 | 18 |
+| RAM : uBlock Origin et le processus d'extension | 2 | 5 | 4 | 1 | 12 |
+| RAM et CPU : notre propre HUD | 2 | 5 | 7 | 1 | 15 |
+| CPU au repos, énergie et batterie | 2 | 5 | 4 | 1 | 12 |
+| Démarrage, disque et installateur | 1 | 6 | 5 | 1 | 13 |
+| Moteur Gecko en profondeur | 1 | 6 | 5 | 2 | 14 |
+| Sécurité : surface d'attaque locale | 3 | 6 | 4 | 0 | 13 |
+| Sécurité : extension HUD | 3 | 4 | 3 | 0 | 10 |
+| Sécurité : moteur, bac à sable, mises à jour | 2 | 5 | 5 | 1 | 13 |
+| Chaîne d'approvisionnement, signature et publication | 2 | 6 | 5 | 1 | 14 |
+| Vie privée et connexions sortantes | 1 | 3 | 4 | 1 | 9 |
+| Robustesse : launcher, profils, plantages | 3 | 7 | 6 | 1 | 17 |
+| Robustesse : mises à jour | 1 | 3 | 2 | 0 | 6 |
+| IA et agents | 3 | 6 | 5 | 1 | 15 |
+| Fonctionnalités inutiles ou trop chères (le gras à couper) | 1 | 5 | 4 | 1 | 11 |
+| Fonctionnalités manquantes qui comptent vraiment | 0 | 5 | 4 | 1 | 10 |
+| Interface Windows 11 et expérience | 1 | 4 | 5 | 1 | 11 |
+| Accessibilité | 2 | 3 | 3 | 0 | 8 |
+| Langues | 0 | 2 | 3 | 1 | 6 |
+| Réglages et configuration | 0 | 3 | 3 | 0 | 6 |
+| Code Rust | 1 | 4 | 5 | 1 | 11 |
+| Code JavaScript | 0 | 3 | 3 | 1 | 7 |
+| Tests, CI et labo mémoire | 2 | 6 | 5 | 1 | 14 |
+| Mesures et honnêteté | 2 | 3 | 2 | 0 | 7 |
+| Documentation | 0 | 3 | 3 | 0 | 6 |
+| Projet, gouvernance et communauté | 0 | 2 | 3 | 1 | 6 |
+| **Total** | **43** | **131** | **120** | **24** | **318** |
+
+## Ce qui est grave, en une page
+
+1. **N'importe quel programme local peut piloter le navigateur.** Le jeton du démon (`daemon_token`) est coupé par défaut. Sur 127.0.0.1, tout processus de la machine (y compris un autre compte Windows) peut ouvrir des onglets, lire des pages et lancer des actions d'agent sans s'authentifier.
+2. **Le HUD a des permissions énormes.** Il est en Manifest V2, avec `<all_urls>`, `webRequestBlocking`, `management`, `cookies`, `history`, `browsingData` et `downloads`. Sa CSP autorise `ws://` et `http://` vers `127.0.0.1:*` et `localhost:*` sur tous les ports. Une faille dans le HUD vaut une faille dans tout le navigateur.
+3. **Le HUD s'injecte dans chaque page.** Il a un script de page enregistré pour tous les sites, et un écouteur `webRequest` bloquant sur chaque navigation principale (`focusGuard`) ; celui du panneau Connexions ne vit, lui, que panneau ouvert. Son coût mémoire et CPU par processus de contenu n'a **jamais été mesuré** au labo, alors que c'est notre propre code.
+4. **Face à Brave sur Windows, l'écart reste de 1,6 à 1,9 × avec six sites** (694–800 Mo contre ~420 Mo) et de 1,4 à 1,6 × avec vingt sites. Huit tours de labo ont surtout prouvé que les réglages simples sont épuisés.
+5. **Le processus principal pèse ~300 Mo privés contre ~100 Mo chez Brave.** Dedans : WebRender logiciel ~92 Mo, le worker RemoteSettings jusqu'à 71 Mo, heap-unclassified 50–57 Mo et le realm JSM système ~25 Mo.
+6. **Le processus d'extension pèse 130 à 175 Mo**, dont la page de fond d'uBlock (42–80 Mo) et la page de fond persistante du HUD (non mesurée séparément).
+7. **Le moteur pèse 379 Mo sur disque.** On n'en retire que l'updater, le crash reporter, pingsender et un add-on système.
+8. **Rien n'est signé.** SmartScreen avertit chaque utilisateur, sans SignPath ni certificat.
+9. **Aucun test sur un vrai PC Windows 11** : ni Mica, ni toasts, ni DPAPI, ni NVDA, ni setup.exe à la main, ni un lancement à froid sur disque dur.
+10. **Quinze outils m01–m15** au nom marketing (« anti-slop x-ray », « vibe tweaker », « shader radar »…) gonflent le HUD, la surface d'attaque, la doc et les tests, sans aucune mesure d'usage.
+11. **Les « agents IA » ne sont pas un vrai MCP.** Ils n'ont aucun modèle local et aucune garantie d'isolation. Leur promesse est plus grande que leur réalité.
+12. **Il reste environ 45 `unwrap()`/`expect(` dans le code Rust de production** (les ~1 000 autres sont dans les tests), sans audit un par un. Les 17 blocs `unsafe` (FFI Win32, `unsafe_code` interdit ailleurs) sont commentés, mais aucun outil (Miri, fuzzing) ne les vérifie.
+13. **Le labo mesure un état bruité** : un même réglage donne 695 ou 800 Mo selon la machine. Une seule mesure par ligne ne prouve rien sous 100 Mo, et j'ai quand même annoncé « 80 à 100 Mo » trop tôt.
+
+## Ma méthode : autocritique
+
+- [ ] **A01** [P0] Ne plus annoncer un gain sur moins de trois mesures dans des jobs différents. J'ai écrit « 80 à 100 Mo de moins » après deux mesures favorables, puis il a fallu nuancer.
+- [ ] **A02** [P0] Vérifier qu'un réglage n'est pas déjà livré avant de le tester. Au tour 27, deux lignes ont mesuré ce qu'Économe fixe déjà (`max_total_viewers=2`, croissance du tas à 110 %), et l'une a même desserré le réglage. Il faut un test automatique qui refuse une ligne du labo dont la préférence est déjà dans `memory_prefs`.
+- [ ] **A03** [P0] Le labo doit répéter chaque ligne sur au moins 3 jobs et publier la médiane, le minimum et le maximum, pas un seul job.
+- [ ] **A04** [P1] Arrêter de « tester des préférences au hasard ». Les postes lourds sont connus (WebRender logiciel, RemoteSettings, uBlock, HUD) : il faut les attaquer à la source.
+- [ ] **A05** [P1] Ne plus empiler les commits de labo sur la branche de la PR. Il faut un mode de répartition propre et des commits regroupés par sujet.
+- [ ] **A06** [P1] La PR #1 fait plus de 50 000 caractères : illisible. Il faut la découper en PR thématiques ou en résumé + liens.
+- [ ] **A07** [P1] Le CHANGELOG `Unreleased` grossit sans release. Il faut publier plus souvent (v0.14.0-preview.1 Windows-only).
+- [ ] **A08** [P1] Je me fie aux annotations de CI parce que les logs sont bloqués. Il faut ajouter un résumé structuré (JSON en artefact plus une annotation compacte) pour ne plus parser du texte.
+- [ ] **A09** [P2] Beaucoup de nombres sont recopiés à la main dans la doc (README, ARCHITECTURE, release-notes). Il faut une source unique générée par la CI.
+- [ ] **A10** [P2] Les tests de docs épinglent des chiffres (docs-fr). Ils empêchent la doc de mentir, mais ils freinent la mise à jour : il faut les générer.
+- [ ] **A11** [P2] Je n'ai jamais lancé OxideFox moi-même sous Windows. Tout passe par des runners sans GPU, sans son, sans écran réel ni antivirus tiers.
+- [ ] **A12** [P2] Le fichier AUTOCRITIQUE fait 1 800 lignes et la feuille de route est dispersée (ROADMAP, IDEAS, KNOWN_ISSUES, AUTOCRITIQUE). Il faut un seul tableau de suivi (issues GitHub étiquetées).
+- [ ] **A13** [P2] Les historiques de commits portent encore la mention d'agent tant que la réécriture n'est pas confirmée. C'est à trancher avec le propriétaire, pas à repousser.
+- [ ] **A14** [P3] Prévoir une revue externe (un humain qui n'a pas écrit le code) avant toute version « 1.0 ».
+
+## RAM : processus principal
+
+- [ ] **R01** [P0] WebRender logiciel (`gfx/webrender/swgl`) ≈ 92 Mo sur les runners sans GPU. Il faut mesurer sur une vraie machine avec GPU, et ne pas présenter ce poste comme représentatif s'il disparaît avec le matériel. Sinon, trouver pourquoi swgl garde 92 Mo (taille des tampons liée à la résolution du bureau virtuel).
+- [ ] **R02** [P0] Le worker `RemoteSettings.worker.mjs` pèse 62 à 71 Mo dans le processus principal. Il faut identifier quelles collections il synchronise (CRLite, listes de blocage d'extensions, règles de suivi d'URL, intermédiaires…). Couper ou espacer celles qui ne servent pas, et le laisser se terminer après la synchro (délai d'inactivité du worker).
+- [ ] **R03** [P0] `heap-unclassified` vaut 50 à 80 Mo dans le principal. Il faut faire un DMD (Dark Matter Detector) sur une build Nightly ou source pour savoir ce que c'est.
+- [ ] **R04** [P1] Le realm JSM système partagé fait 18 à 28 Mo. Il faut lister les modules chargés au démarrage (`Cu.loadedJSModules`, `Cu.loadedESModules`) et repérer ceux qu'OxideFox charge pour rien : Pocket, Nimbus, la Messaging System, la Normandy, les promos, le Shopping.
+- [ ] **R05** [P1] `js-zones/strings` fait 22 à 23 Mo dans le principal. Il faut voir qui retient autant de chaînes (sessionstore ? listes ? l10n ?).
+- [ ] **R06** [P1] `webrender-textures/texture-cache/atlas` fait 33 Mo et `render-targets` 24–40 Mo. Il faut tester `gfx.webrender.*` (taille d'atlas, purge à l'inactivité) et mesurer.
+- [ ] **R07** [P1] `script-preloader/heap` fait ~18 Mo. Il faut vérifier que le cache de scripts de démarrage n'est pas reconstruit inutilement après chaque mise à jour du launcher.
+- [ ] **R08** [P1] Le sessionstore : mesurer la taille de `sessionstore.jsonlz4` et le coût mémoire de `SessionStore` avec 20 onglets. Envisager `browser.sessionstore.collect_session_storage=false` en Économe.
+- [ ] **R09** [P1] La télémétrie est coupée par politique, mais `Glean` (FOG) s'initialise-t-il quand même ? Il faut mesurer sa mémoire et ses threads, et le couper complètement si c'est possible.
+- [ ] **R10** [P1] Places (historique) : vérifier la taille du cache SQLite (`places.database.cache_to_memory_percentage`) et le plafonner en Économe.
+- [ ] **R11** [P1] `storage.sqlite` et les connexions SQLite ouvertes : compter les fichiers ouverts au repos et fermer ceux qui ne servent pas.
+- [ ] **R12** [P2] Le thread `QuotaManager IO` prend 0,8–0,9 % de CPU au repos à six sites. Il faut trouver quelle origine écrit (uBlock ? le HUD ? un site ?).
+- [ ] **R13** [P2] Le moteur d'accessibilité est coupé seulement en Ultra-léger. Il faut vérifier qu'il ne démarre pas en Économe sans lecteur d'écran (un outil Windows peut l'activer, comme les outils tactiles ou les gestionnaires de mots de passe).
+- [ ] **R14** [P2] Le thread `Gamepad` existe même sans manette (0,9 % vu une fois). Couper l'API n'apporte rien de mesurable (tour 26) : il faudrait plutôt que le service ne démarre qu'au premier appel de l'API.
+- [ ] **R15** [P2] Les polices : TwemojiMozilla.ttf (1,5 Mo) est chargée en mémoire dès qu'un emoji s'affiche. Il faut vérifier que la police emoji de Windows (Segoe UI Emoji) est préférée sur Windows 11.
+- [ ] **R16** [P2] Mesurer le coût du thème et du `userChrome.css` d'OxideFox (gros sélecteurs, dégradés, filtres flous de style Zen) : invalidations de style et textures.
+- [ ] **R17** [P2] Les dégradés et flous du style Arc/Zen coûtent du GPU et, en logiciel, du CPU. Il faut les mesurer, et les couper en Économe s'ils coûtent.
+- [ ] **R18** [P2] Le chrome du navigateur (barre latérale verticale, panneaux) : compter les éléments DOM du chrome à 20 onglets et comparer avec Firefox nu.
+- [ ] **R19** [P3] Tester le mode « processus principal sans GPU process » contre « GPU process séparé » sous Windows (`layers.gpu-process.enabled`) : mémoire totale et stabilité.
+- [ ] **R20** [P3] Étudier le processus « socket » (`network.process.enabled`) : un processus de moins s'il est coupé, contre une isolation réseau en moins. À mesurer, puis décider en connaissance de cause.
+
+## RAM : processus de contenu et sites
+
+- [ ] **C01** [P0] Mesurer le coût de notre script de page HUD dans chaque processus de contenu : une ligne du labo avec le script de page HUD désactivé, à 6 et 20 sites. C'est potentiellement 2 à 5 Mo × 19 processus.
+- [ ] **C02** [P0] Comprendre l'état bimodal à six sites : le plus gros onglet fait 160 ou 206 Mo, le principal 347 ou 410 Mo, à réglages identiques. Il faut identifier le site (rapport par fenêtre dans l'annotation) et la cause (A/B test du site, publicité, vidéo).
+- [ ] **C03** [P1] `js-non-window/runtime/shared-immutable-strings-cache` atteint ~96 Mo à vingt sites. C'est le source JS gardé pour `Function.prototype.toString`. Il faut voir si Gecko propose un mode de source paresseux ou de rejet pour les scripts tiers bloqués trop tard.
+- [ ] **C04** [P1] `script-data` fait ~100 Mo à vingt sites. Il faut comparer avec un profil sans uBlock pour savoir combien les scripts tiers non bloqués coûtent encore.
+- [ ] **C05** [P1] `heap-unclassified` des processus de contenu fait 44 Mo à six sites et 166 Mo à vingt. DMD aussi.
+- [ ] **C06** [P1] À vingt sites, les processus `webCOOP+COEP` (npmjs, cloudflare) sont séparés. Il faut voir s'ils restent après fermeture de l'onglet.
+- [ ] **C07** [P1] Le processus `webServiceWorker=https://youtube.com` vit 13 Mo pour un service worker. Il faut limiter la durée de vie des service workers inactifs (`dom.serviceWorkers.idle_timeout`).
+- [ ] **C08** [P1] Mesurer la décharge automatique d'onglets sous pression mémoire réelle (Windows avec 4 Go et 8 Go), pas seulement l'émulation.
+- [ ] **C09** [P1] Ajouter au labo une ligne « 20 sites + 10 min » pour voir si la mémoire redescend, ou monte (fuites des sites).
+- [ ] **C10** [P1] Ajouter une ligne « une heure de navigation scriptée » (fuites du HUD, de l'agent ou d'uBlock sur la durée).
+- [ ] **C11** [P2] Le cache d'images décodées est plafonné en Économe : tester un plafond plus bas sur 3 jobs avant de le changer.
+- [ ] **C12** [P2] Mesurer le bfcache réel en navigation (2 pages) contre 0 page, sur 3 jobs.
+- [ ] **C13** [P2] Les polices web : mesurer le cache `gfx/font-cache` à vingt sites.
+- [ ] **C14** [P2] La vidéo : mesurer le processus RDD et les décodeurs matériels sur un vrai PC (YouTube 1080p) contre Brave.
+- [ ] **C15** [P2] Tester l'isolation par site « haute valeur seulement » (déjà en Ultra-léger) sur la sécurité réelle : quelles origines sont considérées sensibles, et est-ce documenté honnêtement ?
+- [ ] **C16** [P2] Mesurer le coût mémoire des onglets épinglés et des conteneurs (un processus par conteneur et par site ?).
+- [ ] **C17** [P3] Explorer `dom.ipc.processCount.webIsolated` au-delà de 1 (partage) contre l'isolation stricte : mémoire contre sécurité, mesuré sur 3 jobs.
+- [ ] **C18** [P3] Étudier le « tab unloading » proactif par score (taille × ancienneté) au lieu du LRU simple.
+
+## RAM : uBlock Origin et le processus d'extension
+
+- [ ] **U01** [P0] La page de fond d'uBlock pèse 42 à 80 Mo selon les jobs. Il faut comprendre ce qui varie (sélection compilée chargée ou non, listes en cours de mise à jour au moment de la mesure).
+- [ ] **U02** [P0] Le processus d'extension pèse 130–175 Mo au total. Il faut séparer la part d'uBlock de la part du HUD (rapport par add-on dans about:memory) et l'afficher dans l'annotation du labo.
+- [ ] **U03** [P1] La CPU d'uBlock à 20 sites a atteint 14,6 % d'un cœur dans un job. Il faut identifier le travail (cosmétique ? procédural ? MutationObserver ?) avec le profiler.
+- [ ] **U04** [P1] Retester uBlock Origin Lite (MV3, sans page de fond persistante) avec les listes équivalentes, sur 3 jobs, en mémoire **et** en efficacité de blocage (sonde publicitaire). Ne jamais le présenter comme défaut sans preuve d'efficacité.
+- [ ] **U05** [P1] Les listes Maximum allégées : mesurer le taux de blocage réel sur 50 sites contre les listes complètes (on a retiré 7 listes AdGuard sur la base de la mémoire seulement).
+- [ ] **U06** [P1] Les mises à jour des listes d'uBlock : vérifier la fréquence (assetsUpdatePeriod) et le coût CPU et réseau. Les espacer en Économe.
+- [ ] **U07** [P1] `suspendUntilListsAreLoaded` : mesurer le temps de première page au démarrage à froid, puisque les pages attendent uBlock.
+- [ ] **U08** [P2] Le filtrage cosmétique générique coûte du CPU sur chaque page. Il faut tester `ignoreGenericCosmeticFilters` en Économe et mesurer l'efficacité.
+- [ ] **U09** [P2] Le snapshot (« selfie ») d'uBlock : vérifier qu'il est écrit une fois et relu à chaque démarrage. Sinon, c'est une compilation à chaque lancement.
+- [ ] **U10** [P2] Le moteur de trimming d'AutoConfig sonde uBlock toutes les 30 s (`BLOCKER_POLL_SECS`). Il faut passer à un événement plutôt qu'à un sondage.
+- [ ] **U11** [P2] Les listes régionales : vérifier qu'une seule est ajoutée, selon la langue, et pas plusieurs.
+- [ ] **U12** [P3] Évaluer un bloqueur natif (règles DNR compilées côté moteur, comme Brave en Rust) : énorme chantier, mais c'est la vraie source de l'écart avec Brave.
+
+## RAM et CPU : notre propre HUD
+
+- [ ] **H01** [P0] La page de fond du HUD est persistante (MV2) : 2 369 lignes, une vingtaine d'appels de minuteurs et jusqu'à six `setInterval` (batterie, santé et rappels toutes les 10 min toujours armés ; connexions, sommeil des onglets et nettoyage de l'historique selon l'usage et les réglages). Il faut la passer en page d'événements (non persistante) ou regrouper tous les minuteurs en un seul réveil adaptatif.
+- [ ] **H02** [P2] Le panneau Connexions n'écoute `<all_urls>` que tant qu'il est ouvert (vérifié dans `watchConnections` : arrêt automatique après inactivité). Il manque un test qui empêche une régression.
+- [ ] **H03** [P0] `onBeforeRequest` bloquant sur chaque navigation principale (`focusGuard`) : une attente synchrone vers le processus d'extension à chaque clic. Il faut mesurer la latence ajoutée et ne l'enregistrer que si le mode concentration est actif.
+- [ ] **H04** [P2] La compatibilité d'agent utilisateur n'est bloquante que sur les hôtes listés (vérifié : `uaCompatPatterns`, rien si la liste est vide). Il manque un test anti-régression.
+- [ ] **H05** [P1] Le script de page HUD est enregistré pour tous les sites. Il faut le charger à la demande (barre de commande, outils m01–m15) plutôt que partout, ou au moins garder un chargeur minimal et charger le reste à l'usage.
+- [ ] **H06** [P1] `TAB_TEXT_PROBE` lit `document.body.innerText` jusqu'à 2 000 000 caractères. C'est coûteux sur les grosses pages : il faut plafonner bien plus bas, et seulement à la demande.
+- [ ] **H07** [P1] La recherche locale (`local-search.mjs`) : mesurer l'index en mémoire (historique, notes, signets) et son coût de reconstruction.
+- [ ] **H08** [P1] Les captures d'écran de l'agent (`agent-shots-model`) : vérifier qu'elles ne restent pas en mémoire (data URL) après usage.
+- [ ] **H09** [P1] Le panneau Connexions garde un historique des requêtes. Il faut un tampon borné, vidé à la fermeture du panneau.
+- [ ] **H10** [P2] `vault-store.mjs`, les notes et les macros : tout est-il chargé au démarrage, ou à la demande ?
+- [ ] **H11** [P2] La page de démarrage (`start.html`) est une extension : mesurer son coût par nouvel onglet (fond animé, fond d'écran, flux).
+- [ ] **H12** [P2] La barre latérale du HUD : mesurer sa mémoire ouverte contre fermée.
+- [ ] **H13** [P2] Le HUD se connecte au démon par WebSocket : vérifier la reconnexion exponentielle (pas de boucle serrée si le démon est absent).
+- [ ] **H14** [P2] La DevTools page (`devtools_page`) se charge à chaque ouverture des DevTools : la garder légère.
+- [ ] **H15** [P3] Réécrire le HUD en MV3 à terme (Firefox garde MV2, mais MV3 impose une page d'événements et des permissions plus fines).
+
+## CPU au repos, énergie et batterie
+
+- [ ] **E01** [P0] Au repos, OxideFox prend 1,4 à 5,4 % d'un cœur à six sites contre ~1,3 % pour Brave, et 9 à 17 % à vingt sites contre 2,7 à 10 %. Il faut une ventilation par thread sur 3 jobs et une cible chiffrée (≤ Brave + 1 point).
+- [ ] **E02** [P0] Le `MainThread` du principal prend 0,6–2 % au repos. Il faut profiler (Gecko Profiler en CI sur Windows) ce qui tourne : minuteurs d'AutoConfig, sessionstore, HUD, `working_set`.
+- [ ] **E03** [P1] Le `working_set.rs` sonde toutes les 15 s (`POLL_SECS`). Il faut passer à des notifications Windows (job objects, `CreateMemoryResourceNotification`) plutôt qu'au sondage.
+- [ ] **E04** [P1] Les réveils du launcher Rust : compter les réveils par minute au repos (ETW), avec une cible proche de zéro.
+- [ ] **E05** [P1] Le minuteur de sauvegarde du sessionstore (`browser.sessionstore.interval`, déjà allongé) : mesurer les écritures disque par heure.
+- [ ] **E06** [P1] Le mode batterie du HUD : vérifier qu'il réduit vraiment la fréquence d'images et suspend les vidéos de fond, puis le mesurer sur un portable réel.
+- [ ] **E07** [P1] Les onglets en arrière-plan : le budget de minuteurs à un tiers n'a rien donné (tour 28). Il faut chercher les vrais coupables à vingt sites (YouTube 2–3 %, Wikipédia 1,3 %).
+- [ ] **E08** [P2] `layout.frame_rate=-1` (auto) : vérifier qu'un écran 144 Hz ne fait pas tourner les animations à 144 i/s en Économe.
+- [ ] **E09** [P2] Mesurer la consommation électrique réelle (Windows Energy Estimation Engine, `powercfg /srumutil`) contre Edge et Brave.
+- [ ] **E10** [P2] Vérifier l'« efficiency mode » de Windows 11 (EcoQoS) pour les processus de contenu en arrière-plan : Gecko le fait-il ? Sinon, le launcher pourrait le demander.
+- [ ] **E11** [P2] Les écritures disque au repos : compter les octets par heure (cache, places, sessionstore, uBlock, HUD storage) avec une cible.
+- [ ] **E12** [P3] Couper le réseau des onglets en sommeil (pas de requêtes de fond des sites endormis).
+
+## Démarrage, disque et installateur
+
+- [ ] **D01** [P0] Le démarrage à froid réel sur disque dur et PC modeste n'a jamais été mesuré. La CI (SSD rapide) donne 1,6 s après Gecko et 2 s après le launcher. Il faut le mesurer sur un vrai PC.
+- [ ] **D02** [P1] L'installateur fait 107,5 Mo. Il faut voir ce que pèsent `dxcompiler.dll` (24 Mo, WebGPU), `onnxruntime.dll` + `mozinference.dll` (15 Mo, IA locale de Firefox) et les DLL du Windows App SDK (~6 Mo), et décider honnêtement de chacun.
+- [ ] **D03** [P1] `uninstall/helper.exe` (1,5 Mo) : le garder seulement si « définir par défaut » en dépend. Le vérifier sur un vrai Windows.
+- [ ] **D04** [P1] `browser/components/shell/assets/kit.gif` (0,8 Mo, animation d'accueil de Firefox) : inutile si l'accueil d'OxideFox le remplace. C'est un petit gain, mais propre.
+- [ ] **D05** [P1] Les add-ons système gardés dans `browser/features` : il faut les lister dans l'annotation (la ligne `trim:` n'apparaît pas quand le moteur vient du cache) et décider de chacun.
+- [ ] **D06** [P1] `omni.ja` (50 Mo) et `browser/omni.ja` (56 Mo) : lister ce qui ne sert pas (Pocket, newtab d'Activity Stream, about:welcome, Shopping, promos). Retirer du contenu des omni.ja est risqué, donc uniquement avec un test e2e complet.
+- [ ] **D07** [P1] Les langues : on embarque des langpacks. Il faut vérifier qu'on n'embarque pas toutes les langues quand une seule sert, et proposer les autres à la demande.
+- [ ] **D08** [P2] Le cache de démarrage (`startupCache`) : vérifier qu'il n'est pas invalidé à chaque mise à jour du launcher seul.
+- [ ] **D09** [P2] La première exécution compile les listes d'uBlock (~minutes de CPU sur un PC lent). Il faut livrer un selfie précompilé dans l'installateur, s'il est portable.
+- [ ] **D10** [P2] Le profil neuf : mesurer sa taille après une semaine (cache, places, storage) et la plafonner.
+- [ ] **D11** [P2] L'installateur Inno en LZMA2 max : mesurer le temps de décompression sur un PC lent (le gain de 0,5 Mo vaut-il plus de secondes d'installation ?).
+- [ ] **D12** [P2] Les mises à jour delta : mesurer leur taille réelle pour un changement de launcher seul ou de moteur.
+- [ ] **D13** [P3] Proposer une version « portable » (zip) vraiment portable, avec le profil à côté et sans écrire dans le registre.
+
+## Moteur Gecko en profondeur
+
+- [ ] **G01** [P0] Les releases utilisent le Gecko non marqué de Mozilla, pas un moteur recompilé. Il faut le dire partout, ce qui est déjà fait, et ne jamais laisser croire à un moteur « optimisé ».
+- [ ] **G02** [P1] Relancer la compilation du moteur depuis les sources pour Windows (mise en pause) avec des options de taille et de mémoire : sans tests, sans crashreporter, sans updater, sans maintenance service, `--disable-webspeech` si inutile, `--disable-parental-controls`, sans les modules ML. Il faut la mesurer contre la build Mozilla.
+- [ ] **G03** [P1] La build source Windows prend 2–3 h sur les runners, donc impossible dans la limite de 2 minutes par job. Il faut une stratégie : cache sccache, build hebdomadaire, artefact réutilisé.
+- [ ] **G04** [P1] Une build source permettrait la PGO et la LTO de Mozilla. Sans elles, elle serait plus lente que la build officielle. À ne pas livrer sans comparer la vitesse (Speedometer).
+- [ ] **G05** [P1] La build source permettrait aussi de retirer pour de bon : la télémétrie (`MOZ_TELEMETRY_REPORTING` absent), Normandy, Pocket, les promos, Nimbus. Il faut lister ce que chaque option enlève vraiment.
+- [ ] **G06** [P1] Le suivi des versions de Gecko : la veille (engine-watch) existe. Il faut un test qui échoue si le moteur livré a plus de N jours de retard sur une version de sécurité de Firefox.
+- [ ] **G07** [P1] Les versions point (162.0.1) sont sorties avant le dossier des langpacks : un repli est en place. Il faut tester aussi le cas d'une version de sécurité urgente (« chemspill » de Mozilla) sans langpack disponible.
+- [ ] **G08** [P2] Les préférences mortes : l'audit compare avec la source de Gecko. Il faut aussi signaler les préférences fixées à leur valeur par défaut (P09 de la revue 500).
+- [ ] **G09** [P2] Le script AutoConfig (`oxidefox.cfg`) s'exécute dans le principal avec les privilèges système. Il faut le garder minimal, l'auditer ligne par ligne et le signer ou le hacher dans l'installateur pour détecter une modification.
+- [ ] **G10** [P2] `userChrome.css` est activé (`toolkit.legacyUserProfileCustomizations.stylesheets`) : c'est une fonction de Firefox qui coûte un peu au démarrage. Il faut voir si nos styles peuvent passer par un thème ou une feuille intégrée plutôt que par un fichier profil.
+- [ ] **G11** [P2] Les politiques (`policies.json`) sont lisibles et modifiables par l'utilisateur dans le dossier d'installation (%LOCALAPPDATA%). Un logiciel malveillant local peut ajouter une extension forcée. Il faut documenter le risque et vérifier les ACL.
+- [ ] **G12** [P2] Évaluer un Gecko ESR (moins de mises à jour, moins de risque de casse) contre la Release (corrections plus rapides). Décider et documenter.
+- [ ] **G13** [P3] Une build ARM64 Windows (Snapdragon X), Windows-only ne voulant pas dire x64-only.
+- [ ] **G14** [P3] Évaluer Servo, Ladybird et Blink. Non : rester sur Gecko, mais écrire pourquoi.
+
+## Sécurité : surface d'attaque locale
+
+- [ ] **S01** [P0] Activer le jeton du démon par défaut (`daemon_token=true`), avec un fichier jeton protégé par les ACL de l'utilisateur. Aujourd'hui, tout processus local qui peut joindre 127.0.0.1 pilote le navigateur.
+- [ ] **S02** [P0] Le démon accepte des connexions TCP ligne par ligne sans origine. Il faut exiger le jeton pour tout client non-extension, même quand `daemon_token` est coupé, ou passer à un tube nommé Windows avec ACL (pas de port réseau du tout).
+- [ ] **S03** [P0] Lister toutes les méthodes du démon et leur niveau de risque : ouvrir une URL, lire une page, exécuter un script de page, cliquer (agent), télécharger, lire le coffre de prompts. Chaque méthode dangereuse doit demander une confirmation dans le navigateur.
+- [ ] **S04** [P1] La protection contre le DNS rebinding : vérifier `Host` et `Origin` sur le WebSocket et sur HTTP `/rpc`. Il faut un test e2e avec une page web qui tente `fetch("http://127.0.0.1:9477/rpc")` et `new WebSocket(...)`.
+- [ ] **S05** [P1] Le port RDP (débogage distant) est ouvert quand le moteur n'est pas embarqué (Firefox système). C'est un accès total au navigateur pour tout processus local. Il faut le documenter en rouge, ou le refuser par défaut.
+- [ ] **S06** [P1] Le port du démon est fixe (9477 par défaut) : n'importe quel logiciel sait où frapper. Il faut un port aléatoire, écrit dans un fichier protégé.
+- [ ] **S07** [P1] Sur Windows multi-utilisateur, deux sessions sur la même machine partagent 127.0.0.1. Il faut un test qui vérifie qu'un autre compte ne peut pas parler au démon (jeton plus ACL).
+- [ ] **S08** [P1] `daemon-token.txt` : vérifier son ACL (lecture par le seul utilisateur) sous Windows, pas seulement les droits Unix.
+- [ ] **S09** [P1] `browser_host.rs` (le canal de l'hôte) : faire un audit de chaque commande reçue et de la validation des chemins, sans traversée de dossier.
+- [ ] **S10** [P2] Limiter le débit et la taille des requêtes du démon (anti-DoS local, mémoire bornée).
+- [ ] **S11** [P2] Faire tourner un fuzzer sur le parseur JSON maison (`oxidefox-protocol`) et sur le parseur WebSocket (`ws.rs`), avec cargo-fuzz en CI sur un budget court.
+- [ ] **S12** [P2] Le démon tourne dans le processus du launcher : un crash du démon fait tomber le launcher ? Il faut vérifier l'isolement par thread et `catch_unwind`.
+- [ ] **S13** [P2] Journaux : vérifier qu'aucun jeton ni contenu de page n'est écrit dans les logs du launcher.
+
+## Sécurité : extension HUD
+
+- [ ] **X01** [P0] Réduire les permissions : `management`, `browsingData`, `cookies` et `webRequestBlocking` sont-elles toutes nécessaires ? Il faut passer ce qui est possible en `optional_permissions`, demandées à l'usage.
+- [ ] **X02** [P0] La CSP autorise `ws://` et `http://` vers `127.0.0.1:*` et `localhost:*`, tous ports. Il faut la restreindre au seul port du démon (impossible statiquement : passer par le launcher qui réécrit le manifeste, ou par un seul port fixe connu).
+- [ ] **X03** [P0] `web_accessible_resources: ["src/*"]` expose tout le code du HUD à toutes les pages : empreinte numérique (une page détecte OxideFox) et surface d'attaque. Il faut le restreindre au strict nécessaire.
+- [ ] **X04** [P1] `tabs.executeScript` avec du code construit (`wrapScript(snippet)`) : vérifier qu'aucune donnée de page ou d'agent n'est concaténée sans échappement dans le code exécuté.
+- [ ] **X05** [P1] Les messages entre le script de page et le fond : valider l'expéditeur (`sender.id`, `sender.url`) et le schéma de chaque message.
+- [ ] **X06** [P1] Le HUD peut lire le texte de toute page (sondes). Il faut le documenter dans PRIVACY et ne jamais l'envoyer hors de la machine sans action explicite.
+- [ ] **X07** [P1] Les connexions sortantes du HUD (GitHub, DuckDuckGo, Wikipédia, MDN, StackExchange, HN, npm, crates, PyPI, arXiv, Nominatim) : chacune doit être déclenchée seulement par une recherche de l'utilisateur. Il faut le vérifier par un test réseau (aucune requête au démarrage).
+- [ ] **X08** [P2] Le gestionnaire d'éléments m01 (« element stealer ») copie du HTML de page : risque de XSS si ce contenu est réinjecté dans les pages du HUD. Il faut vérifier l'échappement.
+- [ ] **X09** [P2] Les pages du HUD (settings, start, search) : vérifier l'absence d'`innerHTML` avec des données externes, et l'imposer par une règle ESLint.
+- [ ] **X10** [P2] La signature de l'add-on HUD : il est installé par la politique et non signé par AMO ? Vérifier comment il passe la vérification de signature (préférence de dérogation ? build non marquée ?) et documenter le risque.
+
+## Sécurité : moteur, bac à sable, mises à jour
+
+- [ ] **K01** [P0] Le délai entre une version de sécurité de Firefox et la release OxideFox correspondante n'est pas mesuré. Il faut une cible (≤ 48 h), une alerte automatique et une release automatisée quand seul le moteur change.
+- [ ] **K02** [P0] Les mises à jour automatiques d'OxideFox : vérifier la signature ou le hachage de chaque paquet téléchargé (attestation GitHub, sha256 publié) avant installation, et refuser un retour en arrière (downgrade).
+- [ ] **K03** [P1] Le niveau du bac à sable du contenu sous Windows (`security.sandbox.content.level`) : vérifier en CI qu'il reste au niveau de Firefox (pas abaissé par un réglage d'OxideFox).
+- [ ] **K04** [P1] La protection ACG/CIG (Arbitrary Code Guard) et les DLL tierces injectées : vérifier que nos DLL ne cassent pas les mitigations Windows de Gecko.
+- [ ] **K05** [P1] La politique d'extensions : uBlock est installé par politique depuis le paquet. Il faut vérifier son hachage à chaque démarrage, ou au moins à la mise à jour.
+- [ ] **K06** [P1] Les mises à jour d'uBlock passent par AMO (signées) ou par notre paquet ? Il faut éviter de figer une vieille version vulnérable.
+- [ ] **K07** [P1] HTTPS-First et HTTPS-Only : vérifier le comportement par défaut et les exceptions (https_exceptions), avec un test e2e.
+- [ ] **K08** [P2] CRLite et OCSP : vérifier `security.pki.crlite_mode` en vrai (révocation testée sur un certificat révoqué connu).
+- [ ] **K09** [P2] La Safe Browsing : est-elle active ? Si elle est coupée pour la vie privée, la protection anti-phishing repose sur uBlock seul (liste curben-phishing). Il faut documenter le compromis clairement.
+- [ ] **K10** [P2] La télémétrie de plantage est coupée (crash reporter retiré) : aucun retour sur les plantages réels. Il faut proposer un rapport local lisible, envoyé seulement par l'utilisateur.
+- [ ] **K11** [P2] DNS over HTTPS est coupé par politique. Il faut proposer un choix (DoH avec un résolveur respectueux) plutôt qu'un « non » silencieux, et documenter pourquoi.
+- [ ] **K12** [P2] Les certificats d'entreprise (`security.enterprise_roots.enabled`) : vérifier le comportement sous Windows avec un proxy d'antivirus qui intercepte (erreurs MITM).
+- [ ] **K13** [P3] WebRTC : la fuite d'IP est masquée par uBlock. Il faut vérifier sans uBlock (bloqueur coupé) et documenter.
+
+## Chaîne d'approvisionnement, signature et publication
+
+- [ ] **L01** [P0] Signer le setup.exe et les binaires (SignPath gratuit pour l'open source, Certum sinon). Le workflow est prêt, mais coupé faute de certificat.
+- [ ] **L02** [P0] Mettre la section « Code signing policy » sur la page d'accueil, exigée par SignPath.
+- [ ] **L03** [P1] Les actions GitHub sont épinglées par SHA : bien. Il faut ajouter Dependabot ou Renovate pour suivre leurs mises à jour de sécurité.
+- [ ] **L04** [P1] `cargo audit` et `cargo deny` en CI (avis RustSec, licences, sources). Vérifier qu'ils tournent réellement et échouent.
+- [ ] **L05** [P1] Les dépendances npm des outils de CI (eslint…) : verrouillées, auditées, jamais livrées dans le navigateur.
+- [ ] **L06** [P1] La build reproductible Windows : elle est comparée sur deux runners. Il faut publier la recette pour qu'un tiers la refasse.
+- [ ] **L07** [P1] Le moteur téléchargé chez Mozilla : vérifier sa signature GPG ou son hachage (SHA512SUMS signé) avant de l'empaqueter.
+- [ ] **L08** [P1] uBlock téléchargé : vérifier le hachage contre la release GitHub signée.
+- [ ] **L09** [P2] Publier un SBOM (CycloneDX ou SPDX) avec chaque release.
+- [ ] **L10** [P2] Les attestations de provenance (SLSA) : elles existent (attest). Il faut documenter comment l'utilisateur les vérifie (`gh attestation verify`).
+- [ ] **L11** [P2] La protection de la branche `main` : revue obligatoire, signatures de commits, pas de force-push.
+- [ ] **L12** [P2] Le signalement privé des vulnérabilités sur GitHub est refusé (403) par l'API. Il faut que le propriétaire l'active à la main.
+- [ ] **L13** [P2] Fournir les manifestes winget et Scoop, prêts mais non soumis (décision du propriétaire), avec le guide.
+- [ ] **L14** [P3] Microsoft Store (MSIX) : il signerait gratuitement via le Store. À évaluer comme alternative à la signature payante.
+
+## Vie privée et connexions sortantes
+
+- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue.
+- [ ] **V02** [P1] RemoteSettings se connecte à `firefox.settings.services.mozilla.com`. Il faut dire quelles collections sont utiles (CRLite, blocklist d'extensions, protections) et lesquelles couper.
+- [ ] **V03** [P1] Les connexions de Gecko au premier démarrage (`detectportal`, `push.services.mozilla.com`, `location.services`, `normandy`, `incoming.telemetry`, `shavar`) : vérifier chacune.
+- [ ] **V04** [P1] La vérification de mise à jour d'OxideFox (api.github.com) envoie l'IP et la version. Il faut le documenter (déjà fait en partie) et permettre de la couper, ce qui existe avec `check_updates`.
+- [ ] **V05** [P2] Les favicons et les aperçus de sites dans la page de démarrage : aucun service tiers (pas de Google favicons).
+- [ ] **V06** [P2] La traduction locale de Firefox télécharge ses modèles chez Mozilla. Il faut le documenter.
+- [ ] **V07** [P2] La résistance à l'empreinte (paranoïaque) : la mesurer sur creepjs ou coveryourtracks en CI et publier le résultat honnête.
+- [ ] **V08** [P2] Le HUD est détectable par les pages (ressources web accessibles, voir X03). OxideFox est donc plus « unique » qu'un Firefox nu.
+- [ ] **V09** [P3] Mode « zéro connexion » vérifiable : aucune requête hors navigation de l'utilisateur, prouvé par la CI.
+
+## Robustesse : launcher, profils, plantages
+
+- [ ] **B01** [P0] Les ~45 `unwrap()`/`expect(` du code de production (hors tests) : faire un audit un par un. Ceux du chemin de lancement doivent devenir des erreurs gérées, car un launcher qui panique, c'est un navigateur qui ne démarre pas. Il faut aussi une règle clippy (`unwrap_used`) hors tests.
+- [ ] **B02** [P0] Le launcher survit-il à un `config.json` illisible, à un profil verrouillé (parent.lock), à un disque plein ou à un dossier en lecture seule ? Il faut des tests pour chacun sous Windows.
+- [ ] **B03** [P0] La coupure de courant pendant l'écriture de `user.js`, `config.json` ou `policies.json` : écriture atomique (fichier temporaire puis `rename`) partout. Il faut vérifier chaque `fs::write`.
+- [ ] **B04** [P1] Les 17 blocs `unsafe` (FFI Win32 dans `main.rs` et `launch.rs`, `unsafe_code` interdit ailleurs) : vérifier que chaque commentaire `SAFETY` dit vrai, en particulier les tailles de tampons et la durée de vie des handles, et les couvrir par un test Windows.
+- [ ] **B05** [P1] Deux lancements simultanés (double-clic rapide) : un seul Gecko, le second transmet l'URL. Il faut le tester sous Windows avec 10 lancements en parallèle.
+- [ ] **B06** [P1] Le chemin du profil avec des caractères non ASCII (prénom accentué, chinois) et OneDrive (dossier Documents redirigé) : il faut des tests.
+- [ ] **B07** [P1] Un antivirus qui verrouille un fichier du profil pendant le lancement : réessais bornés plutôt qu'un échec.
+- [ ] **B08** [P1] Un plantage de Gecko : le launcher le détecte et propose une restauration de session claire, sans boucle de relance.
+- [ ] **B09** [P1] La restauration de session après plantage : la tester (tuer Gecko pendant 20 onglets, relancer, vérifier les onglets).
+- [ ] **B10** [P1] Les sauvegardes (`backup.rs`) : tester la restauration complète d'une sauvegarde sur une autre machine.
+- [ ] **B11** [P2] L'import Firefox : le tester avec un vrai gros profil (10 ans d'historique, 5 000 signets, mots de passe chiffrés avec mot de passe principal).
+- [ ] **B12** [P2] La migration de version de profil : un profil créé par une ancienne version d'OxideFox doit s'ouvrir avec la nouvelle (test de non-régression sur des profils archivés).
+- [ ] **B13** [P2] Le retour vers un moteur plus ancien : Gecko refuse un profil plus récent (downgrade protection). Il faut un message clair.
+- [ ] **B14** [P2] L'horloge système fausse : les certificats échouent. Il faut un message d'OxideFox qui l'explique.
+- [ ] **B15** [P2] Le mode hors ligne au démarrage : pas d'attente de réseau, pas de blocage par uBlock en attente de listes.
+- [ ] **B16** [P2] Les noms de fichiers longs (MAX_PATH) sont testés pour le profil. Il faut aussi tester les téléchargements et l'installateur.
+- [ ] **B17** [P3] Un mode « sans échec » (sans HUD, sans uBlock, sans userChrome) lançable d'un raccourci, pour diagnostiquer.
+
+## Robustesse : mises à jour
+
+- [ ] **M01** [P0] Une mise à jour interrompue (coupure, antivirus) ne doit jamais laisser un navigateur qui ne démarre plus. Il faut un retour automatique à l'ancienne version, testé en CI en tuant le processus au milieu.
+- [ ] **M02** [P1] La mise à jour quand plusieurs profils sont ouverts : l'attente est documentée. Il faut la tester.
+- [ ] **M03** [P1] La mise à jour delta corrompue : contrôler le hachage, puis se replier sur le paquet complet.
+- [ ] **M04** [P1] Le canal de mise à jour en préversion contre stable : pour l'instant tout est « preview ». Il faut définir un canal stable.
+- [ ] **M05** [P2] Les notes de version affichées après mise à jour : courtes, localisées, désactivables.
+- [ ] **M06** [P2] Une mise à jour silencieuse en arrière-plan sans droits administrateur (déjà par utilisateur) : vérifier qu'elle ne réveille pas le PC en batterie.
+
+## IA et agents
+
+- [ ] **I01** [P0] Dire la vérité partout. L'assistant d'OxideFox envoie le texte des pages au fournisseur choisi (OpenAI, Mistral, Gemini…) ou à un serveur local (Ollama, LM Studio). Il n'y a ni modèle intégré ni vrai serveur MCP. Il faut le vérifier dans le README, le site et les textes du HUD.
+- [ ] **I02** [P0] L'injection de prompt : `looksInjected` est une heuristique, pas une protection. Toute action de l'agent (clic, saisie, navigation) déclenchée par le contenu d'une page doit être confirmée par l'utilisateur, et l'interface doit le rappeler.
+- [ ] **I03** [P0] Le masquage des secrets (`maskSecrets`) avant envoi : il faut une suite de tests avec de vrais formats (clés AWS, jetons GitHub, IBAN, numéros de carte, JWT, mots de passe dans les URL) et mesurer les faux négatifs.
+- [ ] **I04** [P1] Les clés d'API des fournisseurs : où sont-elles stockées ? `storage.local` du HUD est en clair sur le disque. Il faut DPAPI via le launcher, ou au moins le documenter.
+- [ ] **I05** [P1] Le texte envoyé est plafonné à 60 000 caractères par page et 12 onglets × 30 000. Il faut en afficher le coût estimé (jetons) avant l'envoi, avec un aperçu de ce qui part.
+- [ ] **I06** [P1] Le mode « local d'abord » : si Ollama est présent, le proposer par défaut, sans rien envoyer dehors.
+- [ ] **I07** [P1] Le pilote d'onglets de l'agent (m10) : liste blanche des sites où il peut agir, refus sur les banques et les pages de paiement par défaut.
+- [ ] **I08** [P1] Garder un journal des actions de l'agent, lisible par l'utilisateur, avec annulation quand c'est possible.
+- [ ] **I09** [P1] L'IA de Firefox (AIControls bloquée par défaut, non verrouillée) et notre assistant : deux systèmes d'IA dans un navigateur « léger ». Il faut choisir un seul point d'entrée clair.
+- [ ] **I10** [P2] `onnxruntime.dll` + `mozinference.dll` (15 Mo) servent l'IA de Firefox, que nous bloquons. Il faut décider : les retirer (et casser le texte alternatif des PDF et les groupes intelligents s'ils sont réactivés) ou les garder. Mesurer d'abord s'ils sont chargés en mémoire quand l'IA est bloquée.
+- [ ] **I11** [P2] La traduction locale de Firefox (gardée) : vérifier qu'elle ne dépend pas d'onnxruntime avant tout retrait.
+- [ ] **I12** [P2] Le « coffre de prompts » et l'extraction de compétences (m02, m09) : utilité réelle non prouvée. Les garder optionnels, chargés à la demande.
+- [ ] **I13** [P2] Le RAG local (`rankPassages`) : évaluer sa qualité sur un jeu de questions fixe plutôt que « ça marche ».
+- [ ] **I14** [P2] L'agent ne doit jamais voir les champs de mot de passe ni les formulaires de carte bancaire, ni en texte ni en capture d'écran.
+- [ ] **I15** [P3] Un vrai serveur MCP local (stdio ou tube nommé, avec jeton) exposant le navigateur aux agents de l'utilisateur, avec permissions par outil. Ce ne serait plus une imitation.
+
+## Fonctionnalités inutiles ou trop chères (le gras à couper)
+
+- [ ] **F01** [P0] Mesurer l'usage réel de m01–m15 sans télémétrie : un compteur local, affiché à l'utilisateur, qu'il peut partager volontairement. Sans données, chaque outil doit justifier sa place.
+- [ ] **F02** [P1] m04 « onion skin split », m05 « visual vibe tweaker », m07 « WebGL shader radar », m12 « anti-slop x-ray » : ce sont des outils de niche pour développeurs dans un navigateur grand public. Il faut les déplacer dans un « pack développeur » optionnel, désactivé par défaut.
+- [ ] **F03** [P1] Les raccourcis clavier du HUD (Alt+X, Alt+T, Alt+Shift+C/S/Z/D, Alt+K) entrent en conflit avec des sites et des logiciels (Alt+T, Alt+K). Il faut un audit des conflits et des raccourcis désactivés par défaut sauf la barre de commande.
+- [ ] **F04** [P1] Deux barres latérales (celle de Firefox, verticale, et celle du HUD) et deux palettes de commande (barre d'adresse et Alt+K) : il faut fusionner.
+- [ ] **F05** [P1] Deux systèmes de sommeil d'onglets (Gecko `unloadOnLowMemory` et le HUD `sleepTabs`) : il faut n'en garder qu'un, ou les coordonner, et mesurer.
+- [ ] **F06** [P1] Deux systèmes de sauvegarde (OxideFox `backup.rs` et `browser.backup.*` de Firefox) : il faut choisir (P15 de la revue 500).
+- [ ] **F07** [P2] La recherche « OxideFox Search » interroge 10+ services : pour la plupart des gens, un moteur suffit. Il faut la garder, mais l'expliquer et la limiter à la demande.
+- [ ] **F08** [P2] Les « macros », « snippets », « annotate », « json-diff », « device », « power », « offline » : 30 modules de modèle dans le HUD. Il faut un tableau « qui l'utilise, combien de lignes, combien de Ko chargés ».
+- [ ] **F09** [P2] Le mode Zen (m15) contre le style vertical par défaut : deux interfaces à maintenir.
+- [ ] **F10** [P2] La page « Quoi de neuf » et la page d'accueil interactive : les afficher une fois, puis plus jamais.
+- [ ] **F11** [P3] Supprimer franchement ce qui n'a ni test e2e ni utilisateur connu après deux versions.
+
+## Fonctionnalités manquantes qui comptent vraiment
+
+- [ ] **N01** [P1] Synchronisation : Firefox Sync est coupé (`identity.fxaccounts.enabled` faux). Il faut proposer au moins un export et import chiffré simple entre deux PC, ou réactiver Sync en option claire.
+- [ ] **N02** [P1] Gestionnaire de mots de passe : celui de Firefox est gardé ? Il faut documenter l'import depuis Chrome, Edge et Bitwarden, et le chiffrement (mot de passe principal, Windows Hello).
+- [ ] **N03** [P1] Windows Hello pour déverrouiller les mots de passe (Firefox le gère via `security.osreauthenticator`) : le vérifier.
+- [ ] **N04** [P1] Import depuis Chrome, Edge et Brave (signets, historique, mots de passe, cookies) testé sur un vrai profil Windows.
+- [ ] **N05** [P1] « Définir par défaut » sous Windows 11 : le parcours complet, testé sur un vrai PC (Paramètres, associations).
+- [ ] **N06** [P2] Profils (perso, travail) faciles, avec une icône par profil dans la barre des tâches (`taskbar.grouping.useprofile`).
+- [ ] **N07** [P2] Le lecteur PDF : signature, formulaires, impression. C'est celui de Firefox, mais le dire.
+- [ ] **N08** [P2] Une capture d'écran de page entière (Firefox l'a) accessible depuis le HUD, sans doublon.
+- [ ] **N09** [P2] Le mode lecture et la synthèse vocale (Windows SAPI) en français : les vérifier.
+- [ ] **N10** [P3] Groupes d'onglets de Firefox (natifs) plutôt que des « espaces » maison : moins de code.
+
+## Interface Windows 11 et expérience
+
+- [ ] **W01** [P0] Mica, la barre de titre, les toasts, les listes de raccourcis (jump lists), le mode sombre système et la mise à l'échelle 150 et 200 % n'ont jamais été vus sur un vrai Windows 11. Il faut des captures sur un vrai PC dans la doc.
+- [ ] **W02** [P1] Le premier lancement : combien d'écrans avant de naviguer ? La cible est zéro (accueil non bloquant).
+- [ ] **W03** [P1] L'avertissement SmartScreen : la page d'aide existe. Il faut une capture et un texte au plus court sur la page de téléchargement.
+- [ ] **W04** [P1] Les onglets verticaux (style Zen) : tester avec 100 onglets (performance du défilement, mémoire du chrome).
+- [ ] **W05** [P1] Le thème clair et le contraste élevé de Windows : nos dégradés restent-ils lisibles ? Il faut des captures en CI avec `forced-colors`.
+- [ ] **W06** [P2] Le multi-écran avec des DPI différents : déplacer la fenêtre entre deux écrans.
+- [ ] **W07** [P2] Le pavé tactile (gestes de retour) et l'écran tactile (tablette Surface) : à vérifier.
+- [ ] **W08** [P2] Le menu contextuel : ce que nous ajoutons doit être utile, sans encombrer celui de Firefox.
+- [ ] **W09** [P2] L'icône et le nom dans « Applications installées », la désinstallation propre (aucun fichier restant hors profil, option pour supprimer le profil).
+- [ ] **W10** [P2] Les notifications des sites : demande de permission bloquée par défaut. Il faut la tester.
+- [ ] **W11** [P3] Un widget Windows ou une recherche Windows (indexation de l'historique) : à évaluer, probablement non.
+
+## Accessibilité
+
+- [ ] **Y01** [P0] NVDA et Narrateur n'ont jamais été testés sur le chrome d'OxideFox (onglets verticaux, HUD, réglages). Il faut un test manuel sur un vrai PC et la liste des problèmes.
+- [ ] **Y02** [P0] Ultra-léger coupe le moteur d'accessibilité. Il faut détecter un lecteur d'écran actif et refuser ou avertir clairement, ce qui est écrit mais doit être prouvé.
+- [ ] **Y03** [P1] La navigation complète au clavier dans le HUD, les réglages et la page de démarrage, avec un ordre de tabulation logique et un focus visible.
+- [ ] **Y04** [P1] Les animations et dégradés : `prefers-reduced-motion` respecté partout dans le HUD (le chrome le fait).
+- [ ] **Y05** [P1] Le contraste des couleurs douces (style Arc et Zen) : audit WCAG AA automatisé sur toutes les pages du HUD, dans les deux thèmes.
+- [ ] **Y06** [P2] La taille de texte à 200 % sans casse dans le HUD.
+- [ ] **Y07** [P2] Les noms accessibles de toutes les icônes et de tous les boutons, imposés par un test.
+- [ ] **Y08** [P2] Les sous-titres et descriptions de la visite audio (`VISITE-AUDIO.fr.md`) : en transcription texte.
+
+## Langues
+
+- [ ] **Q01** [P1] Le français du moteur est revenu (repli des langpacks) : il faut un test qui échoue si une langue promise manque, ce qui est fait pour le français. Il faut le faire pour toutes les langues listées.
+- [ ] **Q02** [P1] Les textes du HUD en français : relecture humaine, avec une terminologie cohérente (Économe, Ultra-léger, bloqueur, onglet en sommeil).
+- [ ] **Q03** [P2] La droite-à-gauche (arabe, hébreu) : le HUD et les onglets verticaux en miroir.
+- [ ] **Q04** [P2] Les dates, les nombres et les tailles (Mo contre MB) localisés partout.
+- [ ] **Q05** [P2] La correction orthographique française (dictionnaire) incluse ou proposée.
+- [ ] **Q06** [P3] Le créole guadeloupéen : au moins la page d'accueil ? À évaluer avec des locuteurs.
+
+## Réglages et configuration
+
+- [ ] **O01** [P1] Le nombre de réglages : compter les clés de `config.json`. Chaque réglage est du code, des tests et de la doc. Il faut supprimer ceux que personne ne change.
+- [ ] **O02** [P1] Les réglages « au redémarrage » contre « tout de suite » : en appliquer davantage à chaud (préférences Gecko modifiables à l'exécution).
+- [ ] **O03** [P1] `prefs = {…}` permet d'écraser n'importe quelle préférence, y compris celles de sécurité. Il faut avertir quand une préférence de la liste « ne jamais affaiblir » est écrasée.
+- [ ] **O04** [P2] Les profils de réglages (préréglages) : vérifier qu'ils restent cohérents avec `memory_prefs` à chaque changement.
+- [ ] **O05** [P2] Exporter et importer les réglages, sans les secrets.
+- [ ] **O06** [P2] La validation du `config.json` : un schéma JSON publié pour l'autocomplétion dans les éditeurs.
+
+## Code Rust
+
+- [ ] **RS01** [P0] Pas de clippy dans mon environnement : la CI le fait-elle ? Il faut `cargo clippy -- -D warnings` sur Windows en CI.
+- [ ] **RS02** [P1] `commands.rs` (3 074 lignes), `personalize.rs` (2 692), `config.rs` (2 673), `browser_host.rs` (2 265) et `update.rs` (2 170) : des fichiers trop gros. Il faut les découper par responsabilité.
+- [ ] **RS03** [P1] Le JSON maison (`oxidefox-protocol`) : un parseur fait main est un risque (profondeur, nombres, Unicode). Il faut un fuzzing et des tests de conformité (JSONTestSuite).
+- [ ] **RS04** [P1] Le WebSocket maison (`ws.rs`) : tests de conformité (Autobahn), limites de taille de trame, masquage.
+- [ ] **RS05** [P1] La MSRV 1.70 est ancienne et prive de `is_none_or`, `div_ceil`… Il faut la monter si aucun utilisateur ne compile avec 1.70 (on livre des binaires).
+- [ ] **RS06** [P2] Un thread par connexion dans le démon : il faut borner le nombre de connexions.
+- [ ] **RS07** [P2] La couverture de tests Rust : la mesurer (cargo-llvm-cov) et publier le chiffre honnête.
+- [ ] **RS08** [P2] Les tests mutants existent : publier le score de mutation par module.
+- [ ] **RS09** [P2] Les chaînes construites pour `user.js` : l'échappement est testé. Il faut ajouter un test d'aller-retour (fuzzing de valeurs).
+- [ ] **RS10** [P2] `--cfg windows` en vérification sur Linux, ce n'est pas une vraie compilation Windows. La CI Windows compile, mais localement je ne le vois pas.
+- [ ] **RS11** [P3] Supprimer le code Linux et macOS mort pendant la pause, ou au moins le garder compilé pour qu'il ne pourrisse pas.
+
+## Code JavaScript
+
+- [ ] **JS01** [P1] `background.mjs` fait 2 369 lignes. Il faut le découper par fonction (sommeil, connexions, recherche, agent).
+- [ ] **JS02** [P1] Pas de TypeScript ni de `// @ts-check` partout : ajouter au moins `checkJs` avec JSDoc.
+- [ ] **JS03** [P1] Les chaînes de scripts injectés dans des gabarits de texte (sondes) : fragiles, et sans backslash par contrainte. Il faut des fichiers séparés, chargés avec `file:` plutôt que `code:`.
+- [ ] **JS04** [P2] Les `.catch(() => null)` partout masquent les erreurs. Il faut journaliser au moins en mode débogage.
+- [ ] **JS05** [P2] La taille totale du HUD chargée au démarrage : la mesurer et la budgéter (Ko de JS analysé).
+- [ ] **JS06** [P2] Le « userChrome » et les scripts du chrome injectés par AutoConfig : les tester contre chaque nouvelle version de Gecko (sélecteurs qui changent).
+- [ ] **JS07** [P3] Supprimer la compatibilité avec Gecko 115 (`strict_min_version`) si seul le moteur embarqué est pris en charge.
+
+## Tests, CI et labo mémoire
+
+- [ ] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent.
+- [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo).
+- [ ] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure.
+- [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.
+- [ ] **T05** [P1] Ajouter Speedometer 3 et JetStream au labo : on optimise la mémoire, mais on ne mesure jamais la vitesse. Il faut vérifier que les réglages d'Économe ne la dégradent pas (taille du nursery, croissance du tas).
+- [ ] **T06** [P1] Le test de régression mémoire en CI (memory gate) : seuil sur la médiane de 3 runs, pas sur un run.
+- [ ] **T07** [P1] Les jobs dépassent encore parfois 2 min sur les runners lents (122–123 s). Il faut identifier l'étape et la découper.
+- [ ] **T08** [P1] L'efficacité du bloqueur : une sonde publicitaire existe. Il faut ajouter un score sur 30 sites (requêtes bloquées contre listes complètes), pour ne pas optimiser la mémoire au prix du blocage.
+- [ ] **T09** [P2] Les tests e2e Windows tournent sans session utilisateur réelle : ni Mica ni toasts. Il faut des tests de fumée sur une VM Windows avec bureau (self-hosted ? au moins documenté).
+- [ ] **T10** [P2] Les tests de l'installateur : installation, mise à jour par-dessus, désinstallation, réinstallation, sans droits administrateur, avec un antivirus actif.
+- [ ] **T11** [P2] Les tests des captures d'écran (tour) : les comparer à une référence (régression visuelle), pas seulement les produire.
+- [ ] **T12** [P2] Les flaky tests : les tracer (réessai automatique compté et publié), pour qu'aucun échec intermittent ne soit ignoré en silence.
+- [ ] **T13** [P2] Le temps de la CI complète (somme des jobs) : le publier. L'écologie du projet compte aussi.
+- [ ] **T14** [P3] Un test de longue durée (8 h) hebdomadaire : fuites et dérive CPU.
+
+## Mesures et honnêteté
+
+- [ ] **Z01** [P0] Dans le README et sur le site, chaque chiffre doit renvoyer à sa mesure : date, machine (runner sans GPU), version, nombre de jobs. Aucun chiffre seul.
+- [ ] **Z02** [P0] Ne jamais écrire « plus léger que Brave » sans préciser « en navigation, sur les runners Windows, 0,87–1,01 × ». Avec des onglets ouverts, OxideFox est 1,4 à 1,9 × plus lourd.
+- [ ] **Z03** [P1] « Plus léger que Firefox, Chrome et Edge » vient d'un vieux banc Linux. Il faut le refaire sous Windows, ou retirer la phrase.
+- [ ] **Z04** [P1] Les chiffres d'Économe dans les réglages (« ≈ −3 % au chargement, −20 % avec 20 onglets ; Ultra-léger −13 % ») viennent de Linux. Il faut les remesurer sous Windows et mettre le texte à jour.
+- [ ] **Z05** [P1] Publier les échecs du labo (tours sans gain) aussi visiblement que les réussites. C'est fait dans MEMORY-LAB : il faut un lien depuis le README.
+- [ ] **Z06** [P2] Un tableau « promesses contre réalité » : chaque promesse du site, avec son état (prouvé, partiel, non vérifié).
+- [ ] **Z07** [P2] Le nom « Agent Mode » et les mots « IA » : ne pas surpromettre (I01).
+
+## Documentation
+
+- [ ] **DOC01** [P1] La documentation est énorme (ARCHITECTURE, USAGE, MEMORY-LAB, AUTOCRITIQUE, KNOWN_ISSUES, PRIVACY…). Il faut une page « commencer » d'une seule page pour l'utilisateur normal.
+- [ ] **DOC02** [P1] MEMORY-LAB est un journal de 28 tours en paragraphes denses. Il faut un tableau récapitulatif en tête (levier, gain, livré ou non).
+- [ ] **DOC03** [P1] La doc Linux et macOS en pause : la marquer clairement en tête de chaque page concernée.
+- [ ] **DOC04** [P2] Une FAQ « pourquoi pas Chromium », « pourquoi uBlock et pas un bloqueur natif », « pourquoi pas signé ».
+- [ ] **DOC05** [P2] Le guide de contribution : comment lancer le labo, comment ajouter une ligne, comment lire les annotations.
+- [ ] **DOC06** [P2] Des captures d'écran réelles de Windows 11 dans le README, pas seulement des captures de CI.
+
+## Projet, gouvernance et communauté
+
+- [ ] **PR01** [P1] La PR #1 contient des mois de travail sur une seule branche : la fusion devient risquée. Il faut fusionner tôt, puis travailler par petites PR.
+- [ ] **PR02** [P1] Une politique de version (SemVer, préversions) et un calendrier qui suit celui de Firefox (toutes les 4 semaines).
+- [ ] **PR03** [P2] Un code de conduite et un modèle d'issue (bug, perf, sécurité) qui demande la version, Windows, le GPU et les extensions.
+- [ ] **PR04** [P2] Les licences : vérifier MPL 2.0 pour ce qui vient de Mozilla, GPLv3 pour uBlock (redistribution dans l'installateur : texte de licence et lien vers la source à inclure).
+- [ ] **PR05** [P2] La marque : « OxideFox » et le renard. Vérifier qu'il n'y a pas de confusion avec Firefox (règles de marque de Mozilla : ne pas utiliser « Firefox » dans le nom du produit, pas le logo).
+- [ ] **PR06** [P3] Un site de téléchargement simple, avec somme de contrôle, signature et notes de version en français et en anglais.
+

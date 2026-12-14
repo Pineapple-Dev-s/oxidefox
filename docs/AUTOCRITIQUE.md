@@ -4,6 +4,8 @@
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
+Une revue « sans limite », écrite en décembre 2026 et plus dure, la complète : [AUTOCRITIQUE-SANS-LIMITE.fr.md](AUTOCRITIQUE-SANS-LIMITE.fr.md). Elle contient 318 points ouverts sur la mémoire, le CPU, la sécurité locale, l'extension HUD, le moteur, l'IA, le gras à couper et ma propre méthode.
+
 | Domaine (revue 500) | Faits | Total |
 |---|---|---|
 | Moteur : préférences et politiques | 15 | 20 |

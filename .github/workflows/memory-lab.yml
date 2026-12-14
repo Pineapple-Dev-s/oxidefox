@@ -157,13 +157,13 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 27: at most 2 pages kept for back/forward (browsing);
-          # background-tab timers given a third of their CPU budget (20
-          # sites); JavaScript heaps let grow 20 % past their live size
-          # between collections once quiet instead of 50 % (six sites).
-          - { id: windows-browse-bfcache, os: windows, name: "browsing, 2 pages kept for back/forward", workload: browse, args: "--pref browser.sessionhistory.max_total_viewers=2", admin: "" }
+          # Round 28: background-tab timers given a third of their CPU
+          # budget (Gecko's budget throttling; tabs playing sound or holding
+          # a WebSocket, a call or an IndexedDB database are exempt), twice
+          # with twenty sites and once with six.
           - { id: windows-saver-20-budget, os: windows, name: "saver, 20 sites, background timers a third of their budget", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-6-heap, os: windows, name: "saver, 6 sites, JS heaps grow 20 % when quiet", workload: six, args: "--pref javascript.options.mem.gc_low_frequency_heap_growth=120", admin: "" }
+          - { id: windows-saver-20-budget2, os: windows, name: "saver, 20 sites, background timers a third of their budget (second job)", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
+          - { id: windows-saver-6-budget, os: windows, name: "saver, 6 sites, background timers a third of their budget", workload: six, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -269,13 +269,13 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 27: at most 2 pages kept for back/forward (browsing);
-          # background-tab timers given a third of their CPU budget (20
-          # sites); JavaScript heaps let grow 20 % past their live size
-          # between collections once quiet instead of 50 % (six sites).
-          - { id: windows-browse-bfcache, os: windows, name: "browsing, 2 pages kept for back/forward", workload: browse, args: "--pref browser.sessionhistory.max_total_viewers=2", admin: "" }
+          # Round 28: background-tab timers given a third of their CPU
+          # budget (Gecko's budget throttling; tabs playing sound or holding
+          # a WebSocket, a call or an IndexedDB database are exempt), twice
+          # with twenty sites and once with six.
           - { id: windows-saver-20-budget, os: windows, name: "saver, 20 sites, background timers a third of their budget", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
-          - { id: windows-saver-6-heap, os: windows, name: "saver, 6 sites, JS heaps grow 20 % when quiet", workload: six, args: "--pref javascript.options.mem.gc_low_frequency_heap_growth=120", admin: "" }
+          - { id: windows-saver-20-budget2, os: windows, name: "saver, 20 sites, background timers a third of their budget (second job)", workload: mixed20, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
+          - { id: windows-saver-6-budget, os: windows, name: "saver, 6 sites, background timers a third of their budget", workload: six, args: "--pref dom.timeout.background_budget_regeneration_rate=300", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

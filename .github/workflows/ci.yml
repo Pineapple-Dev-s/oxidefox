@@ -533,7 +533,7 @@ jobs:
           # What the engine folder is made of (what trimming could still
           # take): the system add-ons kept and the 25 largest files.
           g=dist/OxideFox-ci-${{ matrix.target }}/gecko
-          echo "::notice title=engine files ${{ matrix.target }}::$(grep -E "^trim:" package.log | tr -d '\r' | cut -c1-600 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')$(du -sk "$g" | cut -f1) kB in all%0A$(find "$g" -type f -printf '%s %P\n' | sort -rn | head -25 | awk '{printf "%.1f MB %s%%0A", $1/1e6, $2}')"
+          echo "::notice title=engine files ${{ matrix.target }}::$(grep -E "trim: " package.log | tr -d '\r' | cut -c1-600 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')$(du -sk "$g" | cut -f1) kB in all%0A$(find "$g" -type f -printf '%s %P\n' | sort -rn | head -25 | awk '{printf "%.1f MB %s%%0A", $1/1e6, $2}')"
           # One file for the jobs below (an artifact keeps no executable bit):
           # the package, and the bare launcher for the system-Firefox run.
           tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/ci/oxidefox${{ matrix.exe }} target/ci/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz

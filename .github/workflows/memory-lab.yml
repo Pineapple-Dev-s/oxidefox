@@ -293,6 +293,10 @@ jobs:
             --profile-dir "$RUNNER_TEMP/brave" --run-label "run $RUN" > out/brave.log 2>&1 || true
           wait "$oxpid" || true
           cat out/ox.log out/brave.log > out/lab.log
+          # How the tabs loaded (and, browsing, whether each chain reached its
+          # last page), readable from the checks API.
+          grep -h "opened together" out/ox.log | sed 's/^/::notice title=OxideFox tabs::/' || true
+          grep -h "sites (.* tabs)" out/brave.log | cut -c1-200 | sed 's/^/::notice title=Brave tabs::/' || true
           grep -E "memory-(bench|report)|working set" out/lab.log | cut -c1-400 || true
           printf '%s\n' "$ROW_NAME" > out/row-name
           printf '%s\n' "$ROW_OS" > out/row-os

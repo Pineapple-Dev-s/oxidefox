@@ -2040,17 +2040,24 @@ if (compareBinary) {
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} start-up: idle ${JSON.stringify(treeMemory(other.pid, true))}`);
     }
     // One chain of pages per tab: the first page, 4 s to load, then the
-    // "links" in the same tab; with --parallel-load every chain at once.
-    const chain = async (url) => {
-      const target = await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT");
+    // "links" in the same tab. The tabs are always opened one request after
+    // the other (/json/new answers at once; requests sent together lose
+    // tabs: 12 of 21 in the lab); with --parallel-load the chains then
+    // follow their links at the same time.
+    const follow = async (url, target) => {
       const next = followUps(url);
       if (next.length && target?.webSocketDebuggerUrl) {
         await new Promise((r) => setTimeout(r, 4000));
         for (const page of next) await devtoolsNavigate(target.webSocketDebuggerUrl, page);
       }
     };
-    if (parallelLoad) await Promise.all(workload.map(chain));
-    else for (const url of workload) await chain(url);
+    if (parallelLoad) {
+      const targets = [];
+      for (const url of workload) targets.push(await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT"));
+      await Promise.all(workload.map((url, i) => follow(url, targets[i])));
+    } else {
+      for (const url of workload) await follow(url, await devtoolsRequest(port, `/json/new?${encodeURI(url)}`, "PUT"));
+    }
     await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
     const tabs = ((await devtoolsRequest(port, "/json/list")) ?? []).filter((t) => t.type === "page").length;
     const usage = treeMemory(other.pid, true);

@@ -157,11 +157,12 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 25 (one lever each, used profile): decoded images of unseen
-          # tabs dropped after 10 s instead of 60; an 8 MB memory cache.
-          - { id: windows-saver-6-imgexp, os: windows, name: "saver, 6 sites, unseen decoded images dropped after 10 s", workload: six, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
-          - { id: windows-saver-20-imgexp, os: windows, name: "saver, 20 sites, unseen decoded images dropped after 10 s", workload: mixed20, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
-          - { id: windows-saver-6-memcache, os: windows, name: "saver, 6 sites, 8 MB memory cache", workload: six, args: "--pref browser.cache.memory.capacity=8192", admin: "" }
+          # Round 26: the gamepad API off (Gecko polls for controllers on
+          # its own thread); the shipped six sites once more (jobs land near
+          # 695 or 800 MB: how often each?).
+          - { id: windows-saver-6-nopad, os: windows, name: "saver, 6 sites, gamepad API off", workload: six, args: "--pref dom.gamepad.enabled=false", admin: "" }
+          - { id: windows-saver-20-nopad, os: windows, name: "saver, 20 sites, gamepad API off", workload: mixed20, args: "--pref dom.gamepad.enabled=false", admin: "" }
+          - { id: windows-saver-6-again, os: windows, name: "saver, 6 sites, used profile (second job)", workload: six, args: "", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -267,11 +268,12 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # Round 25 (one lever each, used profile): decoded images of unseen
-          # tabs dropped after 10 s instead of 60; an 8 MB memory cache.
-          - { id: windows-saver-6-imgexp, os: windows, name: "saver, 6 sites, unseen decoded images dropped after 10 s", workload: six, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
-          - { id: windows-saver-20-imgexp, os: windows, name: "saver, 20 sites, unseen decoded images dropped after 10 s", workload: mixed20, args: "--pref image.mem.surfacecache.min_expiration_ms=10000", admin: "" }
-          - { id: windows-saver-6-memcache, os: windows, name: "saver, 6 sites, 8 MB memory cache", workload: six, args: "--pref browser.cache.memory.capacity=8192", admin: "" }
+          # Round 26: the gamepad API off (Gecko polls for controllers on
+          # its own thread); the shipped six sites once more (jobs land near
+          # 695 or 800 MB: how often each?).
+          - { id: windows-saver-6-nopad, os: windows, name: "saver, 6 sites, gamepad API off", workload: six, args: "--pref dom.gamepad.enabled=false", admin: "" }
+          - { id: windows-saver-20-nopad, os: windows, name: "saver, 20 sites, gamepad API off", workload: mixed20, args: "--pref dom.gamepad.enabled=false", admin: "" }
+          - { id: windows-saver-6-again, os: windows, name: "saver, 6 sites, used profile (second job)", workload: six, args: "", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -244,8 +244,9 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         // their last frame instead of looping for as long as the page is
         // open: Gecko keeps every decoded frame of an animation under 20 MB
         // and draws a new one many times a second. The CI memory lab on
-        // Windows measured about 80 to 100 MB less with six sites and the
-        // idle CPU from 4-5 % down to under 2 % of a core (rounds 22-24).
+        // Windows, six sites: up to about 100 MB less (half of six runs,
+        // about even in the others) and the idle CPU around 2 % of a core
+        // instead of 4-5 % in most (rounds 22-25).
         // `prefs = {"image.animation_mode": "normal"}` brings the loops back.
         ("image.animation_mode", Pref::Str("once".into())),
         // The hidden Firefox new-tab machinery OxideFox never shows (its

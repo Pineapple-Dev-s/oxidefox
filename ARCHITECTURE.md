@@ -256,8 +256,9 @@ breaking sites. The `memory` setting (`standard`, `saver` by default,
   process is kept for Firefox's own about: pages, and animated images (GIF,
   APNG, animated WebP) play once and stop on their last frame
   (`image.animation_mode`; `prefs = {"image.animation_mode": "normal"}`
-  keeps them looping): on Windows, about 80 to 100 MB less with six sites
-  and the idle CPU under 2 % of a core instead of 4 to 5 % (memory lab).
+  keeps them looping): on Windows with six sites, up to about 100 MB less
+  (half of six memory-lab runs; about even in the others) and the idle CPU
+  around 2 % of a core instead of 4 to 5 % in most.
 - **extreme** — also two shared content processes (none kept idle), site
   isolation only for high-value sites (those you log in to, as on Android),
   no back/forward page cache, no background reader-mode parsing, no hover

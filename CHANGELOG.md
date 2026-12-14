@@ -10,8 +10,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   EasyList's (AdGuard Base, its cookie, social, widget, mobile-banner and
   other-annoyance lists; about 125 MB less, cookie notices, annoyances,
   phishing and URL tracking still blocked); *Saver* plays animated images
-  (GIF, APNG, animated WebP) once instead of looping (about 80 to 100 MB
-  less and the idle CPU under 2 % of a core instead of 4 to 5 %;
+  (GIF, APNG, animated WebP) once instead of looping (up to about 100 MB
+  less, in half of six lab runs, about even in the others; the idle CPU
+  around 2 % of a core instead of 4 to 5 % in most;
   `prefs = {"image.animation_mode": "normal"}` keeps them looping) and no
   longer keeps a process running for Firefox's own about: pages. These
   apply to existing installs at their next start.

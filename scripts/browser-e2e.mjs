@@ -2525,7 +2525,7 @@ try {
             // The memory prefs the browser really runs with (the lab compares
             // one change at a time: this shows the change, and the shipped
             // level, took).
-            const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
+            const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion", "dom.gamepad.enabled"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
             if (livePrefs) console.log(`browser-e2e: memory-report ${label} settled: prefs ${livePrefs}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
           }

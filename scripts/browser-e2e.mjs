@@ -1097,6 +1097,14 @@ async function tour(port, daemon = null) {
     if (results.pages?.snippetOk) results.panels.push("snippets");
     if (results.pages?.annotateOk) results.panels.push("annotate");
     if (results.pages?.deviceOk) results.panels.push("device");
+    if (partD && chrome && process.platform === "win32") {
+      // A download keeps where it came from (Windows' Mark of the Web), so
+      // Windows warns before a downloaded program runs.
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      results.downloadZone = await m.send("WebDriver:ExecuteScript", { script: DOWNLOAD_ZONE, args: [] }).then((r) => r.value, (err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
+      await m.send("Marionette:SetContext", { value: "content" });
+      console.log(`browser-e2e: downloaded .exe zone ${JSON.stringify(results.downloadZone)}`);
+    }
     if (partB && chrome) {
       // The protection prefs the profile was written with, as Gecko read them.
       await m.send("Marionette:SetContext", { value: "chrome" });
@@ -1113,6 +1121,35 @@ async function tour(port, daemon = null) {
   }
   return results;
 }
+
+/**
+ * Chrome script (Windows): download a web page under a program's name
+ * (never run) through Gecko's own download code, then read the
+ * `Zone.Identifier` stream Gecko writes next to it: what makes Windows
+ * (SmartScreen, the Attachment Manager) warn before a downloaded `.exe`,
+ * `.msi`, `.bat` or `.ps1` opens.
+ */
+const DOWNLOAD_ZONE = `
+return (async () => {
+  const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+  const target = PathUtils.join(PathUtils.tempDir, "oxidefox-zone-check.exe");
+  await IOUtils.remove(target, { ignoreAbsent: true });
+  try {
+    const download = await Downloads.createDownload({ source: { url: "https://example.org/" }, target });
+    await download.start();
+  } catch (err) {
+    return { downloaded: false, error: String(err?.message ?? err).slice(0, 200) };
+  }
+  let zone = null;
+  try {
+    zone = (await IOUtils.readUTF8(target + ":Zone.Identifier")).replace(/\r?\n/g, " ").trim();
+  } catch (err) {
+    zone = "unreadable: " + String(err?.message ?? err).slice(0, 120);
+  }
+  await IOUtils.remove(target, { ignoreAbsent: true });
+  return { downloaded: true, zone };
+})();
+`;
 
 /** Chrome script: what the engine itself reports (prefs, sandbox, graphics, policies). */
 const ENGINE_FACTS = `
@@ -2311,9 +2348,11 @@ try {
         // process start and the first paint of the first window), and the
         // same paint counted from the launcher's start (the launcher's work
         // before Gecko included).
-        const firstPaint = await chromeScript("const i = Services.startup.getStartupInfo(); return { process: i.process?.getTime?.() ?? null, firstPaint: i.firstPaint?.getTime?.() ?? null };").catch(() => null);
+        // (Gecko names the paint firstPaint2 in recent versions.)
+        const firstPaint = await chromeScript("const i = Services.startup.getStartupInfo(); const t = (d) => (d instanceof Date ? d.getTime() : null); return { process: t(i.process), firstPaint: t(i.firstPaint2) ?? t(i.firstPaint), keys: Object.keys(i).filter((k) => i[k] instanceof Date).join(' ') };").catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
         const shown = firstWindowSeconds(firstPaint, launchedAt);
         if (shown) console.log(`browser-e2e: memory-bench start-up: first window painted ${shown.fromProcess} s after Gecko started, ${shown.fromLauncher} s after the launcher started`);
+        else console.log(`browser-e2e: memory-bench start-up: no first-paint time from Gecko ${JSON.stringify(firstPaint)}`);
         /**
          * Gecko's memory reporters, printed as memory-report lines.
          * @param {string} when
@@ -2524,8 +2563,12 @@ try {
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
         const aOk = !partA || (t.settings && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false);
         const eOk = !partE || (t.panels.includes("instant") && leaks.length === 0 && t.searchHeaders?.requests !== 0);
+        // Windows: a download that went through must carry the Internet zone
+        // (ZoneId=3); a download the network refused proves nothing either way.
+        const zoneOk = !t.downloadZone?.downloaded || /ZoneId=3\b/.test(String(t.downloadZone.zone));
+        if (!zoneOk) console.error(`browser-e2e: a downloaded .exe has no Internet zone mark (Windows would not warn before it runs): ${JSON.stringify(t.downloadZone)}`);
         const bOk = !partB || (gpcOk && prefsOk && (!t.apiSandboxTried || t.panels.includes("apiSandbox")) && a11yProblems.length === 0);
-        if (expectStart && !(t.startPage && t.hiddenOk && aOk && bOk && eOk)) ok = false;
+        if (expectStart && !(t.startPage && t.hiddenOk && aOk && bOk && eOk && zoneOk)) ok = false;
       } catch (err) {
         console.error(`browser-e2e: Marionette tour failed: ${err.message}`);
         if (expectStart) ok = false;

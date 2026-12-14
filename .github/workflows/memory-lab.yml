@@ -422,7 +422,7 @@ jobs:
         run: |
           for log in *.log; do
             [ -f "$log" ] || continue
-            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12|idle CPU by" | head -4 | cut -c1-1500 > "${log%.log}.report"
+            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12|idle CPU by|prefs" | head -5 | cut -c1-1500 > "${log%.log}.report"
             [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
           done
           true

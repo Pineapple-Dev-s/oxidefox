@@ -1027,8 +1027,14 @@ async function tour(port, daemon = null) {
       results.a11y = {};
       for (const page of ["pages/start.html", "pages/settings.html", "pages/welcome.html", "pages/whats-new.html?from=0.3.0", "pages/help.html", "pages/search.html?q=a11y", "pages/api.html", "sidebar/sidebar.html"]) {
         await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, page) }).catch(() => {});
-        await new Promise((r) => setTimeout(r, 700));
-        const problems = await run(A11Y_AUDIT);
+        // The pages name their controls once their settings are read (the
+        // language): audited again for up to 4 s before a problem counts.
+        let problems = null;
+        for (let tries = 0; tries < 6; tries += 1) {
+          await new Promise((r) => setTimeout(r, 700));
+          problems = await run(A11Y_AUDIT);
+          if (!Array.isArray(problems) || problems.length === 0) break;
+        }
         if (Array.isArray(problems)) results.a11y[page.split("?")[0]] = problems;
       }
       console.log(`browser-e2e: accessibility audit ${JSON.stringify(results.a11y)}`);

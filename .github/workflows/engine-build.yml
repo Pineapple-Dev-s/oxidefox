@@ -73,6 +73,7 @@ jobs:
         run: python3 scripts/engine-build.py --version "${{ steps.version.outputs.version }}" --work "$RUNNER_TEMP/src" --prepare-only
 
       - name: Build (mach build, package)
+        id: build
         run: |
           start=$(date +%s)
           python3 scripts/engine-build.py --version "${{ steps.version.outputs.version }}" --work "$RUNNER_TEMP/src" --out dist
@@ -82,13 +83,27 @@ jobs:
       - name: Smoke test (the built engine draws a page)
         run: |
           mkdir -p smoke && tar -xf dist/firefox-*.tar.* -C smoke
-          grep -E "^(Name|Version|Vendor)=" smoke/firefox/application.ini
-          grep -q "OxideFox" smoke/firefox/browser/omni.ja || { echo "::error::the OxideFox branding is not in omni.ja"; exit 1; }
+          ls smoke
+          app=$(dirname "$(find smoke -maxdepth 2 -name application.ini | head -1)")
+          echo "::notice title=engine package::$(grep -E "^(Name|Version|Vendor)=" "$app/application.ini" | tr '\n' ' ')"
+          # omni.ja is a compressed zip: look inside its branding files.
+          python3 - "$app/browser/omni.ja" <<'EOF'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = [n for n in z.namelist() if "branding" in n]
+              hit = [n for n in names if b"OxideFox" in z.read(n)]
+          print(f"branding files: {len(names)}, naming OxideFox: {hit[:5]}")
+          if not hit:
+              print("::error::the OxideFox branding is not in omni.ja")
+              sys.exit(1)
+          EOF
           printf '<!doctype html><title>t</title><h1 style="font:48px sans-serif">OxideFox engine</h1>' > page.html
-          timeout 120 smoke/firefox/firefox --headless --no-remote --profile "$(mktemp -d)" --screenshot shot.png "file://$PWD/page.html"
+          timeout 120 "$app/firefox" --headless --no-remote --profile "$(mktemp -d)" --screenshot shot.png "file://$PWD/page.html"
           test -s shot.png && echo "::notice title=engine smoke::the source-built engine started and drew a page ($(stat -c %s shot.png) bytes)"
 
+      # Kept even when the smoke test fails: the build took over an hour.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.build.outcome == 'success'
         with:
           name: oxidefox-gecko-linux-x64
           path: |
@@ -96,4 +111,4 @@ jobs:
             dist/ENGINE-BUILD.txt
             shot.png
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn

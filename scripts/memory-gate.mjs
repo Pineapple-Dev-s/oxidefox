@@ -51,7 +51,10 @@ export function slowestStartup(text) {
 
 /**
  * The PSS of each configuration in a bench log (the first figure printed
- * for a label: all tabs awake, before any trim).
+ * for a label: all tabs awake, before any trim). A Windows figure (the
+ * private working set, Task Manager's "Memory": Windows has no PSS) gets
+ * its own key, "<label> <n> sites (Windows)", so it is never compared with
+ * a Linux one.
  * @param {string} text
  * @returns {Record<string, number>}
  */
@@ -62,8 +65,10 @@ export function parseBench(text) {
     if (!m) continue;
     try {
       const usage = JSON.parse(m[3]);
-      const key = `${m[1]} ${m[2]} sites`;
-      if (Number.isFinite(usage.pssMb) && !(key in out)) out[key] = usage.pssMb;
+      const linux = Number.isFinite(usage.pssMb);
+      const key = linux ? `${m[1]} ${m[2]} sites` : `${m[1]} ${m[2]} sites (Windows)`;
+      const mb = linux ? usage.pssMb : usage.privateMb;
+      if (Number.isFinite(mb) && !(key in out)) out[key] = mb;
     } catch {
       // A cut line: skipped.
     }

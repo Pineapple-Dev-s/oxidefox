@@ -555,8 +555,10 @@ jobs:
         target: [windows-x64]
         # system-firefox: the HUD in the runner's Firefox; tour-a to -e:
         # the five parts of the screenshot tour; engine: the engine checks;
-        # desktop: the double-click entry point (and Windows integration).
-        check: [system-firefox, tour-a, tour-b, tour-c, tour-d, tour-e, engine, desktop]
+        # desktop: the double-click entry point (and Windows integration);
+        # memory: OxideFox as shipped on six real sites (the release notes'
+        # figures).
+        check: [system-firefox, tour-a, tour-b, tour-c, tour-d, tour-e, engine, desktop, memory]
         include:
           - target: windows-x64
             os: windows-latest
@@ -638,6 +640,30 @@ jobs:
           echo "::notice title=double-click ${{ matrix.target }}::$summary"
           exit $status
 
+      # The release notes publish these figures (memory-bench artifact) with
+      # a before/after table: Saver with uBlock Origin, a fresh profile, six
+      # sites opened together, settled 45 s after the start, as in the lab.
+      - name: Memory as shipped (six real sites, private working set)
+        if: matrix.check == 'memory'
+        shell: bash
+        run: |
+          started=$(date +%s)
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
+            --lab --parallel-load --settle-at 45 --workload six 2>&1 | tee bench.log
+          status=${PIPESTATUS[0]}
+          grep -E "memory-bench" bench.log | cut -c1-400 > memory-bench.txt || true
+          echo "::notice title=memory ${{ matrix.target }}::$(sed -e 's/%/%25/g' memory-bench.txt | head -12 | awk '{printf "%s%%0A", $0}')"
+          echo "measured in $(( $(date +%s) - started )) s"
+          grep -q "memory-bench saver+ublock 6 sites {" memory-bench.txt || { echo "::error title=memory::no figure for six sites"; exit 1; }
+          exit $status
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: matrix.check == 'memory'
+        with:
+          name: memory-bench
+          path: memory-bench.txt
+          retention-days: 90
+
       - name: Windows desktop integration (profile shortcut, default browser, per-user install and uninstall)
         if: matrix.check == 'desktop' && matrix.target == 'windows-x64'
         shell: pwsh
@@ -669,6 +695,17 @@ jobs:
           Check (Test-Path 'HKCU:\Software\Classes\OxideFoxHTML\shell\open\command') 'default-browser registers the OxideFoxHTML ProgID'
           $reg = (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).OxideFox
           Check ($null -ne $reg) 'default-browser lists OxideFox in RegisteredApplications'
+          # The file types and links Windows offers OxideFox for (Settings >
+          # Default apps): web pages and links to OxideFoxHTML, PDFs to
+          # OxideFoxPDF, whose open command starts OxideFox.
+          $caps = 'HKCU:\Software\Clients\StartMenuInternet\OxideFox\Capabilities'
+          $files = Get-ItemProperty "$caps\FileAssociations" -ErrorAction SilentlyContinue
+          $urls = Get-ItemProperty "$caps\URLAssociations" -ErrorAction SilentlyContinue
+          Check ($files.'.html' -eq 'OxideFoxHTML' -and $files.'.htm' -eq 'OxideFoxHTML') "file associations .html/.htm: $($files.'.html') $($files.'.htm')"
+          Check ($files.'.pdf' -eq 'OxideFoxPDF') "file association .pdf: $($files.'.pdf')"
+          Check ($urls.https -eq 'OxideFoxHTML' -and $urls.http -eq 'OxideFoxHTML') "link associations http/https: $($urls.http) $($urls.https)"
+          $pdfOpen = (Get-ItemProperty 'HKCU:\Software\Classes\OxideFoxPDF\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+          Check ($pdfOpen -like '*OxideFox*.exe*') "PDF open command: $pdfOpen"
           & $cli default-browser --remove | Out-Host
           Check (-not (Test-Path 'HKCU:\Software\Clients\StartMenuInternet\OxideFox')) 'default-browser --remove cleans HKCU'
           # Group Policy: a value under HKCU\Software\Policies\OxideFox wins and is locked.

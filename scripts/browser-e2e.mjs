@@ -71,7 +71,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
-import { exposedListeners, windowsTreeFromRows } from "./memory-lab.mjs";
+import { exposedListeners, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
@@ -1876,12 +1876,18 @@ function treeMemory(pgid, descendants = false) {
 /**
  * The share of one CPU core the browser's processes use while nothing
  * happens (the tabs loaded and settled, nobody touching anything), over
- * `seconds`: timers, animations, background work. Linux only (null else).
+ * `seconds`: timers, animations, background work. Linux and Windows (on
+ * Windows, a process that exits during the window takes its CPU time with
+ * it: the figure can only be lower than the truth); null elsewhere.
  * @param {() => ({ cpuSeconds?: number } | null)} measure
  * @param {number} seconds
+ * @param {number} [rootPid] the browser's root process (Windows)
  * @returns {Promise<number | null>}
  */
-async function idleCpu(measure, seconds = 20) {
+async function idleCpu(measure, seconds = 20, rootPid = 0) {
+  // Windows: one light query of every process's CPU time (the memory
+  // counters are not needed here).
+  if (process.platform === "win32") measure = () => windowsTreeCpu(rootPid);
   const before = measure();
   if (!Number.isFinite(before?.cpuSeconds)) return null;
   const t0 = Date.now();
@@ -1889,6 +1895,22 @@ async function idleCpu(measure, seconds = 20) {
   const after = measure();
   if (!Number.isFinite(after?.cpuSeconds)) return null;
   return Math.max(0, ((after.cpuSeconds - before.cpuSeconds) / ((Date.now() - t0) / 1000)) * 100);
+}
+
+/**
+ * Windows: the CPU time used so far by `rootPid` and every process below
+ * it, from one `Win32_Process` query (no memory counters), for idleCpu().
+ * @param {number} rootPid
+ * @returns {{ cpuSeconds: number } | null}
+ */
+function windowsTreeCpu(rootPid) {
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,KernelModeTime,UserModeTime | ConvertTo-Json -Compress"], { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const seconds = windowsTreeCpuSeconds([JSON.parse(out)].flat(), rootPid);
+    return seconds === null ? null : { cpuSeconds: seconds };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -2097,7 +2119,7 @@ if (compareBinary) {
       const firstAt = Date.now();
       await new Promise((r) => setTimeout(r, wait));
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
-      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 5 : 20);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 5 : 20, other.pid);
       if (cpu !== null) console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
     }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
@@ -2415,7 +2437,7 @@ try {
             const firstAt = Date.now();
             await new Promise((r) => setTimeout(r, wait));
             console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(child.pid))}`);
-            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 5 : 20);
+            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 5 : 20, child.pid);
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
             // Which automatic memory passes ran by then, and the last one.
             const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");

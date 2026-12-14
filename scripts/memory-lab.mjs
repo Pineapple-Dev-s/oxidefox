@@ -230,6 +230,33 @@ export function exposedListeners(processes, listeners, rootPid) {
   return { listening, exposed };
 }
 
+/**
+ * The CPU time, in seconds, that `rootPid` and every process below it have
+ * used so far, from `Win32_Process` rows (KernelModeTime + UserModeTime, in
+ * 100 ns units); null when `rootPid` is not among them. A process whose
+ * parent has exited is no longer linked to the tree.
+ * @param {{ ProcessId: number, ParentProcessId: number, KernelModeTime?: number, UserModeTime?: number }[]} processes
+ * @param {number} rootPid
+ * @returns {number | null}
+ */
+export function windowsTreeCpuSeconds(processes, rootPid) {
+  const parent = new Map();
+  const ticks = new Map();
+  for (const p of processes) {
+    if (!p || !(p.ProcessId > 0)) continue;
+    parent.set(p.ProcessId, p.ParentProcessId);
+    ticks.set(p.ProcessId, (Number(p.KernelModeTime) || 0) + (Number(p.UserModeTime) || 0));
+  }
+  if (!parent.has(rootPid)) return null;
+  const below = (pid) => {
+    for (let at = pid, hops = 0; at > 0 && hops < 64; at = parent.get(at) ?? 0, hops += 1) if (at === rootPid) return true;
+    return false;
+  };
+  let total = 0;
+  for (const [pid, t] of ticks) if (below(pid)) total += t;
+  return total / 1e7;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const nameAt = args.indexOf("--name");

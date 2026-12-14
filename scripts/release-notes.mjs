@@ -12,7 +12,7 @@
  * section; with neither, only the summary is printed.
  *
  * Then, when given, the memory measured by the CI run of the tagged commit
- * (the `memory-bench:` lines of the Linux job, so every release publishes
+ * (the `memory-bench:` lines of the Windows memory job, so every release publishes
  * its own numbers), with a before/after table against the previous
  * release (its own notes carry its numbers), and `docs/KNOWN_ISSUES.md`
  * (what users reported and what is still true), so a release never hides
@@ -58,7 +58,7 @@ export function measurementsSection(bench) {
   return [
     "## Mémoire mesurée / Measured memory",
     "",
-    "Mesuré par la CI sur ce commit (Linux, PSS, sites réels) — measured by CI on this commit:",
+    "Mesuré par la CI sur ce commit, sites réels (Windows : mémoire privée de tous les processus, la colonne « Mémoire » du Gestionnaire des tâches) — measured by CI on this commit, real sites (Windows: private working set of every process, Task Manager's Memory column):",
     "",
     "```",
     ...lines.map((l) => l.replace(/^browser-e2e: /, "")),
@@ -92,7 +92,7 @@ export function beforeAfterSection(previousNotes, previousTag, bench) {
   return [
     "## Avant / après — Before / after",
     "",
-    `${tag} → this release, CI on Linux (PSS of the whole browser, real sites that change from day to day: a few per cent is noise). Lower is better.`,
+    `${tag} → this release, CI (Windows: private working set of the whole browser; Linux: PSS), real sites that change from day to day: a few per cent is noise. Lower is better.`,
     "",
     `| Configuration | ${tag} | now | change |`,
     "|---|---:|---:|---:|",
@@ -103,7 +103,8 @@ export function beforeAfterSection(previousNotes, previousTag, bench) {
 /**
  * The SHA-256 of each download, copied from `SHA256SUMS.txt` into the notes
  * so they can be checked without opening another file: the archives, the
- * HUD and the SBOM only (not the per-file lists nor the engine reports).
+ * installer, the HUD and the SBOM only (not the per-file lists nor the
+ * engine reports).
  * @param {string} [sums] contents of `SHA256SUMS.txt` (`<hash>  <name>` lines)
  * @returns {string} a section, or "" when there is nothing to show
  */
@@ -111,7 +112,7 @@ export function checksumsSection(sums) {
   const rows = String(sums ?? "")
     .split("\n")
     .map((line) => /^([0-9a-f]{64}) [ *]?(\S+)$/.exec(line.trim()))
-    .filter((m) => m && /\.(?:zip|tar\.gz|xpi|cdx\.json)$/.test(m[2]) && !/-from-/.test(m[2]))
+    .filter((m) => m && /\.(?:exe|zip|tar\.gz|xpi|cdx\.json)$/.test(m[2]) && !/-from-/.test(m[2]))
     .map((m) => `${m[1]}  ${m[2]}`);
   if (!rows.length) return "";
   return [

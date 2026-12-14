@@ -14,6 +14,9 @@ garbage memory-bench saver 6 sites {"pssMb":`;
 
 test("bench lines: the first all-awake figure of each configuration", () => {
   assert.deepEqual(parseBench(LOG), { "saver+ublock 6 sites": 1281, "extreme+ublock 6 sites": 1702, "saver+ublock 20 sites": 2281 });
+  // Windows: the private working set, under its own key (never against a Linux PSS).
+  const windows = 'browser-e2e: memory-bench saver+ublock 6 sites {"processes":9,"privateMb":1020,"workingSetMb":1500,"commitMb":1300}';
+  assert.deepEqual(parseBench(windows), { "saver+ublock 6 sites (Windows)": 1020 });
 });
 
 test("other browsers: each next to OxideFox on as many sites; flagged figures left out", () => {

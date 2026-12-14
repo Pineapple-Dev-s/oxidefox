@@ -38,10 +38,11 @@ test("release notes add the version's CHANGELOG section, and releases wait for a
   const { changelogSection, releaseBody, checksumsSection } = await import("../../scripts/release-notes.mjs");
   const a = "a".repeat(64);
   const b = "b".repeat(64);
-  const sums = `${a}  OxideFox-v1-windows-x64.zip\n${b}  OxideFox-v1-linux-x64-files.txt\n${b} *OxideFox-v1-linux-x64-from-v0.tar.gz\n${b}  oxidefox-v1.cdx.json\n`;
+  const sums = `${a}  OxideFox-v1-windows-x64.zip\n${a}  OxideFox-v1-windows-x64-setup.exe\n${b}  OxideFox-v1-linux-x64-files.txt\n${b} *OxideFox-v1-linux-x64-from-v0.tar.gz\n${b}  oxidefox-v1.cdx.json\n`;
   const section = checksumsSection(sums);
   assert.match(section, new RegExp(`${a}  OxideFox-v1-windows-x64.zip`), "the archive's hash is in the notes");
   assert.match(section, /oxidefox-v1\.cdx\.json/, "so is the SBOM's");
+  assert.match(section, /-setup\.exe/, "and the installer's");
   assert.doesNotMatch(section, /files\.txt|-from-/, "not the file lists nor the delta archives");
   assert.equal(checksumsSection("garbage\n"), "", "nothing to show without a hash");
   assert.match(releaseBody("S", "", "v1", { sums }), /## Empreintes SHA-256 \/ Checksums/);
@@ -70,6 +71,8 @@ test("release notes add the version's CHANGELOG section, and releases wait for a
   assert.match(workflow, /needs: ci-green/);
   assert.match(workflow, /node scripts\/release-notes\.mjs "\$GITHUB_REF_NAME"/);
   assert.match(workflow, /gh run download/, "the release fetches its CI memory measurements");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /name: memory-bench/, "CI keeps them for the release");
 });
 
 test("the JS lint flags undocumented exports, eval, HTML injection and console.log", async () => {

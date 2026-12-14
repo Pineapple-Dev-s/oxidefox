@@ -139,3 +139,15 @@ test("Windows: the browser's ports beyond loopback", async () => {
   processes.push({ ProcessId: 12, ParentProcessId: 11, Name: "firefox.exe" });
   assert.deepEqual(exposedListeners(processes, listeners, 10).exposed, ["firefox.exe 0.0.0.0:5000", "oxidefox-cli.exe :::5001"]);
 });
+
+test("Windows: CPU time of a process tree (idle CPU)", async () => {
+  const { windowsTreeCpuSeconds } = await import("../../scripts/memory-lab.mjs");
+  const processes = [
+    { ProcessId: 10, ParentProcessId: 4, KernelModeTime: 1e7, UserModeTime: 2e7 },
+    { ProcessId: 11, ParentProcessId: 10, KernelModeTime: 5e6, UserModeTime: 5e6 },
+    { ProcessId: 12, ParentProcessId: 11, UserModeTime: 1e7 },
+    { ProcessId: 20, ParentProcessId: 4, KernelModeTime: 9e9, UserModeTime: 9e9 },
+  ];
+  assert.equal(windowsTreeCpuSeconds(processes, 10), 5);
+  assert.equal(windowsTreeCpuSeconds(processes, 99), null, "the browser is gone");
+});

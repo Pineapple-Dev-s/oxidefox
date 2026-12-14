@@ -57,9 +57,10 @@ SetupIconFile=..\..\engine\branding\oxidefox.ico
 UninstallDisplayIcon={app}\OxideFox.exe
 UninstallDisplayName=OxideFox
 WizardStyle=modern
-; The engine is most of the size: fast LZMA2 on every core keeps the build
-; short (the release workflow's jobs stay under two minutes).
-Compression=lzma2/fast
+; The engine is most of the size: LZMA2 at its maximum setting, on every
+; core, keeps the download small while the build stays short (the release
+; workflow's jobs stay under two minutes; CI prints the size and the time).
+Compression=lzma2/max
 SolidCompression=yes
 LZMANumBlockThreads=4
 OutputDir={#OutputDir}

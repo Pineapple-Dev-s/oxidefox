@@ -2176,7 +2176,7 @@ if (compareBinary) {
       const firstAt = Date.now();
       await new Promise((r) => setTimeout(r, wait));
       console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
-      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 5 : 20, other.pid);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 15 : 20, other.pid);
       if (cpu !== null) console.log(`browser-e2e: memory-bench ${name}${compareLabel ? ` [${compareLabel}]` : ""} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
     }
     if (usage && usage.processes < Math.min(tabs, workload.length) / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${tabs} tabs; its renderers are probably not all counted, do not compare this figure`);
@@ -2508,7 +2508,7 @@ try {
             // runs while nothing happens.
             const procBefore = await chromeScript(PROC_CPU).catch(() => null);
             const procT0 = Date.now();
-            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 5 : 20, child.pid);
+            const cpu = await idleCpu(() => treeMemory(child.pid), lab ? 15 : 20, child.pid);
             const procAfter = await chromeScript(PROC_CPU).catch(() => null);
             if (cpu !== null) console.log(`browser-e2e: memory-bench ${label} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
             const breakdown = procBefore && procAfter ? procCpuBreakdown(procBefore, procAfter, (Date.now() - procT0) / 1000) : null;

@@ -96,7 +96,8 @@ fn s(v: &str) -> Pref {
 /// Gecko prefs for a `memory` level. `standard` keeps Firefox's defaults.
 ///
 /// `saver` removes memory that buys little: the spare pre-launched content
-/// process, the preloaded new tab, tab warming, page thumbnails, the local
+/// process, the idle process kept for Firefox's own about: pages, the
+/// preloaded new tab, tab warming, page thumbnails, the local
 /// AI (ML) engine, Firefox Suggest's data, a deep back/forward cache, long
 /// undo lists, link prefetching and
 /// speculative connections, and the refresh driver follows the display
@@ -121,6 +122,11 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
     let extreme = level == "extreme";
     let mut out: Vec<(&'static str, Pref)> = vec![
         ("dom.ipc.processPrelaunch.enabled", Pref::Bool(false)),
+        // Firefox keeps one process for its own about: pages (about:home,
+        // about:newtab) running even when none is open; OxideFox's start
+        // page lives in its extension, so that process mostly idles (one
+        // process fewer on Windows, memory lab round 21).
+        ("dom.ipc.keepProcessesAlive.privilegedabout", Pref::Int(0)),
         ("browser.newtab.preload", Pref::Bool(false)),
         ("browser.tabs.remote.warmup.enabled", Pref::Bool(false)),
         (
@@ -2050,6 +2056,10 @@ mod tests {
             Some(&Pref::Bool(false))
         );
         assert_eq!(pref(&saver, "layout.frame_rate"), Some(&Pref::Int(-1)));
+        assert_eq!(
+            pref(&saver, "dom.ipc.keepProcessesAlive.privilegedabout"),
+            Some(&Pref::Int(0))
+        );
         assert!(pref(&saver, "fission.webContentIsolationStrategy").is_none());
         assert_eq!(
             pref(&saver, "image.mem.surfacecache.max_size_kb"),

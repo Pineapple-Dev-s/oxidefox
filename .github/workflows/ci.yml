@@ -763,7 +763,10 @@ jobs:
         run: |
           tar -xzf OxideFox-ci-windows-x64.tgz
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $built = Get-Date
           & ./packaging/windows/build-installer.ps1 -Version ci -Source dist\OxideFox-ci-windows-x64 -Out out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem out\*-setup.exe | Select-Object -First 1
+          "::notice title=installer::$([math]::Round($setup.Length / 1MB, 1)) MB, built in $([math]::Round(((Get-Date) - $built).TotalSeconds)) s"
           & ./packaging/windows/test-installer.ps1 -Setup (Get-ChildItem out\*-setup.exe | Select-Object -First 1).FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

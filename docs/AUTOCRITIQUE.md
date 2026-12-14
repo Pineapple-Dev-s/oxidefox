@@ -1,6 +1,6 @@
 # Autocritique d'OxideFox — 0.13.0
 
-**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 160 faits** (cochés) et **340 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 162 faits** (cochés) et **338 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 
@@ -9,7 +9,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Moteur : préférences et politiques | 15 | 20 |
 | Moteur : script AutoConfig | 7 | 20 |
 | Mémoire | 5 | 20 |
-| Démarrage et performances | 1 | 20 |
+| Démarrage et performances | 2 | 20 |
 | Sécurité réseau et TLS | 8 | 20 |
 | Vie privée | 7 | 20 |
 | Bloqueur et anti-pistage | 3 | 20 |
@@ -22,7 +22,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Accessibilité | 8 | 20 |
 | Langues | 7 | 20 |
 | Profils, sauvegardes, import | 2 | 20 |
-| Téléchargements, PDF, fichiers | 1 | 20 |
+| Téléchargements, PDF, fichiers | 2 | 20 |
 | Ligne de commande | 8 | 20 |
 | Démon et API | 4 | 20 |
 | Qualité du code Rust | 9 | 20 |
@@ -31,7 +31,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 | Chaîne d'approvisionnement et publication | 5 | 20 |
 | Documentation | 9 | 20 |
 | Honnêteté, mesures et suivi | 5 | 20 |
-| **Total** | **160** | **500** |
+| **Total** | **162** | **500** |
 
 
 ## Moteur : préférences et politiques
@@ -124,7 +124,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **D17** Images de la page de démarrage en AVIF en plus du WebP
 - [ ] **D18** Polices : Segoe UI Variable chargée seulement sous Windows
 - [ ] **D19** Animations CSS des pages limitées à `transform`/`opacity`
-- [ ] **D20** Mesurer le processeur au repos sous Windows
+- [x] **D20** Mesurer le processeur au repos sous Windows — *temps processeur de tout l'arbre de processus lu par `Win32_Process` (`windowsTreeCpuSeconds`, scripts/memory-lab.mjs, test memory-lab.test.mjs), pour OxideFox et Brave dans le labo ; labo 49294488134, profil utilisé, 45 s après le démarrage : 6 sites 6,2 % contre 0,8 % d'un cœur, 20 sites 25 % contre 13 %, navigation 2,6 % contre 5,2 %. OxideFox consomme plus au repos sur 6 et 20 sites : c'est mesuré, pas encore corrigé*
 
 ## Sécurité réseau et TLS
 
@@ -422,7 +422,7 @@ Les revues précédentes suivent : celle de la 0.9 et les points faits des revue
 - [ ] **T16** Téléchargements : historique effaçable par type
 - [ ] **T17** PDF : impression vérifiée
 - [ ] **T18** Téléchargements : temps restant fiable
-- [ ] **T19** Fichiers : association `.html` et `.pdf` vérifiée sous Windows
+- [x] **T19** Fichiers : association `.html` et `.pdf` vérifiée sous Windows — *job CI « desktop » sous Windows : `default-browser` propose `.html`/`.htm` et les liens http/https à `OxideFoxHTML`, `.pdf` à `OxideFoxPDF` dont la commande d'ouverture lance OxideFox (22 vérifications sur 22, CI 49294488158). Windows laisse le choix final à l'utilisateur dans Paramètres › Applications par défaut*
 - [x] **T20** Téléchargements : mode « toujours demander où enregistrer » — *réglage `downloads_ask` (Réglages et `config set`), test personalize.rs*
 
 ## Ligne de commande

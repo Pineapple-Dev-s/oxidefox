@@ -651,7 +651,10 @@ jobs:
           node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
             --lab --parallel-load --settle-at 45 --workload six 2>&1 | tee bench.log
           status=${PIPESTATUS[0]}
-          grep -E "memory-bench" bench.log | cut -c1-400 > memory-bench.txt || true
+          # Idle CPU stays in the log, not in the release notes: on this fresh
+          # profile uBlock Origin is still compiling its lists 45 s in (the
+          # lab measures it on used profiles).
+          grep -E "memory-bench" bench.log | grep -v "idle CPU" | cut -c1-400 > memory-bench.txt || true
           echo "::notice title=memory ${{ matrix.target }}::$(sed -e 's/%/%25/g' memory-bench.txt | head -12 | awk '{printf "%s%%0A", $0}')"
           echo "measured in $(( $(date +%s) - started )) s"
           grep -q "memory-bench saver+ublock 6 sites {" memory-bench.txt || { echo "::error title=memory::no figure for six sites"; exit 1; }

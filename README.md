@@ -82,7 +82,7 @@ after asking you. Everything stays on your computer.
   </tr>
 </table>
 
-<sub>The window above comes from CI's run of the packaged Linux build (Gecko 162); the four pages are OxideFox's own pages from <code>browser-ui/pages</code>, rendered with the settings served by a real launcher. CI captures the real browser at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
+<sub>The window above comes from a CI run of the packaged build (Gecko 162, captured on Linux before Linux was paused); the four pages are OxideFox's own pages from <code>browser-ui/pages</code>, rendered with the settings served by a real launcher. CI captures the real browser at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
 
 ## Get started
 

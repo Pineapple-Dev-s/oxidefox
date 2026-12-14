@@ -8,14 +8,16 @@ nouveau problème avec *Aide > Signaler un problème* (cela ouvre un ticket
 GitHub prérempli ; rien n'est envoyé tout seul).
 
 - **Mémoire : Brave est plus léger** avec des onglets ouverts (labo mémoire
-  de la CI, trois passages chacun, mesures stabilisées). Linux, *Économe*
-  avec uBlock Origin, profil déjà utilisé : 856 contre 660 Mo sur six sites
-  (1,30 ×), 1 759 contre 1 380 Mo sur vingt (1,27 ×). Windows, six sites :
-  environ 400 contre 215 Mo de mémoire privée (1,9 ×), dont le processus
-  d'uBlock Origin est la plus grosse part ; `blocker = "lite"` ramène à
-  1,30 ×. OxideFox est plus léger en navigation (pages quittées : 0,78 ×
-  sous Linux, 0,86 × sous Windows) et avec vingt onglets au repos sous
-  Windows (0,82 ×). Il ne décharge jamais un onglet pour y arriver.
+  de la CI sous Windows, trois passages chacun, *Économe* avec uBlock
+  Origin, profil déjà utilisé, mémoire privée 45 s après le démarrage) :
+  813 contre 426 Mo sur six sites (1,9 ×), 1 930 contre 1 307 Mo sur vingt
+  (1,5 ×). Le processus d'uBlock Origin et, sur les serveurs de la CI sans
+  carte graphique, les tampons du rendu logiciel en sont les plus grosses
+  parts ; `blocker = "lite"` ramène six sites à environ 1,3 ×. OxideFox est
+  plus léger en navigation (pages quittées : 0,92 ×). Il consomme aussi
+  plus de processeur au repos que Brave avec des onglets ouverts (6 %
+  contre 1 % d'un cœur sur six sites). Il ne décharge jamais un onglet pour
+  y arriver.
 - **Windows SmartScreen** avertit au premier démarrage, et avant
   l'installateur : les exécutables et l'installateur ne sont pas encore
   signés (pas de certificat de signature de code). Vérifiez le
@@ -23,8 +25,9 @@ GitHub prérempli ; rien n'est envoyé tout seul).
 - **Les archives ne sont vérifiées que par SHA-256**, pas par une
   signature : elles prouvent que le téléchargement est intact, pas qui l'a
   construit.
-- **macOS** n'a que le lanceur (il faut un Firefox installé) ; Windows ARM64
-  n'est pas construit.
+- **Windows seulement pour l'instant :** Linux et macOS sont en pause (ni
+  nouvelles versions, ni vérifications) ; v0.13.0-preview.1 est la dernière
+  version qui les contient. Windows ARM64 n'est pas construit.
 - **Le moteur** est la version de Gecko sans marque de Mozilla, renommée :
   quelques noms Firefox restent dans les menus et les pages about:.
 - **HTTP/3** est activé, mais le réseau de la CI n'a jamais utilisé que

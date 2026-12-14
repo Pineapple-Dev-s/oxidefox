@@ -2,15 +2,16 @@ name: Memory lab
 
 # One memory lever per row, measured against Brave on the same runner: the
 # OxideFox/Brave ratio is far steadier than the raw figure across runners.
-# Every job stays under two minutes (issue #2): the browser is packaged
-# once per system, Brave fetched once (Windows), each row's two profiles
+# Windows only for now (Linux and macOS are paused; Linux rows return with
+# them). Every job stays under two minutes (issue #2): the browser is
+# packaged once, Brave fetched once, each row's two profiles
 # used once (the "used profile": uBlock's lists compiled, caches filled) in
 # its own job, then each row runs three times, as three jobs in parallel;
 # each job measures one pair: the packaged browser (saver, uBlock Origin)
 # and Brave, started together on the same machine, every tab opened at
 # once in both, the settled figure 45 s after each browser started (150 s
 # until round 16). The summary job puts the three pairs of each row
-# together (medians, ratio) as annotations. What each round found:
+# together (medians, ratio, idle CPU) as annotations. What each round found:
 # docs/MEMORY-LAB.md.
 on:
   pull_request:

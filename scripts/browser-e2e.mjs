@@ -71,7 +71,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
-import { windowsTreeFromRows } from "./memory-lab.mjs";
+import { exposedListeners, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 
 const args = process.argv.slice(2);
@@ -1923,6 +1923,23 @@ function windowsTreeMemory(rootPid) {
 }
 
 /**
+ * Windows: the TCP ports the process tree below `rootPid` listens on, and
+ * those beyond the loopback interface (see exposedListeners), or null when
+ * PowerShell cannot tell.
+ * @param {number} rootPid
+ * @returns {{ listening: number, exposed: string[] } | null}
+ */
+function windowsListeners(rootPid) {
+  try {
+    const script = "$p = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name); $l = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess); ConvertTo-Json -Compress -Depth 3 @{ p = $p; l = $l }";
+    const out = JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", timeout: 60000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }));
+    return exposedListeners([out.p ?? []].flat(), [out.l ?? []].flat(), rootPid);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * CPU time used so far by the browser's process tree (Linux), in seconds:
  * user + system time of the processes of the launcher's process group.
  * @param {number} pgid
@@ -2228,6 +2245,20 @@ try {
       // Right after the start: on a new profile uBlock compiles its lists
       // then. The figure once settled is the --settle one (idle CPU).
       console.log(`browser-e2e: CPU in the 10 s after start-up ${percent.toFixed(1)}% of one core`);
+    }
+    // Windows: nothing in the browser's process tree (launcher, daemon,
+    // engine) listens beyond the loopback interface, so no port is open to
+    // the network and Windows Firewall never has to ask. In the double-click
+    // run (what users start), the one with time to spare.
+    if (process.platform === "win32" && gui) {
+      const ports = windowsListeners(child.pid);
+      if (ports) {
+        console.log(`browser-e2e: listening ports ${ports.listening}, beyond loopback: ${ports.exposed.length ? ports.exposed.join(", ") : "none"}`);
+        if (ports.exposed.length) {
+          console.error(`browser-e2e: a port is open to the network: ${ports.exposed.join(", ")}`);
+          ok = false;
+        }
+      }
     }
     // The shared daemon state: an error trap goes in, an agent reads it back.
     await rpc(daemonPort, "traps.push", { trap: { level: "error", message: "e2e probe token=sk_live_0123456789ab" } });

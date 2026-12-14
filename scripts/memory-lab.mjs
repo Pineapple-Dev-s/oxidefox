@@ -194,6 +194,42 @@ export function windowsTreeFromRows(rows, rootPid, commands = new Map()) {
   return { processes, privateMb: Math.round(privateBytes / 1048576), workingSetMb: Math.round(workingSet / 1048576), commitMb: Math.round(commit / 1048576), ...(commands.size ? { largest } : {}) };
 }
 
+/**
+ * The TCP ports that `rootPid` or any process below it listens on beyond
+ * the loopback interface (a process whose parent has exited is no longer
+ * linked to the tree, as in Task Manager's tree view): every entry is
+ * a port reachable from another machine (Windows Firewall aside). Rows come
+ * from `Win32_Process` (ProcessId, ParentProcessId, Name) and
+ * `Get-NetTCPConnection -State Listen` (LocalAddress, LocalPort,
+ * OwningProcess).
+ * @param {{ ProcessId: number, ParentProcessId: number, Name?: string }[]} processes
+ * @param {{ LocalAddress: string, LocalPort: number, OwningProcess: number }[]} listeners
+ * @param {number} rootPid
+ * @returns {{ listening: number, exposed: string[] }} how many of the tree's ports listen, and the exposed ones ("name address:port")
+ */
+export function exposedListeners(processes, listeners, rootPid) {
+  const parent = new Map();
+  const names = new Map();
+  for (const p of processes) {
+    if (!p || !(p.ProcessId > 0)) continue;
+    parent.set(p.ProcessId, p.ParentProcessId);
+    names.set(p.ProcessId, String(p.Name ?? "?"));
+  }
+  const below = (pid) => {
+    for (let at = pid, hops = 0; at > 0 && hops < 64; at = parent.get(at) ?? 0, hops += 1) if (at === rootPid) return true;
+    return false;
+  };
+  const loopback = (address) => /^127\./.test(address) || address === "::1" || address === "::ffff:127.0.0.1";
+  let listening = 0;
+  const exposed = [];
+  for (const l of listeners) {
+    if (!l || !below(l.OwningProcess)) continue;
+    listening += 1;
+    if (!loopback(String(l.LocalAddress))) exposed.push(`${names.get(l.OwningProcess) ?? "?"} ${l.LocalAddress}:${l.LocalPort}`);
+  }
+  return { listening, exposed };
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const nameAt = args.indexOf("--name");

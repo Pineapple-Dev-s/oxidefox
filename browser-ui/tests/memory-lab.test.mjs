@@ -118,3 +118,24 @@ test("the launcher's Windows working-set trims are counted", () => {
   assert.deepEqual([lab.workingSetTrims, lab.workingSetRefused], [5, 1]);
   assert.ok(summarize(log, "x").includes("Windows: up to 5 background working sets emptied in a run (1 refused)"));
 });
+
+test("Windows: the browser's ports beyond loopback", async () => {
+  const { exposedListeners } = await import("../../scripts/memory-lab.mjs");
+  const processes = [
+    { ProcessId: 10, ParentProcessId: 4, Name: "oxidefox-cli.exe" },
+    { ProcessId: 11, ParentProcessId: 10, Name: "firefox.exe" },
+    { ProcessId: 13, ParentProcessId: 12, Name: "firefox.exe" },
+    { ProcessId: 20, ParentProcessId: 4, Name: "svchost.exe" },
+  ];
+  const listeners = [
+    { LocalAddress: "127.0.0.1", LocalPort: 9477, OwningProcess: 10 },
+    { LocalAddress: "::1", LocalPort: 2828, OwningProcess: 11 },
+    { LocalAddress: "0.0.0.0", LocalPort: 135, OwningProcess: 20 },
+  ];
+  assert.deepEqual(exposedListeners(processes, listeners, 10), { listening: 2, exposed: [] });
+  listeners.push({ LocalAddress: "0.0.0.0", LocalPort: 5000, OwningProcess: 13 }, { LocalAddress: "::", LocalPort: 5001, OwningProcess: 10 });
+  // 13's parent 12 is unknown (exited): 13 is not linked to the tree.
+  assert.deepEqual(exposedListeners(processes, listeners, 10), { listening: 3, exposed: ["oxidefox-cli.exe :::5001"] });
+  processes.push({ ProcessId: 12, ParentProcessId: 11, Name: "firefox.exe" });
+  assert.deepEqual(exposedListeners(processes, listeners, 10).exposed, ["firefox.exe 0.0.0.0:5000", "oxidefox-cli.exe :::5001"]);
+});

@@ -13,6 +13,9 @@ function table(table) {
   return { rows: Array.isArray(table?.data) ? table.data : [], col: (name) => (Number.isInteger(schema[name]) ? schema[name] : -1) };
 }
 
+/** A JS frame: `name (scheme://…/file.js:line:column)`, maybe more after. */
+const JS_FRAME = /^(.*?)\s*\(([a-z][a-z0-9+.-]*:\/\/?[^()]*)\)/i;
+
 /**
  * A frame's location, short: `fn (SessionStore.sys.mjs:120)` for JS, the
  * label itself otherwise; `null` for an unsymbolicated address.
@@ -22,8 +25,11 @@ function table(table) {
 export function shortFrame(location) {
   const text = String(location ?? "").trim();
   if (!text || /^0x[0-9a-f]+$/i.test(text)) return null;
-  const js = text.match(/^(.*?)\s*\((?:[a-z-]+:\/\/)?[^()]*?([^/()]+?)(?::(\d+))?(?::\d+)?\)$/i);
-  if (js && /[:/]/.test(text.slice(text.lastIndexOf("(")))) return `${js[1] || "(anonymous)"} (${js[2]}${js[3] ? `:${js[3]}` : ""})`;
+  const js = text.match(JS_FRAME);
+  if (js) {
+    const [, file = "", line] = js[2].match(/([^/]*?)(?::(\d+))?(?::\d+)?$/) ?? [];
+    return `${js[1] || "(anonymous)"} (${file || js[2].slice(0, 40)}${line ? `:${line}` : ""})`;
+  }
   return text.length > 70 ? `${text.slice(0, 69)}…` : text;
 }
 
@@ -32,16 +38,27 @@ export function shortFrame(location) {
  * @param {string} location
  */
 export function isJsFrame(location) {
-  return /\((?:resource|chrome|moz-extension|https?|file|jar):[^()]*\)$/i.test(String(location ?? ""));
+  return JS_FRAME.test(String(location ?? "").trim());
+}
+
+/**
+ * Whether the innermost frame is the thread waiting for work (its CPU then
+ * is the wake-up, not work): `nsAppShell::ProcessNextNativeEvent::Wait`,
+ * `TaskController::GetRunnableForMTTask::Wait`…
+ * @param {string | null} label
+ */
+export function isWaitFrame(label) {
+  return /(?:::|\b)Wait$/.test(String(label ?? ""));
 }
 
 /**
  * The CPU of one thread by its innermost named frame (`self`) and by its
  * innermost JS function (`js`), each as a share of the thread's sampled CPU
  * (threadCPUDelta when the profile has it, one per sample otherwise).
+ * Samples waiting for work are left out (`waiting`: their share, in %).
  * @param {object} thread a thread of a Gecko-format profile
  * @param {number} [top]
- * @returns {{ samples: number, weight: number, self: [string, number][], js: [string, number][] }}
+ * @returns {{ samples: number, weight: number, waiting: number, self: [string, number][], js: [string, number][] }}
  */
 export function threadHotspots(thread, top = 8) {
   const strings = thread?.stringTable ?? thread?.stringArray ?? [];
@@ -60,6 +77,7 @@ export function threadHotspots(thread, top = 8) {
   const self = new Map();
   const js = new Map();
   let weight = 0;
+  let waiting = 0;
   let counted = 0;
   for (const sample of samples.rows) {
     const stack = sample?.[sStack];
@@ -76,6 +94,10 @@ export function threadHotspots(thread, top = 8) {
       if (jsKey === null && isJsFrame(where)) jsKey = shortFrame(where);
       s = row[kPrefix];
     }
+    if (isWaitFrame(selfKey)) {
+      waiting += w;
+      continue;
+    }
     weight += w;
     counted += 1;
     self.set(selfKey ?? "(no label)", (self.get(selfKey ?? "(no label)") ?? 0) + w);
@@ -86,7 +108,8 @@ export function threadHotspots(thread, top = 8) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, top)
       .map(([name, w]) => [name, weight > 0 ? Math.round((1000 * w) / weight) / 10 : 0]);
-  return { samples: counted, weight, self: rank(self), js: rank(js) };
+  const total = weight + waiting;
+  return { samples: counted, weight, waiting: total > 0 ? Math.round((1000 * waiting) / total) / 10 : 0, self: rank(self), js: rank(js) };
 }
 
 /**
@@ -96,5 +119,5 @@ export function threadHotspots(thread, top = 8) {
  */
 export function hotspotLine(name, spots) {
   const fmt = (rows) => rows.map(([n, pct]) => `${n} ${pct}%`).join(" · ");
-  return `${name} (${spots.samples} busy samples) self: ${fmt(spots.self)} | js: ${fmt(spots.js)}`;
+  return `${name} (${spots.samples} working samples, waits ${spots.waiting}% left out) self: ${fmt(spots.self)} | js: ${fmt(spots.js)}`;
 }

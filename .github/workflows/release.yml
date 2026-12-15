@@ -69,7 +69,7 @@ jobs:
             exe: .exe
             standalone: true
             # No build time in the executables (scripts/repro-check.sh).
-            link: -C link-arg=/Brepro
+            link: -C link-arg=/Brepro -C link-arg=/EMITTOOLVERSIONINFO:NO
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

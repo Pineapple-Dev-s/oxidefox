@@ -1185,9 +1185,10 @@ async function tour(port, daemon = null) {
       } catch (err) {
         console.log(`browser-e2e: agent probe unavailable (${err.message.trim()})`);
       }
-      // Informational until it has been seen on CI (the window found and
-      // refused); then it becomes a failure.
+      // S03 (seen passing on CI at 6613cf1): an outside program's act call
+      // waits for the user's window; refusing it there answers -32018.
       const confirm = await confirmProbe(m, daemon).catch((err) => ({ ok: false, error: err.message.trim().slice(0, 120) }));
+      results.confirm = confirm;
       console.log(`browser-e2e: outside program confirmation ${JSON.stringify(confirm)}`);
       if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Outside program confirmation (real engine)::${JSON.stringify(confirm).replace(/[\r\n%]/g, " ")}`);
     }
@@ -2715,8 +2716,8 @@ try {
             // E02: what the main threads run in that idle time. The Gecko
             // profiler (no symbols: Gecko's labels and JS functions) samples
             // every process's main thread for 12 s right after the CPU
-            // figure, so it does not weigh on it.
-            if (memoryReport && lab) {
+            // figure, so it does not weigh on it (every lab run).
+            if (lab) {
               const started = await chromeScript('Services.profiler.StartProfiler(1 << 22, 10, ["js", "cpu"], ["GeckoMain"]); return Services.profiler.IsActive();').catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
               if (started === true) {
                 await new Promise((r) => setTimeout(r, 12000));
@@ -2842,7 +2843,13 @@ try {
         if (!gpcOk) console.error("browser-e2e: navigator.globalPrivacyControl is not true on a web page");
         if (!prefsOk) console.error(`browser-e2e: the Strict protection prefs are not in effect: ${JSON.stringify(t.prefs)}`);
         const aOk = !partA || (t.settings && t.panels.includes("backups") && t.panels.includes("welcome") && t.welcomeAuto !== false);
-        const eOk = !partE || (t.panels.includes("instant") && leaks.length === 0 && t.searchHeaders?.requests !== 0);
+        // S03: only a wrong answer fails (the call went through without the
+        // window, or the refused window did not refuse); a window not found
+        // in time is a warning.
+        const confirmWrong = partE && t.confirm && (t.confirm.code === "result" || (t.confirm.clicked === "clicked" && t.confirm.code !== -32018));
+        if (confirmWrong) console.error(`browser-e2e: an outside program's act call was not stopped by the confirmation window: ${JSON.stringify(t.confirm)}`);
+        else if (partE && t.confirm && !t.confirm.ok && process.env.GITHUB_ACTIONS) console.log(`::warning title=Outside program confirmation::the window could not be checked this time: ${JSON.stringify(t.confirm).replace(/[\r\n%]/g, " ")}`);
+        const eOk = !partE || (t.panels.includes("instant") && leaks.length === 0 && t.searchHeaders?.requests !== 0 && !confirmWrong);
         // Windows: a download that went through must carry the Internet zone
         // (ZoneId=3); a download the network refused proves nothing either way.
         const zoneOk = !t.downloadZone?.downloaded || /ZoneId=3\b/.test(String(t.downloadZone.zone));

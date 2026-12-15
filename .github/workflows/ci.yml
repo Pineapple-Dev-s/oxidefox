@@ -236,6 +236,8 @@ jobs:
           # The linker writes its own version in the exe (the Rich header).
           vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
           cat "$(cygpath -u "$vs")/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt" | tr -d '\r' >> repro-${{ matrix.copy }}/rustc.txt || echo "msvc unknown" >> repro-${{ matrix.copy }}/rustc.txt
+          # The newest Windows SDK (its import libraries are linked in).
+          echo "sdk $(ls "/c/Program Files (x86)/Windows Kits/10/Lib/" 2>/dev/null | sort -V | tail -1)" >> repro-${{ matrix.copy }}/rustc.txt
           cat repro-${{ matrix.copy }}/rustc.txt
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

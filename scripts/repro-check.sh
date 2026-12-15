@@ -36,7 +36,10 @@ native() { printf '%s' "$1"; }
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     exe=".exe"
-    link="-C link-arg=/Brepro"
+    # No Rich header either: it lists the tool versions of every object,
+    # Windows SDK import libraries included, so two runner images with
+    # two SDKs gave two header sizes (and shifted headers).
+    link="-C link-arg=/Brepro -C link-arg=/EMITTOOLVERSIONINFO:NO"
     native() { cygpath -w "$1"; }
     ;;
 esac
@@ -70,7 +73,8 @@ compare() {
       echo "$bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l) bytes differ; first ones:"
       cmp -l "$1/$bin" "$2/$bin" | head -12 || true
       # The same, readable from the checks API (job logs may not be).
-      detail="$detail $bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l | tr -d ' ') bytes differ, first at $(cmp -l "$1/$bin" "$2/$bin" | head -3 | awk '{printf "%s ", $1}')(sizes $(wc -c < "$1/$bin" | tr -d ' ')/$(wc -c < "$2/$bin" | tr -d ' '));"
+      # e_lfanew (offset 60): where the PE header starts, after the Rich header.
+      detail="$detail $bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l | tr -d ' ') bytes differ, first at $(cmp -l "$1/$bin" "$2/$bin" | head -3 | awk '{printf "%s ", $1}')(sizes $(wc -c < "$1/$bin" | tr -d ' ')/$(wc -c < "$2/$bin" | tr -d ' '), PE header at $(od -An -tu4 -j60 -N4 "$1/$bin" | tr -d ' ')/$(od -An -tu4 -j60 -N4 "$2/$bin" | tr -d ' '));"
     done
     echo "::error title=Reproducible build details::$detail"
     exit 1

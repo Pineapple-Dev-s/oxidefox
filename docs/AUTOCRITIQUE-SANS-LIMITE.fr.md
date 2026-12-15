@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 18 faits (cochés), 300 encore ouverts. Urgents (P0) : 43, dont 18 faits.**
+**318 points : 22 faits (cochés), 296 encore ouverts. Urgents (P0) : 43, dont 22 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -62,9 +62,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Ma méthode : autocritique
 
-- [ ] **A01** [P0] Ne plus annoncer un gain sur moins de trois mesures dans des jobs différents. J'ai écrit « 80 à 100 Mo de moins » après deux mesures favorables, puis il a fallu nuancer.
+- [x] **A01** [P0] Ne plus annoncer un gain sur moins de trois mesures dans des jobs différents. J'ai écrit « 80 à 100 Mo de moins » après deux mesures favorables, puis il a fallu nuancer. **Fait : la règle est écrite (docs/MEMORY-LAB.md › *The rule for claiming a gain*) et appliquée par le code : `claim()` dans `scripts/memory-lab.mjs` ne dit « gain » qu'avec trois jobs de chaque côté et des fourchettes disjointes. Le résumé du labo publie ce verdict pour chaque ligne de levier. Testé, y compris le cas du tour 25 (deux bons jobs, un comme l'existant : pas de gain).**
 - [x] **A02** [P0] Vérifier qu'un réglage n'est pas déjà livré avant de le tester. Au tour 27, deux lignes ont mesuré ce qu'Économe fixe déjà (`max_total_viewers=2`, croissance du tas à 110 %), et l'une a même desserré le réglage. Il faut un test automatique qui refuse une ligne du labo dont la préférence est déjà dans `memory_prefs`. **Fait : `browser-ui/tests/memory-lab.test.mjs` refuse toute ligne du labo qui mesure une préférence déjà dans `memory_prefs` (commit 4cbd310).**
-- [ ] **A03** [P0] Le labo doit répéter chaque ligne sur au moins 3 jobs et publier la médiane, le minimum et le maximum, pas un seul job. *En cours : la ligne livrée à six sites tourne maintenant sur trois jobs (médiane 805 Mo au tour 29) ; les autres lignes restent à un job.*
+- [x] **A03** [P0] Le labo doit répéter chaque ligne sur au moins 3 jobs et publier la médiane, le minimum et le maximum, pas un seul job. **Fait : chaque ligne tourne sur trois jobs (`run: [1, 2, 3]`, un runner chacun) et le résumé publie médiane, minimum, maximum et nombre de jobs, avec un avertissement sous trois.**
 - [ ] **A04** [P1] Arrêter de « tester des préférences au hasard ». Les postes lourds sont connus (WebRender logiciel, RemoteSettings, uBlock, HUD) : il faut les attaquer à la source.
 - [ ] **A05** [P1] Ne plus empiler les commits de labo sur la branche de la PR. Il faut un mode de répartition propre et des commits regroupés par sujet.
 - [ ] **A06** [P1] La PR #1 fait plus de 50 000 caractères : illisible. Il faut la découper en PR thématiques ou en résumé + liens.
@@ -279,7 +279,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Robustesse : launcher, profils, plantages
 
 - [x] **B01** [P0] Les ~45 `unwrap()`/`expect(` du code de production (hors tests) : faire un audit un par un. Ceux du chemin de lancement doivent devenir des erreurs gérées, car un launcher qui panique, c'est un navigateur qui ne démarre pas. Il faut aussi une règle clippy (`unwrap_used`) hors tests. **Fait : audit fait. Le launcher n'a plus aucun `unwrap()` hors tests, et clippy l'interdit (`deny(clippy::unwrap_used)` dans `oxidefox-cli`). Le seul `expect` restant du lancement porte sur le `policies.json` intégré, testé. Dans le démon, les deux `partial_cmp().expect("finite")` de m07 pouvaient paniquer sur un horodatage infini (`1e999` est lu comme l'infini) : remplacés par `total_cmp`. Les autres `expect` portent sur des échantillons intégrés ou des valeurs construites juste avant.**
-- [ ] **B02** [P0] Le launcher survit-il à un `config.json` illisible, à un profil verrouillé (parent.lock), à un disque plein ou à un dossier en lecture seule ? Il faut des tests pour chacun sous Windows.
+- [x] **B02** [P0] Le launcher survit-il à un `config.json` illisible, à un profil verrouillé (parent.lock), à un disque plein ou à un dossier en lecture seule ? Il faut des tests pour chacun sous Windows. **Fait : un `config.json` illisible donne un avertissement et les valeurs par défaut (test existant) ; un `parent.lock` réellement tenu sous Windows (ouvert sans partage, comme Gecko) veut dire « déjà ouvert », un verrou abandonné est effacé (nouveau test, Windows seulement) ; un dossier où Windows refuse d'écrire (icacls en CI Windows) donne une erreur claire, jamais un plantage ; disque plein et lecture seule sont expliqués en français dans la fenêtre d'erreur (testé) ; l'écriture ratée du jeton du démon n'empêche plus le navigateur de s'ouvrir. Le disque plein reste simulé par son message, pas par un vrai disque plein.**
 - [x] **B03** [P0] La coupure de courant pendant l'écriture de `user.js`, `config.json` ou `policies.json` : écriture atomique (fichier temporaire puis `rename`) partout. Il faut vérifier chaque `fs::write`. **Fait : `atomic::write` (fichier temporaire, `sync_all`, puis `rename`) sert pour `config.json`, les fichiers du profil (`user.js`…), `policies.json`, le script du moteur, `ready.txt` et la probation des mises à jour, les sommes et la demande de sauvegarde. Les autres écritures (raccourcis, journaux, modèles ADMX) se régénèrent.**
 - [ ] **B04** [P1] Les 17 blocs `unsafe` (FFI Win32 dans `main.rs` et `launch.rs`, `unsafe_code` interdit ailleurs) : vérifier que chaque commentaire `SAFETY` dit vrai, en particulier les tailles de tampons et la durée de vie des handles, et les couvrir par un test Windows.
 - [ ] **B05** [P1] Deux lancements simultanés (double-clic rapide) : un seul Gecko, le second transmet l'URL. Il faut le tester sous Windows avec 10 lancements en parallèle.
@@ -419,7 +419,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Tests, CI et labo mémoire
 
-- [ ] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent. *En cours : voir A03.*
+- [x] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent. **Fait : trois jobs par ligne, médiane et fourchette dans le résumé, et la règle écrite et codée (fourchettes qui se chevauchent : aucun gain annoncé). Voir A01 et A03.**
 - [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo). *En cours : le protocole et le script existent (`scripts/measure-windows.ps1`, docs/MEASURE-WINDOWS.md). Mêmes sites que le labo (un test y veille), profils neufs et temporaires, même mesure (working set privé), CPU au repos, Brave, Edge et Chrome à côté, rapport Markdown. La CI vérifie qu'il se lit sous PowerShell 5.1 et 7. Reste la mesure elle-même, sur le PC du propriétaire.*
 - [ ] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure.
 - [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.

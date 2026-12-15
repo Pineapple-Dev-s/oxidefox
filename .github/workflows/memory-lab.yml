@@ -365,6 +365,10 @@ jobs:
           grep -E "memory-(bench|report)|working set" out/lab.log | cut -c1-400 || true
           printf '%s\n' "$ROW_NAME" > out/row-name
           printf '%s\n' "$ROW_OS" > out/row-os
+          printf '%s\n' "$WORKLOAD" > out/row-workload
+          # A lever row (options or policies) is judged against the shipped
+          # rows of the same workload (docs/MEMORY-LAB.md, the rule).
+          if [ -n "$LEVER$ADMIN_POLICIES" ]; then echo 1; else echo 0; fi > out/row-lever
           echo "$(( $(date +%s) - started ))" > out/seconds
           echo "pair measured in $(cat out/seconds) s"
 
@@ -376,6 +380,8 @@ jobs:
             out/lab.log
             out/row-name
             out/row-os
+            out/row-workload
+            out/row-lever
             out/seconds
           retention-days: 7
 
@@ -414,6 +420,22 @@ jobs:
             echo "::notice title=$title::$(sed -e 's/%/%25/g' "$id.txt" | awk '{printf "%s%%0A", $0}')"
             # Nothing measured is a failure, not a silent "n/a".
             grep -q "OxideFox/Brave [0-9]" "$id.txt" || failed=1
+          done
+          # The rule (docs/MEMORY-LAB.md): a lever is a gain only with three
+          # jobs a side and settled ranges that do not overlap.
+          for id in $(ls logs | sed -E 's/^pair-(.*)-[0-9]+$/\1/' | sort -u); do
+            first=$(ls -d logs/pair-"$id"-[0-9]* | sort | head -1)
+            [ "$(cat "$first/row-lever" 2>/dev/null)" = 1 ] || continue
+            workload=$(cat "$first/row-workload")
+            : > "shipped-$workload.log"
+            for d in logs/pair-*; do
+              if [ "$(cat "$d/row-lever" 2>/dev/null)" = 0 ] && [ "$(cat "$d/row-workload" 2>/dev/null)" = "$workload" ]; then
+                cat "$d/lab.log" >> "shipped-$workload.log"
+              fi
+            done
+            verdict=$(node scripts/memory-lab.mjs --compare "$id.log" "shipped-$workload.log")
+            echo "$id against the shipped $workload rows: $verdict"
+            echo "::notice title=lab verdict $(cat "$first/row-name")::$verdict"
           done
           exit "$failed"
 

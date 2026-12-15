@@ -10,6 +10,23 @@ that each job of the lab stays under two minutes. Round 17's figures are
 not comparable with earlier rounds: at 45 s the 2-minute memory pass has
 not run yet, nor has the Windows trimmer emptied uBlock Origin's process.
 
+## The rule for claiming a gain
+
+Written after round 25, where "80 to 100 MB less" was announced from two
+good jobs and had to be taken back:
+
+1. Every row runs in **three jobs** at least (`run: [1, 2, 3]`, each on its
+   own runner); the summary gives each row's median, minimum and maximum
+   and says when a row has fewer than three.
+2. A lever is a **gain** only when its highest settled figure is below the
+   lowest of the shipped row of the same workload, measured in the same run
+   (the ranges do not overlap). Overlapping ranges are **no claim**, never
+   "a small gain". `node scripts/memory-lab.mjs --compare lever.log
+   shipped.log` applies it, and the summary job prints that verdict for
+   every lever row (`lab verdict` annotations).
+3. Nothing reaches the README, the CHANGELOG or a release note without that
+   verdict; one job of six sites can differ from the next by 100 MB.
+
 ## Linux (PSS of the whole process group)
 
 Round 1 (December 2026): extreme, uBlock's standard lists, small caches, one process per site, fewer GC threads and site isolation off were all within the noise (1.56 x Brave); only the JS heap settings gained (1.49 x).

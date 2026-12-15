@@ -65,10 +65,14 @@ compare() {
     diff <(echo "$sums_a") <(echo "$sums_b") || true
     # Where they differ (offset, then the two bytes in octal): a few bytes
     # near the start of a PE file is a time stamp, a long run is a path.
+    local detail=""
     for bin in "oxidefox$exe" "oxidefox-browser$exe"; do
       echo "$bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l) bytes differ; first ones:"
       cmp -l "$1/$bin" "$2/$bin" | head -12 || true
+      # The same, readable from the checks API (job logs may not be).
+      detail="$detail $bin: $(cmp -l "$1/$bin" "$2/$bin" | wc -l | tr -d ' ') bytes differ, first at $(cmp -l "$1/$bin" "$2/$bin" | head -3 | awk '{printf "%s ", $1}')(sizes $(wc -c < "$1/$bin" | tr -d ' ')/$(wc -c < "$2/$bin" | tr -d ' '));"
     done
+    echo "::error title=Reproducible build details::$detail"
     exit 1
   fi
   echo "reproducible: both builds are identical"

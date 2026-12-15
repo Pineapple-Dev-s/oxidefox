@@ -489,6 +489,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
 
+      # A folder Windows refuses to write to (an antivirus, a protected
+      # place): the launcher must say so and stop cleanly, never panic.
+      - name: A read-only data folder is a clear error, not a crash
+        shell: powershell
+        run: |
+          $ro = Join-Path $env:RUNNER_TEMP 'ro-data'
+          New-Item -ItemType Directory -Path $ro | Out-Null
+          icacls $ro /deny "$($env:USERNAME):(OI)(CI)(W,D,DC)" | Out-Null
+          $ErrorActionPreference = 'Continue'
+          $out = & .\target\debug\oxidefox.exe profile-build (Join-Path $ro 'profile') 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          icacls $ro /remove:d "$env:USERNAME" | Out-Null
+          if ($code -eq 0) { Write-Host '::error title=Read-only folder::profile-build succeeded in a folder it may not write to'; exit 1 }
+          if ($out -match 'panicked') { Write-Host '::error title=Read-only folder::the launcher panicked'; exit 1 }
+          if ($out -notmatch 'denied|refus') { Write-Host '::error title=Read-only folder::the error does not say access was denied'; exit 1 }
+          Write-Host "clean refusal (exit $code)"
+
       - name: Save the Rust build (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0

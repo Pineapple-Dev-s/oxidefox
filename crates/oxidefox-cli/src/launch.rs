@@ -1118,8 +1118,15 @@ pub fn run(options: &LaunchOptions, log: &mut dyn FnMut(&str)) -> Result<i32, St
             let token_file = config_file.with_file_name(DAEMON_TOKEN_FILE);
             let token = if config.daemon_token {
                 let token = crate::agent_bridge::new_secret();
-                write_private(&token_file, &token)
-                    .map_err(|err| format!("could not write {}: {err}", token_file.display()))?;
+                // A full disk or a read-only folder must not keep the
+                // browser from opening: the token is still required, so
+                // outside programs simply cannot connect this time.
+                if let Err(err) = write_private(&token_file, &token) {
+                    log(&format!(
+                        "daemon: could not write {} ({err}); outside programs cannot connect this time",
+                        token_file.display()
+                    ));
+                }
                 Some(token)
             } else {
                 let _ = fs::remove_file(&token_file);
@@ -1821,6 +1828,30 @@ mod tests {
             assert!(!profile_locked(&profile));
             assert!(fs::symlink_metadata(profile.join("lock")).is_err());
         }
+        let _ = fs::remove_dir_all(&profile);
+    }
+
+    /// Gecko holds `parent.lock` open without sharing deletion while it
+    /// runs; after a crash the file stays but nothing holds it.
+    #[cfg(windows)]
+    #[test]
+    fn a_held_windows_lock_means_running_and_a_stale_one_is_cleared() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let profile = temp_dir("winlock");
+        let lock = profile.join("parent.lock");
+        let held = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(&lock)
+            .unwrap();
+        assert!(profile_locked(&profile), "a running Gecko holds it");
+        assert!(lock.exists(), "never deleted while held");
+        drop(held);
+        assert!(!profile_locked(&profile), "a crash leaves it unheld");
+        assert!(!lock.exists(), "the stale lock is cleared");
+        assert!(!profile_locked(&profile), "no lock at all");
         let _ = fs::remove_dir_all(&profile);
     }
 

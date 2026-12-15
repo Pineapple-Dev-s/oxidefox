@@ -158,6 +158,9 @@ fn french_reason(err: &str) -> Option<&'static str> {
         ("browser-ui/) was not found", "Le panneau OxideFox (dossier browser-ui) est introuvable à côté d'OxideFox.exe."),
         ("is used by another program", "Un port réseau d'OxideFox est déjà utilisé par un autre programme."),
         ("Access is denied", "Windows refuse l'accès à un fichier : le dossier est peut-être protégé ou un antivirus bloque OxideFox."),
+        ("not enough space on the disk", "Le disque est plein : libérez de la place (Paramètres > Système > Stockage), puis relancez OxideFox."),
+        ("No space left on device", "Le disque est plein : libérez de la place, puis relancez OxideFox."),
+        ("Read-only file system", "Le dossier d'OxideFox est en lecture seule : déplacez-le dans un dossier à vous (Documents)."),
     ];
     REASONS
         .iter()
@@ -412,5 +415,18 @@ mod tests {
         assert!(zip.contains("Extraire tout") && zip.contains("Détail"));
         let en = failure_text(false, "no engine", "/tmp/launch.log");
         assert!(en.contains("no engine") && en.ends_with("Open the log?"));
+        // A full disk and a read-only folder are named, in French too.
+        let full = failure_text(
+            true,
+            "could not write prefs.js: There is not enough space on the disk. (os error 112)",
+            "x",
+        );
+        assert!(full.contains("Le disque est plein"), "{full}");
+        let unix_full = failure_text(true, "No space left on device (os error 28)", "x");
+        assert!(unix_full.contains("Le disque est plein"));
+        let read_only = failure_text(true, "Read-only file system (os error 30)", "x");
+        assert!(read_only.contains("lecture seule"));
+        let denied = failure_text(true, "Access is denied. (os error 5)", "x");
+        assert!(denied.contains("refuse l'accès"));
     }
 }

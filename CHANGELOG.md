@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Clearer start failures**: a full disk or a read-only folder is named in
+  the error window (in French too), and failing to write the daemon's token
+  file no longer keeps the browser from opening.
+- **Memory lab rule**: every row runs in three jobs, the summary gives the
+  median and the range, and a lever counts as a gain only when its range
+  does not overlap the shipped row's (`lab verdict`).
+
 - **Turning the daemon token off no longer hands the browser to every
   program on the PC**: without it, programs other than OxideFox's own pages
   may only read (`-32001` for anything that changes or drives the browser).

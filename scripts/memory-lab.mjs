@@ -107,6 +107,38 @@ export function parseLab(text) {
   return out;
 }
 
+/** Fewest measured jobs before a lab figure may back a claim. */
+export const MIN_JOBS = 3;
+
+/**
+ * "min-max" of a list of numbers, or "n/a".
+ * @param {number[]} values
+ * @returns {string}
+ */
+export function range(values) {
+  return values.length ? `${Math.min(...values)}-${Math.max(...values)}` : "n/a";
+}
+
+/**
+ * The lab's rule for claiming a gain (docs/MEMORY-LAB.md): a lever saves
+ * memory only when each side has at least {@link MIN_JOBS} measured jobs
+ * and the lever's highest figure is below the shipped row's lowest (the two
+ * ranges do not overlap). Anything else is "no claim".
+ * @param {number[]} lever the lever's settled figures (MB), one per job
+ * @param {number[]} shipped the shipped row's, measured in the same run
+ * @returns {{ verdict: "gain" | "loss" | "no claim", reason: string }}
+ */
+export function claim(lever, shipped) {
+  if (lever.length < MIN_JOBS || shipped.length < MIN_JOBS) {
+    return { verdict: "no claim", reason: `fewer than ${MIN_JOBS} jobs (lever ${lever.length}, shipped ${shipped.length})` };
+  }
+  const [lo, hi] = [Math.min(...lever), Math.max(...lever)];
+  const [slo, shi] = [Math.min(...shipped), Math.max(...shipped)];
+  if (hi < slo) return { verdict: "gain", reason: `${slo - hi} MB at least (lever ${lo}-${hi}, shipped ${slo}-${shi})` };
+  if (lo > shi) return { verdict: "loss", reason: `${lo - shi} MB at least (lever ${lo}-${hi}, shipped ${slo}-${shi})` };
+  return { verdict: "no claim", reason: `ranges overlap (lever ${lo}-${hi}, shipped ${slo}-${shi})` };
+}
+
 /**
  * The summary lines of a lab log.
  * @param {string} text
@@ -121,7 +153,7 @@ export function summarize(text, name) {
   return [
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
     `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}${lab.idleBrave.length ? `; idle ${median(lab.idleBrave)} MB` : ""}); OxideFox/Brave ${ratio}`,
-    ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB, Brave ${median(lab.settledBrave) ?? "n/a"} MB; OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}`] : []),
+    ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB (${range(lab.settledOxidefox)}, ${lab.settledOxidefox.length} jobs), Brave ${median(lab.settledBrave) ?? "n/a"} MB (${range(lab.settledBrave)}); OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}${lab.settledOxidefox.length < MIN_JOBS ? ` (under ${MIN_JOBS} jobs: not enough to claim anything)` : ""}`] : []),
     ...(lab.workingSetTrims || lab.workingSetRefused ? [`Windows: up to ${lab.workingSetTrims} background working sets emptied in a run (${lab.workingSetRefused} refused)`] : []),
     ...(lab.commitSettledOxidefox.length || lab.commitSettledBrave.length ? [`commit once settled (Windows): OxideFox ${median(lab.commitSettledOxidefox) ?? "n/a"} MB, Brave ${median(lab.commitSettledBrave) ?? "n/a"} MB`] : []),
     ...(lab.passes.length ? [`memory passes once settled: ${lab.passes.join(", ")} (last: ${lab.lastPasses.join(", ") || "none"})`] : []),
@@ -308,6 +340,14 @@ export function procCpuBreakdown(before, after, seconds, top = 8) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
+  // --compare lever.log shipped.log: the rule's verdict on a lever.
+  if (args[0] === "--compare") {
+    const lever = parseLab(readFileSync(args[1], "utf8")).settledOxidefox;
+    const shipped = parseLab(readFileSync(args[2], "utf8")).settledOxidefox;
+    const { verdict, reason } = claim(lever, shipped);
+    console.log(`${verdict}: ${reason}`);
+    process.exit(0);
+  }
   const nameAt = args.indexOf("--name");
   const name = nameAt >= 0 ? args[nameAt + 1] : "lever";
   const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1);

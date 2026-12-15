@@ -38,7 +38,7 @@ test("the summary gives the medians and the ratio", () => {
   const stopped = summarize(`${LOG}\nbrowser-e2e: memory-bench saver [run 2] uBlock background stopped after 30 s\nbrowser-e2e: memory-bench saver [warm-up 1] uBlock background stopped after 30 s`, "lever");
   assert.match(stopped[2], /not running in 1 measured run/);
   const settled = summarize(`${LOG}\nbrowser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 45 s later {"processes":13,"pssMb":900}\nbrowser-e2e: memory-bench Brave [run 1] 6 sites, settled 45 s later {"processes":24,"pssMb":800}`, "lever");
-  assert.equal(settled[2], "settled: OxideFox 900 MB, Brave 800 MB; OxideFox/Brave 1.13");
+  assert.equal(settled[2], "settled: OxideFox 900 MB (900-900, 1 jobs), Brave 800 MB (800-800); OxideFox/Brave 1.13 (under 3 jobs: not enough to claim anything)");
   assert.deepEqual(parseLab(LOG).oxidefox, [1358, 1200]);
 });
 
@@ -186,4 +186,20 @@ test("lab rows never measure a pref saver already sets (round 27 measured two)",
   const measured = [...lab.matchAll(/--pref ([\w.-]+)=/g)].map((m) => m[1]);
   const again = measured.filter((name) => shipped.has(name));
   assert.deepEqual(again, [], "these prefs are already in memory_prefs: measure another value only with a comment saying so, or drop the row");
+});
+
+test("a lever is a gain only with three jobs a side and ranges that do not overlap", async () => {
+  const { claim, range, MIN_JOBS } = await import("../../scripts/memory-lab.mjs");
+  assert.equal(MIN_JOBS, 3);
+  assert.equal(range([805, 756, 821]), "756-821");
+  assert.equal(range([]), "n/a");
+  const shipped = [756, 805, 821];
+  assert.deepEqual(claim([690, 700, 740], shipped), { verdict: "gain", reason: "16 MB at least (lever 690-740, shipped 756-821)" });
+  assert.deepEqual(claim([830, 840, 900], shipped), { verdict: "loss", reason: "9 MB at least (lever 830-900, shipped 756-821)" });
+  // Round 25's mistake: two good jobs and one like the shipped row.
+  assert.equal(claim([695, 700, 800], shipped).verdict, "no claim");
+  assert.equal(claim([756, 700, 740], shipped).verdict, "no claim", "touching ranges overlap");
+  assert.equal(claim([830, 821, 900], shipped).verdict, "no claim");
+  assert.match(claim([690, 700], shipped).reason, /fewer than 3 jobs \(lever 2, shipped 3\)/);
+  assert.equal(claim([690, 700, 710], [756, 805]).verdict, "no claim");
 });

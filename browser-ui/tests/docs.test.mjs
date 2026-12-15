@@ -179,3 +179,20 @@ test("the unlimited self-critique's counts match its ticked items", () => {
   // A ticked item says what proves it.
   for (const line of text.split("\n").filter((l) => l.startsWith("- [x] "))) assert.match(line, /\*\*Fait/, line.slice(0, 60));
 });
+
+test("the Windows measurement script uses the lab's own sites", () => {
+  const e2e = readFileSync(join(ROOT, "scripts/browser-e2e.mjs"), "utf8");
+  const ps1 = readFileSync(join(ROOT, "scripts/measure-windows.ps1"), "utf8");
+  const urls = (text) => [...text.matchAll(/"(https:[^"]+)"/g)].map((m) => m[1]);
+  const block = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+  const six = urls(block(e2e, "const BENCH_SITES = [", "];"));
+  const twenty = urls(block(e2e, "const MIXED_20 = [", "];"));
+  assert.equal(six.length, 6);
+  assert.equal(twenty.length, 14, "the twenty are the six plus fourteen");
+  assert.deepEqual(urls(block(ps1, "$SixSites = @(", ")")), six);
+  assert.deepEqual(urls(block(ps1, "$TwentySites = $SixSites + @(", ")")), twenty);
+  // Fresh profiles only, never the user's own.
+  assert.match(ps1, /OXIDEFOX_HOME = \$temp/);
+  assert.match(ps1, /--user-data-dir=/);
+  assert.match(readFileSync(join(ROOT, "README.md"), "utf8"), /docs\/MEASURE-WINDOWS\.md/);
+});

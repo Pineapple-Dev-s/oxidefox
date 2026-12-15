@@ -449,6 +449,24 @@ jobs:
             exit 1
           fi
 
+      # The owner's measurement script (docs/MEASURE-WINDOWS.md) must parse
+      # in Windows PowerShell 5.1 (what Windows 11 ships) and PowerShell 7,
+      # with no error from the script analyzer.
+      - name: Measurement script parses (PowerShell 5.1 and 7)
+        shell: pwsh
+        run: |
+          $check = '$e = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/measure-windows.ps1), [ref]$null, [ref]$e); if ($e) { $e | ForEach-Object { Write-Host "::error file=scripts/measure-windows.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)" }; exit 1 }'
+          powershell.exe -NoProfile -Command $check
+          if ($LASTEXITCODE) { exit 1 }
+          pwsh -NoProfile -Command $check
+          if ($LASTEXITCODE) { exit 1 }
+          if (Get-Module -ListAvailable PSScriptAnalyzer) {
+            $found = @(Invoke-ScriptAnalyzer -Path scripts/measure-windows.ps1 -Severity Error)
+            $found | ForEach-Object { Write-Host "::error file=scripts/measure-windows.ps1,line=$($_.Line)::$($_.RuleName): $($_.Message)" }
+            if ($found.Count) { exit 1 }
+          }
+          Get-Help ./scripts/measure-windows.ps1 | Out-Null
+
       - name: JS / UI tests
         shell: bash
         run: node --test browser-ui/tests/*.test.mjs

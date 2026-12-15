@@ -220,7 +220,8 @@ run; [the memory lab](.github/workflows/memory-lab.yml), round 29 in
 when browsing from link to link.** On these runners about 90 MB of
 OxideFox's main process is software rendering (`gfx/webrender/swgl`) that
 a PC with a graphics card does not pay; it has not yet been measured on a
-real PC. One run of a six-site job can differ from the next by 100 MB, so
+real PC ([MEASURE-WINDOWS.md](docs/MEASURE-WINDOWS.md) runs the same
+measurement on yours). One run of a six-site job can differ from the next by 100 MB, so
 no gain under that is claimed from a single job.
 
 Older rounds (Linux, paused since December 2026; Windows before round 17,

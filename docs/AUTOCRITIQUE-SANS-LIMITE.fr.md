@@ -420,7 +420,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Tests, CI et labo mémoire
 
 - [ ] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent. *En cours : voir A03.*
-- [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo).
+- [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo). *En cours : le protocole et le script existent (`scripts/measure-windows.ps1`, docs/MEASURE-WINDOWS.md). Mêmes sites que le labo (un test y veille), profils neufs et temporaires, même mesure (working set privé), CPU au repos, Brave, Edge et Chrome à côté, rapport Markdown. La CI vérifie qu'il se lit sous PowerShell 5.1 et 7. Reste la mesure elle-même, sur le PC du propriétaire.*
 - [ ] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure.
 - [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.
 - [ ] **T05** [P1] Ajouter Speedometer 3 et JetStream au labo : on optimise la mémoire, mais on ne mesure jamais la vitesse. Il faut vérifier que les réglages d'Économe ne la dégradent pas (taille du nursery, croissance du tas).

@@ -5,6 +5,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Measure OxideFox on your own Windows PC**: `scripts/measure-windows.ps1`
+  runs the Memory lab's protocol (same sites, fresh temporary profiles,
+  private working set, idle CPU) beside Brave, Edge and Chrome and writes a
+  Markdown report; see docs/MEASURE-WINDOWS.md.
+
 - **The extension's background page stays asleep when there is nothing to
   do**: the battery check runs only with battery mode on, the launcher
   health check only while an OxideFox window has the focus, and the

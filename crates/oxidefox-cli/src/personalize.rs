@@ -1034,7 +1034,7 @@ pub fn regional_blocker_lists(language: &str) -> &'static [&'static str] {
 // would change the results).
 #[cfg(test)]
 thread_local! {
-    static SCREEN_READER_FOR_TEST: std::cell::Cell<bool> = std::cell::Cell::new(false);
+    static SCREEN_READER_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Whether Windows reports a running screen reader (Narrator, NVDA, JAWS…

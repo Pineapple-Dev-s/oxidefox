@@ -87,7 +87,7 @@ it. Match on the code, never on the message.
 | `-32014` | agent actions refused: the agent is blocked after three denied prompts, too many requests wait, agent actions are unavailable (an installed Firefox), or a HUD-only method was called without the HUD's secret |
 | `-32015` | an agent request got no answer in time: the user did not decide, or OxideFox is closed |
 | `-32016` | the API sandbox's request got no answer (`browser.http.send`: the address does not resolve, refuses the connection, times out…; the message gives curl's reason). An HTTP error status is an answer, not this error |
-| `-32017` | only the user may do this: an outside program (a script, an agent, anything holding the token rather than the HUD) tried to change a protective setting (`privacy`, `adblock`, `blocker`, `doh`, `https_only`, `safe_browsing`, `daemon_token`, `daemon_port`, `prefs`, `ai_endpoint`, `agent_permissions`, update and folder settings…; the message names them) or to call `browser.config.reset`, `browser.users.remove`, `browser.ai.key.set`/`.clear` or `browser.ai.allow`. Change them in OxideFox's settings or in `config.json` |
+| `-32017` | only the user may do this: an outside program (a script, an agent, anything holding the token rather than the HUD) tried to change a protective setting (`privacy`, `adblock`, `blocker`, `doh`, `https_only`, `safe_browsing`, `daemon_token`, `daemon_port`, `prefs`, `ai_endpoint`, `agent_permissions`, update and folder settings…; the message names them) or to call `browser.config.reset`, `browser.users.remove`, `browser.ai.key.set`/`.clear`, `browser.ai.allow` or `browser.agent.log.clear`, to install the previous release (`browser.update.start` with `previous`) or to restore a backup (see [Who may call what](#who-may-call-what)). Change them in OxideFox's settings or in `config.json` |
 
 ## Methods
 
@@ -213,6 +213,76 @@ Inside the launcher, saved and removed entries are kept between launches in
 
 The settings keys, their values and defaults are listed by
 `oxidefox-cli config keys`.
+
+### Who may call what
+
+Anything holding the token (a script, an MCP server, an agent) can call the
+methods above; what each one may do decides what it gets. Levels, from the
+least to the most guarded:
+
+- **read**: returns a state, changes nothing;
+- **change**: changes OxideFox's own state, undoable;
+- **act**: does something visible on the PC or the network;
+- **supervised**: acts on a page only as the user's per-site agent rules
+  allow (`confirm_all` by default: the user approves every action);
+- **hud**: needs the HUD's per-launch secret (`-32014` otherwise);
+- **user**: the user's alone, refused to outside programs with `-32017`
+  (OxideFox's own pages and settings may).
+
+The daemon's own methods: `ping`, `health.status`, `capability.list`,
+`capability.describe` and `traps.recent` read; `capability.ping`,
+`traps.push`, `vault.upsert` and `vault.remove` change; `vault.search`
+reads; `capability.execute` runs a module (m10, the agent pilot, is
+supervised: it always uses the user's own rules, whatever the caller sends).
+
+| Method | Level | Why |
+|---|---|---|
+| `browser.info` | read | versions and folders |
+| `browser.config.get` | read | settings (never the AI key) |
+| `browser.default.get` | read | default-browser state |
+| `browser.update.get` | read | update state |
+| `browser.backup.list` | read | backup names and sizes |
+| `browser.links.check` | read | one-byte requests to public addresses only |
+| `browser.extensions.info` | read | asks addons.mozilla.org |
+| `browser.tor.get` | read | whether Tor Browser is installed |
+| `browser.power.get` | read | battery state |
+| `browser.download.hash` | read | the hash of a file the caller names (no content returned) |
+| `browser.network.check` | read | TCP connections, nothing sent |
+| `browser.presets.get` | read | preset values |
+| `browser.agent.log.get` | read | what agents did |
+| `browser.agent.status` | read | pending and blocked agents |
+| `browser.dev.docker` | read | running containers |
+| `browser.dev.git` | read | `git status` of a folder |
+| `browser.dev.clone` | read | where a clone is |
+| `browser.ai.get` | read | provider and model; the key is never returned |
+| `browser.memory` | read | memory figures |
+| `browser.disk` | read | free space |
+| `browser.users.get` | read | profile names |
+| `browser.config.set` | change | harmless settings only; protective ones are `user` (-32017) |
+| `browser.agent.log` | change | adds a log line (typed text never stored) |
+| `browser.backup.request` | change | queues a backup; `restore` is `user` (-32017) |
+| `browser.update.cancel` | change | stops a download |
+| `browser.users.create` | change | adds a profile and its shortcuts |
+| `browser.users.duplicate` | change | copies a closed profile |
+| `browser.restart` | act | restarts the engine, tabs restored |
+| `browser.default.set` | act | opens Windows' default-apps dialog (the user still chooses) |
+| `browser.folder.open` | act | shows the data folder or the log |
+| `browser.page.open` | act | opens an engine page by name, from a fixed list |
+| `browser.tor.open` | act | starts Tor Browser on an http(s) address, once a second at most |
+| `browser.http.send` | act | a request with no cookies or session |
+| `browser.ai.chat` | act | uses the AI session the user allowed (logged) |
+| `browser.update.start` | act | downloads the latest release (checksum checked); `previous` is `user` (-32017) |
+| `browser.users.open` | act | opens a profile window |
+| `browser.agent.act` | supervised | every action goes through the per-site rules; default `confirm_all`: the user approves each one |
+| `browser.agent.next` | hud | the HUD's side of agent supervision |
+| `browser.agent.done` | hud | the HUD's side of agent supervision |
+| `browser.agent.unblock` | hud | the user lets a blocked agent ask again |
+| `browser.config.reset` | user | resets every setting |
+| `browser.users.remove` | user | removes a profile |
+| `browser.ai.key.set` | user | stores the AI key |
+| `browser.ai.key.clear` | user | deletes the AI key |
+| `browser.ai.allow` | user | lets the AI use the key |
+| `browser.agent.log.clear` | user | an agent must not erase its own traces |
 
 ## Stability promise
 

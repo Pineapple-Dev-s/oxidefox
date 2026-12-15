@@ -1194,13 +1194,78 @@ pub const OUTSIDE_PROTECTED_KEYS: &[&str] = &[
 ];
 
 /// Methods only the HUD may call: they delete data, reset every setting,
-/// or handle the AI key and what the AI may read.
+/// handle the AI key and what the AI may read, or erase the agents' log
+/// (an agent must not wipe its own traces).
 pub const HUD_ONLY_METHODS: &[&str] = &[
     "browser.config.reset",
     "browser.users.remove",
     "browser.ai.key.set",
     "browser.ai.key.clear",
     "browser.ai.allow",
+    "browser.agent.log.clear",
+];
+
+/// Every launcher method and what it may do, from the least to the most
+/// dangerous (docs/API.md › Who may call what lists the same):
+/// - `read`: returns a state, changes nothing;
+/// - `change`: changes OxideFox's own state, undoable (a harmless setting,
+///   a queued backup, a new profile);
+/// - `act`: does something visible on the PC or the network (opens a
+///   window or a program, sends a request, spends the AI session);
+/// - `supervised`: acts on a page only as the user's per-site agent rules
+///   allow (`confirm_all` by default: the user approves every action);
+/// - `hud`: needs the HUD's per-launch secret (-32014 otherwise);
+/// - `user`: the user's alone, refused to outside programs with -32017
+///   ([`HUD_ONLY_METHODS`]; `browser.config.set` refuses the
+///   [`OUTSIDE_PROTECTED_KEYS`] the same way, `browser.update.start` the
+///   downgrade and `browser.backup.request` the restore).
+pub const METHOD_RISK: &[(&str, &str)] = &[
+    ("browser.info", "read"),
+    ("browser.config.get", "read"),
+    ("browser.default.get", "read"),
+    ("browser.update.get", "read"),
+    ("browser.backup.list", "read"),
+    ("browser.links.check", "read"),
+    ("browser.extensions.info", "read"),
+    ("browser.tor.get", "read"),
+    ("browser.power.get", "read"),
+    ("browser.download.hash", "read"),
+    ("browser.network.check", "read"),
+    ("browser.presets.get", "read"),
+    ("browser.agent.log.get", "read"),
+    ("browser.agent.status", "read"),
+    ("browser.dev.docker", "read"),
+    ("browser.dev.git", "read"),
+    ("browser.dev.clone", "read"),
+    ("browser.ai.get", "read"),
+    ("browser.memory", "read"),
+    ("browser.disk", "read"),
+    ("browser.users.get", "read"),
+    ("browser.config.set", "change"),
+    ("browser.agent.log", "change"),
+    ("browser.backup.request", "change"),
+    ("browser.update.cancel", "change"),
+    ("browser.users.create", "change"),
+    ("browser.users.duplicate", "change"),
+    ("browser.restart", "act"),
+    ("browser.default.set", "act"),
+    ("browser.folder.open", "act"),
+    ("browser.page.open", "act"),
+    ("browser.tor.open", "act"),
+    ("browser.http.send", "act"),
+    ("browser.ai.chat", "act"),
+    ("browser.update.start", "act"),
+    ("browser.users.open", "act"),
+    ("browser.agent.act", "supervised"),
+    ("browser.agent.next", "hud"),
+    ("browser.agent.done", "hud"),
+    ("browser.agent.unblock", "hud"),
+    ("browser.config.reset", "user"),
+    ("browser.users.remove", "user"),
+    ("browser.ai.key.set", "user"),
+    ("browser.ai.key.clear", "user"),
+    ("browser.ai.allow", "user"),
+    ("browser.agent.log.clear", "user"),
 ];
 
 /// Why the current caller may not make this call, when it is an outside
@@ -1214,6 +1279,20 @@ pub fn outside_refusal(method: &str, params: &Json) -> Option<String> {
         return Some(format!(
             "{method} is for the user only: use OxideFox's settings (outside programs and agents may not)"
         ));
+    }
+    // Going back to an older release (it may lack security fixes) and
+    // replacing the profile with an old backup are the user's decisions.
+    if method == "browser.update.start" && params.get("previous") == Some(&Json::Bool(true)) {
+        return Some(
+            "installing the previous release is for the user only: use OxideFox's settings (outside programs and agents may not)".into(),
+        );
+    }
+    if method == "browser.backup.request"
+        && params.get("action") == Some(&Json::String("restore".into()))
+    {
+        return Some(
+            "restoring a backup is for the user only: use OxideFox's settings (outside programs and agents may not)".into(),
+        );
     }
     if method == "browser.config.set" {
         if let Some(Json::Object(values)) = params.get("values") {
@@ -1918,6 +1997,67 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn every_method_has_a_documented_risk() {
+        // The methods `route` answers, read from this file.
+        let source = include_str!("browser_host.rs");
+        let start = source.find("fn route(").expect("route");
+        let end = start + source[start..].find("_ => return None").expect("end");
+        let routed: std::collections::BTreeSet<&str> = source[start..end]
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|s| s.starts_with("browser.") && !s.contains(' '))
+            .collect();
+        let listed: std::collections::BTreeSet<&str> =
+            METHOD_RISK.iter().map(|(m, _)| *m).collect();
+        assert_eq!(routed, listed, "METHOD_RISK must list every routed method");
+        assert_eq!(listed.len(), METHOD_RISK.len(), "no duplicate");
+        let levels = ["read", "change", "act", "supervised", "hud", "user"];
+        let mut users: Vec<&str> = Vec::new();
+        for (method, risk) in METHOD_RISK {
+            assert!(levels.contains(risk), "{method}: {risk}");
+            if *risk == "user" {
+                users.push(method);
+            }
+        }
+        let mut hud_only = HUD_ONLY_METHODS.to_vec();
+        hud_only.sort_unstable();
+        users.sort_unstable();
+        assert_eq!(users, hud_only);
+        // docs/API.md › Who may call what: the same level for each method.
+        let api = include_str!("../../../docs/API.md");
+        let section = &api[api.find("### Who may call what").expect("section")..];
+        for (method, risk) in METHOD_RISK {
+            let row = section
+                .lines()
+                .find(|l| l.starts_with(&format!("| `{method}` |")))
+                .unwrap_or_else(|| panic!("docs/API.md: no row for {method}"));
+            assert!(
+                row.contains(&format!("| {risk} |")),
+                "{method} should be {risk}: {row}"
+            );
+        }
+    }
+
+    #[test]
+    fn hud_methods_need_the_secret() {
+        let (host, dir) = host("hudsecret");
+        for (method, risk) in METHOD_RISK {
+            if *risk == "hud" {
+                let err = host
+                    .call(
+                        method,
+                        &Json::obj(vec![("agent", Json::String("a".into()))]),
+                    )
+                    .expect("routed")
+                    .unwrap_err();
+                assert_eq!(err.0, ERR_AGENT_REFUSED, "{method}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn host(tag: &str) -> (BrowserHost, PathBuf) {
         let dir = std::env::temp_dir().join(format!("oxidefox-host-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2033,6 +2173,23 @@ mod tests {
         for method in HUD_ONLY_METHODS {
             assert!(outside_refusal(method, &Json::Null).is_some(), "{method}");
         }
+        // No downgrade and no restore from outside; a normal update check
+        // and a new backup stay open.
+        let p = |k: &str, v: Json| Json::obj(vec![(k, v)]);
+        assert!(
+            outside_refusal("browser.update.start", &p("previous", Json::Bool(true))).is_some()
+        );
+        assert!(outside_refusal("browser.update.start", &p("auto", Json::Bool(true))).is_none());
+        assert!(outside_refusal(
+            "browser.backup.request",
+            &p("action", Json::String("restore".into()))
+        )
+        .is_some());
+        assert!(outside_refusal(
+            "browser.backup.request",
+            &p("action", Json::String("backup".into()))
+        )
+        .is_none());
         assert!(outside_refusal("browser.config.get", &Json::Null).is_none());
         // The HUD (the user) may do all of it.
         oxidefox_daemon::server::set_caller_is_hud(true);
@@ -2224,10 +2381,15 @@ mod tests {
             )
             .unwrap();
         assert_eq!(bad.unwrap_err().0, ERR_INVALID_PARAMS);
+        // An agent may not erase its traces; the user (the HUD) may.
+        let refused = host.call("browser.agent.log.clear", &Json::Null).unwrap();
+        assert_eq!(refused.unwrap_err().0, ERR_OUTSIDE_REFUSED);
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let cleared = host
             .call("browser.agent.log.clear", &Json::Null)
             .unwrap()
             .unwrap();
+        oxidefox_daemon::server::set_caller_is_hud(false);
         assert_eq!(cleared["removed"], Json::Number(1.0));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2289,6 +2451,8 @@ mod tests {
     #[test]
     fn backups_are_listed_and_requests_validated() {
         let (host, dir) = host("backups");
+        // The user's settings page: restoring is the user's alone.
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let profile = dir.join("profile");
         std::fs::create_dir_all(&profile).unwrap();
         std::fs::write(profile.join("places.sqlite"), "bookmarks").unwrap();
@@ -2323,6 +2487,7 @@ mod tests {
         assert_eq!(queued["pending"]["action"], Json::String("restore".into()));
         assert_eq!(queued["pending"]["name"], Json::String(taken.name.clone()));
         assert_eq!(ask("cancel", "").unwrap()["pending"], Json::Null);
+        oxidefox_daemon::server::set_caller_is_hud(false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

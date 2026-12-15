@@ -5,6 +5,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The built-in extension no longer holds `management` up front**: Firefox
+  asks the first time you open the extensions check in the sidebar
+  (listing and turning off other extensions, uBlock Origin included).
+
+- **Every daemon method has a risk level** (read, change, act, supervised,
+  HUD, user), listed in docs/API.md and checked against the code by a test.
+  Outside programs and agents may no longer erase the agent log, install
+  the previous release or restore a backup (`-32017`); OxideFox's own
+  settings still can.
+
 - **Ultra-light no longer locks out screen readers**: when Windows reports
   a running screen reader (Narrator, NVDA, JAWS), the accessibility engine
   stays on and the launcher says so in its log.

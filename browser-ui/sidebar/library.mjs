@@ -179,6 +179,15 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
   });
 
   // --- extensions ---------------------------------------------------------------
+  // `management` (listing and turning off extensions, uBlock Origin
+  // included) is an optional permission: Firefox asks the user the first
+  // time, from the click itself (the request must be the handler's first
+  // call to count as the user's gesture).
+  const askManagement = async () => {
+    const granted = await browser.permissions.request({ permissions: ["management"] }).catch(() => false);
+    if (!granted) extNote.textContent = "OxideFox needs Firefox's permission to list your extensions; nothing was read or changed.";
+    return granted;
+  };
   const extOut = el("ul", { class: "list", id: "extensions-report" });
   const extNote = el("p", { class: "hint", "aria-live": "polite" });
   const STATE = { stale: "no update for over a year", unlisted: "not from addons.mozilla.org", unknown: "not checked", ok: "maintained" };
@@ -189,6 +198,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
         : report.map((x) => {
             const toggle = el("button", { type: "button" }, x.enabled ? "Turn off in this profile" : "Turn on");
             toggle.addEventListener("click", async () => {
+              if (!(await askManagement())) return;
               await browser.management.setEnabled(x.id, !x.enabled);
               x.enabled = !x.enabled;
               toggle.textContent = x.enabled ? "Turn off in this profile" : "Turn on";
@@ -205,6 +215,7 @@ export function mountLibrary(root, { send, browser, now = Date.now }) {
     );
   const checkExtensions = el("button", { type: "button", id: "extensions-check" }, "Check extensions");
   checkExtensions.addEventListener("click", async () => {
+    if (!(await askManagement())) return;
     const addons = await browser.management.getAll();
     const ids = addons.filter((a) => a.type === "extension" && a.id !== "oxidefox@oxidefox.dev").map((a) => a.id);
     extNote.textContent = "Asking addons.mozilla.org…";

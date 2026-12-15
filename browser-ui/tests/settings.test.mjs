@@ -271,7 +271,17 @@ test("every extension permission is justified in SECURITY.md", async () => {
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
   const security = await readFile(new URL("../../SECURITY.md", import.meta.url), "utf8");
-  for (const permission of manifest.permissions) assert.ok(security.includes(`| \`${permission}\` |`), `${permission} is not explained in SECURITY.md`);
+  for (const permission of [...manifest.permissions, ...manifest.optional_permissions]) assert.ok(security.includes(`| \`${permission}\` |`), `${permission} is not explained in SECURITY.md`);
+  // Managing the other extensions (uBlock Origin included) is asked for
+  // when the user opens the extensions check, never granted up front.
+  assert.ok(!manifest.permissions.includes("management"));
+  assert.deepEqual(manifest.optional_permissions, ["management"]);
+  const library = await readFile(new URL("../sidebar/library.mjs", import.meta.url), "utf8");
+  for (const use of library.matchAll(/browser\.management\.\w+/g)) {
+    const before = library.slice(Math.max(0, use.index - 300), use.index);
+    assert.match(before, /await askManagement\(\)/, `${use[0]} must follow the permission request`);
+  }
+  assert.match(library, /browser\.permissions\.request\(\{ permissions: \["management"\] \}\)/);
 });
 
 test("every choice has a French and an English label", () => {

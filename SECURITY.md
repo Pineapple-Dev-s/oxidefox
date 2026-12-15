@@ -244,7 +244,7 @@ its features use, and nothing else:
 | `cookies` | needed by Firefox for the containers above: it tells which container a page loads in; OxideFox reads and changes no cookie with it |
 | `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
 | `history` | `history_days` (erase history older than the chosen days) and the command bar's local search (history) |
-| `management` | the extensions check in the sidebar (extensions without an update for a long time, turning one off for this profile) |
+| `management` | optional: Firefox asks the first time you open the extensions check in the sidebar (extensions without an update for a long time, turning one off for this profile); refused, nothing is read |
 | `menus` | the right-click entries (steal, extract, X-ray, close duplicates, "Search with") |
 | `notifications` | tell the user a download finished while OxideFox was in the background, and that an AI agent was blocked after refusals |
 | `storage` | captures, the m09 vault, the start page's pins and notes, settings handed over by the launcher (`storage.managed`) |

@@ -72,6 +72,8 @@ export function openrpc(apiMarkdown, version) {
     if (line.startsWith("## ")) inMethods = line.trim() === "## Methods";
     if (!inMethods) continue;
     if (line.startsWith("### ")) section = line.slice(4).trim();
+    // The risk table repeats the methods; it describes none of them.
+    if (section === "Who may call what") continue;
     if (!line.startsWith("| `")) continue;
     const [method, params = "", result = ""] = cells(line);
     // "`a` / `b`" rows describe two methods; "`m` with `{…}`" a variant.

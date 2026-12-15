@@ -60,3 +60,63 @@ test("on battery, idle background tabs sleep after 15 minutes and watches wait; 
   bg.daemon.call = async () => Promise.reject(new Error("offline"));
   assert.deepEqual(await bg.checkPower(), { sleepMinutes: 0, pauseWatches: false, saving: false });
 });
+
+test("the background page does not wake up for battery or health checks it does not need", async () => {
+  const store = {};
+  /** @type {Function[]} */
+  const storageListeners = [];
+  const live = new Map();
+  let next = 1;
+  const timers = {
+    setInterval: (f, ms) => (live.set(next, { f, ms }), next++),
+    clearInterval: (id) => live.delete(id),
+    setTimeout: () => 0,
+    clearTimeout() {},
+  };
+  const browser = {
+    runtime: { getURL: (p) => p, getManifest: () => ({ version: "0.13.0" }) },
+    storage: { local: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, o) }, onChanged: { addListener: (f) => storageListeners.push(f) } },
+  };
+  const bg = createBackground(browser, { timers, WebSocketImpl: class { close() {} } });
+  const asked = [];
+  bg.daemon.call = async (method) => (asked.push(method), { result: { known: true, onBattery: false }, via: "daemon" });
+  bg.daemon.refreshHealth = async () => asked.push("health");
+  const armed = (ms) => [...live.values()].filter((t) => t.ms === ms).length;
+  // Battery mode off (the default): no power timer at all.
+  assert.equal(await bg.loadBatteryMode(), "off");
+  assert.equal(armed(POWER_CHECK_MS), 0);
+  // Turned on: one timer, which really asks the launcher.
+  storageListeners.forEach((f) => f({ [BATTERY_KEY]: { newValue: "on" } }, "local"));
+  storageListeners.forEach((f) => f({ [BATTERY_KEY]: { newValue: "on" } }, "local"));
+  assert.equal(armed(POWER_CHECK_MS), 1, "armed once");
+  asked.length = 0;
+  [...live.values()].find((t) => t.ms === POWER_CHECK_MS)?.f();
+  assert.deepEqual(asked, ["browser.power.get"]);
+  // Turned off again: stopped.
+  storageListeners.forEach((f) => f({ [BATTERY_KEY]: { newValue: "off" } }, "local"));
+  assert.equal(armed(POWER_CHECK_MS), 0);
+  // Health: only while an OxideFox window has the focus.
+  const { HEALTH_EVERY_MS } = await import("../src/hud/background.mjs");
+  bg.armHealth(false);
+  assert.equal(armed(HEALTH_EVERY_MS), 0);
+  bg.armHealth(true);
+  bg.armHealth(true);
+  assert.equal(armed(HEALTH_EVERY_MS), 1, "armed once");
+  asked.length = 0;
+  [...live.values()].find((t) => t.ms === HEALTH_EVERY_MS)?.f();
+  assert.deepEqual(asked, ["health"]);
+  bg.armHealth(false);
+  assert.equal(armed(HEALTH_EVERY_MS), 0, "stopped when OxideFox loses the focus");
+  // Reminders and watches: only while there is one.
+  const { REMINDERS_EVERY_MS } = await import("../src/hud/background.mjs");
+  browser.storage.local.get = async (keys) => Object.fromEntries([keys].flat().map((k) => [k, store[k]]));
+  assert.equal(await bg.armReminders(), false);
+  assert.equal(armed(REMINDERS_EVERY_MS), 0);
+  store["oxidefox:watches"] = [{ url: "https://w.example/" }];
+  assert.equal(await bg.armReminders(), true);
+  await bg.armReminders();
+  assert.equal(armed(REMINDERS_EVERY_MS), 1, "armed once");
+  store["oxidefox:watches"] = [];
+  assert.equal(await bg.armReminders(), false);
+  assert.equal(armed(REMINDERS_EVERY_MS), 0, "stopped with the last watch");
+});

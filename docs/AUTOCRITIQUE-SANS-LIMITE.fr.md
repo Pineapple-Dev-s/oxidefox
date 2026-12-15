@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 16 faits (cochés), 302 encore ouverts. Urgents (P0) : 43, dont 16 faits.**
+**318 points : 17 faits (cochés), 301 encore ouverts. Urgents (P0) : 43, dont 17 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -138,7 +138,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## RAM et CPU : notre propre HUD
 
-- [ ] **H01** [P0] La page de fond du HUD est persistante (MV2) : 2 369 lignes, une vingtaine d'appels de minuteurs et jusqu'à six `setInterval` (batterie, santé et rappels toutes les 10 min toujours armés ; connexions, sommeil des onglets et nettoyage de l'historique selon l'usage et les réglages). Il faut la passer en page d'événements (non persistante) ou regrouper tous les minuteurs en un seul réveil adaptatif.
+- [x] **H01** [P0] La page de fond du HUD est persistante (MV2) : 2 369 lignes, une vingtaine d'appels de minuteurs et jusqu'à six `setInterval` (batterie, santé et rappels toutes les 10 min toujours armés ; connexions, sommeil des onglets et nettoyage de l'historique selon l'usage et les réglages). Il faut la passer en page d'événements (non persistante) ou regrouper tous les minuteurs en un seul réveil adaptatif. **Fait (sans page d'événements, que les écouteurs `webRequest` bloquants interdisent en MV2) : plus aucun minuteur armé pour rien. Batterie seulement si le mode batterie est activé ; santé seulement quand une fenêtre OxideFox a le focus ; rappels et veilles seulement s'il en existe. Connexions, sommeil des onglets et historique l'étaient déjà. Réglages par défaut, OxideFox en arrière-plan : la page de fond ne se réveille plus. Testé (armement unique, arrêt, appel réel).**
 - [ ] **H02** [P2] Le panneau Connexions n'écoute `<all_urls>` que tant qu'il est ouvert (vérifié dans `watchConnections` : arrêt automatique après inactivité). Il manque un test qui empêche une régression.
 - [x] **H03** [P0] `onBeforeRequest` bloquant sur chaque navigation principale (`focusGuard`) : une attente synchrone vers le processus d'extension à chaque clic. Il faut mesurer la latence ajoutée et ne l'enregistrer que si le mode concentration est actif. **Fait : `focusGuard` n'est enregistré que pendant une session de concentration, et seulement pour les sites distrayants ; l'écouteur des conteneurs ne se réveille que pour les banques et les messageries. Un test (`hud.test.mjs`) échoue si un écouteur bloquant vise toutes les adresses.**
 - [ ] **H04** [P2] La compatibilité d'agent utilisateur n'est bloquante que sur les hôtes listés (vérifié : `uaCompatPatterns`, rien si la liste est vide). Il manque un test anti-régression.

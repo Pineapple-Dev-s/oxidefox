@@ -5,6 +5,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The extension's background page stays asleep when there is nothing to
+  do**: the battery check runs only with battery mode on, the launcher
+  health check only while an OxideFox window has the focus, and the
+  reminders check only while a reminder or a page watch exists.
+
 - **The built-in extension no longer holds `management` up front**: Firefox
   asks the first time you open the extensions check in the sidebar
   (listing and turning off other extensions, uBlock Origin included).

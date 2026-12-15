@@ -112,6 +112,8 @@ export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
 
 /** Health refresh period while online, in milliseconds. */
 export const HEALTH_EVERY_MS = 15000;
+/** How often reminders and page watches are checked, while there are any. */
+export const REMINDERS_EVERY_MS = 10 * 60_000;
 
 /**
  * The tabs to close so each address stays open once: pinned tabs and the
@@ -1476,6 +1478,18 @@ export function createBackground(browser, deps = {}) {
   let awakeBudget = 0;
   /** Battery mode: the setting, and what it asks for right now. */
   let batterySetting = "off";
+  /** @type {any} the power check, armed only while battery mode is on */
+  let powerTimer = null;
+  /** Arm or stop the power check to match the battery-mode setting. */
+  function armPowerCheck() {
+    const timers = deps.timers ?? globalThis;
+    if (batterySetting === "on" && powerTimer === null) {
+      powerTimer = timers.setInterval?.(() => checkPower().catch(() => null), POWER_CHECK_MS) ?? null;
+    } else if (batterySetting !== "on" && powerTimer !== null) {
+      timers.clearInterval?.(powerTimer);
+      powerTimer = null;
+    }
+  }
   let lastPower = null;
   let sleepTimer = null;
   /** What battery mode asks for right now (follows `tab_sleep` live). */
@@ -1511,11 +1525,11 @@ export function createBackground(browser, deps = {}) {
       if (area !== "local" || !changes?.[BATTERY_KEY]) return;
       batterySetting = batteryMode(changes[BATTERY_KEY].newValue);
       checkPower().catch(() => null);
+      armPowerCheck();
     });
     await checkPower().catch(() => null);
-    (deps.timers ?? globalThis).setInterval?.(() => {
-      if (batterySetting === "on") checkPower().catch(() => null);
-    }, POWER_CHECK_MS);
+    // No wake-up at all while battery mode is off (the default).
+    armPowerCheck();
     return batterySetting;
   }
   /**
@@ -2033,15 +2047,17 @@ export function createBackground(browser, deps = {}) {
     agentLoop.start().catch(() => {});
     restoreAfterRestart().catch(() => 0);
     const timers = deps.timers ?? globalThis;
-    // Health checks only while an OxideFox window has the focus (no wake-ups
-    // in the background); coming back refreshes at once.
-    timers.setInterval?.(() => {
-      focused()
-        .then((yes) => yes && daemon.refreshHealth())
-        .catch(() => {});
-    }, HEALTH_EVERY_MS);
+    // Health checks only while an OxideFox window has the focus: the timer
+    // is armed when a window gains it and stopped when none has it, so the
+    // background page does not wake up while OxideFox is in the background;
+    // coming back refreshes at once.
+    focused()
+      .then((yes) => armHealth(yes))
+      .catch(() => {});
     browser.windows?.onFocusChanged?.addListener((id) => {
-      if (id !== browser.windows.WINDOW_ID_NONE) daemon.refreshHealth().catch(() => {});
+      const yes = id !== browser.windows.WINDOW_ID_NONE;
+      if (yes) daemon.refreshHealth().catch(() => {});
+      armHealth(yes);
     });
     await loadCustomBangs(browser).catch(() => {});
     const memory = await memorySettings();
@@ -2062,12 +2078,13 @@ export function createBackground(browser, deps = {}) {
       pruneHistory(site.historyDays).catch(() => false);
       timers.setInterval?.(() => pruneHistory(site.historyDays).catch(() => false), HISTORY_PRUNE_EVERY_MS);
     }
-    // Reminders and page watches: a light check every 10 minutes.
+    // Reminders and page watches: a light check every 10 minutes, armed
+    // only while there is a reminder or a watch.
     checkReminders().catch(() => 0);
-    timers.setInterval?.(() => {
-      checkReminders().catch(() => 0);
-      checkWatches().catch(() => []);
-    }, 10 * 60_000);
+    await armReminders().catch(() => false);
+    browser.storage?.onChanged?.addListener?.((changes, area) => {
+      if (area === "local" && (changes?.[KEYS.reminders] || changes?.[KEYS.watches])) armReminders().catch(() => false);
+    });
     // Notes: the icon follows the page; clicking it edits the note.
     browser.tabs?.onUpdated?.addListener?.((tabId, change, tab) => {
       if (change?.url || change?.status === "complete") showNoteIcon(tabId, tab?.url ?? change.url).catch(() => false);
@@ -2107,6 +2124,30 @@ export function createBackground(browser, deps = {}) {
    * Reopen the tabs whose reminder is due, with a notification.
    * @returns {Promise<number>} how many came back
    */
+  /** @type {any} the reminders and watches check */
+  let remindersTimer = null;
+  /**
+   * Arm the 10-minute reminders and watches check while there is at least
+   * one of either; stop it otherwise.
+   * @returns {Promise<boolean>} whether it is armed
+   */
+  async function armReminders() {
+    const timers = deps.timers ?? globalThis;
+    const got = (await browser.storage?.local?.get?.([KEYS.reminders, KEYS.watches])) ?? {};
+    const needed = (got[KEYS.reminders]?.length ?? 0) + (got[KEYS.watches]?.length ?? 0) > 0;
+    if (needed && remindersTimer === null) {
+      remindersTimer =
+        timers.setInterval?.(() => {
+          checkReminders().catch(() => 0);
+          checkWatches().catch(() => []);
+        }, REMINDERS_EVERY_MS) ?? null;
+    } else if (!needed && remindersTimer !== null) {
+      timers.clearInterval?.(remindersTimer);
+      remindersTimer = null;
+    }
+    return needed;
+  }
+
   async function checkReminders() {
     const list = (await browser.storage.local.get(KEYS.reminders))?.[KEYS.reminders] ?? [];
     const { due, waiting } = splitDue(list, (deps.now ?? Date.now)());
@@ -2357,13 +2398,29 @@ export function createBackground(browser, deps = {}) {
   }
 
   /** Whether an OxideFox window has the focus (true when unknown). */
+  /** @type {any} the health check, armed only while OxideFox has the focus */
+  let healthTimer = null;
+  /**
+   * Arm the health check while an OxideFox window has the focus, stop it
+   * otherwise.
+   * @param {boolean} on
+   */
+  function armHealth(on) {
+    const timers = deps.timers ?? globalThis;
+    if (on && healthTimer === null) {
+      healthTimer = timers.setInterval?.(() => daemon.refreshHealth().catch(() => {}), HEALTH_EVERY_MS) ?? null;
+    } else if (!on && healthTimer !== null) {
+      timers.clearInterval?.(healthTimer);
+      healthTimer = null;
+    }
+  }
   async function focused() {
     if (!browser.windows?.getLastFocused) return true;
     const win = await browser.windows.getLastFocused().catch(() => null);
     return win?.focused !== false;
   }
 
-  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower };
+  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower, armHealth, armReminders };
 }
 
 // Auto-start inside the extension's background page only.

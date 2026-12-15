@@ -35,8 +35,11 @@ side; `CPU_TARGET_POINTS` in `scripts/memory-lab.mjs`). The summary prints
 "idle CPU target met" or "missed by N point" for every row, and the
 "Idle CPU by process and thread" step gives each run's breakdown (Gecko's
 own CPU counters, `ChromeUtils.requestProcInfo`) to find where it goes.
-December 2026, six sites, 3 jobs: 2.3 to 3.5 % against Brave's 1 to 1.6 %,
-so the target is not met yet.
+December 2026, three jobs per row: six sites met it in two jobs (2 % and
+2.6 % against 2.4 and 3.4 % allowed) and missed it by 0.1 point in the
+third; twenty sites missed it by 3.1 points (12.6 % against Brave's
+8.5 %), the time going to the main process's and YouTube's main threads,
+Safe Browsing's URL classifier and the gamepad thread.
 
 ## Linux (PSS of the whole process group)
 

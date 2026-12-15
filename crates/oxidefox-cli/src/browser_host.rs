@@ -61,6 +61,15 @@ pub const ERR_AGENT_TIMEOUT: i64 = -32015;
 pub const ERR_HTTP_FAILED: i64 = -32016;
 /// An outside program (not the HUD) asked for what only the user may do.
 pub const ERR_OUTSIDE_REFUSED: i64 = -32017;
+/// The user declined, in the browser, what an outside program asked.
+pub const ERR_OUTSIDE_DECLINED: i64 = -32018;
+
+/// The name outside programs' confirmations go under in the agent bridge:
+/// after three declined in a row they are blocked, until the user allows
+/// them again from the sidebar like any agent.
+pub const OUTSIDE_AGENT: &str = "outside-program";
+/// How long an outside program's `act` call waits for the user.
+pub const OUTSIDE_CONFIRM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -1268,6 +1277,60 @@ pub const METHOD_RISK: &[(&str, &str)] = &[
     ("browser.agent.log.clear", "user"),
 ];
 
+/// A method's level in [`METHOD_RISK`].
+pub fn method_risk(method: &str) -> Option<&'static str> {
+    METHOD_RISK
+        .iter()
+        .find(|(m, _)| *m == method)
+        .map(|(_, risk)| *risk)
+}
+
+/// What the confirmation shows of an outside call besides its method: the
+/// site of an address (never its path or query), a profile or folder name,
+/// an engine page; at most 80 characters, nothing for the rest (an AI
+/// conversation, a request's headers or body stay out).
+pub fn confirm_detail(method: &str, params: &Json) -> String {
+    let text = |key: &str| match params.get(key) {
+        Some(Json::String(v)) => v.trim().to_string(),
+        _ => String::new(),
+    };
+    let site = |url: String| {
+        url.split("://")
+            .nth(1)
+            .and_then(|rest| rest.split(['/', '?', '#']).next())
+            .map(|host| host.rsplit('@').next().unwrap_or(host).to_string())
+            .unwrap_or_default()
+    };
+    let detail = match method {
+        "browser.http.send" => {
+            let verb = text("method").to_ascii_uppercase();
+            let host = site(text("url"));
+            format!(
+                "{} {host}",
+                if verb.is_empty() { "GET".into() } else { verb }
+            )
+            .trim()
+            .to_string()
+        }
+        "browser.tor.open" => site(text("url")),
+        "browser.users.open" => {
+            let host = site(text("url"));
+            match (text("name"), host.is_empty()) {
+                (name, true) => name,
+                (name, false) => format!("{name} · {host}"),
+            }
+        }
+        "browser.page.open" => text("page"),
+        "browser.folder.open" => text("which"),
+        _ => String::new(),
+    };
+    detail
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect()
+}
+
 /// Why the current caller may not make this call, when it is an outside
 /// program and the call is the user's alone (see [`OUTSIDE_PROTECTED_KEYS`]
 /// and [`HUD_ONLY_METHODS`]); `None` when it may.
@@ -1477,10 +1540,75 @@ impl HostMethods for BrowserHost {
 }
 
 impl BrowserHost {
+    /// S03: an outside program (a script, an agent; not the HUD, not the
+    /// launcher itself) calling an `act` method waits until the user allows
+    /// it in the browser. `None` lets the call go on; otherwise the error
+    /// to answer. Without OxideFox's engine there is no HUD to ask (an
+    /// installed Firefox does not read the per-launch secret): the call
+    /// goes on, as before.
+    fn outside_confirmation(&self, method: &str, params: &Json) -> Option<(i64, String)> {
+        use crate::agent_bridge::Refusal;
+        if !oxidefox_daemon::server::caller_is_outside()
+            || oxidefox_daemon::server::caller_is_hud()
+            || method_risk(method) != Some("act")
+            || !self.agents.available()
+        {
+            return None;
+        }
+        let detail = confirm_detail(method, params);
+        let request = Json::obj(vec![
+            ("kind", Json::String("confirm".into())),
+            ("method", Json::String(method.into())),
+            ("detail", Json::String(detail.clone())),
+        ]);
+        let outcome = self
+            .agents
+            .submit(OUTSIDE_AGENT, request, OUTSIDE_CONFIRM_TIMEOUT);
+        let allowed = matches!(&outcome, Ok(reply) if reply.get("allowed").and_then(Json::as_number).unwrap_or(0.0) > 0.0);
+        let status = match &outcome {
+            Ok(_) if allowed => "allowed",
+            Ok(_) => "declined",
+            Err(Refusal::Blocked) => "blocked",
+            Err(Refusal::Timeout) => "timeout",
+            Err(_) => "refused",
+        };
+        let entry = Json::obj(vec![
+            ("action", Json::String("confirm".into())),
+            ("target", Json::String(method.into())),
+            ("status", Json::String(status.into())),
+            ("reason", Json::String(detail)),
+            ("agent", Json::String(OUTSIDE_AGENT.into())),
+        ]);
+        let _ = crate::agent_log::append(&self.data_dir(), &entry, crate::agent_log::now_ms());
+        match outcome {
+            Ok(_) if allowed => None,
+            Ok(_) => Some((
+                ERR_OUTSIDE_DECLINED,
+                format!("the user declined {method} in OxideFox"),
+            )),
+            Err(Refusal::Blocked) => Some((
+                ERR_AGENT_REFUSED,
+                "outside programs are blocked after three declined confirmations; the user can allow them again from the OxideFox sidebar".into(),
+            )),
+            Err(Refusal::Busy) => Some((
+                ERR_AGENT_REFUSED,
+                "too many requests are already waiting for the user".into(),
+            )),
+            Err(Refusal::Timeout) => Some((
+                ERR_AGENT_TIMEOUT,
+                format!("no answer in time: the user did not confirm {method}, or OxideFox is closed"),
+            )),
+            Err(Refusal::Unavailable) => None,
+        }
+    }
+
     /// The answer to one host method, or `None` when it is not one.
     fn route(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
         if let Some(refused) = outside_refusal(method, params) {
             return Some(Err((ERR_OUTSIDE_REFUSED, refused)));
+        }
+        if let Some(declined) = self.outside_confirmation(method, params) {
+            return Some(Err(declined));
         }
         Some(match method {
             "browser.info" => {
@@ -2596,5 +2724,199 @@ mod tests {
         assert!(host.take_restart());
         assert!(!host.take_restart(), "the flag is consumed");
         assert!(host.call("browser.nope", &Json::Null).is_none());
+    }
+
+    #[test]
+    fn the_confirmation_shows_only_the_site_and_short_names() {
+        let p = |json: &str| Json::parse(json).unwrap();
+        assert_eq!(
+            confirm_detail(
+                "browser.http.send",
+                &p(
+                    r#"{"method":"post","url":"https://user:pw@api.example.com/v1/x?key=sk-1","headers":{"Authorization":"Bearer sk-2"},"body":"secret"}"#
+                )
+            ),
+            "POST api.example.com"
+        );
+        assert_eq!(
+            confirm_detail(
+                "browser.http.send",
+                &p(r#"{"url":"http://127.0.0.1:3000/"}"#)
+            ),
+            "GET 127.0.0.1:3000"
+        );
+        assert_eq!(confirm_detail("browser.http.send", &p("{}")), "GET");
+        assert_eq!(
+            confirm_detail(
+                "browser.tor.open",
+                &p(r#"{"url":"http://abc.onion/path#x"}"#)
+            ),
+            "abc.onion"
+        );
+        assert_eq!(
+            confirm_detail(
+                "browser.users.open",
+                &p(r#"{"name":"work","url":"https://mail.example.org/inbox"}"#)
+            ),
+            "work · mail.example.org"
+        );
+        assert_eq!(
+            confirm_detail("browser.users.open", &p(r#"{"name":"guest"}"#)),
+            "guest"
+        );
+        assert_eq!(
+            confirm_detail("browser.page.open", &p(r#"{"page":"about:support"}"#)),
+            "about:support"
+        );
+        assert_eq!(
+            confirm_detail("browser.folder.open", &p(r#"{"which":"profile"}"#)),
+            "profile"
+        );
+        assert_eq!(
+            confirm_detail(
+                "browser.ai.chat",
+                &p(r#"{"messages":[{"role":"user","content":"my secret"}]}"#)
+            ),
+            ""
+        );
+        assert_eq!(confirm_detail("browser.restart", &Json::Null), "");
+        let long = format!(r#"{{"page":"{}\u0007x"}}"#, "a".repeat(100));
+        let got = confirm_detail("browser.page.open", &p(&long));
+        assert_eq!(got.chars().count(), 80);
+        assert!(!got.contains('\u{7}'));
+        assert_eq!(method_risk("browser.restart"), Some("act"));
+        assert_eq!(method_risk("browser.info"), Some("read"));
+        assert_eq!(method_risk("browser.nope"), None);
+    }
+
+    #[test]
+    fn an_outside_programs_act_call_waits_for_the_user() {
+        use oxidefox_daemon::server::{set_caller_is_hud, set_caller_is_outside};
+        let (host, dir) = host("confirm");
+        let host = Arc::new(host.with_agent_secret(Some("hud-secret".into())));
+        // An outside program asks for a restart from its own connection.
+        let outside = |method: &'static str, params: Json| {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || {
+                set_caller_is_hud(false);
+                set_caller_is_outside(true);
+                host.call(method, &params).unwrap()
+            })
+        };
+        let answer = |allowed: bool| {
+            let job = host
+                .agents
+                .next(std::time::Duration::from_secs(5))
+                .expect("a job");
+            assert_eq!(job["agent"], Json::String(OUTSIDE_AGENT.into()));
+            assert_eq!(job["request"]["kind"], Json::String("confirm".into()));
+            let id = job["id"].as_number().unwrap() as u64;
+            let reply = Json::obj(vec![(
+                "allowed",
+                Json::Number(if allowed { 1.0 } else { 0.0 }),
+            )]);
+            host.agents
+                .done(
+                    id,
+                    OUTSIDE_AGENT,
+                    reply,
+                    u32::from(!allowed),
+                    u32::from(allowed),
+                )
+                .unwrap();
+            job
+        };
+        let call = outside("browser.restart", Json::Null);
+        let job = answer(false);
+        assert_eq!(
+            job["request"]["method"],
+            Json::String("browser.restart".into())
+        );
+        assert_eq!(call.join().unwrap().unwrap_err().0, ERR_OUTSIDE_DECLINED);
+        assert!(!host.take_restart(), "declined: nothing happened");
+        let call = outside("browser.restart", Json::Null);
+        answer(true);
+        assert!(call.join().unwrap().is_ok());
+        assert!(host.take_restart(), "allowed: it happened");
+        // The detail shows the site only.
+        let call = outside(
+            "browser.tor.open",
+            Json::parse(r#"{"url":"ftp://x.onion/secret"}"#).unwrap(),
+        );
+        let job = answer(false);
+        assert_eq!(job["request"]["detail"], Json::String("x.onion".into()));
+        assert_eq!(call.join().unwrap().unwrap_err().0, ERR_OUTSIDE_DECLINED);
+        // Three declined in a row (the allowed one reset the count) block
+        // outside programs until the user allows them again.
+        for _ in 0..2 {
+            let call = outside("browser.restart", Json::Null);
+            answer(false);
+            assert_eq!(call.join().unwrap().unwrap_err().0, ERR_OUTSIDE_DECLINED);
+        }
+        let call = outside("browser.restart", Json::Null);
+        assert_eq!(
+            call.join().unwrap().unwrap_err().0,
+            ERR_AGENT_REFUSED,
+            "blocked"
+        );
+        assert!(host.agents.unblock(OUTSIDE_AGENT));
+        // Reading needs no confirmation; nor do the HUD's calls, nor the
+        // launcher's own (its threads are neither outside nor the HUD).
+        let read = outside("browser.info", Json::Null);
+        assert!(read.join().unwrap().is_ok());
+        let hud = {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || {
+                set_caller_is_hud(true);
+                set_caller_is_outside(false);
+                host.call("browser.restart", &Json::Null).unwrap()
+            })
+        };
+        assert!(hud.join().unwrap().is_ok());
+        assert!(host.take_restart());
+        let own = {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || host.call("browser.restart", &Json::Null).unwrap())
+        };
+        assert!(own.join().unwrap().is_ok());
+        assert!(host.take_restart());
+        // Each decision is in the agent log, with the method.
+        let log = host
+            .call(
+                "browser.agent.log.get",
+                &Json::parse(r#"{"limit":20}"#).unwrap(),
+            )
+            .unwrap()
+            .unwrap()
+            .to_string();
+        assert!(
+            log.contains("\"status\":\"declined\"")
+                && log.contains("\"status\":\"allowed\"")
+                && log.contains("\"status\":\"blocked\""),
+            "{log}"
+        );
+        assert!(!log.contains("secret"), "{log}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn without_the_hud_an_outside_call_goes_on_as_before() {
+        use oxidefox_daemon::server::{set_caller_is_hud, set_caller_is_outside};
+        let (host, dir) = host("confirm-none");
+        let host = Arc::new(host);
+        let call = {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || {
+                set_caller_is_hud(false);
+                set_caller_is_outside(true);
+                host.call("browser.restart", &Json::Null).unwrap()
+            })
+        };
+        assert!(
+            call.join().unwrap().is_ok(),
+            "an installed Firefox has no HUD to ask"
+        );
+        assert!(host.take_restart());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

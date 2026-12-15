@@ -25,6 +25,7 @@ pairs=(
   "json-diff-model json-diff"
   "data-export-model data-export"
   "usage-model usage"
+  "confirm-model confirm"
   "annotate-model annotate"
   "offline-model offline"
   "agent-shots-model agent-shots"

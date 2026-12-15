@@ -17,6 +17,7 @@ import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl, loadCustomBangs } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
+import { CONFIRM_WAIT_MS, confirmPageUrl, confirmReply, isConfirmAnswer, newNonce } from "./confirm-model.mjs";
 import { rankLocal, openableUrl } from "./local-search.mjs";
 import { BATTERY_KEY, POWER_CHECK_MS, batteryMode, batteryPlan } from "./power-model.mjs";
 import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
@@ -371,13 +372,63 @@ export function createBackground(browser, deps = {}) {
   }
 
   /**
+   * S03: ask the user, in a small window, to allow what an outside program
+   * asked the launcher (`kind: "confirm"`). Resolves the bridge's answer:
+   * allowed, refused (the window's button, Escape or closing it) or not
+   * answered in {@link CONFIRM_WAIT_MS}.
+   * @param {{ method?: string, detail?: string }} request
+   * @returns {Promise<{ ok: true, allowed: number, denied: number, answered: boolean }>}
+   */
+  function confirmOutside(request) {
+    const timers = deps.timers ?? globalThis;
+    const base = browser.runtime.getURL("pages/confirm.html");
+    const nonce = newNonce();
+    return new Promise((resolve) => {
+      let windowId = null;
+      let settled = false;
+      let timer = null;
+      const onMessage = (message, sender) => {
+        if (isConfirmAnswer(message, sender, base, nonce)) finish(message.allow);
+      };
+      const onRemoved = (id) => {
+        if (id !== windowId) return;
+        windowId = null;
+        finish(false);
+      };
+      /** @param {boolean | null} allow */
+      function finish(allow) {
+        if (settled) return;
+        settled = true;
+        browser.runtime.onMessage.removeListener(onMessage);
+        browser.windows?.onRemoved?.removeListener?.(onRemoved);
+        timers.clearTimeout?.(timer);
+        if (windowId !== null) browser.windows.remove(windowId).catch(() => {});
+        resolve(confirmReply(allow));
+      }
+      browser.runtime.onMessage.addListener(onMessage);
+      browser.windows?.onRemoved?.addListener?.(onRemoved);
+      timer = timers.setTimeout(() => finish(null), CONFIRM_WAIT_MS);
+      const url = confirmPageUrl(base, { nonce, method: String(request?.method ?? ""), detail: String(request?.detail ?? "") });
+      Promise.resolve(browser.windows?.create?.({ url, type: "popup", width: 480, height: 320 }))
+        .then((win) => {
+          if (!win?.id) return finish(null);
+          windowId = win.id;
+          if (settled) browser.windows.remove(win.id).catch(() => {});
+        })
+        .catch(() => finish(null));
+    });
+  }
+
+  /**
    * Run one agent request (`browser.agent.act`) in the agent's tab, a new
-   * tab for `open`, or the active tab.
-   * @param {{ agent: string, request: { actions?: object[], open?: string, fingerprint?: string } }} job
+   * tab for `open`, or the active tab; or ask the user to confirm an outside
+   * program's request (`kind: "confirm"`).
+   * @param {{ agent: string, request: { kind?: string, method?: string, detail?: string, actions?: object[], open?: string, fingerprint?: string } }} job
    */
   async function runAgentJob(job) {
     const agent = String(job?.agent ?? "agent");
     const request = job?.request ?? {};
+    if (request.kind === "confirm") return confirmOutside(request);
     let tab = null;
     if (typeof request.open === "string" && /^https?:\/\//i.test(request.open)) {
       const created = await browser.tabs.create({ url: request.open, active: false });
@@ -2436,7 +2487,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower, armHealth, armReminders };
+  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, confirmOutside, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower, armHealth, armReminders };
 }
 
 // Auto-start inside the extension's background page only.

@@ -11,6 +11,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Ten-minute network inventory**: a weekly CI run (or a manual one)
   leaves the browser ten minutes at rest instead of one before checking
   that every server it looked up is documented.
+- **Outside programs ask first**: a script or an agent holding the
+  daemon's token that asks OxideFox to act (restart, open a profile, Tor or
+  a folder, send a web request, use the assistant, update) now waits until
+  you allow it in a small OxideFox window; refusing answers `-32018`, three
+  refusals in a row block outside programs until you allow them again from
+  the sidebar, and every decision is in the agent log.
 - **Engine-only releases**: once the engine watch's pull request is merged
   and CI passes on main, the next version is tagged and released by itself,
   only when nothing but the engine floor and its changelog line changed

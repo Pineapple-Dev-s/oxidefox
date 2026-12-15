@@ -452,16 +452,29 @@ jobs:
           true
 
       # Once settled, per row (cut off at the end of the reports above):
-      # where idle CPU goes by process and thread (E01), each web process's
-      # memory by site (C02: which tab is the large one), uBlock Origin's
-      # memory after a full GC (U01: garbage or kept) and the Remote Settings
-      # collections synced (R02).
-      - name: Idle CPU, largest tabs, uBlock after GC
+      # where idle CPU goes by process and thread (E01), every run.
+      - name: Idle CPU by process and thread
         if: always()
         run: |
           for log in *.log; do
             [ -f "$log" ] || continue
-            grep -E "settled: (idle CPU by (process|thread)|tabs \(resident|remote settings synced)|settled, after GC: addons" "$log" | sed -e 's/.*memory-report //' | head -10 | cut -c1-330 > "${log%.log}.cpu"
-            [ -s "${log%.log}.cpu" ] && echo "::notice title=idle ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.cpu" | awk '{printf "%s%%0A", $0}')"
+            grep -E "settled: idle CPU by (process|thread)" "$log" | sed -e 's/.*memory-report //' | head -6 | cut -c1-600 > "${log%.log}.cpu"
+            [ -s "${log%.log}.cpu" ] && echo "::notice title=idle CPU ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.cpu" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
+      # Every run's web processes by site (C02: which tab is the large one),
+      # uBlock Origin's memory after a full GC (U01: garbage or kept), and
+      # the Remote Settings collections the profile synced, once (R02).
+      - name: Largest tabs, uBlock after GC, Remote Settings
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            {
+              grep -E "settled: tabs \(resident|settled, after GC: addons" "$log" | sed -e 's/.*memory-report //' | head -6 | cut -c1-330
+              grep -E "settled: remote settings synced" "$log" | head -1 | sed -e 's/.*remote settings synced (age) /remote settings: /' -e 's/ -\?[0-9]*s,/,/g' -e 's/ -\?[0-9]*s$//' | cut -c1-1500
+            } > "${log%.log}.tabs"
+            [ -s "${log%.log}.tabs" ] && echo "::notice title=tabs ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.tabs" | awk '{printf "%s%%0A", $0}')"
           done
           true

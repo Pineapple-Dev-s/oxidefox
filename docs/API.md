@@ -88,6 +88,7 @@ it. Match on the code, never on the message.
 | `-32015` | an agent request got no answer in time: the user did not decide, or OxideFox is closed |
 | `-32016` | the API sandbox's request got no answer (`browser.http.send`: the address does not resolve, refuses the connection, times out…; the message gives curl's reason). An HTTP error status is an answer, not this error |
 | `-32017` | only the user may do this: an outside program (a script, an agent, anything holding the token rather than the HUD) tried to change a protective setting (`privacy`, `adblock`, `blocker`, `doh`, `https_only`, `safe_browsing`, `daemon_token`, `daemon_port`, `prefs`, `ai_endpoint`, `agent_permissions`, update and folder settings…; the message names them) or to call `browser.config.reset`, `browser.users.remove`, `browser.ai.key.set`/`.clear`, `browser.ai.allow` or `browser.agent.log.clear`, to install the previous release (`browser.update.start` with `previous`) or to restore a backup (see [Who may call what](#who-may-call-what)). Change them in OxideFox's settings or in `config.json` |
+| `-32018` | the user refused, in OxideFox, what an outside program asked: an `act` method (see [Who may call what](#who-may-call-what)) called by a client other than the HUD waits for the user's answer in a small OxideFox window (60 s at most: `-32015` when nobody answers; after three refusals in a row outside programs get `-32014` until the user allows `outside-program` again from the sidebar) |
 
 ## Methods
 
@@ -225,7 +226,13 @@ least to the most guarded:
 
 - **read**: returns a state, changes nothing;
 - **change**: changes OxideFox's own state, undoable;
-- **act**: does something visible on the PC or the network;
+- **act**: does something visible on the PC or the network; called by an
+  outside program (not the HUD), it waits until the user allows it in a
+  small OxideFox window that names the method and, at most, a site or a
+  name (never a path, a query, headers, a body or a conversation):
+  `-32018` when refused, `-32015` after 60 s without an answer. Each
+  decision goes to the agent log. With an installed Firefox instead of
+  OxideFox's engine there is no HUD to ask, and the call goes on as before;
 - **supervised**: acts on a page only as the user's per-site agent rules
   allow (`confirm_all` by default: the user approves every action);
 - **hud**: needs the HUD's per-launch secret (`-32014` otherwise);

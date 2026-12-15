@@ -167,6 +167,9 @@ thread_local! {
     // agent, any client holding the token). One thread serves one
     // connection, so the flag is set once per connection.
     static FROM_HUD: Cell<bool> = const { Cell::new(false) };
+    // Whether it comes over the network from a client that is not the HUD
+    // (calls the launcher makes itself, on its own threads, are neither).
+    static FROM_OUTSIDE: Cell<bool> = const { Cell::new(false) };
     // Whether it comes from a client limited to reading
     // (`Server::read_only_without_token`).
     static READ_ONLY: Cell<bool> = const { Cell::new(false) };
@@ -201,6 +204,21 @@ pub fn caller_is_hud() -> bool {
 /// program's (`false`, the default). Public for the launcher's tests.
 pub fn set_caller_is_hud(yes: bool) {
     FROM_HUD.with(|flag| flag.set(yes));
+}
+
+/// Whether the request being served comes from an outside program over the
+/// network (a script, an agent: any client that is not the HUD). The
+/// launcher's own calls (the automatic update) are not: they run on its
+/// threads. Host methods use it to have the user confirm in the browser
+/// what an outside program asks them to do.
+pub fn caller_is_outside() -> bool {
+    FROM_OUTSIDE.with(Cell::get)
+}
+
+/// Mark the requests this thread serves as an outside program's (`true`)
+/// or not (`false`, the default). Public for the launcher's tests.
+pub fn set_caller_is_outside(yes: bool) {
+    FROM_OUTSIDE.with(|flag| flag.set(yes));
 }
 
 /// Methods provided by the program hosting the daemon (the browser
@@ -1147,6 +1165,7 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
     set_caller_is_hud(false);
+    set_caller_is_outside(true);
     set_caller_read_only(server.anonymous_read_only());
     let mut authorized = server.client_token.is_none();
     loop {
@@ -1249,6 +1268,7 @@ fn handle_http(
         );
     }
     set_caller_is_hud(from_extension);
+    set_caller_is_outside(!from_extension);
     set_caller_read_only(!from_extension && server.anonymous_read_only());
 
     // Non-browser clients present the client token, when there is one.

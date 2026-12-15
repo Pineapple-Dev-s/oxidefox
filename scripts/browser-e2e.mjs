@@ -830,6 +830,44 @@ async function agentProbe(m, daemon) {
   return out;
 }
 
+/**
+ * S03 in the real engine: an outside program (this script, holding the
+ * token) asks to open OxideFox's data folder; the launcher must hold the
+ * call until the user decides, the HUD must open its confirmation window,
+ * and Refuse must answer -32018 (nothing opens).
+ * @param {Marionette} m
+ * @param {number} daemon
+ */
+async function confirmProbe(m, daemon) {
+  const out = { window: false, method: null, clicked: null, code: null };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const home = await m.send("WebDriver:GetWindowHandle").catch(() => null);
+  let reply = null;
+  const call = rpc(daemon, "browser.folder.open", { which: "data" }, 70000).then((r) => (reply = r));
+  const deadline = Date.now() + 20000;
+  while (reply === null && out.clicked === null && Date.now() < deadline) {
+    await sleep(1000);
+    const got = await m.send("WebDriver:GetWindowHandles").catch(() => null);
+    const handles = Array.isArray(got) ? got : Array.isArray(got?.value) ? got.value : [];
+    for (const handle of handles) {
+      await m.send("WebDriver:SwitchToWindow", { handle }).catch(() => {});
+      const here = String((await m.send("WebDriver:GetCurrentURL").catch(() => null))?.value ?? "");
+      if (!here.includes("/pages/confirm.html")) continue;
+      out.window = true;
+      out.method = new URL(here).searchParams.get("m");
+      const clicked = await m.send("WebDriver:ExecuteScript", { script: 'const b = document.getElementById("refuse"); if (!b) return "no-button"; b.click(); return "clicked";', args: [] }).catch((err) => ({ value: `error: ${err.message.trim().slice(0, 80)}` }));
+      out.clicked = String(clicked?.value ?? clicked);
+      break;
+    }
+  }
+  await Promise.race([call, sleep(15000)]);
+  out.code = reply?.error?.code ?? (reply?.result ? "result" : null);
+  out.ok = out.window && out.method === "browser.folder.open" && out.code === -32018;
+  const home2 = typeof home === "string" ? home : home?.value;
+  if (home2) await m.send("WebDriver:SwitchToWindow", { handle: home2 }).catch(() => {});
+  return out;
+}
+
 async function tour(port, daemon = null) {
   const results = { startPage: false, settings: false, hiddenOk: true, panels: [], shots: [] };
   mkdirSync(shotsDir, { recursive: true });
@@ -1113,6 +1151,11 @@ async function tour(port, daemon = null) {
       } catch (err) {
         console.log(`browser-e2e: agent probe unavailable (${err.message.trim()})`);
       }
+      // Informational until it has been seen on CI (the window found and
+      // refused); then it becomes a failure.
+      const confirm = await confirmProbe(m, daemon).catch((err) => ({ ok: false, error: err.message.trim().slice(0, 120) }));
+      console.log(`browser-e2e: outside program confirmation ${JSON.stringify(confirm)}`);
+      if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Outside program confirmation (real engine)::${JSON.stringify(confirm).replace(/[\r\n%]/g, " ")}`);
     }
     // The macro recorder, record then replay (informational).
     if (partC) results.macro = await macroProbe(m, startUrl).catch((err) => ({ ok: false, error: err.message }));

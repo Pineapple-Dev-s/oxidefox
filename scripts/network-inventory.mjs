@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * network-inventory.mjs — which servers the browser itself contacted, read
- * from Gecko's DNS log (`MOZ_LOG=nsHostResolver:3`), against the list
+ * from Gecko's DNS log (`MOZ_LOG=nsHostResolver:5`; the lines are at the debug level), against the list
  * docs/PRIVACY.md publishes. Used by `browser-e2e.mjs --gui` on Windows:
  * a host nobody documented fails CI (zero deps).
  *

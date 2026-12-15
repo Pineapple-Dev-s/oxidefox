@@ -11,6 +11,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Memory lab rule**: every row runs in three jobs, the summary gives the
   median and the range, and a lever counts as a gain only when its range
   does not overlap the shipped row's (`lab verdict`).
+- **Interrupted updates are undone**: an update cut short (power cut,
+  antivirus, killed process) used to lose the previous version at the next
+  start, leaving a half-replaced folder. Each step is now noted before it
+  happens, the launchers go last, and the next start puts the previous
+  version back. Tested by killing a real process midway.
 - **Network inventory in CI**: on Windows the browser is left a minute at
   rest, every server name Gecko looks up is logged, and a name
   `docs/PRIVACY.md` does not list fails the build. The remote-settings file

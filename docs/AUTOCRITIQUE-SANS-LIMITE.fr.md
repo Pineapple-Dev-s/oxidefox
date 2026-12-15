@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 23 faits (cochés), 295 encore ouverts. Urgents (P0) : 43, dont 23 faits.**
+**318 points : 24 faits (cochés), 294 encore ouverts. Urgents (P0) : 43, dont 24 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -266,7 +266,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Vie privée et connexions sortantes
 
-- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue. **Partiel : le lancement par double-clic en CI Windows laisse le navigateur 1 min au repos, Gecko note chaque nom résolu (`MOZ_LOG=nsHostResolver:3`), et tout nom absent de `docs/PRIVACY.md` fait échouer le job (`scripts/network-inventory.mjs`, testé). Reste : 10 min, un vrai proxy de capture (les connexions par IP directe échappent au journal DNS).**
+- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue. **Partiel : le lancement par double-clic en CI Windows laisse le navigateur 1 min au repos, Gecko note chaque nom résolu (`MOZ_LOG=nsHostResolver:5`), et tout nom absent de `docs/PRIVACY.md` fait échouer le job (`scripts/network-inventory.mjs`, testé). Reste : 10 min, un vrai proxy de capture (les connexions par IP directe échappent au journal DNS).**
 - [ ] **V02** [P1] RemoteSettings se connecte à `firefox.settings.services.mozilla.com`. Il faut dire quelles collections sont utiles (CRLite, blocklist d'extensions, protections) et lesquelles couper.
 - [ ] **V03** [P1] Les connexions de Gecko au premier démarrage (`detectportal`, `push.services.mozilla.com`, `location.services`, `normandy`, `incoming.telemetry`, `shavar`) : vérifier chacune.
 - [ ] **V04** [P1] La vérification de mise à jour d'OxideFox (api.github.com) envoie l'IP et la version. Il faut le documenter (déjà fait en partie) et permettre de la couper, ce qui existe avec `check_updates`.
@@ -298,7 +298,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Robustesse : mises à jour
 
-- [ ] **M01** [P0] Une mise à jour interrompue (coupure, antivirus) ne doit jamais laisser un navigateur qui ne démarre plus. Il faut un retour automatique à l'ancienne version, testé en CI en tuant le processus au milieu.
+- [x] **M01** [P0] Une mise à jour interrompue (coupure, antivirus) ne doit jamais laisser un navigateur qui ne démarre plus. Il faut un retour automatique à l'ancienne version, testé en CI en tuant le processus au milieu. **Fait : le vrai défaut était pire. Après une coupure, `probation.txt` n'existait pas encore, et le lancement suivant effaçait les copies `.old-update` : l'ancienne version était perdue, le dossier à moitié remplacé. Désormais chaque étape est notée dans `applying.txt` avant d'avoir lieu, les lanceurs sont installés en dernier, et `recover_interrupted` remet l'ancienne version au démarrage suivant, avant tout nettoyage. Testé à chaque étape possible (`an_install_cut_short_at_any_step…`) et avec un vrai processus tué par `abort` au milieu de l'installation (`a_killed_install_is_undone_at_the_next_start`, dans les tests Rust de la CI Windows).**
 - [ ] **M02** [P1] La mise à jour quand plusieurs profils sont ouverts : l'attente est documentée. Il faut la tester.
 - [ ] **M03** [P1] La mise à jour delta corrompue : contrôler le hachage, puis se replier sur le paquet complet.
 - [ ] **M04** [P1] Le canal de mise à jour en préversion contre stable : pour l'instant tout est « preview ». Il faut définir un canal stable.

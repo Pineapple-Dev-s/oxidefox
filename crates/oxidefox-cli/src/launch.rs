@@ -1485,6 +1485,13 @@ fn install_pending_update(engine: &Engine, log: &mut dyn FnMut(&str)) -> bool {
         return false;
     };
     let data = shared_dir(&data_dir(&|name| env::var(name).ok()));
+    // An install cut short (power cut, antivirus): the previous version
+    // comes back before anything counts its copies as leftovers.
+    if let Some(tag) = crate::update::recover_interrupted(&data, install_dir) {
+        log(&format!(
+            "update: the install of {tag} was interrupted; previous version put back"
+        ));
+    }
     // The previous version stays until the new one has started once.
     if crate::update::on_probation(&data).is_none() {
         crate::update::cleanup(install_dir);

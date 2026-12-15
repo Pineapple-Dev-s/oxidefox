@@ -15,9 +15,14 @@
 //!    `.old-update` copies stay until the new version has run one session
 //!    without a start-up crash ([`on_probation`], [`prove`]); if it crashes
 //!    at every start, safe mode included, [`revert`] puts them back.
+//!    Each step is noted in `applying.txt` before it happens, the launchers
+//!    last: if the process is killed midway (power cut, antivirus), the next
+//!    start puts the previous version back ([`recover_interrupted`]) before
+//!    anything else.
 //!
 //! Profiles and settings live in the data folder and are never touched.
 
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -1290,24 +1295,137 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
 /// The engine must be stopped. Returns the installed tag. The outcome goes
 /// to the [`history`].
 pub fn apply(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
-    let out = apply_inner(data_dir, install_dir);
+    // An install cut short last time is undone first (its copies of the
+    // previous version would otherwise be taken for leftovers).
+    recover_interrupted(data_dir, install_dir);
+    let stop_after = env::var(KILL_AFTER_ENV)
+        .ok()
+        .and_then(|n| n.trim().parse().ok());
+    let out = apply_inner(data_dir, install_dir, stop_after.map(Cut::Kill));
     match &out {
         Ok(Some(tag)) => record(data_dir, &format!("{tag} installed")),
         Ok(None) => {}
-        Err(err) => record(
-            data_dir,
-            &format!("install failed, previous version kept: {err}"),
-        ),
+        Err(err) => {
+            // Rolled back in-process: nothing for the next start to undo.
+            let _ = fs::remove_file(update_dir(data_dir).join(JOURNAL_FILE));
+            record(
+                data_dir,
+                &format!("install failed, previous version kept: {err}"),
+            );
+        }
     }
     out
 }
 
-fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, String> {
+/// Test hook (CI): the process is killed (`abort`) once this many entries
+/// are installed, as a power cut or an antivirus would, to check that the
+/// next start puts the previous version back.
+const KILL_AFTER_ENV: &str = "OXIDEFOX_TEST_KILL_UPDATE_AFTER";
+
+/// The install in progress: its tag, then one line per entry, written
+/// before the entry is touched (`replaced <name>`: the previous one is moved
+/// to `<name>.old-update`; `added <name>`: there was none).
+const JOURNAL_FILE: &str = "applying.txt";
+
+/// The order an update installs entries in: the launchers last, so a cut in
+/// the middle leaves the previous launcher in place (it undoes the rest at
+/// its next start).
+fn install_order() -> Vec<&'static str> {
+    let launcher = |name: &&str| {
+        [
+            "OxideFox.exe",
+            "oxidefox-cli.exe",
+            "OxideFox",
+            "oxidefox-cli",
+            "oxidefox",
+        ]
+        .contains(name)
+    };
+    let mut order: Vec<&str> = ENTRIES.iter().copied().filter(|n| !launcher(n)).collect();
+    order.extend(ENTRIES.iter().copied().filter(launcher));
+    order
+}
+
+/// Undo an install that was cut short (the process killed, the PC switched
+/// off): every entry the journal names gets its previous version back, the
+/// half-used staged update is dropped and the event goes to the
+/// [`history`]. Returns the tag that was being installed. Runs before any
+/// cleanup at each start.
+pub fn recover_interrupted(data_dir: &Path, install_dir: &Path) -> Option<String> {
+    let dir = update_dir(data_dir);
+    let text = fs::read_to_string(dir.join(JOURNAL_FILE)).ok()?;
+    let mut lines = text.lines();
+    let tag = lines.next().unwrap_or("").trim().to_string();
+    let steps: Vec<(&str, &str)> = lines.filter_map(|l| l.split_once(' ')).collect();
+    let remove = |path: &Path| {
+        let _ = if path.is_dir() {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        };
+    };
+    let mut failed = Vec::new();
+    for (kind, name) in steps.iter().rev() {
+        if !ENTRIES.contains(name) {
+            continue;
+        }
+        let target = install_dir.join(name);
+        let old = install_dir.join(format!("{name}{OLD_SUFFIX}"));
+        match *kind {
+            // No copy: the cut came before the previous one was moved.
+            "replaced" if old.exists() => {
+                remove(&target);
+                if fs::rename(&old, &target).is_err() {
+                    failed.push(*name);
+                }
+            }
+            "added" => remove(&target),
+            _ => {}
+        }
+    }
+    let _ = fs::remove_dir_all(dir.join("staged"));
+    let _ = fs::remove_file(dir.join("ready.txt"));
+    let _ = fs::remove_file(dir.join(PROBATION_FILE));
+    if failed.is_empty() {
+        let _ = fs::remove_file(dir.join(JOURNAL_FILE));
+        record(
+            data_dir,
+            &format!("install of {tag} was interrupted: previous version put back"),
+        );
+    } else {
+        // Kept: the next start tries again (a file may have been in use).
+        record(
+            data_dir,
+            &format!(
+                "install of {tag} was interrupted: could not put back {}",
+                failed.join(", ")
+            ),
+        );
+    }
+    Some(tag)
+}
+
+/// Where a test cuts an install short: the process is killed, or (in unit
+/// tests) the install just stops there with no rollback.
+#[derive(Clone, Copy)]
+enum Cut {
+    Kill(usize),
+    #[cfg(test)]
+    Stop(usize),
+}
+
+fn apply_inner(
+    data_dir: &Path,
+    install_dir: &Path,
+    cut: Option<Cut>,
+) -> Result<Option<String>, String> {
     let Some(tag) = pending(data_dir) else {
         return Ok(None);
     };
     let dir = update_dir(data_dir);
     let root = staged_root(&dir).ok_or("no staged update")?;
+    let mut journal = format!("{tag}\n");
+    let journal_path = dir.join(JOURNAL_FILE);
     let mut done: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
     let rollback = |done: &[(PathBuf, Option<PathBuf>)]| {
         for (target, old) in done.iter().rev() {
@@ -1321,7 +1439,13 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
             }
         }
     };
-    for name in ENTRIES {
+    for (index, name) in install_order().into_iter().enumerate() {
+        match cut {
+            Some(Cut::Kill(at)) if at == index => std::process::abort(),
+            #[cfg(test)]
+            Some(Cut::Stop(at)) if at == index => return Ok(None),
+            _ => {}
+        }
         let new = root.join(name);
         if !new.exists() {
             continue;
@@ -1333,6 +1457,12 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
         } else {
             fs::remove_file(&old)
         };
+        let kind = if target.exists() { "replaced" } else { "added" };
+        journal.push_str(&format!("{kind} {name}\n"));
+        if let Err(err) = crate::atomic::write(&journal_path, &journal) {
+            rollback(&done);
+            return Err(format!("could not note the install's progress ({err})"));
+        }
         let saved = if target.exists() {
             if let Err(err) = fs::rename(&target, &old) {
                 rollback(&done);
@@ -1354,6 +1484,8 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
     migrate_legacy_cli(install_dir);
     // The previous version stays until this one has started once.
     let _ = crate::atomic::write(&dir.join(PROBATION_FILE), format!("{tag}\n"));
+    // Last: until here, a cut puts the previous version back.
+    let _ = fs::remove_file(&journal_path);
     Ok(Some(tag))
 }
 
@@ -2055,6 +2187,160 @@ mod tests {
         cleanup(&install);
         assert!(!install.join("gecko.old-update").exists());
         assert!(!install.join("oxidefox.old-update").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_install_cut_short_at_any_step_puts_the_previous_version_back() {
+        let order = install_order();
+        assert_eq!(order.len(), ENTRIES.len());
+        assert_eq!(order[0], "gecko", "the engine first");
+        assert_eq!(&order[5..], &ENTRIES[..5], "the launchers last");
+        for cut in 0..=order.len() {
+            let root =
+                std::env::temp_dir().join(format!("oxidefox-cut-{}-{cut}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let data = root.join("data");
+            let install = root.join("install");
+            let staged = update_dir(&data)
+                .join("staged")
+                .join("OxideFox-v9-windows-x64");
+            for (dir, version) in [(&install, "old"), (&staged, "new")] {
+                fs::create_dir_all(dir.join("gecko")).unwrap();
+                fs::write(dir.join("gecko/xul.dll"), version).unwrap();
+                fs::write(dir.join("LISEZ-MOI.txt"), version).unwrap();
+                fs::write(dir.join("oxidefox-cli.exe"), version).unwrap();
+            }
+            // Only in the new version, and a leftover of an older update.
+            fs::create_dir_all(staged.join("browser-ui")).unwrap();
+            fs::write(install.join("oxidefox-cli.exe.old-update"), "ancient").unwrap();
+            fs::write(update_dir(&data).join("ready.txt"), "v9\n").unwrap();
+
+            let out = apply_inner(&data, &install, Some(Cut::Stop(cut))).unwrap();
+            if cut == order.len() {
+                assert_eq!(out.as_deref(), Some("v9"), "not cut: installed");
+                assert_eq!(recover_interrupted(&data, &install), None);
+                assert_eq!(
+                    fs::read_to_string(install.join("gecko/xul.dll")).unwrap(),
+                    "new"
+                );
+                let _ = fs::remove_dir_all(root);
+                continue;
+            }
+            assert_eq!(out, None, "cut at {cut}");
+            if cut == 0 {
+                // Nothing touched yet: the update simply stays pending.
+                assert_eq!(recover_interrupted(&data, &install), None);
+                assert_eq!(pending(&data).as_deref(), Some("v9"));
+                let _ = fs::remove_dir_all(root);
+                continue;
+            }
+            assert_eq!(recover_interrupted(&data, &install).as_deref(), Some("v9"));
+            for file in ["gecko/xul.dll", "LISEZ-MOI.txt", "oxidefox-cli.exe"] {
+                assert_eq!(
+                    fs::read_to_string(install.join(file)).unwrap(),
+                    "old",
+                    "{file}, cut at {cut}"
+                );
+            }
+            assert!(!install.join("browser-ui").exists(), "cut at {cut}");
+            assert!(!install.join("gecko.old-update").exists(), "cut at {cut}");
+            assert_eq!(pending(&data), None, "the half-used update is dropped");
+            assert_eq!(on_probation(&data), None);
+            assert!(history(&data)[0].contains("v9 was interrupted: previous version put back"));
+            assert_eq!(recover_interrupted(&data, &install), None, "only once");
+            let _ = fs::remove_dir_all(root);
+        }
+    }
+
+    /// The folders of the real-kill test, for the parent and the child.
+    fn kill_test_dirs(id: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("oxidefox-kill-{id}"));
+        (root.clone(), root.join("data"), root.join("install"))
+    }
+
+    /// Child half of the next test: installs for real and is killed midway.
+    #[test]
+    #[ignore = "run by a_killed_install_is_undone_at_the_next_start"]
+    fn kill_test_child() {
+        let Ok(id) = std::env::var("OXIDEFOX_KILL_TEST_ID") else {
+            return;
+        };
+        let (_, data, install) = kill_test_dirs(&id);
+        let _ = apply(&data, &install);
+    }
+
+    #[test]
+    fn a_killed_install_is_undone_at_the_next_start() {
+        let id = format!("{}", std::process::id());
+        let (root, data, install) = kill_test_dirs(&id);
+        let _ = fs::remove_dir_all(&root);
+        let staged = update_dir(&data)
+            .join("staged")
+            .join("OxideFox-v9-windows-x64");
+        for (dir, version) in [(&install, "old"), (&staged, "new")] {
+            fs::create_dir_all(dir.join("gecko")).unwrap();
+            fs::create_dir_all(dir.join("browser-ui")).unwrap();
+            fs::write(dir.join("gecko/xul.dll"), version).unwrap();
+            fs::write(dir.join("browser-ui/manifest.json"), version).unwrap();
+            fs::write(dir.join("OxideFox.exe"), version).unwrap();
+        }
+        fs::write(update_dir(&data).join("ready.txt"), "v9\n").unwrap();
+        // Killed after the engine and the HUD, before the launcher.
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "update::tests::kill_test_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("OXIDEFOX_KILL_TEST_ID", &id)
+            .env(KILL_AFTER_ENV, "2")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(!status.success(), "the child was killed: {status:?}");
+        assert_eq!(
+            fs::read_to_string(install.join("gecko/xul.dll")).unwrap(),
+            "new",
+            "the cut left a half-installed folder"
+        );
+        assert!(install.join("gecko.old-update").exists());
+        // The next start: the previous version is back, whole.
+        assert_eq!(recover_interrupted(&data, &install).as_deref(), Some("v9"));
+        for file in ["gecko/xul.dll", "browser-ui/manifest.json", "OxideFox.exe"] {
+            assert_eq!(
+                fs::read_to_string(install.join(file)).unwrap(),
+                "old",
+                "{file}"
+            );
+        }
+        assert!(!install.join("gecko.old-update").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_cut_before_the_previous_entry_moved_leaves_it_alone() {
+        let root = std::env::temp_dir().join(format!("oxidefox-cut-early-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let install = root.join("install");
+        fs::create_dir_all(install.join("gecko")).unwrap();
+        fs::create_dir_all(update_dir(&data)).unwrap();
+        fs::write(install.join("gecko/xul.dll"), "old").unwrap();
+        fs::write(install.join("branding"), "new").unwrap();
+        fs::write(
+            update_dir(&data).join(JOURNAL_FILE),
+            "v9\nreplaced gecko\nadded branding\nreplaced ../outside\n",
+        )
+        .unwrap();
+        assert_eq!(recover_interrupted(&data, &install).as_deref(), Some("v9"));
+        assert_eq!(
+            fs::read_to_string(install.join("gecko/xul.dll")).unwrap(),
+            "old"
+        );
+        assert!(!install.join("branding").exists());
         let _ = fs::remove_dir_all(root);
     }
 

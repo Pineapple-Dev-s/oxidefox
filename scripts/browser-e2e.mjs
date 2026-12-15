@@ -2350,7 +2350,7 @@ const child = spawn(launcher, launchArgs, {
   // The headless window is 1366 × 768 (Gecko's default, made explicit):
   // the other browsers are measured at the same size, as what is drawn
   // grows with the window.
-  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), ...(networkLog ? { MOZ_LOG: "timestamp,sync,nsHostResolver:3", MOZ_LOG_FILE: networkLog } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), ...(networkLog ? { MOZ_LOG: "timestamp,sync,nsHostResolver:5", MOZ_LOG_FILE: networkLog } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));
@@ -2433,7 +2433,7 @@ try {
       const text = files.map((f) => readFileSync(join(dataHome, f), "utf8")).join("\n");
       const hosts = hostsFromLog(text);
       const unknown = unknownHosts(hosts, documentedHosts(readFileSync(new URL("../docs/PRIVACY.md", import.meta.url), "utf8")));
-      console.log(`browser-e2e: network inventory after ${Math.round((Date.now() - launchedAt) / 1000)} s at rest (${files.length} log files): ${hosts.join(", ") || "no host resolved"}`);
+      console.log(`browser-e2e: network inventory after ${Math.round((Date.now() - launchedAt) / 1000)} s at rest (${files.length} log files, ${text.length} characters, ${(text.match(/nsHostResolver/g) ?? []).length} resolver lines): ${hosts.join(", ") || "no host resolved"}`);
       if (!files.length) console.log("browser-e2e: network inventory unavailable: Gecko wrote no DNS log");
       if (unknown.length) {
         console.error(`browser-e2e: the browser contacted servers docs/PRIVACY.md does not list: ${unknown.join(", ")}`);

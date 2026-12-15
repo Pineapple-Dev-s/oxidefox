@@ -336,7 +336,7 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
         // Every launch rebuilds the profile: an unchanged file is left alone
         // (no disk write, and its date still tells when it really changed).
         if !matches!(fs::read_to_string(&path), Ok(old) if old == body) {
-            fs::write(&path, body)
+            crate::atomic::write(&path, body)
                 .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
             registry_stale |= path == proxy || path == hud_stamp;
         }

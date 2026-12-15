@@ -961,7 +961,8 @@ test("web pages can load only the modules the page script imports, nothing more"
   // content.mjs imports, or the in-page HUD breaks.
   const { readFileSync } = await import("node:fs");
   const { dirname, join, normalize } = await import("node:path");
-  const root = new URL("..", import.meta.url).pathname;
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("..", import.meta.url));
   const seen = new Set();
   const queue = ["src/hud/content.mjs"];
   while (queue.length) {

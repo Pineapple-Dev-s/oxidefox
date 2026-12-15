@@ -853,6 +853,20 @@ pub enum Provenance {
     Unknown(String),
 }
 
+/// Whether an archive without `SHA256SUMS.txt` may be installed: only a
+/// release older than [`FIRST_ATTESTED`] (a rollback to one published
+/// before checksums and provenance were). Any newer one without them is
+/// not OxideFox's release workflow's output: refused, nothing installed.
+pub fn unverified_verdict(tag: &str) -> Result<(), String> {
+    if compare_versions(tag, FIRST_ATTESTED) == std::cmp::Ordering::Less {
+        Ok(())
+    } else {
+        Err(format!(
+            "{tag} has no SHA256SUMS.txt, so it cannot be verified; nothing was installed"
+        ))
+    }
+}
+
 /// Read the answer of [`attestation_url`] (a `curl -f` failure for 404).
 pub fn provenance_of(answer: Result<String, String>) -> Provenance {
     match answer {
@@ -1122,8 +1136,8 @@ fn stage_inner(
     {
         match stage_delta(release, delta, sums_url, &dir, install, log, limit_kbs) {
             Ok(root) => {
-                fs::write(
-                    dir.join("ready.txt"),
+                crate::atomic::write(
+                    &dir.join("ready.txt"),
                     format!("{}\n{}\n", release.tag, root.display()),
                 )
                 .map_err(|e| e.to_string())?;
@@ -1191,6 +1205,9 @@ fn stage_inner(
                 return Err(reason);
             }
         }
+    } else if let Err(reason) = unverified_verdict(&release.tag) {
+        let _ = fs::remove_file(&archive);
+        return Err(reason);
     } else {
         log("warning: the release has no SHA256SUMS.txt; the archive is not verified");
     }
@@ -1207,8 +1224,8 @@ fn stage_inner(
         return Err(format!("could not extract {}", release.asset));
     }
     let root = staged_root(&dir).ok_or("the archive does not contain an OxideFox folder")?;
-    fs::write(
-        dir.join("ready.txt"),
+    crate::atomic::write(
+        &dir.join("ready.txt"),
         format!("{}\n{}\n", release.tag, root.display()),
     )
     .map_err(|e| e.to_string())?;
@@ -1336,7 +1353,7 @@ fn apply_inner(data_dir: &Path, install_dir: &Path) -> Result<Option<String>, St
     let _ = fs::remove_file(dir.join("ready.txt"));
     migrate_legacy_cli(install_dir);
     // The previous version stays until this one has started once.
-    let _ = fs::write(dir.join(PROBATION_FILE), format!("{tag}\n"));
+    let _ = crate::atomic::write(&dir.join(PROBATION_FILE), format!("{tag}\n"));
     Ok(Some(tag))
 }
 
@@ -1667,6 +1684,13 @@ mod tests {
         let code = &source[..source.find("#[cfg(test)]").unwrap()];
         assert!(code.contains("\"--limit-rate\""));
         assert!(include_str!("browser_host.rs").contains("update::stage_limited("));
+    }
+
+    #[test]
+    fn a_recent_release_without_checksums_is_refused() {
+        assert!(unverified_verdict("v0.13.0").is_err());
+        assert!(unverified_verdict(FIRST_ATTESTED).is_err());
+        assert!(unverified_verdict("v0.1.0").is_ok());
     }
 
     #[test]

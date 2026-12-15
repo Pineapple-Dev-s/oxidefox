@@ -161,15 +161,11 @@ impl Default for ServerConfig {
     }
 }
 
-/// Methods provided by the program hosting the daemon (the browser
-/// launcher), e.g. `browser.config.get`. They are consulted only for methods
-/// the daemon itself does not know, so they can never shadow the built-in
-/// wire contract.
 thread_local! {
-    /// Whether the request this thread is serving comes from the HUD (an
-    /// allowed extension page) rather than an outside program (a script, an
-    /// agent, any client holding the token). One thread serves one
-    /// connection, so the flag is set once per connection.
+    // Whether the request this thread is serving comes from the HUD (an
+    // allowed extension page) rather than an outside program (a script, an
+    // agent, any client holding the token). One thread serves one
+    // connection, so the flag is set once per connection.
     static FROM_HUD: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -187,6 +183,10 @@ pub fn set_caller_is_hud(yes: bool) {
     FROM_HUD.with(|flag| flag.set(yes));
 }
 
+/// Methods provided by the program hosting the daemon (the browser
+/// launcher), e.g. `browser.config.get`. They are consulted only for methods
+/// the daemon itself does not know, so they can never shadow the built-in
+/// wire contract.
 pub trait HostMethods: Send + Sync {
     /// Handle `method`; `None` means "not mine" (method not found).
     /// `Err((code, message))` becomes a JSON-RPC error.

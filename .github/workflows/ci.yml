@@ -437,6 +437,18 @@ jobs:
           fi
           tail -n 3 "$RUNNER_TEMP/rust-tests.log"
 
+      # The Windows-only code (Win32 calls, DPAPI, toasts, the working-set
+      # trimmer) is compiled out on the Linux clippy run: lint it here.
+      - name: Clippy on Windows (zero warnings)
+        shell: bash
+        run: |
+          if ! cargo clippy --workspace --all-targets --offline --message-format=short -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; then
+            cat "$RUNNER_TEMP/clippy.log"
+            summary=$(grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: (warning|error)' "$RUNNER_TEMP/clippy.log" | sort -u | head -20 | sed -e 's/%/%25/g' -e 's/\r//' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Clippy on Windows::${summary}"
+            exit 1
+          fi
+
       - name: JS / UI tests
         shell: bash
         run: node --test browser-ui/tests/*.test.mjs

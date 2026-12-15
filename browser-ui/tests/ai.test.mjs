@@ -463,3 +463,59 @@ test("ask your tabs: edges (the page script, order, boundaries, selection only t
   assert.doesNotMatch(buildMessages({ task: "ask", question: "q", page: { markdown: "m", selection: "SEL" } }).messages.at(-1).content, /<selection>/);
   assert.match(buildMessages({ task: "explain", page: { markdown: "m", selection: "SEL" } }).messages.at(-1).content, /<selection>\nSEL\n<\/selection>/);
 });
+
+test("secrets in real formats are masked, ordinary numbers and words are not", () => {
+  // Fake but well-formed: each one is what a page, a log or a dashboard
+  // shows. Assembled at run time (`k`), so no key-shaped literal sits in the
+  // source for secret scanners to flag.
+  const k = (...parts) => parts.join("");
+  const secrets = {
+    openai: k("sk-", "proj-Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"),
+    anthropic: k("sk-", "ant-api03-Ab3dEf6hIj9kLm2nOp5qRs8t"),
+    githubClassic: k("ghp", "_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z0Ab3"),
+    githubFine: k("github", "_pat_11ABCDEFG0Ab3dEf6hIj9kLm2nOp5qRs8tUv"),
+    gitlab: k("glpat", "-Ab3dEf6hIj9kLm2nOp5q"),
+    slack: k("xoxb", "-1234567890123-1234567890123-Ab3dEf6hIj9kLm2nOp5qRs8t"),
+    stripe: k("sk", "_live_51Ab3dEf6hIj9kLm2nOp5qRs8t"),
+    googleApi: k("AIza", "SyAb3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"),
+    awsAccessKey: k("AKIA", "IOSFODNN7EXAMPLE"),
+    awsSecret: k("aws_secret_access_key = ", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
+    huggingFace: k("hf", "_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"),
+    npm: k("npm", "_Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z0Ab"),
+    sendgrid: k("SG", ".Ab3dEf6hIj9kLm2nOp5qRs.Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z0Ab3dEf6"),
+    jwt: k("eyJhbGciOiJIUzI1NiJ9", ".eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"),
+    bearer: k("Authorization: Bearer ", "0b79bab50daca910b000d4f1a2b675d604257e42"),
+    password: "password: Tr0ub4dor&3",
+    passwordFr: "mot de passe = Soleil2026!",
+    urlPassword: "https://admin:hunter2secret@db.example.com/backup",
+    visa: "4111 1111 1111 1111",
+    mastercard: "5555-5555-5555-4444",
+    amex: "378282246310005",
+    ibanFr: "FR76 3000 6000 0112 3456 7890 189",
+    ibanDe: "DE89370400440532013000",
+    privateKey: k("-----BEGIN RSA ", "PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234\n-----END RSA ", "PRIVATE KEY-----"),
+  };
+  const missed = Object.entries(secrets).filter(([, text]) => {
+    const out = maskSecrets(`before ${text} after`);
+    return out.masked === 0 || !out.text.includes(MASK) || !out.text.startsWith("before ") || !out.text.endsWith(" after");
+  });
+  assert.deepEqual(missed.map(([name]) => name), [], "false negatives");
+  for (const [name, text] of Object.entries(secrets)) {
+    const out = maskSecrets(text).text;
+    for (const piece of ["Ab3dEf6hIj9kLm2nOp5q", "IOSFODNN7", "wJalrXUtnFEMI", "Tr0ub4dor", "Soleil2026", "hunter2secret", "1111 1111", "5555-4444", "246310005", "0112 3456", "0532013000", "MIIEowIBAAKCAQEA", "dozjgNryP4J3jVmN", "0b79bab50daca910"]) {
+      assert.ok(!out.includes(piece), `${name}: ${out}`);
+    }
+  }
+  // Ordinary text a page is full of keeps every character.
+  const ordinary = [
+    "Call +33 6 12 34 56 78 or 0590 12 34 56 before 2026-12-15.",
+    "ISBN 978-2-07-036822-8, order #1234567890123, invoice 2026000123.",
+    "Commit 2f2e789a1b3c4d5e6f708192a3b4c5d6e7f80912 fixed the bug.",
+    "The password field is required; choose a token ring network.",
+    "Read https://developer.mozilla.org/en-US/docs/Web/HTTP and https://user@example.org/.",
+    "Le mot de passe doit faire 12 caractères. Your API key is shown once.",
+    "Population 1234567890123456 (an approximation), postcode 97139 Les Abymes.",
+    "FR12 is a road; DE is a country; the value 4111 is a number.",
+  ];
+  for (const line of ordinary) assert.deepEqual(maskSecrets(line), { text: line, masked: 0 }, line);
+});

@@ -239,7 +239,7 @@ fn write_checksums(backup: &Path) -> io::Result<()> {
         let sum = crate::update::sha256_file(&backup.join(&rel))?;
         text.push_str(&format!("{sum}  {rel}\n"));
     }
-    fs::write(backup.join(CHECKSUMS), text)
+    crate::atomic::write(&backup.join(CHECKSUMS), text)
 }
 
 /// Check a backup against its `SHA256SUMS.txt`: `Ok(n)` files verified, or
@@ -907,7 +907,7 @@ pub fn request(dir: &Path, action: &Pending) -> io::Result<()> {
         Pending::Backup => "backup\n".to_string(),
         Pending::Restore(name) => format!("restore {name}\n"),
     };
-    fs::write(dir.join(PENDING), text)
+    crate::atomic::write(&dir.join(PENDING), text)
 }
 
 /// Where the last failed backup is recorded until one succeeds.

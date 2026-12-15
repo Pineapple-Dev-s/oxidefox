@@ -726,7 +726,7 @@ fn write_if_changed(path: &Path, text: &str) -> io::Result<()> {
     if fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }
-    fs::write(path, text)
+    crate::atomic::write(path, text)
 }
 
 #[cfg(test)]

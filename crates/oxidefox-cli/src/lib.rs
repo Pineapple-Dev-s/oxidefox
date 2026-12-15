@@ -27,10 +27,15 @@
 // Unsafe code only where Windows APIs need it, each place allowed by name
 // (the DPAPI calls in `ai`).
 #![deny(unsafe_code)]
+// No `unwrap()` outside tests: a panicking launcher is a browser that does
+// not start. The few `expect`s left state an invariant on built-in data
+// (checked by a test), never on a file, a setting or the network.
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 pub mod agent_bridge;
 pub mod agent_log;
 pub mod ai;
+pub mod atomic;
 pub mod audit;
 pub mod autoconfig;
 pub mod backup;

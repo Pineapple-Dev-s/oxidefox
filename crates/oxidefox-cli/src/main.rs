@@ -620,11 +620,7 @@ fn cmd_status(rest: &[String]) -> ExitCode {
     println!("Capability table (m01–m15):");
     println!("  {:<5} {:<26} {:<16} SUMMARY", "ID", "NAME", "SHORTCUT");
     println!("  {}", "-".repeat(96));
-    for handler in registry
-        .slot_ids()
-        .iter()
-        .map(|id| registry.get(id).unwrap())
-    {
+    for handler in registry.slot_ids().iter().filter_map(|id| registry.get(id)) {
         println!(
             "  {:<5} {:<26} {:<16} {}",
             handler.id(),
@@ -638,11 +634,7 @@ fn cmd_status(rest: &[String]) -> ExitCode {
 
 fn cmd_capabilities() -> ExitCode {
     let registry = CapabilityRegistry::with_builtin_slots();
-    for handler in registry
-        .slot_ids()
-        .iter()
-        .map(|id| registry.get(id).unwrap())
-    {
+    for handler in registry.slot_ids().iter().filter_map(|id| registry.get(id)) {
         println!("[{}] {}", handler.id(), handler.name());
         println!("    summary       : {}", handler.summary());
         println!("    keyboard      : {}", handler.keyboard_shortcut());

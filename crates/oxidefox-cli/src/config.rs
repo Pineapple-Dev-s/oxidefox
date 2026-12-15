@@ -1826,9 +1826,8 @@ pub fn save(path: &Path, config: &Config) -> Result<(), String> {
         }
     }
     let before = path.is_file().then(|| load(path).config);
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, to_document(config)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::atomic::write(path, to_document(config))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(before) = before {
         record_changes(path, &changes(&before, config));
     }

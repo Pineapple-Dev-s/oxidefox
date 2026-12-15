@@ -1359,7 +1359,7 @@ fn run_engine_once(
                 Err(err) => log(&format!("warning: engine script not written ({err})")),
             }
             let written = fs::create_dir_all(dir.join("distribution"))
-                .and_then(|_| fs::write(&target, policies));
+                .and_then(|_| crate::atomic::write(&target, policies));
             match written {
                 Ok(()) => log(&format!("policies: {}", target.display())),
                 Err(err) => log(&format!(

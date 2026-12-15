@@ -259,7 +259,7 @@ pub fn frame_stats(times: &[f64], target: f64, budget: f64) -> Option<FrameStats
     }
     let jitter = (var / n).sqrt();
     let mut sorted = deltas.clone();
-    sorted.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
+    sorted.sort_by(|a, b| a.total_cmp(b));
     let mut dropped = 0u64;
     let mut long = Vec::new();
     let mut long_count = 0;
@@ -416,7 +416,7 @@ pub fn profile(params: &Json) -> Json {
     }
     if calls.windows(2).any(|w| w[1].0 < w[0].0) {
         warnings.push("Timestamps were out of order and have been sorted.".into());
-        calls.sort_by(|x, y| x.0.partial_cmp(&y.0).expect("finite"));
+        calls.sort_by(|x, y| x.0.total_cmp(&y.0));
     }
 
     // Frames and loops.

@@ -5,6 +5,25 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **An update without published checksums is refused**: from
+  v0.12.0-preview.1 on, a release missing `SHA256SUMS.txt` is not installed
+  (it used to be, with a warning). Checksums and GitHub provenance were
+  already checked when present.
+
+- **The AI assistant masks more secrets before a page leaves the PC**:
+  besides key-shaped words, private key blocks, passwords and keys written
+  after their label (`password:`, `api_key=`, also in French…), passwords
+  inside addresses, bearer tokens, SendGrid keys, payment card numbers
+  (Luhn-checked) and IBANs (mod-97-checked). A test runs 24 real formats
+  (none may get through) and ordinary text (phone numbers, ISBNs, commit
+  hashes, dates: none may be masked).
+
+- **A power cut while OxideFox writes its settings no longer leaves an
+  empty file**: `config.json`, the profile's `user.js` and other generated
+  files, `policies.json`, the engine script, the update's `ready.txt` and
+  probation marker, the backup checksums and the pending backup are written
+  to a temporary file, flushed to the disk, then renamed over the old one.
+
 - **The HUD asks for less and wakes less**: `activeTab` (redundant) is
   gone; web pages may load only the 25 modules of the in-page HUD instead
   of all its code; the Bank/Mail container listener is woken for banks and

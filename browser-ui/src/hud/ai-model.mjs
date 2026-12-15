@@ -66,18 +66,91 @@ export function isLocalEndpoint(endpoint) {
 }
 
 /**
- * `text` with every word that looks like an API key or a token masked
- * (the same test as m10's agent guard), and how many were masked.
+ * Whether a run of digits passes the Luhn check (payment card numbers).
+ * @param {string} digits
+ * @returns {boolean}
+ */
+function luhn(digits) {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * Whether `text` (letters and digits only) is a valid IBAN (ISO 13616:
+ * moved country code and check digits, then mod 97 = 1).
+ * @param {string} text
+ * @returns {boolean}
+ */
+function ibanValid(text) {
+  const moved = (text.slice(4) + text.slice(0, 4)).toUpperCase();
+  let rest = 0;
+  for (const ch of moved) {
+    const value = /[0-9]/.test(ch) ? ch : String(ch.charCodeAt(0) - 55);
+    for (const digit of value) rest = (rest * 10 + Number(digit)) % 97;
+  }
+  return rest === 1;
+}
+
+/**
+ * Secrets that are not one token-shaped word, each with its own check so
+ * ordinary numbers and words stay: a private key block, a password or key
+ * written after its label, a password inside an address, a bearer token, a
+ * payment card number (Luhn) and an IBAN (mod 97). The replacer returns
+ * what replaces the match.
+ * @type {readonly { pattern: RegExp, replace: (match: string, ...groups: string[]) => string | null }[]}
+ */
+const SECRET_SPANS = Object.freeze([
+  { pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, replace: () => MASK },
+  {
+    pattern: /\b([\w-]*(?:password|passwd|pwd|passcode|secret|api[_-]?key|access[_-]?key|private[_-]?key|token|mot de passe|mdp)[\w-]*["']?\s*[:=]\s*["']?)([^\s"',;]{6,})/gi,
+    replace: (_, label) => `${label}${MASK}`,
+  },
+  { pattern: /\b([a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:)[^\s/@]+@/gi, replace: (_, start) => `${start}${MASK}@` },
+  { pattern: /\b(Bearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, replace: (_, start) => `${start}${MASK}` },
+  { pattern: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, replace: () => MASK },
+  {
+    pattern: /\b\d(?:[ -]?\d){12,18}\b/g,
+    replace: (match) => {
+      const digits = match.replace(/\D/g, "");
+      return digits.length >= 13 && digits.length <= 19 && /^[2-6]/.test(digits) && luhn(digits) ? MASK : null;
+    },
+  },
+  {
+    pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b/g,
+    replace: (match) => (ibanValid(match.replace(/ /g, "")) ? MASK : null),
+  },
+]);
+
+/**
+ * `text` with its secrets masked, and how many were masked: every word
+ * that looks like an API key or a token (the same test as m10's agent
+ * guard), then the {@link SECRET_SPANS} (private keys, labelled passwords,
+ * passwords in addresses, bearer tokens, card numbers, IBANs). A heuristic:
+ * an unusual format can still go through, which the AI panel says.
  * @param {string} text
  * @returns {{ text: string, masked: number }}
  */
 export function maskSecrets(text) {
   let masked = 0;
-  const out = String(text ?? "").replace(/\S+/g, (word) => {
+  let out = String(text ?? "").replace(/\S+/g, (word) => {
     if (!isSecretWord(word)) return word;
     masked += 1;
     return MASK;
   });
+  for (const { pattern, replace } of SECRET_SPANS) {
+    out = out.replace(pattern, (match, ...groups) => {
+      if (match.includes(MASK)) return match;
+      const next = replace(match, ...groups.filter((g) => typeof g === "string"));
+      if (next === null) return match;
+      masked += 1;
+      return next;
+    });
+  }
   return { text: out, masked };
 }
 

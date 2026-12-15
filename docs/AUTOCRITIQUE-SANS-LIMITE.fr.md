@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 6 faits (cochés), 312 encore ouverts. Urgents (P0) : 43, dont 6 faits.**
+**318 points : 10 faits (cochés), 308 encore ouverts. Urgents (P0) : 43, dont 10 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -234,7 +234,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Sécurité : moteur, bac à sable, mises à jour
 
 - [ ] **K01** [P0] Le délai entre une version de sécurité de Firefox et la release OxideFox correspondante n'est pas mesuré. Il faut une cible (≤ 48 h), une alerte automatique et une release automatisée quand seul le moteur change.
-- [ ] **K02** [P0] Les mises à jour automatiques d'OxideFox : vérifier la signature ou le hachage de chaque paquet téléchargé (attestation GitHub, sha256 publié) avant installation, et refuser un retour en arrière (downgrade).
+- [x] **K02** [P0] Les mises à jour automatiques d'OxideFox : vérifier la signature ou le hachage de chaque paquet téléchargé (attestation GitHub, sha256 publié) avant installation, et refuser un retour en arrière (downgrade). **Fait : le sha256 de `SHA256SUMS.txt` et l'attestation de provenance GitHub étaient déjà vérifiés ; une release récente sans `SHA256SUMS.txt` est maintenant refusée (`unverified_verdict`, testé). La mise à jour automatique ne prend qu'une version plus récente (`pick` avec `Greater`) ; revenir en arrière n'existe que par la commande explicite de retour arrière.**
 - [ ] **K03** [P1] Le niveau du bac à sable du contenu sous Windows (`security.sandbox.content.level`) : vérifier en CI qu'il reste au niveau de Firefox (pas abaissé par un réglage d'OxideFox).
 - [ ] **K04** [P1] La protection ACG/CIG (Arbitrary Code Guard) et les DLL tierces injectées : vérifier que nos DLL ne cassent pas les mitigations Windows de Gecko.
 - [ ] **K05** [P1] La politique d'extensions : uBlock est installé par politique depuis le paquet. Il faut vérifier son hachage à chaque démarrage, ou au moins à la mise à jour.
@@ -278,9 +278,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Robustesse : launcher, profils, plantages
 
-- [ ] **B01** [P0] Les ~45 `unwrap()`/`expect(` du code de production (hors tests) : faire un audit un par un. Ceux du chemin de lancement doivent devenir des erreurs gérées, car un launcher qui panique, c'est un navigateur qui ne démarre pas. Il faut aussi une règle clippy (`unwrap_used`) hors tests.
+- [x] **B01** [P0] Les ~45 `unwrap()`/`expect(` du code de production (hors tests) : faire un audit un par un. Ceux du chemin de lancement doivent devenir des erreurs gérées, car un launcher qui panique, c'est un navigateur qui ne démarre pas. Il faut aussi une règle clippy (`unwrap_used`) hors tests. **Fait : audit fait. Le launcher n'a plus aucun `unwrap()` hors tests, et clippy l'interdit (`deny(clippy::unwrap_used)` dans `oxidefox-cli`). Le seul `expect` restant du lancement porte sur le `policies.json` intégré, testé. Dans le démon, les deux `partial_cmp().expect("finite")` de m07 pouvaient paniquer sur un horodatage infini (`1e999` est lu comme l'infini) : remplacés par `total_cmp`. Les autres `expect` portent sur des échantillons intégrés ou des valeurs construites juste avant.**
 - [ ] **B02** [P0] Le launcher survit-il à un `config.json` illisible, à un profil verrouillé (parent.lock), à un disque plein ou à un dossier en lecture seule ? Il faut des tests pour chacun sous Windows.
-- [ ] **B03** [P0] La coupure de courant pendant l'écriture de `user.js`, `config.json` ou `policies.json` : écriture atomique (fichier temporaire puis `rename`) partout. Il faut vérifier chaque `fs::write`.
+- [x] **B03** [P0] La coupure de courant pendant l'écriture de `user.js`, `config.json` ou `policies.json` : écriture atomique (fichier temporaire puis `rename`) partout. Il faut vérifier chaque `fs::write`. **Fait : `atomic::write` (fichier temporaire, `sync_all`, puis `rename`) sert pour `config.json`, les fichiers du profil (`user.js`…), `policies.json`, le script du moteur, `ready.txt` et la probation des mises à jour, les sommes et la demande de sauvegarde. Les autres écritures (raccourcis, journaux, modèles ADMX) se régénèrent.**
 - [ ] **B04** [P1] Les 17 blocs `unsafe` (FFI Win32 dans `main.rs` et `launch.rs`, `unsafe_code` interdit ailleurs) : vérifier que chaque commentaire `SAFETY` dit vrai, en particulier les tailles de tampons et la durée de vie des handles, et les couvrir par un test Windows.
 - [ ] **B05** [P1] Deux lancements simultanés (double-clic rapide) : un seul Gecko, le second transmet l'URL. Il faut le tester sous Windows avec 10 lancements en parallèle.
 - [ ] **B06** [P1] Le chemin du profil avec des caractères non ASCII (prénom accentué, chinois) et OneDrive (dossier Documents redirigé) : il faut des tests.
@@ -309,7 +309,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [ ] **I01** [P0] Dire la vérité partout. L'assistant d'OxideFox envoie le texte des pages au fournisseur choisi (OpenAI, Mistral, Gemini…) ou à un serveur local (Ollama, LM Studio). Il n'y a ni modèle intégré ni vrai serveur MCP. Il faut le vérifier dans le README, le site et les textes du HUD.
 - [ ] **I02** [P0] L'injection de prompt : `looksInjected` est une heuristique, pas une protection. Toute action de l'agent (clic, saisie, navigation) déclenchée par le contenu d'une page doit être confirmée par l'utilisateur, et l'interface doit le rappeler.
-- [ ] **I03** [P0] Le masquage des secrets (`maskSecrets`) avant envoi : il faut une suite de tests avec de vrais formats (clés AWS, jetons GitHub, IBAN, numéros de carte, JWT, mots de passe dans les URL) et mesurer les faux négatifs.
+- [x] **I03** [P0] Le masquage des secrets (`maskSecrets`) avant envoi : il faut une suite de tests avec de vrais formats (clés AWS, jetons GitHub, IBAN, numéros de carte, JWT, mots de passe dans les URL) et mesurer les faux négatifs. **Fait : `ai.test.mjs` passe 24 formats réels (OpenAI, Anthropic, GitHub, GitLab, Slack, Stripe, Google, AWS, Hugging Face, npm, SendGrid, JWT, Bearer, mots de passe étiquetés en anglais et en français, mot de passe dans une URL, Visa, Mastercard, Amex, IBAN FR et DE, clé privée PEM) : zéro faux négatif exigé, et huit lignes de texte ordinaire (téléphones, ISBN, hachage de commit, codes postaux) : zéro faux positif exigé. Cartes et IBAN sont vérifiés par Luhn et mod 97.**
 - [ ] **I04** [P1] Les clés d'API des fournisseurs : où sont-elles stockées ? `storage.local` du HUD est en clair sur le disque. Il faut DPAPI via le launcher, ou au moins le documenter.
 - [ ] **I05** [P1] Le texte envoyé est plafonné à 60 000 caractères par page et 12 onglets × 30 000. Il faut en afficher le coût estimé (jetons) avant l'envoi, avec un aperçu de ce qui part.
 - [ ] **I06** [P1] Le mode « local d'abord » : si Ollama est présent, le proposer par défaut, sans rien envoyer dehors.

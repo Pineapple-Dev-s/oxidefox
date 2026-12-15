@@ -45,7 +45,8 @@ after asking you. Everything stays on your computer.
 [Measured, not promised](#measured-not-promised) ·
 [How it compares](#how-oxidefox-compares) · [Architecture](#architecture) ·
 [The 15 HUD tools](#the-15-hud-tools) · [Build from source](#build-from-source) ·
-[Contribute](#contribute) · [Documentation](#documentation)
+[Contribute](#contribute) · [Documentation](#documentation) ·
+[Code signing policy](#code-signing-policy)
 
 ## Why OxideFox
 
@@ -399,6 +400,32 @@ and the [code of conduct](CODE_OF_CONDUCT.md); AI agents follow [AGENTS.md](AGEN
 | Administrators | [ENTERPRISE.md](docs/ENTERPRISE.md) |
 | Developers and agents | [ARCHITECTURE.md](ARCHITECTURE.md) · [API.md](docs/API.md) · [openrpc.json](docs/openrpc.json) · [PROMPTS.md](docs/PROMPTS.md) · [specs](docs/specs) |
 | The project | [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](docs/ROADMAP.md) · [AUTOCRITIQUE.md](docs/AUTOCRITIQUE.md) · [BRAND.md](docs/BRAND.md) |
+
+## Code signing policy
+
+**Status: OxideFox's Windows files are not signed yet**, so SmartScreen
+warns on first start; [SIGNING.md](docs/SIGNING.md) says how to check a
+download and get past the warning. An application to the SignPath
+Foundation's free signing for open source is being prepared; until it is
+granted, no file of a release claims a signature.
+
+When releases are signed, this is how:
+
+- **What is signed**: only files built by this repository's
+  [release workflow](.github/workflows/release.yml) from a tagged commit on
+  GitHub's runners (`OxideFox.exe`, `oxidefox-cli.exe` and the installer). The
+  bundled engine stays Mozilla's own signed build; uBlock Origin stays
+  signed by Mozilla's add-on store.
+- **Roles**: committer and reviewer: [MaxLananas](https://github.com/MaxLananas)
+  (every change goes through a pull request and CI); approver of each
+  signing request: the same maintainer, by hand, release by release, with
+  two-factor authentication on GitHub and SignPath.
+- **Provenance**: every release archive already carries a GitHub build
+  attestation and a `SHA256SUMS.txt`, which OxideFox's own updater checks
+  before installing anything.
+- **Privacy**: OxideFox sends nothing about you to its authors; the
+  connections it does make (update check, filter lists, the search engine
+  and AI provider you choose) are listed in [PRIVACY.md](docs/PRIVACY.md).
 
 ## License
 

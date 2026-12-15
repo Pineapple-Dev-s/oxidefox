@@ -282,15 +282,17 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
                 "browser.tabs.hoverPreview.showThumbnails",
                 Pref::Bool(false),
             ),
-            // Gecko's accessibility engine stays off even when a Windows
-            // tool asks for it (it can cost hundreds of MB); screen-reader
-            // users should not pick this level.
-            ("accessibility.force_disabled", Pref::Int(1)),
             // Reduced motion: the interface and the sites that honour
             // `prefers-reduced-motion` skip their animations (less work for
             // every frame; sites can read this one setting).
             ("ui.prefersReducedMotion", Pref::Int(1)),
         ]);
+        // Gecko's accessibility engine stays off even when a Windows tool
+        // asks for it (it can cost hundreds of MB), unless a screen reader
+        // is running: then the browser must stay usable with it.
+        if !screen_reader_active() {
+            out.push(("accessibility.force_disabled", Pref::Int(1)));
+        }
     } else {
         out.push(("browser.tabs.hoverPreview.showThumbnails", Pref::Bool(true)));
     }
@@ -1024,6 +1026,53 @@ pub fn regional_blocker_lists(language: &str) -> &'static [&'static str] {
         "hr" => &["HRV-0"],
         "ar" => &["ara-0"],
         _ => &[],
+    }
+}
+
+// Tests pin the answer per thread (an environment variable would leak into
+// the tests running in parallel, and a screen reader on the developer's PC
+// would change the results).
+#[cfg(test)]
+thread_local! {
+    static SCREEN_READER_FOR_TEST: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+/// Whether Windows reports a running screen reader (Narrator, NVDA, JAWS…
+/// set `SPI_GETSCREENREADER`). `OXIDEFOX_SCREEN_READER=1` says so too, for
+/// a reader Windows does not know about.
+pub fn screen_reader_active() -> bool {
+    #[cfg(test)]
+    {
+        SCREEN_READER_FOR_TEST.with(|c| c.get())
+    }
+    #[cfg(not(test))]
+    {
+        screen_reader_reported()
+    }
+}
+
+#[cfg_attr(windows, allow(unsafe_code))] // one Win32 call, see SAFETY below
+#[cfg_attr(test, allow(dead_code))]
+fn screen_reader_reported() -> bool {
+    if std::env::var_os("OXIDEFOX_SCREEN_READER").is_some_and(|v| v == "1") {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut i32, ini: u32) -> i32;
+        }
+        const SPI_GETSCREENREADER: u32 = 0x0046;
+        let mut on: i32 = 0;
+        // SAFETY: SPI_GETSCREENREADER writes one BOOL (i32) to `value`,
+        // which points to a live local.
+        let ok = unsafe { SystemParametersInfoW(SPI_GETSCREENREADER, 0, &mut on, 0) };
+        ok != 0 && on != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
     }
 }
 
@@ -2473,6 +2522,11 @@ mod tests {
             pref(&prefs(&c), "accessibility.force_disabled"),
             Some(&Pref::Int(1))
         );
+        // A running screen reader keeps the accessibility engine on.
+        SCREEN_READER_FOR_TEST.with(|r| r.set(true));
+        let with_reader = prefs(&c);
+        SCREEN_READER_FOR_TEST.with(|r| r.set(false));
+        assert!(pref(&with_reader, "accessibility.force_disabled").is_none());
     }
 
     #[test]

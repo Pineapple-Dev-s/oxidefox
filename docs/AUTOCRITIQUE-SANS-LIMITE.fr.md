@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 12 faits (cochés), 306 encore ouverts. Urgents (P0) : 43, dont 12 faits.**
+**318 points : 16 faits (cochés), 302 encore ouverts. Urgents (P0) : 43, dont 16 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -187,7 +187,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Moteur Gecko en profondeur
 
-- [ ] **G01** [P0] Les releases utilisent le Gecko non marqué de Mozilla, pas un moteur recompilé. Il faut le dire partout, ce qui est déjà fait, et ne jamais laisser croire à un moteur « optimisé ».
+- [x] **G01** [P0] Les releases utilisent le Gecko non marqué de Mozilla, pas un moteur recompilé. Il faut le dire partout, ce qui est déjà fait, et ne jamais laisser croire à un moteur « optimisé ». **Fait : README (« Gecko (Mozilla's unbranded build) »), ENGINE.md et les notes de version le disent ; aucune page n'annonce un moteur recompilé ou « optimisé » (vérifié par `grep` au tour 29).**
 - [ ] **G02** [P1] Relancer la compilation du moteur depuis les sources pour Windows (mise en pause) avec des options de taille et de mémoire : sans tests, sans crashreporter, sans updater, sans maintenance service, `--disable-webspeech` si inutile, `--disable-parental-controls`, sans les modules ML. Il faut la mesurer contre la build Mozilla.
 - [ ] **G03** [P1] La build source Windows prend 2–3 h sur les runners, donc impossible dans la limite de 2 minutes par job. Il faut une stratégie : cache sccache, build hebdomadaire, artefact réutilisé.
 - [ ] **G04** [P1] Une build source permettrait la PGO et la LTO de Mozilla. Sans elles, elle serait plus lente que la build officielle. À ne pas livrer sans comparer la vitesse (Speedometer).
@@ -221,7 +221,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Sécurité : extension HUD
 
 - [ ] **X01** [P0] Réduire les permissions : `management`, `browsingData`, `cookies` et `webRequestBlocking` sont-elles toutes nécessaires ? Il faut passer ce qui est possible en `optional_permissions`, demandées à l'usage. *En cours : `activeTab`, redondant avec `<all_urls>`, est retiré. `SECURITY.md` justifie maintenant chaque écouteur `webRequest`. Restent les `optional_permissions`.*
-- [ ] **X02** [P0] La CSP autorise `ws://` et `http://` vers `127.0.0.1:*` et `localhost:*`, tous ports. Il faut la restreindre au seul port du démon (impossible statiquement : passer par le launcher qui réécrit le manifeste, ou par un seul port fixe connu).
+- [ ] **X02** [P0] La CSP autorise `ws://` et `http://` vers `127.0.0.1:*` et `localhost:*`, tous ports. Il faut la restreindre au seul port du démon (impossible statiquement : passer par le launcher qui réécrit le manifeste, ou par un seul port fixe connu). *Bloqué pour l'instant : la commande « Scan ports » du HUD sonde elle-même les ports locaux depuis l'extension, ce qui exige `127.0.0.1:*`. Il faut d'abord déplacer ce scan dans le launcher.*
 - [x] **X03** [P0] `web_accessible_resources: ["src/*"]` expose tout le code du HUD à toutes les pages : empreinte numérique (une page détecte OxideFox) et surface d'attaque. Il faut le restreindre au strict nécessaire. **Fait : `web_accessible_resources` liste les 25 modules du script de page un par un ; un test vérifie que la liste égale le graphe d'imports de `content.mjs` et n'expose ni la page de fond, ni le client du démon, ni le code IA.**
 - [ ] **X04** [P1] `tabs.executeScript` avec du code construit (`wrapScript(snippet)`) : vérifier qu'aucune donnée de page ou d'agent n'est concaténée sans échappement dans le code exécuté.
 - [ ] **X05** [P1] Les messages entre le script de page et le fond : valider l'expéditeur (`sender.id`, `sender.url`) et le schéma de chaque message.
@@ -233,7 +233,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Sécurité : moteur, bac à sable, mises à jour
 
-- [ ] **K01** [P0] Le délai entre une version de sécurité de Firefox et la release OxideFox correspondante n'est pas mesuré. Il faut une cible (≤ 48 h), une alerte automatique et une release automatisée quand seul le moteur change.
+- [ ] **K01** [P0] Le délai entre une version de sécurité de Firefox et la release OxideFox correspondante n'est pas mesuré. Il faut une cible (≤ 48 h), une alerte automatique et une release automatisée quand seul le moteur change. *En cours : cible de 48 h écrite dans SECURITY.md ; la veille quotidienne du moteur donne maintenant l'attente en heures face à cette cible dans son ticket et son avertissement (testé). Reste la release automatique quand seul le moteur change.*
 - [x] **K02** [P0] Les mises à jour automatiques d'OxideFox : vérifier la signature ou le hachage de chaque paquet téléchargé (attestation GitHub, sha256 publié) avant installation, et refuser un retour en arrière (downgrade). **Fait : le sha256 de `SHA256SUMS.txt` et l'attestation de provenance GitHub étaient déjà vérifiés ; une release récente sans `SHA256SUMS.txt` est maintenant refusée (`unverified_verdict`, testé). La mise à jour automatique ne prend qu'une version plus récente (`pick` avec `Greater`) ; revenir en arrière n'existe que par la commande explicite de retour arrière.**
 - [ ] **K03** [P1] Le niveau du bac à sable du contenu sous Windows (`security.sandbox.content.level`) : vérifier en CI qu'il reste au niveau de Firefox (pas abaissé par un réglage d'OxideFox).
 - [ ] **K04** [P1] La protection ACG/CIG (Arbitrary Code Guard) et les DLL tierces injectées : vérifier que nos DLL ne cassent pas les mitigations Windows de Gecko.
@@ -250,7 +250,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Chaîne d'approvisionnement, signature et publication
 
 - [ ] **L01** [P0] Signer le setup.exe et les binaires (SignPath gratuit pour l'open source, Certum sinon). Le workflow est prêt, mais coupé faute de certificat.
-- [ ] **L02** [P0] Mettre la section « Code signing policy » sur la page d'accueil, exigée par SignPath.
+- [x] **L02** [P0] Mettre la section « Code signing policy » sur la page d'accueil, exigée par SignPath. **Fait : section « Code signing policy » du README (statut non signé dit clairement, fichiers concernés, rôles, approbation manuelle avec 2FA, provenance, vie privée), liée depuis le sommaire.**
 - [ ] **L03** [P1] Les actions GitHub sont épinglées par SHA : bien. Il faut ajouter Dependabot ou Renovate pour suivre leurs mises à jour de sécurité.
 - [ ] **L04** [P1] `cargo audit` et `cargo deny` en CI (avis RustSec, licences, sources). Vérifier qu'ils tournent réellement et échouent.
 - [ ] **L05** [P1] Les dépendances npm des outils de CI (eslint…) : verrouillées, auditées, jamais livrées dans le navigateur.
@@ -367,7 +367,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Accessibilité
 
 - [ ] **Y01** [P0] NVDA et Narrateur n'ont jamais été testés sur le chrome d'OxideFox (onglets verticaux, HUD, réglages). Il faut un test manuel sur un vrai PC et la liste des problèmes.
-- [ ] **Y02** [P0] Ultra-léger coupe le moteur d'accessibilité. Il faut détecter un lecteur d'écran actif et refuser ou avertir clairement, ce qui est écrit mais doit être prouvé.
+- [x] **Y02** [P0] Ultra-léger coupe le moteur d'accessibilité. Il faut détecter un lecteur d'écran actif et refuser ou avertir clairement, ce qui est écrit mais doit être prouvé. **Fait (le code ; l'essai avec NVDA reste Y01) : Ultra-léger ne coupe plus le moteur d'accessibilité quand Windows signale un lecteur d'écran (`SPI_GETSCREENREADER`, `personalize::screen_reader_active`), le journal du launcher le dit, et un test vérifie que la préférence disparaît alors.**
 - [ ] **Y03** [P1] La navigation complète au clavier dans le HUD, les réglages et la page de démarrage, avec un ordre de tabulation logique et un focus visible.
 - [ ] **Y04** [P1] Les animations et dégradés : `prefers-reduced-motion` respecté partout dans le HUD (le chrome le fait).
 - [ ] **Y05** [P1] Le contraste des couleurs douces (style Arc et Zen) : audit WCAG AA automatisé sur toutes les pages du HUD, dans les deux thèmes.
@@ -395,7 +395,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Code Rust
 
-- [ ] **RS01** [P0] Pas de clippy dans mon environnement : la CI le fait-elle ? Il faut `cargo clippy -- -D warnings` sur Windows en CI.
+- [x] **RS01** [P0] Pas de clippy dans mon environnement : la CI le fait-elle ? Il faut `cargo clippy -- -D warnings` sur Windows en CI. **Fait : la CI Windows lance `cargo clippy --workspace --all-targets -- -D warnings` (le code `cfg(windows)` n'était jamais vérifié) ; premier passage vert (run 49514971715).**
 - [ ] **RS02** [P1] `commands.rs` (3 074 lignes), `personalize.rs` (2 692), `config.rs` (2 673), `browser_host.rs` (2 265) et `update.rs` (2 170) : des fichiers trop gros. Il faut les découper par responsabilité.
 - [ ] **RS03** [P1] Le JSON maison (`oxidefox-protocol`) : un parseur fait main est un risque (profondeur, nombres, Unicode). Il faut un fuzzing et des tests de conformité (JSONTestSuite).
 - [ ] **RS04** [P1] Le WebSocket maison (`ws.rs`) : tests de conformité (Autobahn), limites de taille de trame, masquage.

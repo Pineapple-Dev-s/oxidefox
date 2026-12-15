@@ -45,16 +45,28 @@ jobs:
           echo "$verdict"
           case "$verdict" in
             behind*)
+              # How long users have waited, against the 48-hour target
+              # (SECURITY.md › Engine updates).
+              python3 - > "$RUNNER_TEMP/history.json" <<'PY' || echo '{}' > "$RUNNER_TEMP/history.json"
+          import json, urllib.request
+          merged = {}
+          for name in ("firefox_history_major_releases", "firefox_history_stability_releases"):
+              with urllib.request.urlopen(f"https://product-details.mozilla.org/1.0/{name}.json", timeout=20) as r:
+                  merged.update(json.load(r))
+          print(json.dumps(merged))
+          PY
+              waited=$(node scripts/engine-watch.mjs --delay "$latest" "$RUNNER_TEMP/history.json")
+              echo "$waited"
               title="Engine update: Firefox $latest is out (OxideFox $tag ships Gecko ${bundled:-unknown})"
               open=$(gh issue list -R "$GITHUB_REPOSITORY" -l engine-update -s open --json number --jq '.[0].number // empty')
-              body="Mozilla released Firefox $latest. The latest OxideFox release ($tag) bundles Gecko ${bundled:-unknown}. Mozilla's releases usually carry security fixes: cut a new OxideFox release (the packager takes the latest engine). Found by the daily engine watch."
+              body="Mozilla released Firefox $latest. The latest OxideFox release ($tag) bundles Gecko ${bundled:-unknown}. Mozilla's releases usually carry security fixes: cut a new OxideFox release (the packager takes the latest engine). $waited. Found by the daily engine watch."
               gh label create engine-update -R "$GITHUB_REPOSITORY" -c B60205 -d "A newer Gecko is out" 2>/dev/null || true
               if [ -n "$open" ]; then
                 gh issue comment "$open" -R "$GITHUB_REPOSITORY" -b "$body" || true
               else
                 gh issue create -R "$GITHUB_REPOSITORY" -t "$title" -b "$body" -l engine-update
               fi
-              echo "::warning title=Engine behind::$title"
+              echo "::warning title=Engine behind::$title — $waited"
               ;;
           esac
 

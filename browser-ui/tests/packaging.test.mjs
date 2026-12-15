@@ -103,6 +103,15 @@ test("the engine watch flags a release whose Gecko is behind Mozilla's", async (
   const watch = readFileSync(new URL("../../.github/workflows/engine-watch.yml", import.meta.url), "utf8");
   assert.match(watch, /schedule:/);
   assert.match(watch, /node scripts\/engine-watch\.mjs/);
+  // How long the users wait, against the 48-hour target.
+  const { delay, TARGET_HOURS } = await import("../../scripts/engine-watch.mjs");
+  assert.equal(TARGET_HOURS, 48);
+  const history = { "146.0.1": "2026-12-01" };
+  assert.deepEqual(delay("146.0.1", history, Date.parse("2026-12-02T12:00:00Z")), { hours: 36, late: false, line: "Firefox 146.0.1 out since 2026-12-01 (36 h; target 48 h)" });
+  assert.equal(delay("146.0.1", history, Date.parse("2026-12-04T00:00:00Z")).late, true);
+  assert.equal(delay("146.0.1", history, Date.parse("2026-12-03T00:00:00Z")).late, false);
+  assert.equal(delay("146.0.2", history, 0).hours, null);
+  assert.match(watch, /--delay/);
 });
 
 // Linux packaging is paused (docs/PLATFORMS.md): its files stay at 0.13.

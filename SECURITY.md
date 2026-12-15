@@ -170,7 +170,13 @@ How to check that a download is the code in this repository, and what CI
 checks on every push:
 
 - **Checksums:** every release has a `SHA256SUMS.txt`; `oxidefox update`
-  refuses a download whose SHA-256 does not match it.
+  refuses a download whose SHA-256 does not match it, and from
+  v0.12.0-preview.1 on a release without one.
+- **Engine updates:** the target is an OxideFox release within **48 hours**
+  of a Firefox release (they usually carry security fixes). The daily
+  engine watch opens an issue when the bundled Gecko is behind, with how
+  many hours users have waited against that target; releasing stays a
+  maintainer's act (no automatic release yet).
 - **API sandbox:** the HUD's pages keep their narrow `connect-src`; the
   sandbox's requests are sent by the launcher (`browser.http.send`, through
   `curl`: http and https only, redirects too, no cookies), which a content

@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Ultra-light no longer locks out screen readers**: when Windows reports
+  a running screen reader (Narrator, NVDA, JAWS), the accessibility engine
+  stays on and the launcher says so in its log.
+
 - **AI agents now ask before every action**: with no rule of your own for
   every site, `agent_permissions` defaults to `confirm_all` (each click,
   typing or focus waits for your click; reading does not) instead of `ask`

@@ -1351,6 +1351,9 @@ fn run_engine_once(
                     if config.memory != "standard" {
                         log("memory trimmer: on (minimize memory after the start and when idle; no tab unloaded)");
                     }
+                    if config.memory == "extreme" && crate::personalize::screen_reader_active() {
+                        log("screen reader running: Ultra-light keeps the accessibility engine on");
+                    }
                     let exceptions = crate::config::https_exception_hosts(config);
                     if !exceptions.is_empty() {
                         log(&format!("HTTPS-Only exceptions: {}", exceptions.join(", ")));

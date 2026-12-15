@@ -616,7 +616,9 @@ jobs:
             os: windows-latest
             exe: .exe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+    # 8: the double-click run leaves the browser a minute at rest for the
+    # network inventory (docs/PRIVACY.md).
+    timeout-minutes: 8
     env:
       STAGE: dist/OxideFox-ci-${{ matrix.target }}
     steps:
@@ -690,6 +692,7 @@ jobs:
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=double-click ${{ matrix.target }}::$summary"
+          grep -h "network inventory\|does not list" gui.log | cut -c1-3500 | sed 's/^/::notice title=network inventory::/' || true
           exit $status
 
       # The release notes publish these figures (memory-bench artifact) with

@@ -12,7 +12,11 @@ they want, within what the protection level and uBlock Origin allow.
 This list is honest, not a promise: Gecko is a large engine, and a future
 engine version can add a connection before OxideFox notices it. Report one
 you see (the network monitor of the Browser Toolbox, Ctrl+Alt+Shift+I,
-shows them).
+shows them). CI checks part of it on every change: on Windows, the browser
+is left a minute at rest with no page open, Gecko logs every server name it
+looks up, and any name this page does not list fails the build
+(`scripts/network-inventory.mjs`). Connections that need an action (a
+search, an update, the assistant) are not covered by that check.
 
 | Connection | Server | When | Why | How to turn it off |
 |---|---|---|---|---|
@@ -21,7 +25,7 @@ shows them).
 | Safe Browsing lists | `safebrowsing.googleapis.com` | about every 30 minutes | downloads partial hashes of dangerous sites; checks happen on the computer, and no file or address is sent for a remote verdict | `config set safe_browsing false` (weakens protection; you are asked first) |
 | uBlock Origin install | `addons.mozilla.org` | extension updates (the release bundles a Mozilla-signed copy, so a new profile blocks from the first page; without it, at first start) | the content blocker | `config set adblock false` (weakens protection) |
 | uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…) | each list when the delay it declares itself is over (`! Expires:`, or `Diff-Expires` for the lists updated by small differences), 7 days for a list that declares none; uBlock checks shortly after the start, then regularly | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
-| Remote settings | `firefox.settings.services.mozilla.com` | a few times a day | certificate revocation (CRLite), the add-on blocklist, intermediate certificates | not recommended: these are security updates |
+| Remote settings | `firefox.settings.services.mozilla.com`, with its files (`firefox-settings-attachments.cdn.mozilla.net`) and the certificate that signs them (`content-signature-2.cdn.mozilla.net`) | a few times a day | certificate revocation (CRLite), the add-on blocklist, intermediate certificates | not recommended: these are security updates |
 | Certificate revocation | the certificate authority's OCSP server | only for certificates CRLite does not cover | revocation of sites' certificates | `prefs: {"security.OCSP.enabled": 0}` |
 | Engine updates | none | never | Gecko is updated with OxideFox itself (`DisableAppUpdate`) | — |
 | OxideFox update check | `api.github.com` (releases of Pineapple-Dev-s/oxidefox) | on the start page, at most once a day | tells you a release is out; nothing downloads unless you ask (`auto_update` is off) | `config set check_updates false` |

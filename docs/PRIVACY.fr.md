@@ -14,7 +14,12 @@ Origin.
 Cette liste est honnête, ce n'est pas une promesse : Gecko est un gros
 moteur, et une future version peut ajouter une connexion avant qu'OxideFox
 ne la remarque. Signalez celle que vous voyez (le moniteur réseau de la
-Boîte à outils du navigateur, Ctrl+Alt+Maj+I, les montre).
+Boîte à outils du navigateur, Ctrl+Alt+Maj+I, les montre). La CI en vérifie une partie à chaque changement : sous Windows,
+le navigateur reste une minute au repos sans page ouverte, Gecko note chaque
+nom de serveur qu'il résout, et tout nom absent de cette page fait échouer
+la construction (`scripts/network-inventory.mjs`). Les connexions qui
+demandent une action (une recherche, une mise à jour, l'assistant) ne sont
+pas couvertes par ce contrôle.
 
 | Connexion | Serveur | Quand | Pourquoi | Comment la couper |
 |---|---|---|---|---|
@@ -23,7 +28,7 @@ Boîte à outils du navigateur, Ctrl+Alt+Maj+I, les montre).
 | Listes Safe Browsing | `safebrowsing.googleapis.com` | environ toutes les 30 minutes | télécharge des empreintes partielles de sites dangereux ; la vérification se fait sur l'ordinateur, et aucun fichier ni aucune adresse n'est envoyé pour un verdict à distance | `config set safe_browsing false` (affaiblit la protection ; on vous le demande d'abord) |
 | Installation d'uBlock Origin | `addons.mozilla.org` | mises à jour de l'extension (la version publiée embarque une copie signée par Mozilla, donc un nouveau profil bloque dès la première page ; sans elle, au premier démarrage) | le bloqueur de contenu | `config set adblock false` (affaiblit la protection) |
 | Listes d'uBlock Origin | les serveurs des auteurs des listes (GitHub, jsDelivr, EasyList, AdGuard…) | chaque liste quand le délai qu'elle déclare elle-même est passé (`! Expires:`, ou `Diff-Expires` pour les listes mises à jour par petites différences), 7 jours pour une liste qui n'en déclare pas ; uBlock vérifie peu après le démarrage, puis régulièrement | des listes de filtres à jour | tableau de bord d'uBlock > Listes de filtres > mise à jour automatique |
-| Réglages à distance | `firefox.settings.services.mozilla.com` | quelques fois par jour | révocation des certificats (CRLite), liste de blocage des modules, certificats intermédiaires | déconseillé : ce sont des mises à jour de sécurité |
+| Réglages à distance | `firefox.settings.services.mozilla.com`, avec ses fichiers (`firefox-settings-attachments.cdn.mozilla.net`) et le certificat qui les signe (`content-signature-2.cdn.mozilla.net`) | quelques fois par jour | révocation des certificats (CRLite), liste de blocage des modules, certificats intermédiaires | déconseillé : ce sont des mises à jour de sécurité |
 | Révocation de certificat | le serveur OCSP de l'autorité de certification | seulement pour les certificats que CRLite ne couvre pas | révocation des certificats des sites | `prefs: {"security.OCSP.enabled": 0}` |
 | Mises à jour du moteur | aucun | jamais | Gecko est mis à jour avec OxideFox lui-même (`DisableAppUpdate`) | — |
 | Recherche de mise à jour d'OxideFox | `api.github.com` (versions de Pineapple-Dev-s/oxidefox) | sur la page de démarrage, au plus une fois par jour | vous dit qu'une version est sortie ; rien n'est téléchargé sans votre demande (`auto_update` est désactivé) | `config set check_updates false` |

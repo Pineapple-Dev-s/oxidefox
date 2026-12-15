@@ -73,6 +73,7 @@ import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
+import { INVENTORY_AFTER_MS, documentedHosts, hostsFromLog, unknownHosts } from "./network-inventory.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -2335,6 +2336,10 @@ launchArgs.push(...(gui ? [] : ["--"]), "--headless");
 if (marionettePort) launchArgs.push("--marionette", "--remote-allow-system-access");
 launchArgs.push("about:blank");
 
+// Windows double-click run: Gecko logs every host name it resolves, so the
+// servers the browser contacts by itself (no page open) can be checked
+// against docs/PRIVACY.md.
+const networkLog = gui && process.platform === "win32" ? join(dataHome, "net.log") : null;
 console.log(`browser-e2e: ${launcher} ${launchArgs.join(" ")}`);
 const launchedAt = Date.now();
 const child = spawn(launcher, launchArgs, {
@@ -2345,7 +2350,7 @@ const child = spawn(launcher, launchArgs, {
   // The headless window is 1366 × 768 (Gecko's default, made explicit):
   // the other browsers are measured at the same size, as what is drawn
   // grows with the window.
-  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), ...(networkLog ? { MOZ_LOG: "timestamp,sync,nsHostResolver:3", MOZ_LOG_FILE: networkLog } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));
@@ -2417,6 +2422,22 @@ try {
           console.error(`browser-e2e: a port is open to the network: ${ports.exposed.join(", ")}`);
           ok = false;
         }
+      }
+    }
+    // What the browser contacted by itself, at rest for a minute with no
+    // page open (docs/PRIVACY.md lists every such server).
+    if (networkLog) {
+      const left = launchedAt + INVENTORY_AFTER_MS - Date.now();
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      const files = readdirSync(dataHome).filter((f) => f.startsWith("net.log"));
+      const text = files.map((f) => readFileSync(join(dataHome, f), "utf8")).join("\n");
+      const hosts = hostsFromLog(text);
+      const unknown = unknownHosts(hosts, documentedHosts(readFileSync(new URL("../docs/PRIVACY.md", import.meta.url), "utf8")));
+      console.log(`browser-e2e: network inventory after ${Math.round((Date.now() - launchedAt) / 1000)} s at rest (${files.length} log files): ${hosts.join(", ") || "no host resolved"}`);
+      if (!files.length) console.log("browser-e2e: network inventory unavailable: Gecko wrote no DNS log");
+      if (unknown.length) {
+        console.error(`browser-e2e: the browser contacted servers docs/PRIVACY.md does not list: ${unknown.join(", ")}`);
+        ok = false;
       }
     }
     // The shared daemon state: an error trap goes in, an agent reads it back.

@@ -11,6 +11,14 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Memory lab rule**: every row runs in three jobs, the summary gives the
   median and the range, and a lever counts as a gain only when its range
   does not overlap the shipped row's (`lab verdict`).
+- **Network inventory in CI**: on Windows the browser is left a minute at
+  rest, every server name Gecko looks up is logged, and a name
+  `docs/PRIVACY.md` does not list fails the build. The remote-settings file
+  and signature servers are now listed there.
+- **Honest assistant wording**: the help and "What's new" say the assistant
+  sends text to the provider you chose or a local server, that no model is
+  built in, and that every action asks first by default; a test keeps these
+  claims out of the docs and the HUD.
 
 - **Turning the daemon token off no longer hands the browser to every
   program on the PC**: without it, programs other than OxideFox's own pages

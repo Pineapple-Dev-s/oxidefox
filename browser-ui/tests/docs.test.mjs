@@ -196,3 +196,19 @@ test("the Windows measurement script uses the lab's own sites", () => {
   assert.match(ps1, /--user-data-dir=/);
   assert.match(readFileSync(join(ROOT, "README.md"), "utf8"), /docs\/MEASURE-WINDOWS\.md/);
 });
+
+test("nothing claims a built-in AI model or a built-in MCP server", async () => {
+  // The assistant sends text to the provider the user chose (or a local
+  // server); the MCP server is an example script the user runs.
+  // The site (GitHub Pages) is the workbench.
+  const files = ["README.md", "SECURITY.md", "docs/USAGE.md", "docs/GUIDE.fr.md", "docs/PRIVACY.md", "docs/PRIVACY.fr.md", "docs/API.md", "examples/README.md", "browser-ui/workbench/index.html"];
+  const hud = (await readdir(join(ROOT, "browser-ui/src/hud"))).filter((f) => f.endsWith(".mjs")).map((f) => `browser-ui/src/hud/${f}`);
+  const pages = (await readdir(join(ROOT, "browser-ui/pages"))).filter((f) => /\.(html|mjs)$/.test(f)).map((f) => `browser-ui/pages/${f}`);
+  const forbidden = /built[- ]in (ai|llm|model|assistant|mcp)|ai assistant built in|(assistant|modèle) (ia |d'ia )?intégré|ia intégrée|serveur mcp intégré|embedded (llm|model)|mcp server built in/i;
+  const found = [];
+  for (const file of [...files, ...hud, ...pages]) {
+    const text = readFileSync(join(ROOT, file), "utf8");
+    for (const [i, line] of text.split("\n").entries()) if (forbidden.test(line)) found.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`);
+  }
+  assert.deepEqual(found, []);
+});

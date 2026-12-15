@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 22 faits (cochés), 296 encore ouverts. Urgents (P0) : 43, dont 22 faits.**
+**318 points : 23 faits (cochés), 295 encore ouverts. Urgents (P0) : 43, dont 23 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -266,7 +266,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Vie privée et connexions sortantes
 
-- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue.
+- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue. **Partiel : le lancement par double-clic en CI Windows laisse le navigateur 1 min au repos, Gecko note chaque nom résolu (`MOZ_LOG=nsHostResolver:3`), et tout nom absent de `docs/PRIVACY.md` fait échouer le job (`scripts/network-inventory.mjs`, testé). Reste : 10 min, un vrai proxy de capture (les connexions par IP directe échappent au journal DNS).**
 - [ ] **V02** [P1] RemoteSettings se connecte à `firefox.settings.services.mozilla.com`. Il faut dire quelles collections sont utiles (CRLite, blocklist d'extensions, protections) et lesquelles couper.
 - [ ] **V03** [P1] Les connexions de Gecko au premier démarrage (`detectportal`, `push.services.mozilla.com`, `location.services`, `normandy`, `incoming.telemetry`, `shavar`) : vérifier chacune.
 - [ ] **V04** [P1] La vérification de mise à jour d'OxideFox (api.github.com) envoie l'IP et la version. Il faut le documenter (déjà fait en partie) et permettre de la couper, ce qui existe avec `check_updates`.
@@ -307,7 +307,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## IA et agents
 
-- [ ] **I01** [P0] Dire la vérité partout. L'assistant d'OxideFox envoie le texte des pages au fournisseur choisi (OpenAI, Mistral, Gemini…) ou à un serveur local (Ollama, LM Studio). Il n'y a ni modèle intégré ni vrai serveur MCP. Il faut le vérifier dans le README, le site et les textes du HUD.
+- [x] **I01** [P0] Dire la vérité partout. L'assistant d'OxideFox envoie le texte des pages au fournisseur choisi (OpenAI, Mistral, Gemini…) ou à un serveur local (Ollama, LM Studio). Il n'y a ni modèle intégré ni vrai serveur MCP. Il faut le vérifier dans le README, le site et les textes du HUD. **Fait : README, site (le workbench), docs et textes du HUD relus. « Assistant IA intégré » (nouveautés FR/EN) dit maintenant qu'il envoie la demande au fournisseur choisi ou à un serveur local, et qu'aucun modèle n'est intégré. L'aide du pilote d'onglet dit « par défaut chaque action demande votre accord ». Le serveur MCP est présenté partout comme un script d'exemple (`examples/mcp`). Un test refuse désormais « modèle / assistant / serveur MCP intégré » dans tous ces fichiers.**
 - [x] **I02** [P0] L'injection de prompt : `looksInjected` est une heuristique, pas une protection. Toute action de l'agent (clic, saisie, navigation) déclenchée par le contenu d'une page doit être confirmée par l'utilisateur, et l'interface doit le rappeler. **Fait : sans règle `*` de l'utilisateur, le launcher passe `confirm_all` à m10 pour tous les sites (`DEFAULT_AGENT_MODE`, testé) : chaque clic, saisie ou focus d'un agent attend le clic de l'utilisateur ; la lecture seule passe. `{"*": "ask"}` rend l'ancien comportement.**
 - [x] **I03** [P0] Le masquage des secrets (`maskSecrets`) avant envoi : il faut une suite de tests avec de vrais formats (clés AWS, jetons GitHub, IBAN, numéros de carte, JWT, mots de passe dans les URL) et mesurer les faux négatifs. **Fait : `ai.test.mjs` passe 24 formats réels (OpenAI, Anthropic, GitHub, GitLab, Slack, Stripe, Google, AWS, Hugging Face, npm, SendGrid, JWT, Bearer, mots de passe étiquetés en anglais et en français, mot de passe dans une URL, Visa, Mastercard, Amex, IBAN FR et DE, clé privée PEM) : zéro faux négatif exigé, et huit lignes de texte ordinaire (téléphones, ISBN, hachage de commit, codes postaux) : zéro faux positif exigé. Cartes et IBAN sont vérifiés par Luhn et mod 97.**
 - [ ] **I04** [P1] Les clés d'API des fournisseurs : où sont-elles stockées ? `storage.local` du HUD est en clair sur le disque. Il faut DPAPI via le launcher, ou au moins le documenter.

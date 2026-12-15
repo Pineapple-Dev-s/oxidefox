@@ -5,6 +5,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Narrower extension CSP**: the HUD may reach the loopback only as
+  `127.0.0.1` (the daemon, the port scan, the dev-server radar), no longer
+  any `localhost` port; a test keeps names and host wildcards out.
+- **Idle CPU target**: at rest OxideFox should use at most Brave's idle CPU
+  plus one point of one core; the memory lab says for every row whether it
+  is met, and prints each run's idle CPU by process and by thread.
 - **Clearer start failures**: a full disk or a read-only folder is named in
   the error window (in French too), and failing to write the daemon's token
   file no longer keeps the browser from opening.

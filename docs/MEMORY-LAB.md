@@ -27,6 +27,17 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
+## The idle CPU target
+
+OxideFox at rest, pages loaded and settled, should use **at most Brave's
+idle CPU plus one point of one core** (median of the row's jobs on each
+side; `CPU_TARGET_POINTS` in `scripts/memory-lab.mjs`). The summary prints
+"idle CPU target met" or "missed by N point" for every row, and the
+"Idle CPU by process and thread" step gives each run's breakdown (Gecko's
+own CPU counters, `ChromeUtils.requestProcInfo`) to find where it goes.
+December 2026, six sites, 3 jobs: 2.3 to 3.5 % against Brave's 1 to 1.6 %,
+so the target is not met yet.
+
 ## Linux (PSS of the whole process group)
 
 Round 1 (December 2026): extreme, uBlock's standard lists, small caches, one process per site, fewer GC threads and site isolation off were all within the noise (1.56 x Brave); only the JS heap settings gained (1.49 x).

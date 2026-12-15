@@ -450,3 +450,15 @@ jobs:
             [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
           done
           true
+
+      # Where idle CPU goes, per row: every run's breakdown by process and
+      # by thread once settled (cut off at the end of the reports above).
+      - name: Idle CPU by process and thread
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "settled: idle CPU by (process|thread)" "$log" | sed -e 's/.*memory-report //' | head -6 | cut -c1-600 > "${log%.log}.cpu"
+            [ -s "${log%.log}.cpu" ] && echo "::notice title=idle CPU ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.cpu" | awk '{printf "%s%%0A", $0}')"
+          done
+          true

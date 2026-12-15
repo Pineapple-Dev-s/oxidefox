@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { median, parseLab, summarize } from "../../scripts/memory-lab.mjs";
+import { CPU_TARGET_POINTS, cpuTarget, median, parseLab, summarize } from "../../scripts/memory-lab.mjs";
 
 const LOG = [
   'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":1062,"rssMb":1500}',
@@ -87,6 +87,17 @@ test("idle CPU once settled, per browser", () => {
   const lab = parseLab(log);
   assert.deepEqual([lab.cpuOxidefox, lab.cpuBrave], [[4.5, 5.5], [2.25]]);
   assert.ok(summarize(log, "x").some((l) => l === "idle CPU once settled: OxideFox 5%, Brave 2.3% of one core"));
+  assert.ok(summarize(log, "x").includes("idle CPU target missed by 1.7 point: OxideFox 5% > Brave + 1 point (3.3%)"));
+});
+
+test("the idle CPU target is Brave's median plus one point", () => {
+  assert.equal(CPU_TARGET_POINTS, 1);
+  assert.equal(cpuTarget([], [1]), null);
+  assert.equal(cpuTarget([1], []), null);
+  assert.equal(cpuTarget([2.5, 3.5, 2.3], [1, 1.2, 1.4]), "idle CPU target missed by 0.3 point: OxideFox 2.5% > Brave + 1 point (2.2%)");
+  assert.equal(cpuTarget([2.1], [1.1]), "idle CPU target met: OxideFox 2.1% <= Brave + 1 point (2.1%)");
+  assert.equal(cpuTarget([0], [2.3]), "idle CPU target met: OxideFox 0% <= Brave + 1 point (3.3%)");
+  assert.equal(cpuTarget([2.4, 2.6], [1.2, 1.4]), "idle CPU target missed by 0.2 point: OxideFox 2.5% > Brave + 1 point (2.3%)");
 });
 
 test("Brave's idle memory is told apart from OxideFox's", () => {

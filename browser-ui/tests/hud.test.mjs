@@ -64,6 +64,9 @@ test("manifest is a clean Firefox MV2 manifest", async () => {
   assert.equal(manifest.content_scripts, undefined, "the page loader is registered at run time (memory levels)");
   assert.ok(manifest.web_accessible_resources.includes("src/hud/content.mjs"), "content.mjs must be importable from the loader");
   assert.match(manifest.content_security_policy, /connect-src[^;]*ws:\/\/127\.0\.0\.1:\*/);
+  // X02: loopback only by address; the extension never reaches `localhost`
+  // by name (the daemon is ws://127.0.0.1, the probes fetch 127.0.0.1).
+  assert.doesNotMatch(manifest.content_security_policy, /localhost|\[::1\]|(https?|wss?):\/\/\*(:\*)?(\s|;|$)|\s(\*|https?:|wss?:)(\s|;|$)/);
   assert.match(manifest.content_security_policy, /script-src 'self'/);
   // Every extension page (start, settings, sidebar, help…) runs under this
   // CSP: no inline script, no eval, no remote script, no plugins.

@@ -119,6 +119,27 @@ export function range(values) {
   return values.length ? `${Math.min(...values)}-${Math.max(...values)}` : "n/a";
 }
 
+/** Idle CPU target (docs/MEMORY-LAB.md): at most Brave's plus this many points of one core. */
+export const CPU_TARGET_POINTS = 1;
+
+/**
+ * Whether OxideFox's median idle CPU meets the target against Brave's.
+ * @param {number[]} oxidefox shares of one core, in %
+ * @param {number[]} brave
+ * @returns {string | null}
+ */
+export function cpuTarget(oxidefox, brave) {
+  if (!oxidefox.length || !brave.length) return null;
+  const tenth = (v) => Math.round(v * 10) / 10;
+  // In tenths of a point: median() rounds an even count to a whole number.
+  const mid = (values) => median(values.map((v) => Math.round(v * 10))) / 10;
+  const ox = mid(oxidefox);
+  const limit = tenth(mid(brave) + CPU_TARGET_POINTS);
+  return ox <= limit
+    ? `idle CPU target met: OxideFox ${ox}% <= Brave + ${CPU_TARGET_POINTS} point (${limit}%)`
+    : `idle CPU target missed by ${tenth(ox - limit)} point: OxideFox ${ox}% > Brave + ${CPU_TARGET_POINTS} point (${limit}%)`;
+}
+
 /**
  * The lab's rule for claiming a gain (docs/MEMORY-LAB.md): a lever saves
  * memory only when each side has at least {@link MIN_JOBS} measured jobs
@@ -159,6 +180,7 @@ export function summarize(text, name) {
     ...(lab.passes.length ? [`memory passes once settled: ${lab.passes.join(", ")} (last: ${lab.lastPasses.join(", ") || "none"})`] : []),
     ...(lab.largestOxidefox || lab.largestBrave ? [`largest processes, commit/private MB (Windows, settled): OxideFox ${lab.largestOxidefox || "n/a"}; Brave ${lab.largestBrave || "n/a"}`] : []),
     ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, Brave ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
+    ...(cpuTarget(lab.cpuOxidefox, lab.cpuBrave) ? [cpuTarget(lab.cpuOxidefox, lab.cpuBrave)] : []),
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
     ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
   ];

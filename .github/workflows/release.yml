@@ -18,6 +18,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Run on a tag ref (`gh workflow run release.yml --ref v0.13.1`): how the
+  # engine-only release starts it (a tag pushed by a workflow starts nothing).
+  workflow_dispatch:
 
 # Read-only by default: only the job that publishes the release can write.
 permissions:

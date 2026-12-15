@@ -52,3 +52,28 @@ test("--check prints the verdict and changes nothing; the workflow opens a PR an
   assert.match(packager, /engine-floor\.txt/);
   assert.match(packager, /raise SystemExit\(f"error: \{message\}"\)/);
 });
+
+test("K01: the next tag only bumps the last number", async () => {
+  const { nextTag } = await import("../../scripts/engine-bump.mjs");
+  assert.equal(nextTag("v0.13.0-preview.1"), "v0.13.0-preview.2");
+  assert.equal(nextTag("v0.13.0-preview.9"), "v0.13.0-preview.10");
+  assert.equal(nextTag("v0.13.0"), "v0.13.1");
+  assert.equal(nextTag("v1.2.19"), "v1.2.20");
+  assert.equal(nextTag(" v1.0.0-rc.2 "), "v1.0.0-rc.3");
+  for (const bad of ["", "0.13.0", "v0.13", "v0.13.0-preview", "v0.13.0-preview.", "v0.13.0.1", "latest", null, undefined]) assert.equal(nextTag(bad), null, String(bad));
+});
+
+test("K01: an engine-only release needs the floor raised and nothing else changed", async () => {
+  const { engineRelease, ENGINE_ONLY_FILES, FLOOR_FILE } = await import("../../scripts/engine-bump.mjs");
+  assert.deepEqual(ENGINE_ONLY_FILES, ["packaging/engine-floor.txt", "CHANGELOG.md"]);
+  assert.equal(engineRelease("v0.13.0-preview.1", [FLOOR_FILE, "CHANGELOG.md", ""]), "release v0.13.0-preview.2");
+  assert.equal(engineRelease("v0.13.0", [" packaging/engine-floor.txt "]), "release v0.13.1");
+  assert.equal(engineRelease("v0.13.0", ["CHANGELOG.md"]), "no release: packaging/engine-floor.txt did not change since v0.13.0");
+  assert.equal(engineRelease("v0.13.0", []), "no release: packaging/engine-floor.txt did not change since v0.13.0");
+  assert.equal(engineRelease("v0.13.0", [FLOOR_FILE, "src/a.rs"]), "no release: more than the engine changed since v0.13.0 (src/a.rs): cut it by hand");
+  assert.equal(engineRelease("v0.13.0", [FLOOR_FILE, "a", "b", "c", "d", "e", "f"]), "no release: more than the engine changed since v0.13.0 (a, b, c, d, e, …): cut it by hand");
+  assert.equal(engineRelease("v0.13.0", [FLOOR_FILE, "a", "b", "c", "d", "e"]), "no release: more than the engine changed since v0.13.0 (a, b, c, d, e): cut it by hand");
+  assert.equal(engineRelease("nightly", [FLOOR_FILE]), 'no release: the last tag "nightly" is not vX.Y.Z or vX.Y.Z-name.N');
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL("../../scripts/engine-bump.mjs", import.meta.url)), "--release", "v0.13.0-preview.1"], { input: "packaging/engine-floor.txt\nCHANGELOG.md\n", encoding: "utf8" });
+  assert.equal(out, "release v0.13.0-preview.2\n");
+});

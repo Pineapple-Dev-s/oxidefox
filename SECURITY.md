@@ -175,8 +175,14 @@ checks on every push:
 - **Engine updates:** the target is an OxideFox release within **48 hours**
   of a Firefox release (they usually carry security fixes). The daily
   engine watch opens an issue when the bundled Gecko is behind, with how
-  many hours users have waited against that target; releasing stays a
-  maintainer's act (no automatic release yet).
+  many hours users have waited against that target, and a pull request
+  raising the engine floor; CI runs the real browser on the new engine.
+  Once that pull request is merged and CI passes on main, the engine
+  release workflow (`.github/workflows/engine-release.yml`) tags the next
+  version and publishes it, but only when nothing else changed since the
+  last release (otherwise a maintainer cuts it). The repository variable
+  `ENGINE_AUTO_RELEASE = off` turns it off. The package-manager manifests
+  (winget, Scoop) are still submitted by hand.
 - **API sandbox:** the HUD's pages keep their narrow `connect-src`; the
   sandbox's requests are sent by the launcher (`browser.http.send`, through
   `curl`: http and https only, redirects too, no cookies), which a content

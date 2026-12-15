@@ -2643,6 +2643,11 @@ try {
             // level, took).
             const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion", "browser.sessionhistory.max_total_viewers", "dom.timeout.background_budget_regeneration_rate", "javascript.options.mem.gc_low_frequency_heap_growth", "services.settings.worker_idle_max_milliseconds"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
             if (livePrefs) console.log(`browser-e2e: memory-report ${label} settled: prefs ${livePrefs}`);
+            // R02: which Remote Settings collections this profile synced, and
+            // how long ago (each one leaves a last_check pref; read locally,
+            // nothing is asked of the server).
+            const synced = memoryReport ? await chromeScript('const now = Math.round(Date.now() / 1000); const p = Services.prefs; return p.getChildList("services.settings.").filter((n) => n.endsWith(".last_check")).map((n) => [n.slice(18, -11), now - p.getIntPref(n, 0)]).sort((a, b) => a[1] - b[1]).map(([c, age]) => c + " " + age + "s").join(", ");').catch(() => "") : "";
+            if (synced) console.log(`browser-e2e: memory-report ${label} settled: remote settings synced (age) ${synced}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
             // U01: uBlock Origin's page is 43 or 78 MB from one job to the
             // next. After every figure of the run (the lab closes the

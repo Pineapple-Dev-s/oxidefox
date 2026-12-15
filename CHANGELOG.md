@@ -11,6 +11,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Ten-minute network inventory**: a weekly CI run (or a manual one)
   leaves the browser ten minutes at rest instead of one before checking
   that every server it looked up is documented.
+- **Engine-only releases**: once the engine watch's pull request is merged
+  and CI passes on main, the next version is tagged and released by itself,
+  only when nothing but the engine floor and its changelog line changed
+  since the last release (repository variable `ENGINE_AUTO_RELEASE = off`
+  turns it off).
 - **Idle CPU target**: at rest OxideFox should use at most Brave's idle CPU
   plus one point of one core; the memory lab says for every row whether it
   is met, and prints each run's idle CPU by process and by thread.

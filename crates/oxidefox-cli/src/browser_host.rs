@@ -1565,6 +1565,14 @@ impl BrowserHost {
             .agents
             .submit(OUTSIDE_AGENT, request, OUTSIDE_CONFIRM_TIMEOUT);
         let allowed = matches!(&outcome, Ok(reply) if reply.get("allowed").and_then(Json::as_number).unwrap_or(0.0) > 0.0);
+        // The window closed unanswered by time (the HUD says `answered:false`):
+        // a timeout, not a refusal.
+        let outcome = match outcome {
+            Ok(reply) if !allowed && matches!(reply.get("answered"), Some(Json::Bool(false))) => {
+                Err(Refusal::Timeout)
+            }
+            other => other,
+        };
         let status = match &outcome {
             Ok(_) if allowed => "allowed",
             Ok(_) => "declined",
@@ -2838,6 +2846,19 @@ mod tests {
         answer(true);
         assert!(call.join().unwrap().is_ok());
         assert!(host.take_restart(), "allowed: it happened");
+        // The window timed out unanswered: a timeout, not a refusal.
+        let call = outside("browser.restart", Json::Null);
+        let job = host
+            .agents
+            .next(std::time::Duration::from_secs(5))
+            .expect("a job");
+        let id = job["id"].as_number().unwrap() as u64;
+        let unanswered = Json::parse(r#"{"allowed":0,"denied":0,"answered":false}"#).unwrap();
+        host.agents
+            .done(id, OUTSIDE_AGENT, unanswered, 0, 0)
+            .unwrap();
+        assert_eq!(call.join().unwrap().unwrap_err().0, ERR_AGENT_TIMEOUT);
+        assert!(!host.take_restart(), "unanswered: nothing happened");
         // The detail shows the site only.
         let call = outside(
             "browser.tor.open",

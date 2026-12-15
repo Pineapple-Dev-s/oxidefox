@@ -839,32 +839,64 @@ async function agentProbe(m, daemon) {
  * @param {number} daemon
  */
 async function confirmProbe(m, daemon) {
-  const out = { window: false, method: null, clicked: null, code: null };
+  const out = { before: null, maxPending: 0, window: false, method: null, clicked: null, closed: null, code: null, urls: [] };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const status = async () => (await rpc(daemon, "browser.agent.status"))?.result ?? null;
+  out.before = await status();
   const home = await m.send("WebDriver:GetWindowHandle").catch(() => null);
+  // Every browser window's address, from the chrome (popups included).
+  const windowUrls = async () => {
+    try {
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      const got = await m.send("WebDriver:ExecuteScript", { script: 'return [...Services.wm.getEnumerator("navigator:browser")].map((w) => String(w.gBrowser?.selectedBrowser?.currentURI?.spec ?? ""));', args: [] });
+      return Array.isArray(got?.value) ? got.value : Array.isArray(got) ? got : [];
+    } catch {
+      return [];
+    } finally {
+      await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+    }
+  };
   let reply = null;
   const call = rpc(daemon, "browser.folder.open", { which: "data" }, 70000).then((r) => (reply = r));
-  const deadline = Date.now() + 20000;
-  while (reply === null && out.clicked === null && Date.now() < deadline) {
+  const deadline = Date.now() + 25000;
+  while (reply === null && out.clicked === null && out.closed === null && Date.now() < deadline) {
     await sleep(1000);
+    out.maxPending = Math.max(out.maxPending, Number((await status())?.pending ?? 0));
+    const urls = await windowUrls();
+    for (const u of urls) if (!out.urls.includes(u) && out.urls.length < 6) out.urls.push(u.slice(0, 90));
+    const confirmUrl = urls.find((u) => u.includes("/pages/confirm.html"));
+    if (!confirmUrl) continue;
+    out.window = true;
+    out.method = new URL(confirmUrl).searchParams.get("m");
+    // Refuse the way a user does: the button, in the page.
     const got = await m.send("WebDriver:GetWindowHandles").catch(() => null);
     const handles = Array.isArray(got) ? got : Array.isArray(got?.value) ? got.value : [];
     for (const handle of handles) {
       await m.send("WebDriver:SwitchToWindow", { handle }).catch(() => {});
       const here = String((await m.send("WebDriver:GetCurrentURL").catch(() => null))?.value ?? "");
       if (!here.includes("/pages/confirm.html")) continue;
-      out.window = true;
-      out.method = new URL(here).searchParams.get("m");
       const clicked = await m.send("WebDriver:ExecuteScript", { script: 'const b = document.getElementById("refuse"); if (!b) return "no-button"; b.click(); return "clicked";', args: [] }).catch((err) => ({ value: `error: ${err.message.trim().slice(0, 80)}` }));
       out.clicked = String(clicked?.value ?? clicked);
       break;
+    }
+    // Not reachable from content: close the window (refuses too).
+    if (out.clicked !== "clicked") {
+      try {
+        await m.send("Marionette:SetContext", { value: "chrome" });
+        const closed = await m.send("WebDriver:ExecuteScript", { script: 'for (const w of Services.wm.getEnumerator("navigator:browser")) if (String(w.gBrowser?.selectedBrowser?.currentURI?.spec ?? "").includes("/pages/confirm.html")) { w.close(); return true; } return false;', args: [] });
+        out.closed = Boolean(closed?.value ?? closed);
+      } catch (err) {
+        out.closed = `error: ${err.message.trim().slice(0, 80)}`;
+      } finally {
+        await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+      }
     }
   }
   await Promise.race([call, sleep(15000)]);
   out.code = reply?.error?.code ?? (reply?.result ? "result" : null);
   out.ok = out.window && out.method === "browser.folder.open" && out.code === -32018;
-  const home2 = typeof home === "string" ? home : home?.value;
-  if (home2) await m.send("WebDriver:SwitchToWindow", { handle: home2 }).catch(() => {});
+  const handle = typeof home === "string" ? home : home?.value;
+  if (handle) await m.send("WebDriver:SwitchToWindow", { handle }).catch(() => {});
   return out;
 }
 
@@ -1148,6 +1180,7 @@ async function tour(port, daemon = null) {
       try {
         results.agent = await agentProbe(m, daemon);
         console.log(`browser-e2e: agent on a real tab ${JSON.stringify(results.agent)}`);
+        if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Agent on a real tab (real engine)::${JSON.stringify(results.agent).slice(0, 1500).replace(/[\r\n%]/g, " ")}`);
       } catch (err) {
         console.log(`browser-e2e: agent probe unavailable (${err.message.trim()})`);
       }

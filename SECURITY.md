@@ -244,19 +244,19 @@ its features use, and nothing else:
 | `<all_urls>` | the in-page HUD (Alt+K command bar, Alt+Click stealing, X-ray, error pipe) must run on any site the user opens; at the `extreme` memory level it is only injected on local origins, and elsewhere on demand when a command is run |
 | `bookmarks` | the command bar's local search (bookmarks), duplicate and dead-bookmark checks in the sidebar |
 | `browserSettings` | the light/dark toggle for sites (`overrideContentColorScheme`) |
-| `browsingData` | the "nuke this origin" command (cookies and storage of one site) |
+| `browsingData` | the "nuke this origin" command and *Forget this site* (cookies, storage and cache of one site); required up front because both start from the command bar or a shortcut, where Firefox cannot show its permission prompt |
 | `clipboardWrite` | copy captures, prompts and reports from the HUD |
 | `contextualIdentities` | the *Bank* and *Mail* containers: a bank's (and, if you choose, a webmail's) page you open yourself is reopened in a container of its own, its cookies apart from every other site |
 | `cookies` | needed by Firefox for the containers above: it tells which container a page loads in; OxideFox reads and changes no cookie with it |
 | `downloads` | save screenshots; recent downloads on the start page and the end-of-download notification |
-| `history` | `history_days` (erase history older than the chosen days) and the command bar's local search (history) |
+| `history` | `history_days` (erase history older than the chosen days, on its own), the warning on a password field of a site never visited before (read on its own, never in a private window), the command bar's local search and *Forget this site* (its history entries); required up front since none of these is a click where Firefox could ask |
 | `management` | optional: Firefox asks the first time you open the extensions check in the sidebar (extensions without an update for a long time, turning one off for this profile); refused, nothing is read |
 | `menus` | the right-click entries (steal, extract, X-ray, close duplicates, "Search with") |
 | `notifications` | tell the user a download finished while OxideFox was in the background, and that an AI agent was blocked after refusals |
 | `storage` | captures, the m09 vault, the start page's pins and notes, settings handed over by the launcher (`storage.managed`) |
 | `sessions` | "Recently closed" on the start page and restoring tabs after a restart |
 | `tabs` | tab sleep, duplicate tabs, workspaces, the responsive wall |
-| `topSites` | the start page's shortcuts |
+| `topSites` | the start page's shortcuts (most visited sites); reads nothing `history` does not already allow, and Firefox shows no extra warning for it |
 | `webRequest` | five listeners, each woken only for its own requests: `ua_compat` (the User-Agent of the hosts the user listed becomes Chrome's; not registered when the list is empty), the address-bar search redirect (the search engine's host), View as Device (the User-Agent of its own window), the Bank/Mail containers (the bank and webmail sites listed in `container-model.mjs`) and the Zen focus timer (the distracting sites, only while a focus run lasts). None reads request bodies or responses; a test fails if a blocking listener is registered for every address |
 | `webRequestBlocking` | lets those listeners change the header, redirect or cancel the navigation before it leaves |
 

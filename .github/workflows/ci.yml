@@ -233,6 +233,10 @@ jobs:
           rustc --version
           bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
           rustc --version > repro-${{ matrix.copy }}/rustc.txt
+          # The linker writes its own version in the exe (the Rich header).
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
+          cat "$(cygpath -u "$vs")/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt" | tr -d '\r' >> repro-${{ matrix.copy }}/rustc.txt || echo "msvc unknown" >> repro-${{ matrix.copy }}/rustc.txt
+          cat repro-${{ matrix.copy }}/rustc.txt
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -257,9 +261,10 @@ jobs:
       - name: Compare
         shell: bash
         run: |
-          # Two runner images during a rollout can carry two Rust versions.
+          # Two runner images during a rollout can carry two Rust or MSVC
+          # linker versions (the linker signs the exe with its version).
           if ! cmp -s repro-windows-a/rustc.txt repro-windows-b/rustc.txt; then
-            echo "::warning title=Reproducible build::two Rust versions: $(cat repro-windows-a/rustc.txt) / $(cat repro-windows-b/rustc.txt); run the job again"
+            echo "::warning title=Reproducible build::two toolchains: $(tr '\n' ' ' < repro-windows-a/rustc.txt) / $(tr '\n' ' ' < repro-windows-b/rustc.txt); run the job again"
             exit 1
           fi
           bash scripts/repro-check.sh --compare repro-windows-a repro-windows-b

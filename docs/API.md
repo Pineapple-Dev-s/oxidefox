@@ -87,6 +87,7 @@ it. Match on the code, never on the message.
 | `-32014` | agent actions refused: the agent is blocked after three denied prompts, too many requests wait, agent actions are unavailable (an installed Firefox), or a HUD-only method was called without the HUD's secret |
 | `-32015` | an agent request got no answer in time: the user did not decide, or OxideFox is closed |
 | `-32016` | the API sandbox's request got no answer (`browser.http.send`: the address does not resolve, refuses the connection, times out…; the message gives curl's reason). An HTTP error status is an answer, not this error |
+| `-32017` | only the user may do this: an outside program (a script, an agent, anything holding the token rather than the HUD) tried to change a protective setting (`privacy`, `adblock`, `blocker`, `doh`, `https_only`, `safe_browsing`, `daemon_token`, `daemon_port`, `prefs`, `ai_endpoint`, `agent_permissions`, update and folder settings…; the message names them) or to call `browser.config.reset`, `browser.users.remove`, `browser.ai.key.set`/`.clear` or `browser.ai.allow`. Change them in OxideFox's settings or in `config.json` |
 
 ## Methods
 

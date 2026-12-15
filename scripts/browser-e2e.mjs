@@ -1591,6 +1591,10 @@ async function runEngineChecks(port, daemon, pid) {
       });
       console.log(`browser-e2e: token-less line client ${line.trim().slice(0, 200)}`);
       if (!line.includes("-32001")) failures.push(`a token-less local program got an answer from the daemon (${line.trim().slice(0, 120)})`);
+      // Even with the token, a script may not weaken a protection: only the HUD may.
+      const weaken = await rpc(daemon, "browser.config.set", { values: { adblock: false } });
+      console.log(`browser-e2e: token-holding script turning ad blocking off ${JSON.stringify(weaken?.error ?? weaken?.result ?? null).slice(0, 200)}`);
+      if (weaken?.error?.code !== -32017) failures.push(`a script holding the token could turn ad blocking off (${JSON.stringify(weaken).slice(0, 160)})`);
     }
     // The bundled language packs: French must be available to the whole
     // browser, DevTools included (their strings ship in the language pack).

@@ -14,6 +14,7 @@
 //! only loopback `Host`s and extension (or explicitly allowed) `Origin`s are
 //! served. Connections are handled on their own threads, std only.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -164,6 +165,28 @@ impl Default for ServerConfig {
 /// launcher), e.g. `browser.config.get`. They are consulted only for methods
 /// the daemon itself does not know, so they can never shadow the built-in
 /// wire contract.
+thread_local! {
+    /// Whether the request this thread is serving comes from the HUD (an
+    /// allowed extension page) rather than an outside program (a script, an
+    /// agent, any client holding the token). One thread serves one
+    /// connection, so the flag is set once per connection.
+    static FROM_HUD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the request being served comes from the HUD. Host methods use it
+/// to keep outside programs, agents included, from weakening protections
+/// (security settings, deleting a profile, AI keys): those stay the user's
+/// to change, in the HUD or in config.json.
+pub fn caller_is_hud() -> bool {
+    FROM_HUD.with(Cell::get)
+}
+
+/// Mark the requests this thread serves as the HUD's (`true`) or an outside
+/// program's (`false`, the default). Public for the launcher's tests.
+pub fn set_caller_is_hud(yes: bool) {
+    FROM_HUD.with(|flag| flag.set(yes));
+}
+
 pub trait HostMethods: Send + Sync {
     /// Handle `method`; `None` means "not mine" (method not found).
     /// `Err((code, message))` becomes a JSON-RPC error.
@@ -1062,6 +1085,7 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     Stats::bump(&server.stats.line);
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
+    set_caller_is_hud(false);
     let mut authorized = server.client_token.is_none();
     loop {
         let trimmed = line.trim();
@@ -1162,6 +1186,7 @@ fn handle_http(
             "this extension may not use the daemon",
         );
     }
+    set_caller_is_hud(from_extension);
 
     // Non-browser clients present the client token, when there is one.
     let presented = head

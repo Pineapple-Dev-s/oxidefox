@@ -59,6 +59,8 @@ pub const ERR_AGENT_REFUSED: i64 = -32014;
 pub const ERR_AGENT_TIMEOUT: i64 = -32015;
 /// The API sandbox's request got no answer (`browser.http.send`).
 pub const ERR_HTTP_FAILED: i64 = -32016;
+/// An outside program (not the HUD) asked for what only the user may do.
+pub const ERR_OUTSIDE_REFUSED: i64 = -32017;
 
 /// Interface languages offered by the settings page (Mozilla language packs
 /// bundled with the engine, plus English).
@@ -1158,6 +1160,79 @@ impl BrowserHost {
     }
 }
 
+/// Settings an outside program (a script, an agent, anything holding the
+/// daemon's token) may not change: they weaken a protection, redirect the
+/// browser, its data or its AI requests elsewhere, or open the daemon
+/// further. The user changes them in the HUD or in config.json.
+pub const OUTSIDE_PROTECTED_KEYS: &[&str] = &[
+    "privacy",
+    "passwords",
+    "doh",
+    "adblock",
+    "blocker",
+    "https_only",
+    "https_exceptions",
+    "safe_browsing",
+    "homepage",
+    "search",
+    "download_dir",
+    "backup_dir",
+    "bookmarks_file",
+    "daemon_port",
+    "rdp_port",
+    "daemon_token",
+    "check_updates",
+    "auto_update",
+    "update_channel",
+    "agent_permissions",
+    "ai_endpoint",
+    "primary_password",
+    "sync",
+    "ua_compat",
+    "locked",
+    "prefs",
+];
+
+/// Methods only the HUD may call: they delete data, reset every setting,
+/// or handle the AI key and what the AI may read.
+pub const HUD_ONLY_METHODS: &[&str] = &[
+    "browser.config.reset",
+    "browser.users.remove",
+    "browser.ai.key.set",
+    "browser.ai.key.clear",
+    "browser.ai.allow",
+];
+
+/// Why the current caller may not make this call, when it is an outside
+/// program and the call is the user's alone (see [`OUTSIDE_PROTECTED_KEYS`]
+/// and [`HUD_ONLY_METHODS`]); `None` when it may.
+pub fn outside_refusal(method: &str, params: &Json) -> Option<String> {
+    if oxidefox_daemon::server::caller_is_hud() {
+        return None;
+    }
+    if HUD_ONLY_METHODS.contains(&method) {
+        return Some(format!(
+            "{method} is for the user only: use OxideFox's settings (outside programs and agents may not)"
+        ));
+    }
+    if method == "browser.config.set" {
+        if let Some(Json::Object(values)) = params.get("values") {
+            let refused: Vec<&str> = values
+                .keys()
+                .map(String::as_str)
+                .filter(|key| OUTSIDE_PROTECTED_KEYS.contains(key))
+                .collect();
+            if !refused.is_empty() {
+                return Some(format!(
+                    "{} may only be changed by the user, in OxideFox's settings or config.json (outside programs and agents may not)",
+                    refused.join(", ")
+                ));
+            }
+        }
+    }
+    None
+}
+
 /// The engine pages `browser.page.open` may open, by name. Extensions may
 /// not open these privileged pages themselves.
 pub const INTERNAL_PAGES: &[(&str, &str)] = &[
@@ -1319,6 +1394,9 @@ impl HostMethods for BrowserHost {
 impl BrowserHost {
     /// The answer to one host method, or `None` when it is not one.
     fn route(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
+        if let Some(refused) = outside_refusal(method, params) {
+            return Some(Err((ERR_OUTSIDE_REFUSED, refused)));
+        }
         Some(match method {
             "browser.info" => {
                 let mut info = self.info.clone();
@@ -1735,6 +1813,8 @@ mod tests {
 
     #[test]
     fn the_ai_key_is_stored_never_returned_and_gated_by_a_session() {
+        // These calls come from the HUD (the user's settings).
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let (host, dir) = host("ai");
         let get = host.call("browser.ai.get", &Json::Null).unwrap().unwrap();
         assert_eq!(get["keyStored"], Json::Bool(false));
@@ -1906,7 +1986,52 @@ mod tests {
     }
 
     #[test]
+    fn outside_programs_cannot_weaken_protections_or_delete_data() {
+        let values = |pairs: Vec<(&str, Json)>| {
+            Json::obj(vec![(
+                "values",
+                Json::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()),
+            )])
+        };
+        oxidefox_daemon::server::set_caller_is_hud(false);
+        for key in [
+            "daemon_token",
+            "prefs",
+            "adblock",
+            "ai_endpoint",
+            "agent_permissions",
+        ] {
+            let refused = outside_refusal(
+                "browser.config.set",
+                &values(vec![(key, Json::Bool(false))]),
+            );
+            assert!(refused.is_some_and(|r| r.contains(key)), "{key}");
+        }
+        // Harmless settings stay open to scripts and agents.
+        assert!(outside_refusal(
+            "browser.config.set",
+            &values(vec![("theme", Json::String("dark".into()))])
+        )
+        .is_none());
+        for method in HUD_ONLY_METHODS {
+            assert!(outside_refusal(method, &Json::Null).is_some(), "{method}");
+        }
+        assert!(outside_refusal("browser.config.get", &Json::Null).is_none());
+        // The HUD (the user) may do all of it.
+        oxidefox_daemon::server::set_caller_is_hud(true);
+        assert!(outside_refusal("browser.users.remove", &Json::Null).is_none());
+        assert!(outside_refusal(
+            "browser.config.set",
+            &values(vec![("daemon_token", Json::Bool(false))])
+        )
+        .is_none());
+        oxidefox_daemon::server::set_caller_is_hud(false);
+    }
+
+    #[test]
     fn locked_settings_change_only_in_the_file() {
+        // These calls come from the HUD (the user's settings).
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let (host, dir) = host("locked");
         let mut c = Config::default();
         config::apply(&mut c, "locked", &Json::String("privacy, adblock".into())).unwrap();
@@ -2027,6 +2152,8 @@ mod tests {
 
     #[test]
     fn presets_are_served_typed_and_accepted_by_config_set() {
+        // These calls come from the HUD (the user's settings).
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let (host, dir) = host("presets");
         let got = host
             .call("browser.presets.get", &Json::Null)
@@ -2105,6 +2232,8 @@ mod tests {
 
     #[test]
     fn get_set_reset_round_trip_and_track_pending_restart() {
+        // These calls come from the HUD (the user's settings).
+        oxidefox_daemon::server::set_caller_is_hud(true);
         let (host, dir) = host("roundtrip");
         let snap = host
             .call("browser.config.get", &Json::Null)

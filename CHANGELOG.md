@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Scripts and agents holding the daemon token may no longer weaken a
+  protection**: changing ad blocking, DoH, HTTPS-only, Safe Browsing, the
+  token, the daemon port, raw prefs, the AI endpoint, agent permissions,
+  update or folder settings, resetting the settings, deleting a profile
+  and handling the AI key are refused with `-32017`; only the HUD (the
+  user) may.
+
 - **Other programs can no longer drive OxideFox without its token**:
   `daemon_token` is now on by default. Scripts, agents and other programs on
   the PC (another Windows account included) must present the token the

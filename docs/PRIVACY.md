@@ -8,6 +8,9 @@ sponsored content are turned off (by enterprise policy and by prefs). This
 page lists every connection the browser itself still makes, with no page
 open, why it exists and how to turn it off. Pages you visit connect wherever
 they want, within what the protection level and uBlock Origin allow.
+OxideFox counts on the computer how often each of its tools (m01 to m15)
+is used, so you can see it in Settings > System > Tool use; the counts are
+never sent, and you share them only by copying them yourself.
 
 This list is honest, not a promise: Gecko is a large engine, and a future
 engine version can add a connection before OxideFox notices it. Report one
@@ -23,9 +26,10 @@ search, an update, the assistant) are not covered by that check.
 | Encrypted DNS | `dns.quad9.net` (Quad9, no ECS: no part of your IP address is passed on) | every new site name | DNS queries are encrypted, known malicious domains blocked | `oxidefox-cli config set doh off` (the system resolver, or your VPN's, is used instead), or another resolver |
 | Search suggestions | the default search engine (DuckDuckGo by default) | as you type in the address bar | suggestions | `config set search_suggestions false` (preset `dev` and `paranoid` do it) |
 | Safe Browsing lists | `safebrowsing.googleapis.com` | about every 30 minutes | downloads partial hashes of dangerous sites; checks happen on the computer, and no file or address is sent for a remote verdict | `config set safe_browsing false` (weakens protection; you are asked first) |
-| uBlock Origin install | `addons.mozilla.org` | extension updates (the release bundles a Mozilla-signed copy, so a new profile blocks from the first page; without it, at first start) | the content blocker | `config set adblock false` (weakens protection) |
-| uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…) | each list when the delay it declares itself is over (`! Expires:`, or `Diff-Expires` for the lists updated by small differences), 7 days for a list that declares none; uBlock checks shortly after the start, then regularly | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
+| uBlock Origin install | `addons.mozilla.org` (updates checked through `versioncheck-bg.addons.mozilla.org`) | extension updates (the release bundles a Mozilla-signed copy, so a new profile blocks from the first page; without it, at first start) | the content blocker | `config set adblock false` (weakens protection) |
+| uBlock Origin lists | the list authors' servers (GitHub, jsDelivr, EasyList, AdGuard…), and `publicsuffix.org` (the list of domain suffixes uBlock uses to tell sites apart) | each list when the delay it declares itself is over (`! Expires:`, or `Diff-Expires` for the lists updated by small differences), 7 days for a list that declares none; uBlock checks shortly after the start, then regularly | fresh filter lists | uBlock's dashboard > Filter lists > auto-update |
 | Remote settings | `firefox.settings.services.mozilla.com`, with its files (`firefox-settings-attachments.cdn.mozilla.net`) and the certificate that signs them (`content-signature-2.cdn.mozilla.net`) | a few times a day | certificate revocation (CRLite), the add-on blocklist, intermediate certificates | not recommended: these are security updates |
+| Media plug-ins | `aus5.mozilla.org` (Mozilla's list of plug-ins), then `ciscobinary.openh264.org` (Cisco's OpenH264); with `drm` on, Widevine from Google (`update.googleapis.com`, `edgedl.me.gvt1.com`) | at the first start, then about once a day | OpenH264 is the H.264 video codec some video calls need; Widevine plays protected video (Netflix, Spotify) and is never asked for while `drm` is off (the default) | `prefs: {"media.gmp-manager.updateEnabled": false}` (some video calls may then fail); `config set drm false` |
 | Certificate revocation | the certificate authority's OCSP server | only for certificates CRLite does not cover | revocation of sites' certificates | `prefs: {"security.OCSP.enabled": 0}` |
 | Engine updates | none | never | Gecko is updated with OxideFox itself (`DisableAppUpdate`) | — |
 | OxideFox update check | `api.github.com` (releases of Pineapple-Dev-s/oxidefox) | on the start page, at most once a day | tells you a release is out; nothing downloads unless you ask (`auto_update` is off) | `config set check_updates false` |
@@ -49,7 +53,7 @@ settings Mozilla switches on remotely, which Firefox keeps on even with
 studies off: the `DisableRemoteImprovements` policy and
 `nimbus.rollouts.enabled` stop them), crash-report uploads, Pocket, Firefox
 Suggest and its weather and Yelp results, sponsored tiles (Contile), the
-region lookup, the captive-portal check, push notifications, network
+region lookup, the captive-portal and connectivity checks, push notifications, network
 prediction and prefetching, link pre-connections, Firefox accounts and
 Sync (unless you turn `sync` on), the default-browser agent (a scheduled task that reports to Mozilla
 on Windows), the Mozilla VPN promotion and hyperlink auditing (`ping=`).

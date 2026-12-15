@@ -36,6 +36,7 @@ import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } fr
 import { TAB_TEXT_PROBE, buildMessages, isLocalEndpoint, looksInjected, tabsToRead } from "./ai-model.mjs";
 import { snapArea, snapRects, tabsToSnap } from "./snap-model.mjs";
 import { SNIPPETS_KEY, snippetsFor, wrapScript } from "./snippet-model.mjs";
+import { USAGE_KEY, recordUse } from "./usage-model.mjs";
 import { uaCompatPatterns, withUserAgent, navigatorOverrideCode, historyCutoff, HISTORY_PRUNE_EVERY_MS, downloadsToPause, nextQueuedDownload } from "./site-compat.mjs";
 
 /** Most m01 captures kept in `storage.local`. */
@@ -965,6 +966,20 @@ export function createBackground(browser, deps = {}) {
   }
 
   /**
+   * One use of a tool, counted on this PC only (Settings shows the counts;
+   * nothing is sent). Counting never holds up or breaks a command.
+   * @param {string} slot
+   */
+  async function countUse(slot) {
+    try {
+      const stored = (await browser.storage.local.get(USAGE_KEY))?.[USAGE_KEY];
+      await browser.storage.local.set({ [USAGE_KEY]: recordUse(stored, slot, Date.now()) });
+    } catch {
+      /* storage unavailable: not counted */
+    }
+  }
+
+  /**
    * Run an m11 command (or `command-bar`) wherever it belongs.
    * @param {string} commandId
    * @param {{ tabId?: number, params?: object }} [ctx]
@@ -972,6 +987,7 @@ export function createBackground(browser, deps = {}) {
   async function runCommand(commandId, ctx = {}) {
     const plan = planCommand(commandId);
     if (!plan) return fail(`unknown command '${commandId}'`);
+    void countUse(plan.slot);
     const tab = await resolveTab(ctx.tabId).catch(() => null);
     try {
       switch (plan.where) {

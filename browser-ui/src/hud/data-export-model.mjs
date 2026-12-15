@@ -61,6 +61,7 @@ export const KEY_LABELS = Object.freeze({
   "oxidefox:reading-days": "Reading days",
   "oxidefox:watches": "Watched pages",
   "oxidefox:reminders": "Reminders",
+  "oxidefox:usage": "Tool use counts",
   "oxidefox:m09:vault": "Prompt vault",
   "oxidefox:settings": "HUD settings",
   "oxidefox:hud:off": "Sites without the HUD",

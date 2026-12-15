@@ -24,6 +24,7 @@ pairs=(
   "snippet-model snippets"
   "json-diff-model json-diff"
   "data-export-model data-export"
+  "usage-model usage"
   "annotate-model annotate"
   "offline-model offline"
   "agent-shots-model agent-shots"

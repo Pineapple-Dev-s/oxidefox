@@ -16,6 +16,7 @@ import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, wi
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
 import { BATTERY_KEY, BATTERY_MODES, batteryMode } from "../src/hud/power-model.mjs";
 import { READING_DAYS_KEY, READING_CHOICES, readingDays } from "../src/hud/reading-model.mjs";
+import { USAGE_KEY, USAGE_TEXT, shareText, usageSummary } from "../src/hud/usage-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -926,7 +927,7 @@ async function systemSection() {
   if (rows.length === 0) return;
   const presets = await presetsRow();
   if (presets) rows.unshift(presets);
-  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await readingRow(), await batteryRow(), await agentLogRow(), await torRow(), await vaultRow(), await dataRow(), await aboutRow());
+  rows.push(await memoryRow(), networkRow(), enginePagesRow(), await shortcutsRow(), await bangsRow(), await containersRow(), await readingRow(), await batteryRow(), await agentLogRow(), await torRow(), await vaultRow(), await dataRow(), await usageRow(), await aboutRow());
   const set = document.createElement("fieldset");
   set.id = "system";
   const legend = document.createElement("legend");
@@ -1374,6 +1375,28 @@ async function dataRow() {
 }
 
 /** "About OxideFox": every version in one line, and the release notes. */
+/** How often each tool was used, counted on this PC only; "Copy" to share. */
+async function usageRow() {
+  const lang = document.documentElement.lang === "fr" ? "fr" : "en";
+  const words = USAGE_TEXT[lang];
+  const stored = (await api?.storage?.local?.get(USAGE_KEY).catch(() => null))?.[USAGE_KEY];
+  const { row, small, button } = actionRow(words.title, usageSummary(stored, lang), words.copy, "usage-copy");
+  row.dataset.key = "usage usage outils tools statistiques statistics compteur counter";
+  const hint = document.createElement("small");
+  hint.textContent = words.hint;
+  small.after(hint);
+  button.addEventListener("click", async () => {
+    const now = (await api?.storage?.local?.get(USAGE_KEY).catch(() => null))?.[USAGE_KEY];
+    try {
+      await navigator.clipboard.writeText(shareText(now, api?.runtime?.getManifest?.().version ?? ""));
+      banner(words.copied, "ok");
+    } catch (err) {
+      banner(String(err?.message ?? err), "error");
+    }
+  });
+  return row;
+}
+
 async function aboutRow() {
   const [info, health] = await Promise.all(["browser.info", "health.status"].map((m) => rpc(m).catch(() => null)));
   const hud = api?.runtime?.getManifest?.().version ?? "";

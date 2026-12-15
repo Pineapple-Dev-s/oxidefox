@@ -307,6 +307,12 @@ pub const TRR_EXCLUDED: &str = "test,internal,lan,home.arpa,localhost,local";
 /// and promotions off, developer tools tuned.
 pub fn base_prefs() -> Vec<(&'static str, Pref)> {
     vec![
+        // No connectivity checks (captive portals are already off by
+        // policy): Gecko's service otherwise looks up example.org,
+        // cloudflare-dns.com and ipv4only.arpa and fetches
+        // firefox-portal-detection.com at every start and network change
+        // (the CI network inventory saw it).
+        ("network.connectivity-service.enabled", Pref::Bool(false)),
         // Saved passwords: about:logins flags sites with a known breach and
         // passwords already exposed in a breach, by comparing them on the
         // computer with a downloaded list (nothing about them is sent).
@@ -525,9 +531,6 @@ pub fn paranoid_prefs() -> Vec<(&'static str, Pref)> {
         ("security.ssl.require_safe_negotiation", Pref::Bool(true)),
         // WebRTC off: no address can leak (video calls stop working).
         ("media.peerconnection.enabled", Pref::Bool(false)),
-        // No connectivity checks to Mozilla (captive portals are already off
-        // by policy).
-        ("network.connectivity-service.enabled", Pref::Bool(false)),
         // Passwords filled only when you pick them.
         ("signon.autofillForms", Pref::Bool(false)),
         // No optimising JavaScript compilers (smaller attack surface, less
@@ -948,13 +951,14 @@ pub fn federated_addresses(
     Some(out)
 }
 
+/// No `IconURL`: Gecko would download every engine's icon from its site at
+/// the first start, contacting some 35 sites nobody asked for (the CI
+/// network inventory caught it); Firefox shows its generic icon instead.
 fn search_engine_entry(name: &str, url: &str, alias: Option<&str>) -> Json {
-    let origin: String = url.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
     let mut pairs = vec![
         ("Name", Json::String(name.into())),
         ("URLTemplate", Json::String(url.into())),
         ("Method", Json::String("GET".into())),
-        ("IconURL", Json::String(format!("{origin}/favicon.ico"))),
         ("Description", Json::String(format!("{name} (OxideFox)"))),
     ];
     if let Some(alias) = alias {
@@ -1433,6 +1437,17 @@ pub fn prefs(config: &Config) -> Vec<(&'static str, Pref)> {
     out.push(("media.eme.enabled", Pref::Bool(config.drm)));
     out.push(("media.gmp-widevinecdm.enabled", Pref::Bool(config.drm)));
     out.push(("media.gmp-widevinecdm.visible", Pref::Bool(config.drm)));
+    // Gecko asks Google's update service about Widevine before it checks
+    // whether DRM is on (GMPInstallManager): without DRM, never.
+    out.push((
+        "media.gmp-widevinecdm.allow-chromium-update",
+        Pref::Bool(config.drm),
+    ));
+    out.push((
+        "media.gmp-widevinecdm-l1.allow-chromium-update",
+        Pref::Bool(config.drm),
+    ));
+    out.push(("media.gmp-widevinecdm-l1.enabled", Pref::Bool(config.drm)));
 
     // DNS over HTTPS: mode 2 falls back to the system resolver (robust),
     // mode 3 never does (strict), mode 5 is "off by choice".
@@ -2234,6 +2249,20 @@ mod tests {
         // Quad9 (malware-blocking DNS) with a plain-DNS fallback.
         assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(2)));
         assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(false)));
+        // Without DRM, Gecko never asks Google about Widevine.
+        assert_eq!(
+            pref(&p, "media.gmp-widevinecdm.allow-chromium-update"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(
+            pref(&p, "media.gmp-widevinecdm-l1.allow-chromium-update"),
+            Some(&Pref::Bool(false))
+        );
+        assert_eq!(
+            pref(&p, "network.connectivity-service.enabled"),
+            Some(&Pref::Bool(false)),
+            "no connectivity checks at any level"
+        );
         assert!(pref(&p, "browser.startup.homepage").is_none());
         assert_eq!(
             pref(&p, "privacy.globalprivacycontrol.enabled"),
@@ -2327,6 +2356,10 @@ mod tests {
         assert_eq!(pref(&p, "intl.accept_languages"), Some(&s("fr, en-US, en")));
         assert_eq!(pref(&p, "network.trr.mode"), Some(&Pref::Int(2)));
         assert_eq!(pref(&p, "media.eme.enabled"), Some(&Pref::Bool(true)));
+        assert_eq!(
+            pref(&p, "media.gmp-widevinecdm.allow-chromium-update"),
+            Some(&Pref::Bool(true))
+        );
         c.privacy = Privacy::Paranoid;
         let p = prefs(&c);
         assert_eq!(
@@ -2713,6 +2746,10 @@ mod tests {
         assert!(p["ExtensionSettings"].get(EXTENSION_ID).is_some());
         let added = pretty(&p["SearchEngines"]["Add"]);
         assert!(added.contains("\"Alias\": \"@gh\"") && added.contains("ahmia.fi"));
+        assert!(
+            !added.contains("IconURL") && !added.contains("favicon"),
+            "an icon address makes Gecko contact every engine's site at the first start"
+        );
         assert!(
             added.contains("https://www.qwant.com/?q={searchTerms}") || added.contains("Qwant")
         );

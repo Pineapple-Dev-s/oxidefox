@@ -27,8 +27,18 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   figures.
 - **Network inventory in CI**: on Windows the browser is left a minute at
   rest, every server name Gecko looks up is logged, and a name
-  `docs/PRIVACY.md` does not list fails the build. The remote-settings file
-  and signature servers are now listed there.
+  `docs/PRIVACY.md` does not list fails the build. Its first run found real
+  leaks, now fixed: the address-bar `@` engines made Gecko fetch about 35
+  sites' icons at the first start (no icon address any more); Gecko's
+  connectivity checks (example.org, cloudflare-dns.com, ipv4only.arpa,
+  firefox-portal-detection.com) ran outside *paranoid* although the privacy
+  page said they were off (off at every level now); Google's update service
+  was asked about Widevine with DRM off (no longer). Cisco's OpenH264 for
+  video calls, the extension update check and uBlock's public suffix list
+  are now documented.
+- **Tool use, counted on your PC only**: Settings > System > Tool use shows
+  how often each tool (m01 to m15) was used; nothing is sent, and *Copy*
+  puts the counts on the clipboard if you want to share them.
 - **Honest assistant wording**: the help and "What's new" say the assistant
   sends text to the provider you chose or a local server, that no model is
   built in, and that every action asks first by default; a test keeps these

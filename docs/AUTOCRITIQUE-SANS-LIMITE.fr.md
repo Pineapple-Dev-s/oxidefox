@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 25 faits (cochés), 293 encore ouverts. Urgents (P0) : 43, dont 25 faits.**
+**318 points : 26 faits (cochés), 292 encore ouverts. Urgents (P0) : 43, dont 26 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -266,7 +266,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Vie privée et connexions sortantes
 
-- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue. **Partiel : le lancement par double-clic en CI Windows laisse le navigateur 1 min au repos, Gecko note chaque nom résolu (`MOZ_LOG=nsHostResolver:5`), et tout nom absent de `docs/PRIVACY.md` fait échouer le job (`scripts/network-inventory.mjs`, testé). Reste : 10 min, un vrai proxy de capture (les connexions par IP directe échappent au journal DNS).**
+- [ ] **V01** [P0] Faire un inventaire automatique de toutes les connexions au démarrage et au repos pendant 10 min, en CI Windows (proxy de capture). Liste attendue, et échec en cas de connexion inconnue. **Partiel : le lancement par double-clic en CI Windows laisse le navigateur 1 min au repos, Gecko note chaque nom résolu (`MOZ_LOG=nsHostResolver:5`), et tout nom absent de `docs/PRIVACY.md` fait échouer le job (`scripts/network-inventory.mjs`, testé). Premier passage : la règle a trouvé de vraies fuites. Environ 35 sites (grep.app, sourcegraph, docs.rs…) étaient contactés au premier démarrage, parce que chaque moteur `@` ajouté par politique avait une `IconURL` vers le favicon du site : retiré. Le service de connectivité de Gecko (example.org, cloudflare-dns.com, ipv4only.arpa, firefox-portal-detection.com) n'était coupé qu'en *paranoid* alors que PRIVACY le disait coupé : coupé partout. Google était interrogé pour Widevine même sans DRM (`allow-chromium-update`) : coupé quand `drm` est coupé. OpenH264 (Cisco, appels vidéo), `versioncheck-bg.addons.mozilla.org` et `publicsuffix.org` (uBlock) sont maintenant documentés. Reste : 10 min, un vrai proxy de capture (les connexions par IP directe échappent au journal DNS), et un hôte documenté pour une autre raison passe encore.**
 - [ ] **V02** [P1] RemoteSettings se connecte à `firefox.settings.services.mozilla.com`. Il faut dire quelles collections sont utiles (CRLite, blocklist d'extensions, protections) et lesquelles couper.
 - [ ] **V03** [P1] Les connexions de Gecko au premier démarrage (`detectportal`, `push.services.mozilla.com`, `location.services`, `normandy`, `incoming.telemetry`, `shavar`) : vérifier chacune.
 - [ ] **V04** [P1] La vérification de mise à jour d'OxideFox (api.github.com) envoie l'IP et la version. Il faut le documenter (déjà fait en partie) et permettre de la couper, ce qui existe avec `check_updates`.
@@ -325,7 +325,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Fonctionnalités inutiles ou trop chères (le gras à couper)
 
-- [ ] **F01** [P0] Mesurer l'usage réel de m01–m15 sans télémétrie : un compteur local, affiché à l'utilisateur, qu'il peut partager volontairement. Sans données, chaque outil doit justifier sa place.
+- [x] **F01** [P0] Mesurer l'usage réel de m01–m15 sans télémétrie : un compteur local, affiché à l'utilisateur, qu'il peut partager volontairement. Sans données, chaque outil doit justifier sa place. **Fait : chaque commande d'un outil (m01–m15) est comptée sur le PC (`usage-model.mjs`, mutants tous tués), avec premier et dernier jour. Réglages > Système > « Usage des outils » montre les trois plus utilisés et le nombre d'outils jamais servis ; « Copier » met tous les chiffres dans le presse-papiers pour un ticket. Rien n'est envoyé (PRIVACY le dit). Les chiffres restent à recueillir auprès des utilisateurs qui voudront les partager.**
 - [ ] **F02** [P1] m04 « onion skin split », m05 « visual vibe tweaker », m07 « WebGL shader radar », m12 « anti-slop x-ray » : ce sont des outils de niche pour développeurs dans un navigateur grand public. Il faut les déplacer dans un « pack développeur » optionnel, désactivé par défaut.
 - [ ] **F03** [P1] Les raccourcis clavier du HUD (Alt+X, Alt+T, Alt+Shift+C/S/Z/D, Alt+K) entrent en conflit avec des sites et des logiciels (Alt+T, Alt+K). Il faut un audit des conflits et des raccourcis désactivés par défaut sauf la barre de commande.
 - [ ] **F04** [P1] Deux barres latérales (celle de Firefox, verticale, et celle du HUD) et deux palettes de commande (barre d'adresse et Alt+K) : il faut fusionner.

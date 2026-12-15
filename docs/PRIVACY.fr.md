@@ -9,7 +9,10 @@ d'entreprise et par préférences). Cette page liste chaque connexion que le
 navigateur fait encore de lui-même, sans aucune page ouverte, pourquoi elle
 existe et comment la couper. Les pages que vous visitez se connectent où
 elles veulent, dans ce que permettent le niveau de protection et uBlock
-Origin.
+Origin. OxideFox compte sur l'ordinateur combien de fois chacun de ses
+outils (m01 à m15) sert, pour que vous le voyiez dans Réglages > Système >
+Usage des outils ; ces chiffres ne sont jamais envoyés, et vous ne les
+partagez qu'en les copiant vous-même.
 
 Cette liste est honnête, ce n'est pas une promesse : Gecko est un gros
 moteur, et une future version peut ajouter une connexion avant qu'OxideFox
@@ -26,9 +29,10 @@ pas couvertes par ce contrôle.
 | DNS chiffré | `dns.quad9.net` (Quad9, sans ECS : aucune partie de votre adresse IP n'est transmise) | à chaque nouveau nom de site | les requêtes DNS sont chiffrées, les domaines malveillants connus bloqués | `oxidefox-cli config set doh off` (le résolveur du système, ou celui de votre VPN, sert alors), ou un autre résolveur |
 | Suggestions de recherche | le moteur de recherche par défaut (DuckDuckGo par défaut) | pendant la saisie dans la barre d'adresse | des suggestions | `config set search_suggestions false` (les préréglages `dev` et `paranoid` le font) |
 | Listes Safe Browsing | `safebrowsing.googleapis.com` | environ toutes les 30 minutes | télécharge des empreintes partielles de sites dangereux ; la vérification se fait sur l'ordinateur, et aucun fichier ni aucune adresse n'est envoyé pour un verdict à distance | `config set safe_browsing false` (affaiblit la protection ; on vous le demande d'abord) |
-| Installation d'uBlock Origin | `addons.mozilla.org` | mises à jour de l'extension (la version publiée embarque une copie signée par Mozilla, donc un nouveau profil bloque dès la première page ; sans elle, au premier démarrage) | le bloqueur de contenu | `config set adblock false` (affaiblit la protection) |
-| Listes d'uBlock Origin | les serveurs des auteurs des listes (GitHub, jsDelivr, EasyList, AdGuard…) | chaque liste quand le délai qu'elle déclare elle-même est passé (`! Expires:`, ou `Diff-Expires` pour les listes mises à jour par petites différences), 7 jours pour une liste qui n'en déclare pas ; uBlock vérifie peu après le démarrage, puis régulièrement | des listes de filtres à jour | tableau de bord d'uBlock > Listes de filtres > mise à jour automatique |
+| Installation d'uBlock Origin | `addons.mozilla.org` (mises à jour vérifiées par `versioncheck-bg.addons.mozilla.org`) | mises à jour de l'extension (la version publiée embarque une copie signée par Mozilla, donc un nouveau profil bloque dès la première page ; sans elle, au premier démarrage) | le bloqueur de contenu | `config set adblock false` (affaiblit la protection) |
+| Listes d'uBlock Origin | les serveurs des auteurs des listes (GitHub, jsDelivr, EasyList, AdGuard…), et `publicsuffix.org` (la liste des suffixes de domaine dont uBlock se sert pour distinguer les sites) | chaque liste quand le délai qu'elle déclare elle-même est passé (`! Expires:`, ou `Diff-Expires` pour les listes mises à jour par petites différences), 7 jours pour une liste qui n'en déclare pas ; uBlock vérifie peu après le démarrage, puis régulièrement | des listes de filtres à jour | tableau de bord d'uBlock > Listes de filtres > mise à jour automatique |
 | Réglages à distance | `firefox.settings.services.mozilla.com`, avec ses fichiers (`firefox-settings-attachments.cdn.mozilla.net`) et le certificat qui les signe (`content-signature-2.cdn.mozilla.net`) | quelques fois par jour | révocation des certificats (CRLite), liste de blocage des modules, certificats intermédiaires | déconseillé : ce sont des mises à jour de sécurité |
+| Modules multimédias | `aus5.mozilla.org` (la liste des modules de Mozilla), puis `ciscobinary.openh264.org` (OpenH264 de Cisco) ; avec `drm` activé, Widevine chez Google (`update.googleapis.com`, `edgedl.me.gvt1.com`) | au premier démarrage, puis environ une fois par jour | OpenH264 est le codec vidéo H.264 dont certains appels vidéo ont besoin ; Widevine lit les vidéos protégées (Netflix, Spotify) et n'est jamais demandé tant que `drm` est coupé (par défaut) | `prefs: {"media.gmp-manager.updateEnabled": false}` (certains appels vidéo peuvent alors échouer) ; `config set drm false` |
 | Révocation de certificat | le serveur OCSP de l'autorité de certification | seulement pour les certificats que CRLite ne couvre pas | révocation des certificats des sites | `prefs: {"security.OCSP.enabled": 0}` |
 | Mises à jour du moteur | aucun | jamais | Gecko est mis à jour avec OxideFox lui-même (`DisableAppUpdate`) | — |
 | Recherche de mise à jour d'OxideFox | `api.github.com` (versions de Pineapple-Dev-s/oxidefox) | sur la page de démarrage, au plus une fois par jour | vous dit qu'une version est sortie ; rien n'est téléchargé sans votre demande (`auto_update` est désactivé) | `config set check_updates false` |
@@ -53,7 +57,7 @@ même avec les études coupées : la politique `DisableRemoteImprovements` et
 `nimbus.rollouts.enabled` les arrêtent), l'envoi des rapports de plantage,
 Pocket, Firefox Suggest et ses résultats météo et Yelp, les vignettes
 sponsorisées (Contile), la recherche de la région, la détection de portail
-captif, les notifications push, la prédiction réseau et le préchargement,
+captif et les tests de connectivité, les notifications push, la prédiction réseau et le préchargement,
 les préconnexions aux liens, les comptes Firefox et Sync (sauf si vous
 activez `sync`), l'agent de navigateur par défaut (une tâche planifiée qui
 rend compte à Mozilla sous Windows), la promotion de Mozilla VPN et l'audit

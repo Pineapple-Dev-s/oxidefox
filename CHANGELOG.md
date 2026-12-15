@@ -5,6 +5,16 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Other programs can no longer drive OxideFox without its token**:
+  `daemon_token` is now on by default. Scripts, agents and other programs on
+  the PC (another Windows account included) must present the token the
+  launcher writes at each launch to `daemon-token.txt` next to the settings;
+  `oxidefox call`, the Node and Python clients and the MCP server read it by
+  themselves. The HUD needs none. CI now checks that a web page cannot reach
+  the daemon's methods (fetch, no-cors, WebSocket) and that a token-less
+  local client gets nothing but `ping`. `daemon_token = false` brings the
+  old behaviour back.
+
 - **Lighter on Windows (memory lab against Brave, six sites):** the
   *Maximum* uBlock Origin lists leave out AdGuard's lists that repeat
   EasyList's (AdGuard Base, its cookie, social, widget, mobile-banner and

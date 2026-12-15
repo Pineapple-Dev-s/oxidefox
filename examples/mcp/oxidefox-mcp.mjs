@@ -8,13 +8,17 @@
 //
 //   node examples/mcp/oxidefox-mcp.mjs            # daemon on 9477
 //   OXIDEFOX_PORT=9480 node examples/mcp/oxidefox-mcp.mjs
-//   OXIDEFOX_TOKEN=… node examples/mcp/oxidefox-mcp.mjs   # daemon_token on
+//   OXIDEFOX_TOKEN=… node examples/mcp/oxidefox-mcp.mjs   # another token than daemon-token.txt
+//
+// The daemon's client token (`daemon_token`, on by default) is read from
+// $OXIDEFOX_TOKEN, else from daemon-token.txt next to the settings.
 //
 // See examples/README.md for the agent configuration snippet.
 
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { defaultToken } from "../node/oxidefox-client.mjs";
 // The same site rules the browser applies (in the release, `browser-ui/`
 // sits beside `examples/`).
 import { siteHost, siteMode } from "../../browser-ui/src/capabilities/m10-agent-tab-pilot/index.mjs";
@@ -238,7 +242,7 @@ export function daemonCall(port, token = "", fetchImpl = fetch) {
     } catch {
       throw new Error(`the daemon does not answer on 127.0.0.1:${port}; start OxideFox (or "oxidefox-cli serve")`);
     }
-    if (res.status === 401) throw new Error("the daemon wants its token: set OXIDEFOX_TOKEN to the daemon_token setting");
+    if (res.status === 401) throw new Error("the daemon wants its token: start OxideFox (it writes daemon-token.txt) or set OXIDEFOX_TOKEN");
     const body = await res.json();
     if (body.error) throw new Error(body.error.message ?? "daemon error");
     return body.result;
@@ -248,7 +252,7 @@ export function daemonCall(port, token = "", fetchImpl = fetch) {
 /** Serve MCP over stdio until stdin closes. */
 async function main() {
   const port = Number(process.env.OXIDEFOX_PORT) || 9477;
-  const call = daemonCall(port, process.env.OXIDEFOX_TOKEN ?? "");
+  const call = daemonCall(port, defaultToken());
   const session = {};
   const lines = createInterface({ input: process.stdin });
   for await (const line of lines) {

@@ -6,16 +6,56 @@
 //   node examples/node/oxidefox-client.mjs                 # health + capabilities
 //   node examples/node/oxidefox-client.mjs traps.recent '{"limit":5}'
 
+import { readFileSync } from "node:fs";
 import { createConnection } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 
 /**
+ * The daemon's client token: $OXIDEFOX_TOKEN, else daemon-token.txt next to
+ * the settings (the `daemon_token` setting, on by default).
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+export function defaultToken(env = process.env) {
+  if (env.OXIDEFOX_TOKEN) return env.OXIDEFOX_TOKEN.trim();
+  const home = env.OXIDEFOX_HOME || (env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "OxideFox") : join(env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "oxidefox"));
+  try {
+    return readFileSync(join(home, "daemon-token.txt"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Open a connection to the daemon.
  * @param {number} [port] defaults to $OXIDEFOX_PORT or 9477
+ * @param {string} [token] defaults to {@link defaultToken}
  * @returns {Promise<{ call: (method: string, params?: unknown) => Promise<any>, close: () => void }>}
  */
-export function connect(port = Number(process.env.OXIDEFOX_PORT) || 9477) {
+export async function connect(port = Number(process.env.OXIDEFOX_PORT) || 9477, token = defaultToken()) {
+  const fox = await open(port);
+  if (token) {
+    try {
+      await fox.call("auth", { token });
+    } catch (err) {
+      // A daemon without a token has no `auth` method (-32601): go on.
+      if (err.code !== -32601) {
+        fox.close();
+        throw err;
+      }
+    }
+  }
+  return fox;
+}
+
+/**
+ * @param {number} port
+ * @returns {Promise<{ call: (method: string, params?: unknown) => Promise<any>, close: () => void }>}
+ */
+function open(port) {
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: "127.0.0.1", port }, () => {
       const pending = new Map();

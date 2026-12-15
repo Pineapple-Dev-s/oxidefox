@@ -108,7 +108,7 @@ fails when it is stale).
 
 #### Client token
 
-With `daemon_token` on, the launcher writes a fresh token at each launch to
+With `daemon_token` on (the default), the launcher writes a fresh token at each launch to
 `daemon-token.txt` next to the settings. Every client but the HUD presents it:
 `Authorization: Bearer <token>` (or `?token=` on the WebSocket URL), or, on a
 line connection, `{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"…"}}`

@@ -296,7 +296,11 @@ impl Default for Config {
             mica: false,
             primary_password: false,
             keep_error_log: false,
-            daemon_token: false,
+            // On by default: without it any program on the PC (another
+            // Windows account included) could drive the browser over
+            // 127.0.0.1. The HUD needs no token; `oxidefox call` and the
+            // examples read daemon-token.txt.
+            daemon_token: true,
             bookmarks_file: String::new(),
             max_downloads: 0,
             sync: "off".into(),
@@ -987,7 +991,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "daemon_token",
         values: "true | false",
-        help: "daemon clients other than the HUD (scripts, agents, other programs) need the token of daemon-token.txt",
+        help: "daemon clients other than the HUD (scripts, agents, other programs) need the token of daemon-token.txt (default on; off lets any program on this PC drive the browser)",
     },
     KeyDoc {
         key: "primary_password",
@@ -2515,6 +2519,9 @@ mod tests {
         assert_eq!(c.autoplay, "block_all");
         assert!(apply(&mut c, "autoplay", &Json::String("sometimes".into())).is_err());
         assert_eq!((c.memory.as_str(), tab_sleep_minutes(&c)), ("saver", 0));
+        // Other programs on the PC need the daemon's token unless the user
+        // turns it off.
+        assert!(c.daemon_token, "daemon_token is on by default");
         assert_eq!((c.privacy, c.blocker.as_str()), (Privacy::Strict, "max"));
         apply(&mut c, "privacy", &value_from_cli("privacy", "Paranoid")).unwrap();
         assert_eq!(c.privacy, Privacy::Paranoid);

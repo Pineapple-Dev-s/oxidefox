@@ -107,3 +107,20 @@ test("MCP example: the daemon token goes in the Authorization header", async () 
   await assert.rejects(daemonCall(9477, "", fake(200, { error: { message: "nope" } }))("ping", null), /nope/);
   await assert.rejects(daemonCall(9477, "", async () => Promise.reject(new Error("refused")))("ping", null), /does not answer on 127\.0\.0\.1:9477/);
 });
+
+test("examples read the daemon's client token from the environment, then daemon-token.txt", async () => {
+  const { defaultToken } = await import("../../examples/node/oxidefox-client.mjs");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const home = mkdtempSync(join(tmpdir(), "oxidefox-token-"));
+  try {
+    assert.equal(defaultToken({ OXIDEFOX_TOKEN: " abc \n", OXIDEFOX_HOME: home }), "abc");
+    assert.equal(defaultToken({ OXIDEFOX_HOME: home }), "");
+    writeFileSync(join(home, "daemon-token.txt"), "s3cret\n");
+    assert.equal(defaultToken({ OXIDEFOX_HOME: home }), "s3cret");
+    assert.equal(defaultToken({ LOCALAPPDATA: join(home, "..", "nope") }), "");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

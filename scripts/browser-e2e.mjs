@@ -68,7 +68,7 @@ import { request, createServer as createHttpServer } from "node:http";
 import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
@@ -321,11 +321,23 @@ const freePort = () =>
     });
   });
 
+// The daemon's client token (daemon_token, on by default), written by the
+// launcher next to the settings at each launch; set once the config file
+// is known.
+let daemonTokenFile = null;
+const daemonToken = () => {
+  try {
+    return daemonTokenFile ? readFileSync(daemonTokenFile, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
+};
 const rpc = (port, method, params = null, timeout = 5000) =>
   new Promise((resolve) => {
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+    const token = daemonToken();
     const req = request(
-      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
+      { host: "127.0.0.1", port, path: "/rpc", method: "POST", timeout, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), ...(token ? { Authorization: `Bearer ${token}` } : {}) } },
       (res) => {
         let text = "";
         res.on("data", (c) => (text += c));
@@ -1519,6 +1531,58 @@ async function runEngineChecks(port, daemon, pid) {
     // Animated images play once from Saver up (memory lab rounds 22-24).
     if (facts?.prefs && (memoryLevel ?? "saver") !== "standard" && facts.prefs["image.animation_mode"] !== "once") failures.push(`animated images still loop at ${memoryLevel ?? "saver"} (${JSON.stringify(facts.prefs["image.animation_mode"])})`);
     if (facts?.prefs && facts.prefs["browser.tabs.hoverPreview.enabled"] !== true) failures.push(`tab previews on hover are off (${JSON.stringify(facts.prefs["browser.tabs.hoverPreview.enabled"])})`);
+    // A web page must not drive the daemon: POST /rpc (CORS and no-cors),
+    // a WebSocket, and the token-less line protocol never reach a method.
+    // Each tries traps.push; none of them may land in traps.recent.
+    if (daemon) {
+      const site = await formSite();
+      try {
+        await m.send("WebDriver:Navigate", { url: `http://127.0.0.1:${site.port}/form` }).catch(() => {});
+        const probe = `page-probe-${Date.now()}`;
+        const tried = (
+          await m
+            .send("WebDriver:ExecuteAsyncScript", {
+              script: `const done = arguments[arguments.length - 1];
+(async () => {
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "traps.push", params: { trap: { level: "error", message: "${probe}" } } });
+  const url = "http://127.0.0.1:${daemon}/rpc";
+  const out = {};
+  try { out.cors = (await fetch(url, { method: "POST", body, headers: { "Content-Type": "text/plain" } })).status; } catch (e) { out.cors = "blocked"; }
+  try { await fetch(url, { method: "POST", body, mode: "no-cors" }); out.noCors = "sent"; } catch (e) { out.noCors = "blocked"; }
+  out.ws = await new Promise((resolve) => {
+    let ws;
+    try { ws = new WebSocket("ws://127.0.0.1:${daemon}/"); } catch (e) { resolve("blocked"); return; }
+    const t = setTimeout(() => resolve("timeout"), 3000);
+    ws.onopen = () => { ws.send(body); setTimeout(() => { clearTimeout(t); resolve("open"); }, 500); };
+    ws.onerror = () => { clearTimeout(t); resolve("refused"); };
+  });
+  done(out);
+})();`,
+              args: [],
+            })
+            .catch((err) => ({ value: { error: String(err?.message ?? err).split("\n")[0] } }))
+        ).value;
+        await new Promise((r) => setTimeout(r, 800));
+        const recent = await rpc(daemon, "traps.recent", {});
+        const landed = JSON.stringify(recent ?? "").includes(probe);
+        console.log(`browser-e2e: web page against the daemon ${JSON.stringify({ tried, landed, answered: Boolean(recent?.result) })}`);
+        if (landed) failures.push(`a web page reached the daemon's methods (${JSON.stringify(tried)})`);
+        if (!recent?.result) failures.push(`the daemon did not answer the test's own token-bearing call (${JSON.stringify(recent)})`);
+      } finally {
+        site.close();
+      }
+      // Without the token, the line protocol answers ping and nothing else.
+      const line = await new Promise((resolve) => {
+        const sock = connect({ host: "127.0.0.1", port: daemon }, () => sock.write('{"jsonrpc":"2.0","id":1,"method":"health.status"}\n'));
+        let text = "";
+        sock.setTimeout(3000, () => sock.destroy());
+        sock.on("data", (c) => (text += c));
+        sock.on("close", () => resolve(text));
+        sock.on("error", () => resolve(text));
+      });
+      console.log(`browser-e2e: token-less line client ${line.trim().slice(0, 200)}`);
+      if (!line.includes("-32001")) failures.push(`a token-less local program got an answer from the daemon (${line.trim().slice(0, 120)})`);
+    }
     // The bundled language packs: French must be available to the whole
     // browser, DevTools included (their strings ship in the language pack).
     const l10n = await chrome(`
@@ -2220,6 +2284,7 @@ if (fixedProfile) mkdirSync(fixedProfile, { recursive: true });
 if (fixedProfile) for (const name of ["sessionstore.jsonlz4", "sessionstore-backups"]) rmSync(join(fixedProfile, name), { recursive: true, force: true });
 const profile = gui ? join(dataRoot, "profile") : (fixedProfile ?? mkdtempSync(join(tmpdir(), "oxidefox-e2e-")));
 const configFile = gui ? join(dataRoot, "config.json") : join(profile + "-config.json");
+daemonTokenFile = join(dirname(configFile), "daemon-token.txt");
 // A config exercising the personalisation path; Marionette's "recommended
 // prefs" are turned off so the test sees the profile exactly as users do.
 writeFileSync(

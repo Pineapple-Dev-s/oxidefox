@@ -55,8 +55,11 @@ the extracted release:
 }
 ```
 
-With `daemon_token` on (Settings > Agents), add `"OXIDEFOX_TOKEN": "<the
-token>"` to `env`: the server sends it as `Authorization: Bearer`.
+The daemon wants its client token (`daemon_token`, Settings > Agents, on by
+default): the server, like the Node and Python clients, reads it from
+`daemon-token.txt` next to the settings (`%LOCALAPPDATA%\OxideFox` on
+Windows, or `$OXIDEFOX_HOME`), renewed at each launch. `"OXIDEFOX_TOKEN":
+"<token>"` in `env` overrides it.
 
 Nothing leaves the computer through this server: it only calls the local
 daemon. Apart from `oxidefox_browse` (real tabs, as above) every tool reads,

@@ -506,6 +506,12 @@ test("secrets in real formats are masked, ordinary numbers and words are not", (
       assert.ok(!out.includes(piece), `${name}: ${out}`);
     }
   }
+  // What stays around a masked secret is exactly the text that was there.
+  assert.equal(maskSecrets("password: Tr0ub4dor&3").text, `password: ${MASK}`);
+  assert.equal(maskSecrets(secrets.urlPassword).text, `https://admin:${MASK}@db.example.com/backup`);
+  assert.equal(maskSecrets(secrets.bearer).text, `Authorization: Bearer ${MASK}`);
+  assert.equal(maskSecrets(`card ${secrets.visa}, iban ${secrets.ibanDe}.`).text, `card ${MASK}, iban ${MASK}.`);
+  assert.equal(maskSecrets(`${secrets.githubClassic} and ${secrets.password}`).masked, 2);
   // Ordinary text a page is full of keeps every character.
   const ordinary = [
     "Call +33 6 12 34 56 78 or 0590 12 34 56 before 2026-12-15.",
@@ -516,6 +522,7 @@ test("secrets in real formats are masked, ordinary numbers and words are not", (
     "Le mot de passe doit faire 12 caractères. Your API key is shown once.",
     "Population 1234567890123456 (an approximation), postcode 97139 Les Abymes.",
     "FR12 is a road; DE is a country; the value 4111 is a number.",
+    "Reference 4111 1111 1111 1112 fails the card checksum; parcel 90000000000019 passes it but no card starts with 9.",
   ];
   for (const line of ordinary) assert.deepEqual(maskSecrets(line), { text: line, masked: 0 }, line);
 });

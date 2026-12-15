@@ -201,54 +201,32 @@ library, tools) · <kbd>Alt</kbd>+Click copy an element as a prompt ·
 
 ## Measured, not promised
 
-**Against Brave, on the same runner, same sites, same 1366 × 768 window**
-(the [memory lab](.github/workflows/memory-lab.yml): three runs each,
-interleaved, medians; PSS of every process; "settled" is the same tabs
-150 s later, untouched; December 2026). Since round 17 the lab reads the
-settled figure 45 s after the start, so that each of its jobs stays under
-two minutes: before the launcher's 2-minute memory pass, so its ratios are
-higher (Windows, twenty sites: 1.5 to 1.6 × instead of 0.82 ×) and are not
-compared with the ones below ([the rounds](docs/MEMORY-LAB.md)):
+**Against Brave, on Windows 11** (December 2026, OxideFox 0.13, *saver*
+with uBlock Origin, a used profile; GitHub's `windows-latest` runners,
+which have **no GPU**; private working set of every process, read 45 s
+after the tabs open; three runs per job and, for six sites, three jobs per
+run; [the memory lab](.github/workflows/memory-lab.yml), round 29 in
+[MEMORY-LAB.md](docs/MEMORY-LAB.md)):
 
-| Profile | Sites | *saver* + uBlock vs Brave | *extreme* + uBlock vs Brave |
+| Workload | OxideFox | Brave | OxideFox / Brave |
 |---|---|---|---|
-| Used before (second launch) | 6 | 856 vs 660 MB (1.30 ×) | 803 vs 672 MB (1.19 ×) |
-| Used before (second launch) | 20 | 1,759 vs 1,380 MB (1.27 ×) | — |
-| Brand new (first launch) | 6 | 958 vs 760 MB (1.26 ×) | 905 vs 705 MB (1.28 ×) |
-| Brand new (first launch) | 20 | 1,864 vs 1,317 MB (1.42 ×) | 1,611 vs 1,411 MB (1.14 ×) |
+| 6 sites open (6 jobs, two lab runs) | 756–821 MB (medians 805 and 772) | 416–468 MB | 1.62–1.97 × |
+| 20 sites open | 1,838–1,864 MB | 1,193–1,216 MB | 1.53–1.54 × |
+| Browsing (6 tabs following links) | 804 MB | 900 MB | 0.89 × |
+| Idle CPU, 6 sites | 1.8–6.6 % of a core | 0.9–2.2 % | — |
 
-**Brave is still lighter**, by 14 to 42 %. An earlier version of this
-table showed OxideFox level with Brave on a used profile: that was a bench
-bug (Brave's kept profile reopened the previous run's tabs, so it was
-measured with 14 tabs instead of 7), found and fixed the same week.
+**Brave is lighter with tabs open, by 1.5 to 2 ×; OxideFox is lighter only
+when browsing from link to link.** On these runners about 90 MB of
+OxideFox's main process is software rendering (`gfx/webrender/swgl`) that
+a PC with a graphics card does not pay; it has not yet been measured on a
+real PC. One run of a six-site job can differ from the next by 100 MB, so
+no gain under that is claimed from a single job.
 
-Two cases where OxideFox now measures lighter than Brave (same lab):
+Older rounds (Linux, paused since December 2026; Windows before round 17,
+read after the launcher's 2-minute memory pass) gave lower ratios and are
+kept in [MEMORY-LAB.md](docs/MEMORY-LAB.md), not compared with these.
 
-- **Browsing**, i.e. six tabs, each following two links like a reader
-  would (`--workload browse`), Linux: 923 vs 1,184 MB settled (0.78 ×),
-  1,047 vs 1,316 MB right after (0.80 ×); on a brand-new profile 1,030 vs
-  1,143 MB (0.90 ×). Gecko keeps less per page you have left than Chromium.
-- **Windows 11, twenty tabs or browsing, once the tabs rest** (private
-  working set, every process): 733 vs 889 MB on twenty sites (0.82 ×),
-  455 vs 528 MB browsing (0.86 ×), lab round 15. Gecko moves the
-  processes of background tabs to idle priority but, unlike Chromium, never
-  hands their memory back to Windows; with *saver* or *extreme* the
-  launcher now does (never the active tab or the browser itself; Windows
-  reads the pages back if the tab is used again), and empties uBlock
-  Origin's process as well once it has rested for a minute (on twenty
-  sites it falls from 160 to 7 MB private).
-- **Windows 11, six sites: Brave is still much lighter.** Settled, 396 to
-  421 MB against 208 to 226 MB in six runs (about 1.9 ×; one run gave
-  290 MB, not reproduced), 434 MB before the trimmer; 413 and 414 MB with
-  the extension-process trim, which does not fire within the bench's
-  150 s there. The bench names the
-  largest processes: uBlock Origin's keeps 160–170 MB at normal priority
-  (with uBlock Origin Lite: 294 vs 227 MB, 1.30 ×), and the main process
-  commits 300–410 MB against Brave's browser process 100 MB. Windows'
-  *commit* (about 935 vs 485 MB) does not move with a trim: the RAM goes to
-  other programs, the commit stays.
-
-Where OxideFox's megabytes go (six sites, settled, Gecko's own reporters):
+From the older Linux rounds (PSS, before the Windows-only lab), where OxideFox's megabytes go (six sites, settled, Gecko's own reporters):
 the main process about 255 MB (of which 87 MB of software rendering on the
 GPU-less CI machine), six site processes 280 MB, uBlock Origin's own process
 130 MB (its filter lists, 91 MB). What was measured, one lever at a time:
@@ -268,7 +246,7 @@ GPU-less CI machine), six site processes 280 MB, uBlock Origin's own process
   2 MB nursery, no optimising JIT, one WebRender thread, smaller WebRender
   tiles or surfaces, site isolation off.
 
-The main CI bench (proportional memory, PSS, of every
+The first CI bench (Linux, proportional memory, PSS, of every
 browser process; 6 real sites, then minimised, then idle tabs slept), before
 that work, so you can judge for yourself:
 

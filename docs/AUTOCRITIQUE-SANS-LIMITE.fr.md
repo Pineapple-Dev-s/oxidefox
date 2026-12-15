@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 10 faits (cochés), 308 encore ouverts. Urgents (P0) : 43, dont 10 faits.**
+**318 points : 12 faits (cochés), 306 encore ouverts. Urgents (P0) : 43, dont 12 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -308,7 +308,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## IA et agents
 
 - [ ] **I01** [P0] Dire la vérité partout. L'assistant d'OxideFox envoie le texte des pages au fournisseur choisi (OpenAI, Mistral, Gemini…) ou à un serveur local (Ollama, LM Studio). Il n'y a ni modèle intégré ni vrai serveur MCP. Il faut le vérifier dans le README, le site et les textes du HUD.
-- [ ] **I02** [P0] L'injection de prompt : `looksInjected` est une heuristique, pas une protection. Toute action de l'agent (clic, saisie, navigation) déclenchée par le contenu d'une page doit être confirmée par l'utilisateur, et l'interface doit le rappeler.
+- [x] **I02** [P0] L'injection de prompt : `looksInjected` est une heuristique, pas une protection. Toute action de l'agent (clic, saisie, navigation) déclenchée par le contenu d'une page doit être confirmée par l'utilisateur, et l'interface doit le rappeler. **Fait : sans règle `*` de l'utilisateur, le launcher passe `confirm_all` à m10 pour tous les sites (`DEFAULT_AGENT_MODE`, testé) : chaque clic, saisie ou focus d'un agent attend le clic de l'utilisateur ; la lecture seule passe. `{"*": "ask"}` rend l'ancien comportement.**
 - [x] **I03** [P0] Le masquage des secrets (`maskSecrets`) avant envoi : il faut une suite de tests avec de vrais formats (clés AWS, jetons GitHub, IBAN, numéros de carte, JWT, mots de passe dans les URL) et mesurer les faux négatifs. **Fait : `ai.test.mjs` passe 24 formats réels (OpenAI, Anthropic, GitHub, GitLab, Slack, Stripe, Google, AWS, Hugging Face, npm, SendGrid, JWT, Bearer, mots de passe étiquetés en anglais et en français, mot de passe dans une URL, Visa, Mastercard, Amex, IBAN FR et DE, clé privée PEM) : zéro faux négatif exigé, et huit lignes de texte ordinaire (téléphones, ISBN, hachage de commit, codes postaux) : zéro faux positif exigé. Cartes et IBAN sont vérifiés par Luhn et mod 97.**
 - [ ] **I04** [P1] Les clés d'API des fournisseurs : où sont-elles stockées ? `storage.local` du HUD est en clair sur le disque. Il faut DPAPI via le launcher, ou au moins le documenter.
 - [ ] **I05** [P1] Le texte envoyé est plafonné à 60 000 caractères par page et 12 onglets × 30 000. Il faut en afficher le coût estimé (jetons) avant l'envoi, avec un aperçu de ce qui part.
@@ -436,8 +436,8 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Mesures et honnêteté
 
-- [ ] **Z01** [P0] Dans le README et sur le site, chaque chiffre doit renvoyer à sa mesure : date, machine (runner sans GPU), version, nombre de jobs. Aucun chiffre seul.
-- [ ] **Z02** [P0] Ne jamais écrire « plus léger que Brave » sans préciser « en navigation, sur les runners Windows, 0,87–1,01 × ». Avec des onglets ouverts, OxideFox est 1,4 à 1,9 × plus lourd.
+- [ ] **Z01** [P0] Dans le README et sur le site, chaque chiffre doit renvoyer à sa mesure : date, machine (runner sans GPU), version, nombre de jobs. Aucun chiffre seul. *En cours : le tableau mémoire du README donne maintenant date, machine, version et nombre de jobs ; restent les autres chiffres (démarrage, disque) et le site.*
+- [x] **Z02** [P0] Ne jamais écrire « plus léger que Brave » sans préciser « en navigation, sur les runners Windows, 0,87–1,01 × ». Avec des onglets ouverts, OxideFox est 1,4 à 1,9 × plus lourd. **Fait : la section « Measured, not promised » du README ouvre sur le tableau Windows du tour 29 (date, version, runners sans GPU, nombre de jobs) et dit : Brave est plus léger avec des onglets ouverts (1,5 à 2 ×), OxideFox seulement en navigation de lien en lien (0,89 ×).**
 - [ ] **Z03** [P1] « Plus léger que Firefox, Chrome et Edge » vient d'un vieux banc Linux. Il faut le refaire sous Windows, ou retirer la phrase.
 - [ ] **Z04** [P1] Les chiffres d'Économe dans les réglages (« ≈ −3 % au chargement, −20 % avec 20 onglets ; Ultra-léger −13 % ») viennent de Linux. Il faut les remesurer sous Windows et mettre le texte à jour.
 - [ ] **Z05** [P1] Publier les échecs du labo (tours sans gain) aussi visiblement que les réussites. C'est fait dans MEMORY-LAB : il faut un lien depuis le README.

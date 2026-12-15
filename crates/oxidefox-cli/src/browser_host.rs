@@ -1472,17 +1472,23 @@ pub fn with_agent_permissions(params: &Json, rules: &BTreeMap<String, String>) -
         Json::Object(map) => map.clone(),
         _ => BTreeMap::new(),
     };
-    out.insert(
-        "permissions".into(),
-        Json::Object(
-            rules
-                .iter()
-                .map(|(k, v)| (k.clone(), Json::String(v.clone())))
-                .collect(),
-        ),
-    );
+    let mut permissions: BTreeMap<String, Json> = rules
+        .iter()
+        .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+        .collect();
+    // An agent acts on what pages tell it, and a page can lie (prompt
+    // injection): unless the user chose otherwise for every site, each
+    // action but reading waits for the user's click.
+    permissions
+        .entry("*".into())
+        .or_insert_with(|| Json::String(DEFAULT_AGENT_MODE.into()));
+    out.insert("permissions".into(), Json::Object(permissions));
     Json::Object(out)
 }
+
+/// What agents may do on a site no rule names: every action but `read`
+/// waits for the user.
+pub const DEFAULT_AGENT_MODE: &str = "confirm_all";
 
 /// `browser.presets.get`: the settings presets (`config::PRESETS`, the one
 /// source), each `{ name, about, values }` with typed values, so the
@@ -1682,14 +1688,25 @@ mod tests {
         let out = with_agent_permissions(&caller, &rules);
         assert_eq!(
             out.get("permissions"),
-            Some(&Json::obj(vec![(
-                "*.bank.example",
-                Json::String("deny".into())
-            )]))
+            Some(&Json::obj(vec![
+                ("*", Json::String("confirm_all".into())),
+                ("*.bank.example", Json::String("deny".into()))
+            ]))
         );
         assert_eq!(out.get("site"), Some(&Json::String("bank.example".into())));
+        // No rule: every action but reading waits for the user.
         let empty = with_agent_permissions(&Json::Null, &BTreeMap::new());
-        assert_eq!(empty.get("permissions"), Some(&Json::obj(vec![])));
+        assert_eq!(
+            empty.get("permissions"),
+            Some(&Json::obj(vec![("*", Json::String("confirm_all".into()))]))
+        );
+        // The user's own rule for every site is kept.
+        let mut relaxed = BTreeMap::new();
+        relaxed.insert("*".to_string(), "ask".to_string());
+        assert_eq!(
+            with_agent_permissions(&Json::Null, &relaxed).get("permissions"),
+            Some(&Json::obj(vec![("*", Json::String("ask".into()))]))
+        );
     }
 
     #[test]

@@ -5,6 +5,14 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **AI agents now ask before every action**: with no rule of your own for
+  every site, `agent_permissions` defaults to `confirm_all` (each click,
+  typing or focus waits for your click; reading does not) instead of `ask`
+  (which let ordinary clicks through and stopped only secrets, irreversible
+  commands and suspected prompt injections). A page can talk an agent into
+  anything, and the injection check is a heuristic. Set
+  `{"*": "ask"}` to get the previous behaviour.
+
 - **An update without published checksums is refused**: from
   v0.12.0-preview.1 on, a release missing `SHA256SUMS.txt` is not installed
   (it used to be, with a warning). Checksums and GitHub provenance were

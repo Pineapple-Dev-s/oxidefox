@@ -102,7 +102,7 @@ function ibanValid(text) {
  * written after its label, a password inside an address, a bearer token, a
  * payment card number (Luhn) and an IBAN (mod 97). The replacer returns
  * what replaces the match.
- * @type {readonly { pattern: RegExp, replace: (match: string, ...groups: string[]) => string | null }[]}
+ * @type {readonly { pattern: RegExp, replace: (match: string, ...groups: any[]) => string | null }[]}
  */
 const SECRET_SPANS = Object.freeze([
   { pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, replace: () => MASK },
@@ -117,7 +117,8 @@ const SECRET_SPANS = Object.freeze([
     pattern: /\b\d(?:[ -]?\d){12,18}\b/g,
     replace: (match) => {
       const digits = match.replace(/\D/g, "");
-      return digits.length >= 13 && digits.length <= 19 && /^[2-6]/.test(digits) && luhn(digits) ? MASK : null;
+      // 13 to 19 digits (the pattern), a card network's first digit, Luhn.
+      return /^[2-6]/.test(digits) && luhn(digits) ? MASK : null;
     },
   },
   {
@@ -145,7 +146,7 @@ export function maskSecrets(text) {
   for (const { pattern, replace } of SECRET_SPANS) {
     out = out.replace(pattern, (match, ...groups) => {
       if (match.includes(MASK)) return match;
-      const next = replace(match, ...groups.filter((g) => typeof g === "string"));
+      const next = replace(match, ...groups);
       if (next === null) return match;
       masked += 1;
       return next;

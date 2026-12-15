@@ -18,7 +18,8 @@ Cette liste est honnête, ce n'est pas une promesse : Gecko est un gros
 moteur, et une future version peut ajouter une connexion avant qu'OxideFox
 ne la remarque. Signalez celle que vous voyez (le moniteur réseau de la
 Boîte à outils du navigateur, Ctrl+Alt+Maj+I, les montre). La CI en vérifie une partie à chaque changement : sous Windows,
-le navigateur reste une minute au repos sans page ouverte, Gecko note chaque
+le navigateur reste une minute au repos sans page ouverte (dix minutes dans
+un passage hebdomadaire), Gecko note chaque
 nom de serveur qu'il résout, et tout nom absent de cette page fait échouer
 la construction (`scripts/network-inventory.mjs`). Les connexions qui
 demandent une action (une recherche, une mise à jour, l'assistant) ne sont

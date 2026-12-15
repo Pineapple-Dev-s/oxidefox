@@ -73,7 +73,7 @@ import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
-import { INVENTORY_AFTER_MS, documentedHosts, hostsFromLog, unknownHosts } from "./network-inventory.mjs";
+import { documentedHosts, hostsFromLog, inventoryRestMs, unknownHosts } from "./network-inventory.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -432,6 +432,9 @@ const MEMORY_REPORT = `
   };
   const resident = {};
   const counts = {};
+  // Each web process's resident memory by its site (C02: which tab is the
+  // large one when six-site runs land 100 MB apart).
+  const tabs = {};
   const sums = {};
   const heapAllocated = {};
   const heapExplicit = {};
@@ -448,6 +451,11 @@ const MEMORY_REPORT = `
         if (path === "resident-unique") {
           resident[pk] = (resident[pk] || 0) + amount;
           counts[pk] = (counts[pk] || 0) + 1;
+          const named = String(process || "").replace(/ \\(pid \\d+\\)$/, "");
+          if (named.startsWith("web") && named.includes("=")) {
+            const site = named.slice(named.indexOf("=") + 1).replace("https://", "").replace("http://", "");
+            tabs[site] = (tabs[site] || 0) + amount;
+          }
           return;
         }
         if (path === "heap-allocated") {
@@ -497,7 +505,8 @@ const MEMORY_REPORT = `
         const mb = (n) => Math.round(n / 104857.6) / 10;
         const processes = Object.fromEntries(Object.entries(resident).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k + " x" + counts[k], mb(v)]));
         const top = Object.entries(sums).sort((a, b) => b[1] - a[1]).slice(0, 36).map(([k, v]) => k + "=" + mb(v));
-        resolve({ processes, top, addons: Object.fromEntries(Object.entries(addons).map(([k, v]) => [k, mb(v)])) });
+        const sites = Object.fromEntries(Object.entries(tabs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, mb(v)]));
+        resolve({ processes, top, sites, addons: Object.fromEntries(Object.entries(addons).map(([k, v]) => [k, mb(v)])) });
       },
       null,
       false,
@@ -2425,9 +2434,10 @@ try {
       }
     }
     // What the browser contacted by itself, at rest for a minute with no
-    // page open (docs/PRIVACY.md lists every such server).
+    // page open (ten minutes in the weekly run; docs/PRIVACY.md lists every
+    // such server).
     if (networkLog) {
-      const left = launchedAt + INVENTORY_AFTER_MS - Date.now();
+      const left = launchedAt + inventoryRestMs(process.env.OXIDEFOX_INVENTORY_SECONDS) - Date.now();
       if (left > 0) await new Promise((r) => setTimeout(r, left));
       const files = readdirSync(dataHome).filter((f) => f.startsWith("net.log"));
       const text = files.map((f) => readFileSync(join(dataHome, f), "utf8")).join("\n");
@@ -2477,15 +2487,21 @@ try {
         /**
          * Gecko's memory reporters, printed as memory-report lines.
          * @param {string} when
+         * @param {boolean} [short] only the add-ons line
          */
-        const printMemoryReport = async (when) => {
+        const printMemoryReport = async (when, short = false) => {
           const report = await chromeScript(MEMORY_REPORT).catch((err) => ({ error: String(err?.message ?? err).split("\n")[0] }));
           if (report?.error) {
             console.log(`browser-e2e: memory-report ${when} unavailable: ${report.error}`);
             return;
           }
+          if (short) {
+            console.log(`browser-e2e: memory-report ${when}: addons (explicit MB) ${JSON.stringify(report.addons ?? {})}`);
+            return;
+          }
           console.log(`browser-e2e: memory-report ${when}: processes (resident unique MB) ${JSON.stringify(report.processes)}`);
           console.log(`browser-e2e: memory-report ${when}: addons (explicit MB) ${JSON.stringify(report.addons ?? {})}`);
+          console.log(`browser-e2e: memory-report ${when}: tabs (resident unique MB) ${JSON.stringify(report.sites ?? {})}`);
           for (let i = 0; i < report.top.length; i += 12) console.log(`browser-e2e: memory-report ${when}: top ${i + 1}-${i + 12} (MB) ${report.top.slice(i, i + 12).join(" · ")}`);
         };
         if (benchAdblock) {
@@ -2628,6 +2644,17 @@ try {
             const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion", "browser.sessionhistory.max_total_viewers", "dom.timeout.background_budget_regeneration_rate", "javascript.options.mem.gc_low_frequency_heap_growth", "services.settings.worker_idle_max_milliseconds"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
             if (livePrefs) console.log(`browser-e2e: memory-report ${label} settled: prefs ${livePrefs}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
+            // U01: uBlock Origin's page is 43 or 78 MB from one job to the
+            // next. After every figure of the run (the lab closes the
+            // browser next), a full GC and CC tells garbage (lists just
+            // compiled) from memory it keeps.
+            if (memoryReport && lab) {
+              const collected = await chromeScript('Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {}); return true;').catch(() => false);
+              if (collected) {
+                await new Promise((r) => setTimeout(r, 8000));
+                await printMemoryReport(`${label} settled, after GC`, true);
+              }
+            }
           }
           // With --trim-wait, the reference workload also waits for the
           // launcher's automatic trim (AutoConfig, 30 s after the start, then never twice within

@@ -8,6 +8,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Narrower extension CSP**: the HUD may reach the loopback only as
   `127.0.0.1` (the daemon, the port scan, the dev-server radar), no longer
   any `localhost` port; a test keeps names and host wildcards out.
+- **Ten-minute network inventory**: a weekly CI run (or a manual one)
+  leaves the browser ten minutes at rest instead of one before checking
+  that every server it looked up is documented.
 - **Idle CPU target**: at rest OxideFox should use at most Brave's idle CPU
   plus one point of one core; the memory lab says for every row whether it
   is met, and prints each run's idle CPU by process and by thread.

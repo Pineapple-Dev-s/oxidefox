@@ -14,6 +14,22 @@ import { fileURLToPath } from "node:url";
 /** How long the browser is left at rest before the inventory is taken. */
 export const INVENTORY_AFTER_MS = 60_000;
 
+/** The longest rest a run may ask for (the weekly run: 10 minutes). */
+export const INVENTORY_MAX_MS = 600_000;
+
+/**
+ * The rest before the inventory: `OXIDEFOX_INVENTORY_SECONDS` when it is a
+ * number of seconds between the default minute and ten minutes (the weekly
+ * CI run and a manual dispatch ask for 600), else the default.
+ * @param {string | undefined} seconds
+ * @returns {number} milliseconds
+ */
+export function inventoryRestMs(seconds) {
+  const ms = Number(seconds) * 1000;
+  if (!/^\d+$/.test(String(seconds ?? "").trim()) || !(ms >= INVENTORY_AFTER_MS)) return INVENTORY_AFTER_MS;
+  return Math.min(ms, INVENTORY_MAX_MS);
+}
+
 /**
  * Servers of uBlock Origin's filter lists ("the list authors' servers" in
  * docs/PRIVACY.md): uBlock picks among mirrors itself, so they are matched

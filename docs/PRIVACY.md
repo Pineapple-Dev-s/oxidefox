@@ -16,7 +16,8 @@ This list is honest, not a promise: Gecko is a large engine, and a future
 engine version can add a connection before OxideFox notices it. Report one
 you see (the network monitor of the Browser Toolbox, Ctrl+Alt+Shift+I,
 shows them). CI checks part of it on every change: on Windows, the browser
-is left a minute at rest with no page open, Gecko logs every server name it
+is left a minute at rest with no page open (ten minutes in a weekly run),
+Gecko logs every server name it
 looks up, and any name this page does not list fails the build
 (`scripts/network-inventory.mjs`). Connections that need an action (a
 search, an update, the assistant) are not covered by that check.

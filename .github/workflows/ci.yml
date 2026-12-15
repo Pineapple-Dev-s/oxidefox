@@ -7,6 +7,14 @@ on:
   # The engine watch starts it on its pull request (a pull request opened
   # with the workflow token does not start CI by itself).
   workflow_dispatch:
+    inputs:
+      inventory_seconds:
+        description: "Network inventory: seconds at rest before it is taken (60 to 600)"
+        required: false
+        default: "60"
+  # Weekly: the network inventory with ten minutes at rest instead of one.
+  schedule:
+    - cron: "17 4 * * 1"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -617,8 +625,8 @@ jobs:
             exe: .exe
     runs-on: ${{ matrix.os }}
     # 8: the double-click run leaves the browser a minute at rest for the
-    # network inventory (docs/PRIVACY.md).
-    timeout-minutes: 8
+    # network inventory (docs/PRIVACY.md); 20 when it is left ten minutes.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.inventory_seconds > 60) && 20 || 8 }}
     env:
       STAGE: dist/OxideFox-ci-${{ matrix.target }}
     steps:
@@ -683,6 +691,8 @@ jobs:
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
         if: matrix.check == 'desktop'
         shell: bash
+        env:
+          OXIDEFOX_INVENTORY_SECONDS: ${{ github.event_name == 'schedule' && '600' || inputs.inventory_seconds || '60' }}
         run: |
           # The package must hold two distinct programs: the GUI entry point
           # and the CLI (Windows names ignore case; they once collided).

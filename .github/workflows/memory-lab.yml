@@ -157,6 +157,13 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
+          # so a figure is the median of three jobs (rounds 25-26).
+          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
+          # Round 29: Gecko's RemoteSettings worker (62-71 MB in the main
+          # process at the settled figure) stops after 5 s idle instead of 30.
+          - { id: windows-saver-6-rsidle, os: windows, name: "saver, 6 sites, settings worker stops after 5 s idle", workload: six, args: "--pref services.settings.worker_idle_max_milliseconds=5000", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -262,6 +269,13 @@ jobs:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
+          # so a figure is the median of three jobs (rounds 25-26).
+          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
+          # Round 29: Gecko's RemoteSettings worker (62-71 MB in the main
+          # process at the settled figure) stops after 5 s idle instead of 30.
+          - { id: windows-saver-6-rsidle, os: windows, name: "saver, 6 sites, settings worker stops after 5 s idle", workload: six, args: "--pref services.settings.worker_idle_max_milliseconds=5000", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -412,7 +426,7 @@ jobs:
         run: |
           for log in *.log; do
             [ -f "$log" ] || continue
-            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|top 1-12|idle CPU by|prefs" | head -5 | cut -c1-1500 > "${log%.log}.report"
+            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|addons|top 1-12|idle CPU by|prefs" | head -6 | cut -c1-1500 > "${log%.log}.report"
             [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
           done
           true

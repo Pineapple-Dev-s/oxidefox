@@ -434,6 +434,10 @@ const MEMORY_REPORT = `
   const sums = {};
   const heapAllocated = {};
   const heapExplicit = {};
+  // Memory each extension holds, in its own process and in the pages (its
+  // content scripts), by the reporters whose path names its host.
+  const addons = {};
+  const hosts = Object.keys(names);
   return new Promise((resolve) => {
     mgr.getReports(
       (process, path, kind, units, amount) => {
@@ -455,6 +459,11 @@ const MEMORY_REPORT = `
           return;
         }
         if (!path.startsWith("explicit/")) return;
+        const host = hosts.find((h) => path.includes(h));
+        if (host) {
+          const where = names[host] + (pk === "extension" ? " own process" : pk === "Main Process" ? " main process" : " in pages");
+          addons[where] = (addons[where] || 0) + amount;
+        }
         if (kind === Ci.nsIMemoryReporter.KIND_HEAP) heapExplicit[pid] = (heapExplicit[pid] || 0) + amount;
         const parts = path.split("/");
         let key;
@@ -487,7 +496,7 @@ const MEMORY_REPORT = `
         const mb = (n) => Math.round(n / 104857.6) / 10;
         const processes = Object.fromEntries(Object.entries(resident).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k + " x" + counts[k], mb(v)]));
         const top = Object.entries(sums).sort((a, b) => b[1] - a[1]).slice(0, 36).map(([k, v]) => k + "=" + mb(v));
-        resolve({ processes, top });
+        resolve({ processes, top, addons: Object.fromEntries(Object.entries(addons).map(([k, v]) => [k, mb(v)])) });
       },
       null,
       false,
@@ -2451,6 +2460,7 @@ try {
             return;
           }
           console.log(`browser-e2e: memory-report ${when}: processes (resident unique MB) ${JSON.stringify(report.processes)}`);
+          console.log(`browser-e2e: memory-report ${when}: addons (explicit MB) ${JSON.stringify(report.addons ?? {})}`);
           for (let i = 0; i < report.top.length; i += 12) console.log(`browser-e2e: memory-report ${when}: top ${i + 1}-${i + 12} (MB) ${report.top.slice(i, i + 12).join(" · ")}`);
         };
         if (benchAdblock) {
@@ -2590,7 +2600,7 @@ try {
             // The memory prefs the browser really runs with (the lab compares
             // one change at a time: this shows the change, and the shipped
             // level, took).
-            const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion", "browser.sessionhistory.max_total_viewers", "dom.timeout.background_budget_regeneration_rate", "javascript.options.mem.gc_low_frequency_heap_growth"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
+            const livePrefs = await chromeScript('const p = Services.prefs; const r = (n) => { const t = p.getPrefType(n); return t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : t === p.PREF_STRING ? p.getStringPref(n) : null; }; const o = {}; for (const n of ["image.animation_mode", "dom.ipc.keepProcessesAlive.privilegedabout", "layout.frame_rate", "browser.cache.memory.capacity", "image.mem.surfacecache.min_expiration_ms", "ui.prefersReducedMotion", "browser.sessionhistory.max_total_viewers", "dom.timeout.background_budget_regeneration_rate", "javascript.options.mem.gc_low_frequency_heap_growth", "services.settings.worker_idle_max_milliseconds"]) o[n] = r(n); return JSON.stringify(o);').catch(() => "");
             if (livePrefs) console.log(`browser-e2e: memory-report ${label} settled: prefs ${livePrefs}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
           }

@@ -174,3 +174,16 @@ test("where idle CPU goes, from two Gecko process snapshots", async () => {
   assert.equal(procCpuBreakdown(before, after, 0), null);
 });
 
+
+test("lab rows never measure a pref saver already sets (round 27 measured two)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const rust = readFileSync(new URL("../../crates/oxidefox-cli/src/personalize.rs", import.meta.url), "utf8");
+  const start = rust.indexOf("pub fn memory_prefs(");
+  const body = rust.slice(start, rust.indexOf("\n}\n", start));
+  const shipped = new Set([...body.matchAll(/"([a-z][\w-]*(?:\.[\w-]+)+)"/g)].map((m) => m[1]));
+  assert.ok(shipped.has("image.animation_mode") && shipped.has("browser.sessionhistory.max_total_viewers"), "memory_prefs parsed");
+  const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  const measured = [...lab.matchAll(/--pref ([\w.-]+)=/g)].map((m) => m[1]);
+  const again = measured.filter((name) => shipped.has(name));
+  assert.deepEqual(again, [], "these prefs are already in memory_prefs: measure another value only with a comment saying so, or drop the row");
+});

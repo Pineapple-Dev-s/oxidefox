@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Turning the daemon token off no longer hands the browser to every
+  program on the PC**: without it, programs other than OxideFox's own pages
+  may only read (`-32001` for anything that changes or drives the browser).
+
 - **Measure OxideFox on your own Windows PC**: `scripts/measure-windows.ps1`
   runs the Memory lab's protocol (same sites, fresh temporary profiles,
   private working set, idle CPU) beside Brave, Edge and Chrome and writes a

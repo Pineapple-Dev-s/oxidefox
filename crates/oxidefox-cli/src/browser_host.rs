@@ -1450,6 +1450,12 @@ fn options(key: &str) -> Option<Json> {
 }
 
 impl HostMethods for BrowserHost {
+    fn read_only(&self, method: &str) -> bool {
+        METHOD_RISK
+            .iter()
+            .any(|(m, risk)| *m == method && *risk == "read")
+    }
+
     fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>> {
         let result = self.route(method, params)?;
         let dir = self.data_dir();
@@ -2038,6 +2044,24 @@ mod tests {
                 "{method} should be {risk}: {row}"
             );
         }
+    }
+
+    #[test]
+    fn with_the_token_off_only_read_methods_stay_open() {
+        let (host, dir) = host("readonly");
+        assert!(host.read_only("browser.config.get"));
+        assert!(host.read_only("browser.memory"));
+        for method in [
+            "browser.config.set",
+            "browser.restart",
+            "browser.http.send",
+            "browser.agent.act",
+            "browser.users.remove",
+            "browser.nope",
+        ] {
+            assert!(!host.read_only(method), "{method}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

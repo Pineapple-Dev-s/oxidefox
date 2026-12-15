@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 17 faits (cochés), 301 encore ouverts. Urgents (P0) : 43, dont 17 faits.**
+**318 points : 18 faits (cochés), 300 encore ouverts. Urgents (P0) : 43, dont 18 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -205,7 +205,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Sécurité : surface d'attaque locale
 
 - [x] **S01** [P0] Activer le jeton du démon par défaut (`daemon_token=true`), avec un fichier jeton protégé par les ACL de l'utilisateur. Aujourd'hui, tout processus local qui peut joindre 127.0.0.1 pilote le navigateur. **Fait : `daemon_token` est activé par défaut (commit 29bad5f). La CI vérifie qu'une page web ne joint pas le démon et qu'un client ligne sans jeton reçoit -32001.**
-- [ ] **S02** [P0] Le démon accepte des connexions TCP ligne par ligne sans origine. Il faut exiger le jeton pour tout client non-extension, même quand `daemon_token` est coupé, ou passer à un tube nommé Windows avec ACL (pas de port réseau du tout). *En cours : avec le jeton activé par défaut, un client ligne doit d'abord envoyer `auth`. Reste le cas où l'utilisateur coupe le jeton, et le tube nommé.*
+- [x] **S02** [P0] Le démon accepte des connexions TCP ligne par ligne sans origine. Il faut exiger le jeton pour tout client non-extension, même quand `daemon_token` est coupé, ou passer à un tube nommé Windows avec ACL (pas de port réseau du tout). **Fait : jeton activé par défaut (un client ligne envoie `auth` d'abord) ; et quand l'utilisateur le coupe, le démon du navigateur ne répond plus qu'aux méthodes de lecture pour tout client autre que le HUD (-32001 pour le reste), testé par une vraie connexion TCP. Le tube nommé Windows reste une piste (pas de port du tout), plus nécessaire pour fermer ce trou.**
 - [ ] **S03** [P0] Lister toutes les méthodes du démon et leur niveau de risque : ouvrir une URL, lire une page, exécuter un script de page, cliquer (agent), télécharger, lire le coffre de prompts. Chaque méthode dangereuse doit demander une confirmation dans le navigateur. *En cours : un programme qui détient le jeton (script, agent) ne peut plus affaiblir une protection, réinitialiser les réglages, supprimer un profil ni toucher à la clé IA (-32017) ; seul le HUD le peut. L'inventaire est fait : `METHOD_RISK` classe les 46 méthodes du launcher (lecture, changement, action, supervisé, HUD, utilisateur), docs/API.md › *Who may call what* donne la même table et un test vérifie que le code, la table et la doc concordent. Au passage, un programme extérieur ne peut plus effacer le journal des agents, revenir à la version précédente ni restaurer une sauvegarde (-32017). Reste : une confirmation dans le navigateur pour les méthodes « action » appelées de l'extérieur (redémarrage, requête HTTP, Tor, ouverture de profil).*
 - [ ] **S04** [P1] La protection contre le DNS rebinding : vérifier `Host` et `Origin` sur le WebSocket et sur HTTP `/rpc`. Il faut un test e2e avec une page web qui tente `fetch("http://127.0.0.1:9477/rpc")` et `new WebSocket(...)`.
 - [ ] **S05** [P1] Le port RDP (débogage distant) est ouvert quand le moteur n'est pas embarqué (Firefox système). C'est un accès total au navigateur pour tout processus local. Il faut le documenter en rouge, ou le refuser par défaut.

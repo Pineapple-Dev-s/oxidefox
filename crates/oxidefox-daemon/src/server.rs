@@ -167,6 +167,26 @@ thread_local! {
     // agent, any client holding the token). One thread serves one
     // connection, so the flag is set once per connection.
     static FROM_HUD: Cell<bool> = const { Cell::new(false) };
+    // Whether it comes from a client limited to reading
+    // (`Server::read_only_without_token`).
+    static READ_ONLY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The daemon's own methods that only read.
+pub const READ_METHODS: &[&str] = &[
+    "ping",
+    "health.status",
+    "capability.list",
+    "capability.describe",
+    "capability.ping",
+    "traps.recent",
+    "vault.search",
+];
+
+/// Mark the requests this thread serves as limited to reading (`true`) or
+/// not (`false`, the default). Public for the launcher's tests.
+pub fn set_caller_read_only(yes: bool) {
+    READ_ONLY.with(|flag| flag.set(yes));
 }
 
 /// Whether the request being served comes from the HUD. Host methods use it
@@ -191,6 +211,13 @@ pub trait HostMethods: Send + Sync {
     /// Handle `method`; `None` means "not mine" (method not found).
     /// `Err((code, message))` becomes a JSON-RPC error.
     fn call(&self, method: &str, params: &Json) -> Option<Result<Json, (i64, String)>>;
+
+    /// Whether `method` only reads, so a client limited to reading may call
+    /// it ([`Server::read_only_without_token`]). None by default.
+    fn read_only(&self, method: &str) -> bool {
+        let _ = method;
+        false
+    }
 
     /// Adjust the parameters of `capability.execute` for `slot` before the
     /// slot runs (e.g. the user's m10 agent permissions, which a caller must
@@ -311,6 +338,7 @@ pub struct Server {
     extension_gate: Option<ExtensionGate>,
     subscribers: Arc<Mutex<Vec<Subscriber>>>,
     client_token: Option<Arc<String>>,
+    read_only_without_token: bool,
 }
 
 /// The write side of a WebSocket, shared by its connection loop and the
@@ -458,6 +486,7 @@ impl Server {
             extension_gate: None,
             subscribers: Arc::new(Mutex::new(Vec::new())),
             client_token: None,
+            read_only_without_token: false,
             state: DaemonState::default(),
         }
     }
@@ -617,6 +646,31 @@ impl Server {
     pub fn with_client_token(mut self, token: String) -> Self {
         self.client_token = (!token.is_empty()).then(|| Arc::new(token));
         self
+    }
+
+    /// Without a client token, let clients other than an allowed extension
+    /// only read (the daemon's read methods and the host's
+    /// [`HostMethods::read_only`] ones): the launcher sets it when the user
+    /// turned `daemon_token` off, so any program on the PC can still see
+    /// the browser's state but no longer drive it. No effect with a token.
+    pub fn read_only_without_token(mut self, yes: bool) -> Self {
+        self.read_only_without_token = yes;
+        self
+    }
+
+    /// Whether a client that is neither an allowed extension nor a token
+    /// holder is limited to reading.
+    fn anonymous_read_only(&self) -> bool {
+        self.client_token.is_none() && self.read_only_without_token
+    }
+
+    /// Whether `method` only reads (what an anonymous client may call).
+    fn reads_only(&self, method: &str) -> bool {
+        READ_METHODS.contains(&method)
+            || self
+                .host
+                .as_ref()
+                .is_some_and(|host| host.read_only(method))
     }
 
     /// Whether `presented` matches the client token (always, without one).
@@ -836,6 +890,13 @@ impl Server {
     /// health counters, so it is trivial to unit-test.
     pub fn dispatch(&self, request: &RpcRequest) -> RpcResponse {
         let id = request.id;
+        if READ_ONLY.with(Cell::get) && !self.reads_only(&request.method) {
+            return RpcResponse::err(
+                id,
+                ERR_UNAUTHORIZED,
+                "the client token is off (daemon_token): outside programs may only read; turn it back on in OxideFox's settings and send the token of daemon-token.txt",
+            );
+        }
         match request.method.as_str() {
             "ping" => RpcResponse::ok(id, Json::String("pong".into())),
             "health.status" => RpcResponse::ok(id, self.health()),
@@ -1086,6 +1147,7 @@ fn handle_connection(mut stream: TcpStream, server: &Server) -> io::Result<()> {
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut line = first;
     set_caller_is_hud(false);
+    set_caller_read_only(server.anonymous_read_only());
     let mut authorized = server.client_token.is_none();
     loop {
         let trimmed = line.trim();
@@ -1187,6 +1249,7 @@ fn handle_http(
         );
     }
     set_caller_is_hud(from_extension);
+    set_caller_read_only(!from_extension && server.anonymous_read_only());
 
     // Non-browser clients present the client token, when there is one.
     let presented = head
@@ -2350,6 +2413,59 @@ mod tests {
             server().token_ok(None),
             "no token configured: open to loopback clients"
         );
+    }
+
+    #[test]
+    fn without_a_token_outside_programs_may_only_read() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = server().read_only_without_token(true);
+        let serving = srv.clone();
+        thread::spawn(move || {
+            let _ = serving.serve(listener);
+        });
+        let line = |method: &str| {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(
+                format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{{\"entry\":{{\"title\":\"t\",\"body\":\"b\"}}}}}}\n")
+                    .as_bytes(),
+            )
+            .unwrap();
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        // Reading stays open, with no token at all.
+        assert!(line("ping").contains("pong"));
+        assert!(line("capability.list").contains("\"result\""));
+        // Changing or running anything does not.
+        for method in ["vault.upsert", "traps.push", "capability.execute"] {
+            let out = line(method);
+            assert!(
+                out.contains("-32001") && out.contains("daemon_token"),
+                "{method}: {out}"
+            );
+        }
+        // The HUD (an allowed extension) keeps every method.
+        let mut s = TcpStream::connect(addr).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"traps.push","params":{"trap":{"level":"error","message":"x"}}}"#;
+        write!(
+            s,
+            "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: moz-extension://abc\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        assert!(!out.contains("-32001"), "{out}");
+        // With a token, the option changes nothing: token holders do all.
+        assert!(!srv
+            .clone()
+            .with_client_token("t".into())
+            .anonymous_read_only());
+        assert!(srv.anonymous_read_only());
+        assert!(!server().anonymous_read_only(), "off by default");
     }
 
     #[test]

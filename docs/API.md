@@ -78,7 +78,7 @@ it. Match on the code, never on the message.
 | `-32700` | the message is not valid JSON or not a JSON-RPC request |
 | `-32601` | unknown method (`unknown method '…'`), or unknown capability id (`slot not found`) |
 | `-32602` | invalid parameters (the message says which) |
-| `-32001` | `daemon_token` is on and the client did not present the token: send `{"method":"auth","params":{"token":…}}` first on a line connection, or `Authorization: Bearer <token>` over HTTP and WebSocket (HTTP answers `401`) |
+| `-32001` | with `daemon_token` off, the browser's daemon lets clients other than the HUD only **read** (the `read` methods of [Who may call what](#who-may-call-what) and the daemon's `ping`, `health.status`, `capability.list`, `capability.describe`, `capability.ping`, `traps.recent`, `vault.search`); anything else gets this code. With `daemon_token` on, the client did not present the token: send `{"method":"auth","params":{"token":…}}` first on a line connection, or `Authorization: Bearer <token>` over HTTP and WebSocket (HTTP answers `401`) |
 | `-32000` | the daemon is shutting down (OxideFox is closing): it finishes the requests it was answering and takes no new one |
 | `-32010` | the launcher could not save a setting or a file (`browser.*`) |
 | `-32011` | Tor Browser is not installed, did not start, or was already opened less than a second ago (`browser.tor.open`) |
@@ -116,6 +116,9 @@ line connection, `{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"…
 as the first message (answer `{authorized: true}`; a wrong token closes the
 connection with `-32001`). `ping` and `GET /health` need no token.
 `oxidefox call` reads the file itself, or takes `--token`.
+With `daemon_token` off, no token is written and the browser's daemon lets
+those clients only read (`-32001` for any other method); a standalone
+`oxidefox serve` without `--token` stays fully open to loopback clients.
 
 #### Notifications (server → client)
 

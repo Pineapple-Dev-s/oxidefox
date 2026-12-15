@@ -716,6 +716,9 @@ pub fn serve_in_background(
     client_token: Option<String>,
 ) -> io::Result<DaemonHandle> {
     let listener = bind_loopback(port)?;
+    // The browser's daemon (it has the launcher's methods): with the token
+    // turned off, outside programs may still read but no longer act.
+    let read_only_without_token = host.is_some() && client_token.is_none();
     let mut server = Server::with_config(
         Arc::new(CapabilityRegistry::with_builtin_slots()),
         ServerConfig {
@@ -738,6 +741,7 @@ pub fn serve_in_background(
     if let Some(token) = client_token {
         server = server.with_client_token(token);
     }
+    server = server.read_only_without_token(read_only_without_token);
     let handle = DaemonHandle(server.clone());
     thread::Builder::new()
         .name("oxidefox-daemon".into())

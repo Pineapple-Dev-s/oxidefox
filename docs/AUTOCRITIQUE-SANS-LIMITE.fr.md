@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points : 24 faits (cochés), 294 encore ouverts. Urgents (P0) : 43, dont 24 faits.**
+**318 points : 25 faits (cochés), 293 encore ouverts. Urgents (P0) : 43, dont 25 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -436,7 +436,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Mesures et honnêteté
 
-- [ ] **Z01** [P0] Dans le README et sur le site, chaque chiffre doit renvoyer à sa mesure : date, machine (runner sans GPU), version, nombre de jobs. Aucun chiffre seul. *En cours : le tableau mémoire du README donne maintenant date, machine, version et nombre de jobs ; restent les autres chiffres (démarrage, disque) et le site.*
+- [x] **Z01** [P0] Dans le README et sur le site, chaque chiffre doit renvoyer à sa mesure : date, machine (runner sans GPU), version, nombre de jobs. Aucun chiffre seul. **Fait : le tableau mémoire du README donne date, machine, version et nombre de jobs. Les anciens chiffres Linux disent maintenant leur tour, leur version, leur machine et « un seul job : des indications, pas des preuves ». Le README n'a pas de chiffre de démarrage ni de disque. Le site (workbench) montrait des chiffres de l'époque 0.9 sans date et une nouveauté « assistant IA intégré » : il reprend le tableau du tour 29 avec sa source complète, un test vérifie qu'il cite les mêmes chiffres que le README, et le test I01 lit aussi les scripts du site et du panneau latéral. Au passage, « m09 cherche en moins de 2 ms » était faux pour un gros coffre (médiane 3,4 ms, p95 73 ms à 3 349 entrées, à cause de la distance d'édition calculée en entier). Corrigé (distance bornée, noms mis en cache) et mesuré par un test : environ 1 ms à 1 000 entrées. Le README dit maintenant cela.**
 - [x] **Z02** [P0] Ne jamais écrire « plus léger que Brave » sans préciser « en navigation, sur les runners Windows, 0,87–1,01 × ». Avec des onglets ouverts, OxideFox est 1,4 à 1,9 × plus lourd. **Fait : la section « Measured, not promised » du README ouvre sur le tableau Windows du tour 29 (date, version, runners sans GPU, nombre de jobs) et dit : Brave est plus léger avec des onglets ouverts (1,5 à 2 ×), OxideFox seulement en navigation de lien en lien (0,89 ×).**
 - [ ] **Z03** [P1] « Plus léger que Firefox, Chrome et Edge » vient d'un vieux banc Linux. Il faut le refaire sous Windows, ou retirer la phrase.
 - [ ] **Z04** [P1] Les chiffres d'Économe dans les réglages (« ≈ −3 % au chargement, −20 % avec 20 onglets ; Ultra-léger −13 % ») viennent de Linux. Il faut les remesurer sous Windows et mettre le texte à jour.

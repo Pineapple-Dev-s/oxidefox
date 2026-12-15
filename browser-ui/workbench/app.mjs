@@ -45,23 +45,21 @@ function visitorOs() {
 const PARITY_CASE_COUNT = 80;
 /** The newest release's highlights, shown on the overview. */
 const NEWS = [
-  ["0.9", "AI agents act on real tabs under supervision (only you can answer their prompts), a built-in AI assistant, automatic memory trims without unloading tabs, battery-friendly background tabs, engine integrity checks, an audit log, a network check, stay-signed-in cookies, command-bar searches (? lists the 36 @ engines and the bangs) and !all, per-site agent permissions, page-as-Markdown."],
-  ["0.8", "Strict protection by default (built to keep Google and GitHub signed in), the Maximum uBlock Origin lists, DNS over HTTPS with Quad9, tabs never unloaded, supervised AI agents with prompt-injection checks, Tor Browser hand-off."],
+  ["0.13", "Windows installer (setup.exe, per user, no administrator), a new \"Spaces\" look with vertical tabs, every CI check under two minutes, signing prepared but switched off until a certificate exists (preview builds are unsigned)."],
+  ["0.12", "Memory measured against Brave on Windows in CI (Brave is lighter with tabs open, OxideFox when browsing), uBlock Origin Lite one setting away, OxideFox Search proven to send no cookie or referrer, Rust 1.70 builds checked."],
 ];
 /**
- * Memory measured by CI (Linux x64, real OxideFox build, proportional set
- * size of the whole process tree, every tab awake), commits 6abdd3b, 77b5a43 and 8c74dcc.
+ * Memory measured by the memory lab (round 29, docs/MEMORY-LAB.md), the
+ * same figures as the README's table (a test keeps them in step).
  */
 const MEMORY = {
-  source: "CI · Linux x64 · commits 6abdd3b, 77b5a43 and 8c74dcc · PSS of all processes",
+  source: "Memory lab round 29 · December 2026 · OxideFox 0.13, saver + uBlock Origin, used profile · GitHub windows-latest runners (no GPU) · private working set of every process, 45 s after the tabs open · three runs per job; six sites in 6 jobs over two lab runs",
   rows: [
-    ["6 everyday sites, standard", "968 MB"],
-    ["6 sites, memory saver", "926 MB"],
-    ["6 sites, saver + uBlock Origin (Maximum lists)", "1,358 MB"],
-    ["20 mixed tabs (the reference), saver + uBlock Origin", "2,305 MB"],
-    ["the same 20 tabs after the launcher's automatic trim, all still loaded", "2,034 MB"],
+    ["6 sites open: OxideFox / Brave", "756–821 MB / 416–468 MB (1.62–1.97 ×)"],
+    ["20 sites open: OxideFox / Brave", "1,838–1,864 MB / 1,193–1,216 MB (1.53–1.54 ×)"],
+    ["Browsing, 6 tabs following links: OxideFox / Brave", "804 MB / 900 MB (0.89 ×)"],
   ],
-  note: "Above the 1 GB target: most of it is the sites themselves (video, web apps). Tabs are never unloaded, so the figure grows with what the pages do; since 0.9 the launcher runs that Minimize pass by itself after the start and when you are idle.",
+  note: "Brave is lighter with tabs open; OxideFox only when browsing from link to link. About 90 MB of OxideFox's main process is software rendering that a PC with a graphics card does not pay; it has not been measured on a real PC yet (docs/MEASURE-WINDOWS.md).",
 };
 /** Where OxideFox stands next to other browsers, without marketing. */
 const COMPARE = [

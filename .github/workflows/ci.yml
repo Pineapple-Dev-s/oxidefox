@@ -688,11 +688,15 @@ jobs:
           # and the CLI (Windows names ignore case; they once collided).
           test -f "$STAGE/OxideFox${{ matrix.exe }}" && test -f "$STAGE/oxidefox-cli${{ matrix.exe }}"
           if cmp -s "$STAGE/OxideFox${{ matrix.exe }}" "$STAGE/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          # The notices below must be written even when the run fails.
+          set +e
           node scripts/browser-e2e.mjs --launcher "$STAGE/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=double-click ${{ matrix.target }}::$summary"
-          grep -h "network inventory\|does not list" gui.log | cut -c1-3500 | sed 's/^/::notice title=network inventory::/' || true
+          grep -h "network inventory" gui.log | cut -c1-3500 | sed 's/^/::notice title=network inventory::/'
+          grep -h "does not list" gui.log | cut -c1-3500 | sed 's/^/::error title=Undocumented connection::/'
+          grep -h "browser-e2e: .*\(error\|failed\|FAIL\|did not\)" gui.log | head -5 | cut -c1-1000 | sed 's/^/::error title=double-click failure::/'
           exit $status
 
       # The release notes publish these figures (memory-bench artifact) with

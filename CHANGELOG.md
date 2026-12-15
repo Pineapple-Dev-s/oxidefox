@@ -16,6 +16,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   start, leaving a half-replaced folder. Each step is now noted before it
   happens, the launchers go last, and the next start puts the previous
   version back. Tested by killing a real process midway.
+- **Prompt vault search, measured**: a miss or a several-word query in a
+  large vault took up to 73 ms (the "did you mean" edit distance ran in
+  full for every name); it is now bounded and the names are indexed once.
+  A test measures about 1 ms for 1,000 entries; the README no longer
+  claims "under 2 ms" without a size.
+- **Every figure says where it comes from**: the README's older Linux
+  figures give their round, version, runner and job count, and the site
+  shows the current lab table with its full source instead of 0.9-era
+  figures.
 - **Network inventory in CI**: on Windows the browser is left a minute at
   rest, every server name Gecko looks up is logged, and a name
   `docs/PRIVACY.md` does not list fails the build. The remote-settings file

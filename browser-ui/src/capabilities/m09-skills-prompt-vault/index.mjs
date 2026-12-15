@@ -325,29 +325,36 @@ export function tokens(s) {
 const stem = (nameLower) => (nameLower.endsWith(".md") ? nameLower.slice(0, -3) : nameLower);
 
 /**
- * Optimal-string-alignment edit distance over code points.
+ * Optimal-string-alignment edit distance over code points. With `max`,
+ * stops as soon as the distance must exceed it and returns `max + 1` (a
+ * length gap above `max` alone proves it).
  * @param {string} a
  * @param {string} b
+ * @param {number} [max]
  * @returns {number}
  */
-export function editDistance(a, b) {
+export function editDistance(a, b, max = Infinity) {
   const x = [...a];
   const y = [...b];
-  const d = Array.from({ length: x.length + 1 }, (_, i) => {
-    const row = new Array(y.length + 1).fill(0);
-    row[0] = i;
-    return row;
-  });
-  for (let j = 0; j <= y.length; j += 1) d[0][j] = j;
+  if (Math.abs(x.length - y.length) > max) return max + 1;
+  // Three rolling rows (the transposition looks two rows back).
+  let older = new Array(y.length + 1).fill(0);
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  let cur = new Array(y.length + 1).fill(0);
   for (let i = 1; i <= x.length; i += 1) {
+    cur[0] = i;
+    let rowMin = i;
     for (let j = 1; j <= y.length; j += 1) {
       const cost = x[i - 1] === y[j - 1] ? 0 : 1;
-      let best = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
-      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) best = Math.min(best, d[i - 2][j - 2] + 1);
-      d[i][j] = best;
+      let best = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) best = Math.min(best, older[j - 2] + 1);
+      cur[j] = best;
+      if (best < rowMin) rowMin = best;
     }
+    if (rowMin > max) return max + 1;
+    [older, prev, cur] = [prev, cur, older];
   }
-  return d[x.length][y.length];
+  return prev[y.length];
 }
 
 // --- Entries ---------------------------------------------------------------------
@@ -484,6 +491,10 @@ export class Vault {
     }
     this.entries = merged;
     this.trie = Trie.build(merged);
+    // Lower-case names and their tokens, computed once (every search reads
+    // them for every entry).
+    this.names = merged.map((e) => asciiLower(e.name));
+    this.nameTokens = merged.map((e) => tokensWithOffsets(e.name));
   }
 }
 
@@ -571,15 +582,13 @@ export function preview(body) {
   return clip(heading ?? "");
 }
 
-function rankEntry(e, id, q, qtokens, tokenHits) {
-  const nameL = asciiLower(e.name);
+function rankEntry(e, id, q, qtokens, tokenHits, nameL, nameTokens) {
   const qlen = charCount(q);
   const nlen = charCount(nameL);
   const hit = (tier, score, label, highlights) => ({ id, tier, score, label, highlights });
   if (stem(nameL) === q || nameL === q) return hit(4, 0, "exact", [[0, qlen]]);
   if (nameL.startsWith(q)) return hit(3, -nlen, "prefix", [[0, qlen]]);
   if (tokenHits.has(id)) {
-    const nameTokens = tokensWithOffsets(e.name);
     let inName = 0;
     const marks = [];
     for (const qt of qtokens) {
@@ -642,6 +651,8 @@ export function search(vault, options, warnings = []) {
   const kind = prefixKind ?? query.kind;
   const limit = Math.min(Math.max(query.limit, 1), MAX_LIMIT);
   const { entries } = vault;
+  const names = vault.names ?? entries.map((e) => asciiLower(e.name));
+  const nameTokens = vault.nameTokens ?? entries.map((e) => tokensWithOffsets(e.name));
   const inKind = (e) => kind === null || e.kind === kind;
   let visited = 0;
   let scanned = 0;
@@ -660,7 +671,7 @@ export function search(vault, options, warnings = []) {
     });
     for (const name of query.recent) {
       const key = asciiLower(name);
-      const id = entries.findIndex((e) => asciiLower(e.name) === key);
+      const id = names.indexOf(key);
       if (id >= 0 && inKind(entries[id]) && !seen.has(id)) {
         seen.add(id);
         ordered.push([id, "recent", 0, []]);
@@ -670,7 +681,7 @@ export function search(vault, options, warnings = []) {
     latest.sort(
       (a, b) =>
         cmpStr(entries[b].updated, entries[a].updated) ||
-        cmpStr(asciiLower(entries[a].name), asciiLower(entries[b].name)) ||
+        cmpStr(names[a], names[b]) ||
         a - b,
     );
     for (const id of latest) ordered.push([id, "latest", 0, []]);
@@ -687,8 +698,8 @@ export function search(vault, options, warnings = []) {
     entries.forEach((e, id) => {
       if (!inKind(e)) return;
       scanned += 1;
-      const h = rankEntry(e, id, q, qtokens, tokenHits);
-      if (h) hits.push([h, isPinned(e, query), asciiLower(e.name)]);
+      const h = rankEntry(e, id, q, qtokens, tokenHits, names[id], nameTokens[id]);
+      if (h) hits.push([h, isPinned(e, query), names[id]]);
     });
     hits.sort(
       ([a, pa, na], [b, pb, nb]) =>
@@ -698,15 +709,19 @@ export function search(vault, options, warnings = []) {
     if (!ordered.length) {
       const qlen = charCount(q);
       let best = null;
+      const tried = new Set();
       const consider = (cand) => {
-        const d = editDistance(q, cand);
+        if (tried.has(cand)) return;
+        tried.add(cand);
+        const d = editDistance(q, cand, 2);
         if (d <= 2 && d < qlen && (best === null || d < best[0])) best = [d, cand];
       };
-      for (const e of entries.filter(inKind)) {
-        consider(stem(asciiLower(e.name)));
-        for (const t of tokens(e.name)) consider(t);
+      entries.forEach((e, id) => {
+        if (!inKind(e)) return;
+        consider(stem(names[id]));
+        for (const [t] of nameTokens[id]) consider(t);
         for (const tag of e.tags) consider(tag);
-      }
+      });
       message = best
         ? `No entries match "${q}". Did you mean "${best[1]}"?`
         : `No entries match "${q}". Try a shorter query or filter by kind (skill:, rule:, snippet:).`;

@@ -241,7 +241,7 @@ The workbench is not a mock-up: each page imports the real slot module from `bro
 | m06 | Scroll, point, and type across three synced viewports |
 | m07 | Profile a WebGL2 scene, spawn a rogue RAF loop, read its shaders |
 | m08 | Sniff a real `fetch` and get TypeScript, Zod, and a Rust mock |
-| m09 | Fuzzy-search the prompt vault in well under 2 ms |
+| m09 | Fuzzy-search the prompt vault (about 1 ms for 1,000 entries) |
 | m10 | Opt in, then see the compressed accessibility tree an agent gets |
 | m11 | Rank and run commands (loopback-only origin nuke, port scan) |
 | m12 | Audit a page live, inject AI slop, watch the score drop |

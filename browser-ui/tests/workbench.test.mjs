@@ -95,8 +95,19 @@ test("the overview's parity count and keyword count follow the real lists", asyn
   const { KEYWORDS } = await import("../src/hud/start-model.mjs");
   const app = readFileSync(new URL("../workbench/app.mjs", import.meta.url), "utf8");
   assert.match(app, new RegExp(`const PARITY_CASE_COUNT = ${PARITY_CASES.length};`));
-  assert.match(app, new RegExp(`the ${Object.keys(KEYWORDS).length} @ engines`));
+  // When the overview counts the @ engines, the count is the real one.
+  for (const m of app.matchAll(/the (\d+) @ engines/g)) assert.equal(Number(m[1]), Object.keys(KEYWORDS).length);
   const scoop = JSON.parse(readFileSync(new URL("../../packaging/scoop/oxidefox.json", import.meta.url), "utf8"));
   assert.match(app, new RegExp(`const RELEASED = "v${scoop.version.replace(/\./g, "\\.")}";`));
   assert.doesNotMatch(app, /releases\/latest/, "GitHub's /releases/latest skips pre-releases");
+});
+
+test("the site's memory figures say where they come from and match the README", () => {
+  const app = readFileSync(new URL("../workbench/app.mjs", import.meta.url), "utf8");
+  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+  const source = app.match(/source: "([^"]+)"/)[1];
+  for (const part of ["December 2026", "OxideFox 0.13", "windows-latest", "no GPU", "jobs"]) assert.ok(source.includes(part), part);
+  for (const figure of ["756–821 MB", "416–468 MB", "1,838–1,864 MB", "1,193–1,216 MB", "804 MB", "900 MB"]) {
+    assert.ok(app.includes(figure) && readme.includes(figure), figure);
+  }
 });

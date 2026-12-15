@@ -6,6 +6,7 @@ import m09, {
   Vault,
   builtinEntries,
   createVault,
+  editDistance,
   entryFromJson,
   fuzzyMatch,
   insertText,
@@ -151,4 +152,37 @@ test("vault editor: the form becomes a valid entry or a clear error", async () =
   assert.equal(vault.get("team rule").body, "Always add tests.");
   const sidebar = await import("node:fs").then((fs) => fs.readFileSync(new URL("../sidebar/sidebar.mjs", import.meta.url), "utf8"));
   assert.match(sidebar, /mountVault\(/);
+});
+
+test("m09 searches a vault of 1,000 entries in under 2 ms (median, real clock)", () => {
+  const entries = Array.from({ length: 1000 }, (_, i) => ({
+    name: `skill-${i}.md`,
+    kind: ["skill", "rule", "snippet"][i % 3],
+    tags: [`tag${i % 40}`],
+    body: `# Skill ${i}\n\nHow to build component number ${i} with tokens, layout and colour rules ${i % 97}.`,
+  }));
+  const vault = createVault({ entries });
+  assert.ok(vault.size >= 1000, String(vault.size));
+  // A hit, a token, a prefix, several words, a miss (the "did you mean"
+  // path) and the empty query the vault opens with.
+  const queries = ["button", "layout", "skill-49", "tag7", "colour rules 42", "zzz", ""];
+  const medians = queries.map((q) => {
+    for (let i = 0; i < 3; i += 1) vault.search(q);
+    const times = Array.from({ length: 15 }, () => vault.search(q).measuredMs).sort((a, b) => a - b);
+    return times[7];
+  });
+  const overall = [...medians].sort((a, b) => a - b)[medians.length >> 1];
+  console.log(`m09 1,000 entries: median ${overall.toFixed(2)} ms (${queries.map((q, i) => `${q || "(empty)"} ${medians[i].toFixed(2)}`).join(", ")})`);
+  assert.ok(overall < 2, `median ${overall} ms`);
+  assert.ok(Math.max(...medians) < 10, `slowest query ${Math.max(...medians)} ms`);
+});
+
+test("m09 edit distance stops at its bound", () => {
+  assert.equal(editDistance("layout", "lyaout"), 1);
+  assert.equal(editDistance("layout", "lyaout", 2), 1);
+  assert.equal(editDistance("zzz", "skill", 2), 3, "past the bound");
+  assert.equal(editDistance("a", "abcd", 2), 3, "a length gap alone");
+  assert.equal(editDistance("kitten", "sitting"), 3);
+  assert.equal(editDistance("kitten", "sitting", 2), 3);
+  assert.equal(editDistance("", "ab"), 2);
 });

@@ -204,6 +204,10 @@ test("nothing claims a built-in AI model or a built-in MCP server", async () => 
   const files = ["README.md", "SECURITY.md", "docs/USAGE.md", "docs/GUIDE.fr.md", "docs/PRIVACY.md", "docs/PRIVACY.fr.md", "docs/API.md", "examples/README.md", "browser-ui/workbench/index.html"];
   const hud = (await readdir(join(ROOT, "browser-ui/src/hud"))).filter((f) => f.endsWith(".mjs")).map((f) => `browser-ui/src/hud/${f}`);
   const pages = (await readdir(join(ROOT, "browser-ui/pages"))).filter((f) => /\.(html|mjs)$/.test(f)).map((f) => `browser-ui/pages/${f}`);
+  // The site's own scripts and the sidebar panels too.
+  for (const dir of ["browser-ui/workbench", "browser-ui/sidebar"]) {
+    pages.push(...(await readdir(join(ROOT, dir))).filter((f) => /\.(html|mjs)$/.test(f)).map((f) => `${dir}/${f}`));
+  }
   const forbidden = /built[- ]in (ai|llm|model|assistant|mcp)|ai assistant built in|(assistant|modèle) (ia |d'ia )?intégré|ia intégrée|serveur mcp intégré|embedded (llm|model)|mcp server built in/i;
   const found = [];
   for (const file of [...files, ...hud, ...pages]) {

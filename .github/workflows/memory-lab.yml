@@ -463,6 +463,18 @@ jobs:
           done
           true
 
+      # E02: what the main threads run while idle (Gecko profiler, 12 s after
+      # the CPU figure; Gecko's labels and JS functions, no symbols).
+      - name: Main thread profile
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "settled: profile " "$log" | sed -e 's/.*memory-report //' -e 's/ settled: profile / /' | head -6 | cut -c1-700 > "${log%.log}.prof"
+            [ -s "${log%.log}.prof" ] && echo "::notice title=profile ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.prof" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
       # Every run's web processes by site (C02: which tab is the large one),
       # uBlock Origin's memory after a full GC (U01: garbage or kept), and
       # the Remote Settings collections the profile synced, once (R02).

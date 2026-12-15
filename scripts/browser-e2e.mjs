@@ -74,6 +74,7 @@ import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 import { documentedHosts, hostsFromLog, inventoryRestMs, unknownHosts } from "./network-inventory.mjs";
+import { hotspotLine, threadHotspots } from "./gecko-profile.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -2710,6 +2711,38 @@ try {
               const fmt = (rows) => rows.map(([name, pct]) => `${name} ${pct.toFixed(1)}%`).join(" · ");
               console.log(`browser-e2e: memory-report ${label} settled: idle CPU by process ${fmt(breakdown.processes)}`);
               console.log(`browser-e2e: memory-report ${label} settled: idle CPU by thread ${fmt(breakdown.threads)}`);
+            }
+            // E02: what the main threads run in that idle time. The Gecko
+            // profiler (no symbols: Gecko's labels and JS functions) samples
+            // every process's main thread for 12 s right after the CPU
+            // figure, so it does not weigh on it.
+            if (memoryReport && lab) {
+              const started = await chromeScript('Services.profiler.StartProfiler(1 << 22, 10, ["js", "cpu"], ["GeckoMain"]); return Services.profiler.IsActive();').catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+              if (started === true) {
+                await new Promise((r) => setTimeout(r, 12000));
+                const raw = await chromeScript(`return (async () => {
+                  const p = await Services.profiler.getProfileDataAsync();
+                  Services.profiler.StopProfiler();
+                  const main = (prof) => (prof?.threads ?? []).filter((t) => t.name === "GeckoMain");
+                  const kids = (p.processes ?? []).map((x) => (typeof x === "string" ? JSON.parse(x) : x));
+                  const keep = (t, name) => ({ name, stringTable: t.stringTable ?? t.stringArray, samples: t.samples, stackTable: t.stackTable, frameTable: t.frameTable });
+                  return JSON.stringify([...main(p).map((t) => keep(t, "main")), ...kids.flatMap((k) => main(k).map((t) => keep(t, String(t.processName ?? t.processType ?? "child") + (t.pid ? " " + t.pid : ""))))]);
+                })();`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+                let threads = null;
+                try {
+                  threads = JSON.parse(raw);
+                } catch {
+                  console.log(`browser-e2e: memory-report ${label} settled: profile unavailable (${String(raw).slice(0, 160)})`);
+                }
+                if (Array.isArray(threads)) {
+                  // The parent first, then the busiest children.
+                  const ranked = threads.map((t) => [t.name, threadHotspots(t, 6)]).sort((a, b) => (a[0] === "main" ? -1 : b[0] === "main" ? 1 : b[1].samples - a[1].samples));
+                  for (const [name, spots] of ranked.slice(0, 3)) console.log(`browser-e2e: memory-report ${label} settled: profile ${hotspotLine(name, spots)}`);
+                }
+              } else {
+                await chromeScript("Services.profiler.StopProfiler(); return true;").catch(() => false);
+                console.log(`browser-e2e: memory-report ${label} settled: profile unavailable (${String(started).slice(0, 160)})`);
+              }
             }
             // Which automatic memory passes ran by then, and the last one.
             const passes = await chromeScript('const d = Services.prefs.getDefaultBranch(""); return d.getIntPref("oxidefox.memory.trims", -1) + " " + d.getStringPref("oxidefox.memory.last_trim", "");').catch(() => "");

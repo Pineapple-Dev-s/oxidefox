@@ -19,6 +19,12 @@ import { redactSecrets } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 export const AGENT_POLL_MS = 25000;
 /** Pause after a failed poll (launcher closed, network error). */
 export const AGENT_RETRY_MS = 5000;
+/**
+ * Agents whose requests run at once (side by side; one agent's requests run
+ * one after the other): an agent waiting for the user on its page must not
+ * hold up an outside program's confirmation.
+ */
+export const AGENT_MAX_RUNNING = 4;
 /** Longest text returned for one `read` action. */
 export const READ_MAX_CHARS = 4000;
 /** How long a page opened for an agent may take to load. */
@@ -162,18 +168,25 @@ export function createAgentLoop(deps) {
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   let running = false;
   let secret = null;
+  /** Jobs taken and not answered yet. */
+  const inflight = new Set();
+  /** Each agent's last job: the next one of that agent waits for it. */
+  const chains = new Map();
 
-  /** One poll; returns whether the loop should keep going right away. */
-  async function once() {
-    let job;
+  /** One poll: `{ job }`, or `{ again }` (whether to poll right away). */
+  async function poll() {
     try {
-      job = await deps.call("browser.agent.next", { secret, waitMs: AGENT_POLL_MS });
+      const job = await deps.call("browser.agent.next", { secret, waitMs: AGENT_POLL_MS });
+      return job ? { job } : { again: true };
     } catch (err) {
       // A wrong secret means another launcher owns the daemon: stop.
       if (err?.code === -32014) running = false;
-      return false;
+      return { again: false };
     }
-    if (!job) return true;
+  }
+
+  /** Run one job and answer the launcher. */
+  async function handle(job) {
     let result;
     try {
       result = await deps.run(job);
@@ -185,20 +198,45 @@ export function createAgentLoop(deps) {
       .call("browser.agent.done", { secret, id: job.id, agent: job.agent, result, denied, allowed })
       .catch(() => null);
     if (reply?.blocked) deps.notify?.(job.agent);
-    return true;
+  }
+
+  /** Start a job behind the same agent's previous one, without waiting. */
+  function dispatch(job) {
+    const before = chains.get(job.agent) ?? Promise.resolve();
+    const work = before.then(() => handle(job)).catch(() => {});
+    chains.set(job.agent, work);
+    inflight.add(work);
+    work.finally(() => {
+      inflight.delete(work);
+      if (chains.get(job.agent) === work) chains.delete(job.agent);
+    });
   }
 
   return {
-    once,
+    /** One poll and its job, answered; returns whether to poll right away. */
+    async once() {
+      const { job, again } = await poll();
+      if (!job) return again;
+      await handle(job);
+      return true;
+    },
     async start() {
       if (running) return;
       secret = await deps.secret().catch(() => null);
       if (!secret) return;
       running = true;
       while (running) {
-        const keepGoing = await once();
-        if (running && !keepGoing) await sleep(AGENT_RETRY_MS);
+        // Agents with a request running (one agent's next requests wait
+        // behind it, at no cost; the launcher keeps 8 pending at most).
+        if (chains.size >= AGENT_MAX_RUNNING) {
+          await Promise.race(inflight);
+          continue;
+        }
+        const { job, again } = await poll();
+        if (job) dispatch(job);
+        else if (running && !again) await sleep(AGENT_RETRY_MS);
       }
+      await Promise.allSettled([...inflight]);
     },
     stop() {
       running = false;

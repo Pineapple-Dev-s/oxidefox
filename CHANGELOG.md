@@ -16,7 +16,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   a folder, send a web request, use the assistant, update) now waits until
   you allow it in a small OxideFox window; refusing answers `-32018`, three
   refusals in a row block outside programs until you allow them again from
-  the sidebar, and every decision is in the agent log.
+  the sidebar, and every decision is in the agent log. A window left
+  unanswered for a minute answers `-32015`, like other agent timeouts.
+- **Agents side by side**: the sidebar runs requests from up to four agents
+  at once (one agent's requests still run one after the other), so an agent
+  waiting for you on its page no longer holds up another agent or an
+  outside program's confirmation.
+- **Idle profile in the memory lab**: each run profiles every process's
+  main thread for 12 s once settled (Gecko's labels and JS functions) and
+  reports where the idle CPU goes.
 - **Engine-only releases**: once the engine watch's pull request is merged
   and CI passes on main, the next version is tagged and released by itself,
   only when nothing but the engine floor and its changelog line changed

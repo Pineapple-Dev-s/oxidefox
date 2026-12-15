@@ -236,18 +236,99 @@ test("agent loop: polls with the HUD secret, answers, and stops on a foreign lau
     sleep: async () => {},
   });
   await loop.start();
+  // The loop polls again while the job runs; start() returns once it is answered.
   assert.deepEqual(
     calls.map(([m]) => m),
-    ["browser.agent.next", "browser.agent.done", "browser.agent.next"],
+    ["browser.agent.next", "browser.agent.next", "browser.agent.done"],
   );
   assert.equal(calls[0][1].secret, "f".repeat(32));
-  assert.deepEqual({ ...calls[1][1], result: undefined }, { secret: "f".repeat(32), id: 7, agent: "claude", result: undefined, denied: 1, allowed: 0 });
+  assert.deepEqual({ ...calls[2][1], result: undefined }, { secret: "f".repeat(32), id: 7, agent: "claude", result: undefined, denied: 1, allowed: 0 });
   assert.deepEqual(notified, ["claude"], "the user hears about a blocked agent");
 
   // No secret (an installed Firefox): the loop never polls.
   const idle = [];
   await createAgentLoop({ secret: async () => null, call: async (m) => idle.push(m), run: async () => ({}) }).start();
   assert.deepEqual(idle, []);
+});
+
+test("agent loop: an agent waiting for the user does not hold up another's request (S03)", async () => {
+  const { createAgentLoop, AGENT_MAX_RUNNING } = await import("../src/hud/agent-act.mjs");
+  assert.equal(AGENT_MAX_RUNNING, 4);
+  const queue = [
+    { id: 1, agent: "e2e", request: {} },
+    { id: 2, agent: "e2e", request: {} },
+    { id: 3, agent: "outside-program", request: { kind: "confirm" } },
+  ];
+  const order = [];
+  const release = {};
+  let polls = 0;
+  let loop = null;
+  loop = createAgentLoop({
+    secret: async () => "s",
+    call: async (method, params) => {
+      if (method === "browser.agent.done") {
+        order.push(`done ${params.id}`);
+        if (params.id === 3) release[1]();
+        if (order.filter((o) => o.startsWith("done")).length === 3) loop.stop();
+        return { blocked: params.id === 3 };
+      }
+      polls += 1;
+      if (queue.length) return queue.shift();
+      await new Promise((r) => setTimeout(r, 1));
+      return null;
+    },
+    run: (job) => {
+      order.push(`run ${job.id}`);
+      // Job 1 waits for the user until job 3 is answered.
+      return job.id === 1 ? new Promise((r) => (release[1] = () => r({ ok: true }))) : Promise.resolve({ ok: true });
+    },
+    notify: () => {
+      throw new Error("a notification that fails does not stop the loop");
+    },
+    sleep: async () => {},
+  });
+  await loop.start();
+  // Job 2 (same agent as 1) waits for 1; job 3 (another agent) does not.
+  assert.deepEqual(order, ["run 1", "run 3", "done 3", "done 1", "run 2", "done 2"]);
+  assert.ok(polls >= 3);
+
+  // At most AGENT_MAX_RUNNING agents running: the loop stops polling.
+  let taken = 0;
+  let most = 0;
+  const pending = [];
+  const capped = createAgentLoop({
+    secret: async () => "s",
+    call: async (method) => {
+      if (method === "browser.agent.done") return {};
+      taken += 1;
+      most = Math.max(most, taken - pending.filter((p) => p.done).length);
+      if (taken > 6) {
+        capped.stop();
+        return null;
+      }
+      return { id: taken, agent: `a${taken}`, request: {} };
+    },
+    run: () => {
+      const p = { done: false };
+      pending.push(p);
+      return new Promise((r) => setTimeout(() => ((p.done = true), r({})), 5));
+    },
+    sleep: async () => {},
+  });
+  await capped.start();
+  assert.ok(most <= AGENT_MAX_RUNNING + 1, `at most ${AGENT_MAX_RUNNING} running when it polls (${most})`);
+  assert.equal(pending.length, 6);
+  assert.ok(pending.every((p) => p.done), "start() returns once every job is answered");
+
+  // once(): one poll, its job answered before it returns.
+  const seen = [];
+  const one = createAgentLoop({ secret: async () => "s", call: async (m) => (seen.push(m), m === "browser.agent.next" ? { id: 9, agent: "x", request: {} } : {}), run: async () => ({}) });
+  assert.equal(await one.once(), true);
+  assert.deepEqual(seen, ["browser.agent.next", "browser.agent.done"]);
+  const empty = createAgentLoop({ secret: async () => "s", call: async () => null, run: async () => ({}) });
+  assert.equal(await empty.once(), true, "an empty poll polls again right away");
+  const broken = createAgentLoop({ secret: async () => "s", call: async () => Promise.reject(new Error("down")), run: async () => ({}) });
+  assert.equal(await broken.once(), false, "a failed poll waits before the next one");
 });
 
 test("web pages cannot drive agents' requests through the hub", async () => {

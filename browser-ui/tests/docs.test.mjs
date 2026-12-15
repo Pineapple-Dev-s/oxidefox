@@ -166,3 +166,16 @@ test("every start-page bang is in the usage guide", async () => {
   const missing = Object.keys(BANGS).filter((k) => !usage.includes(`\`!${k}\``));
   assert.deepEqual(missing, []);
 });
+
+test("the unlimited self-critique's counts match its ticked items", () => {
+  const text = readFileSync(join(ROOT, "docs/AUTOCRITIQUE-SANS-LIMITE.fr.md"), "utf8");
+  const items = text.match(/^- \[[ x]\] \*\*/gm) ?? [];
+  const ticked = text.match(/^- \[x\] \*\*/gm) ?? [];
+  const p0 = text.match(/^- \[[ x]\] \*\*\w+\*\* \[P0\]/gm) ?? [];
+  const p0done = text.match(/^- \[x\] \*\*\w+\*\* \[P0\]/gm) ?? [];
+  const m = text.match(/\*\*(\d+) points : (\d+) faits \(cochés\), (\d+) encore ouverts\. Urgents \(P0\) : (\d+), dont (\d+) faits\.\*\*/);
+  assert.ok(m, "the count line is missing");
+  assert.deepEqual(m.slice(1).map(Number), [items.length, ticked.length, items.length - ticked.length, p0.length, p0done.length]);
+  // A ticked item says what proves it.
+  for (const line of text.split("\n").filter((l) => l.startsWith("- [x] "))) assert.match(line, /\*\*Fait/, line.slice(0, 60));
+});

@@ -51,6 +51,20 @@ export const CONTAINER_GROUPS = Object.freeze({
   }),
 });
 
+/**
+ * Match patterns for sites and their subdomains, so a request listener is
+ * only woken for them (a blocking listener on every page would hold each
+ * navigation until the extension answers).
+ * @param {readonly string[]} sites
+ * @returns {string[]}
+ */
+export function sitePatterns(sites) {
+  return sites.flatMap((site) => [`*://${site}/*`, `*://*.${site}/*`]);
+}
+
+/** Every site a container may take, whatever the mode (it is checked per request). */
+export const CONTAINER_PATTERNS = Object.freeze(sitePatterns([...CONTAINER_GROUPS.bank.hosts, ...CONTAINER_GROUPS.mail.hosts]));
+
 /** Where a click that leads to a bank still counts as "you went there". */
 const STARTING_POINTS = Object.freeze(["google.com", "google.fr", "bing.com", "duckduckgo.com", "qwant.com", "ecosia.org", "startpage.com", "search.brave.com", "search.yahoo.com", "lilo.org"]);
 

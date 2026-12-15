@@ -19,7 +19,34 @@
   "background": {
     "page": "background/background.html"
   },
-  "web_accessible_resources": ["src/*", "pages/search.html"],
+  "web_accessible_resources": [
+    "src/capabilities/m01-element-stealer/index.mjs",
+    "src/capabilities/m02-skill-extractor/index.mjs",
+    "src/capabilities/m03-console-error-pipe/index.mjs",
+    "src/capabilities/m05-visual-vibe-tweaker/index.mjs",
+    "src/capabilities/m07-webgl-shader-radar/index.mjs",
+    "src/capabilities/m09-skills-prompt-vault/index.mjs",
+    "src/capabilities/m10-agent-tab-pilot/index.mjs",
+    "src/capabilities/m11-raycast-command-bar/index.mjs",
+    "src/capabilities/m12-anti-slop-xray/index.mjs",
+    "src/capabilities/m14-dev-test-armory/index.mjs",
+    "src/core/color.mjs",
+    "src/core/dom-distiller.mjs",
+    "src/hud/agent-act.mjs",
+    "src/hud/content.mjs",
+    "src/hud/dev-model.mjs",
+    "src/hud/form-model.mjs",
+    "src/hud/form-page.mjs",
+    "src/hud/hud-i18n.mjs",
+    "src/hud/macro-model.mjs",
+    "src/hud/macro-page.mjs",
+    "src/hud/overlay.mjs",
+    "src/hud/page-markdown.mjs",
+    "src/hud/protocol.mjs",
+    "src/hud/start-model.mjs",
+    "src/hud/vault-store.mjs",
+    "pages/search.html"
+  ],
   "browser_action": {
     "default_title": "__MSG_actionTitle__",
     "default_icon": "icons/icon.svg",
@@ -90,7 +117,6 @@
   },
   "permissions": [
     "<all_urls>",
-    "activeTab",
     "bookmarks",
     "browserSettings",
     "browsingData",

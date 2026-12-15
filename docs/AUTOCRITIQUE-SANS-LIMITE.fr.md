@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**318 points ouverts, dont 43 urgents (P0).**
+**318 points : 6 faits (cochés), 312 encore ouverts. Urgents (P0) : 43, dont 6 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -63,8 +63,8 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Ma méthode : autocritique
 
 - [ ] **A01** [P0] Ne plus annoncer un gain sur moins de trois mesures dans des jobs différents. J'ai écrit « 80 à 100 Mo de moins » après deux mesures favorables, puis il a fallu nuancer.
-- [ ] **A02** [P0] Vérifier qu'un réglage n'est pas déjà livré avant de le tester. Au tour 27, deux lignes ont mesuré ce qu'Économe fixe déjà (`max_total_viewers=2`, croissance du tas à 110 %), et l'une a même desserré le réglage. Il faut un test automatique qui refuse une ligne du labo dont la préférence est déjà dans `memory_prefs`.
-- [ ] **A03** [P0] Le labo doit répéter chaque ligne sur au moins 3 jobs et publier la médiane, le minimum et le maximum, pas un seul job.
+- [x] **A02** [P0] Vérifier qu'un réglage n'est pas déjà livré avant de le tester. Au tour 27, deux lignes ont mesuré ce qu'Économe fixe déjà (`max_total_viewers=2`, croissance du tas à 110 %), et l'une a même desserré le réglage. Il faut un test automatique qui refuse une ligne du labo dont la préférence est déjà dans `memory_prefs`. **Fait : `browser-ui/tests/memory-lab.test.mjs` refuse toute ligne du labo qui mesure une préférence déjà dans `memory_prefs` (commit 4cbd310).**
+- [ ] **A03** [P0] Le labo doit répéter chaque ligne sur au moins 3 jobs et publier la médiane, le minimum et le maximum, pas un seul job. *En cours : la ligne livrée à six sites tourne maintenant sur trois jobs (médiane 805 Mo au tour 29) ; les autres lignes restent à un job.*
 - [ ] **A04** [P1] Arrêter de « tester des préférences au hasard ». Les postes lourds sont connus (WebRender logiciel, RemoteSettings, uBlock, HUD) : il faut les attaquer à la source.
 - [ ] **A05** [P1] Ne plus empiler les commits de labo sur la branche de la PR. Il faut un mode de répartition propre et des commits regroupés par sujet.
 - [ ] **A06** [P1] La PR #1 fait plus de 50 000 caractères : illisible. Il faut la découper en PR thématiques ou en résumé + liens.
@@ -80,7 +80,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## RAM : processus principal
 
 - [ ] **R01** [P0] WebRender logiciel (`gfx/webrender/swgl`) ≈ 92 Mo sur les runners sans GPU. Il faut mesurer sur une vraie machine avec GPU, et ne pas présenter ce poste comme représentatif s'il disparaît avec le matériel. Sinon, trouver pourquoi swgl garde 92 Mo (taille des tampons liée à la résolution du bureau virtuel).
-- [ ] **R02** [P0] Le worker `RemoteSettings.worker.mjs` pèse 62 à 71 Mo dans le processus principal. Il faut identifier quelles collections il synchronise (CRLite, listes de blocage d'extensions, règles de suivi d'URL, intermédiaires…). Couper ou espacer celles qui ne servent pas, et le laisser se terminer après la synchro (délai d'inactivité du worker).
+- [ ] **R02** [P0] Le worker `RemoteSettings.worker.mjs` pèse 62 à 71 Mo dans le processus principal. Il faut identifier quelles collections il synchronise (CRLite, listes de blocage d'extensions, règles de suivi d'URL, intermédiaires…). Couper ou espacer celles qui ne servent pas, et le laisser se terminer après la synchro (délai d'inactivité du worker). *En cours : le tour 29 a montré qu'un délai d'inactivité de 5 s ne libère pas le worker (déjà vu au tour 16). Reste à identifier les collections synchronisées.*
 - [ ] **R03** [P0] `heap-unclassified` vaut 50 à 80 Mo dans le principal. Il faut faire un DMD (Dark Matter Detector) sur une build Nightly ou source pour savoir ce que c'est.
 - [ ] **R04** [P1] Le realm JSM système partagé fait 18 à 28 Mo. Il faut lister les modules chargés au démarrage (`Cu.loadedJSModules`, `Cu.loadedESModules`) et repérer ceux qu'OxideFox charge pour rien : Pocket, Nimbus, la Messaging System, la Normandy, les promos, le Shopping.
 - [ ] **R05** [P1] `js-zones/strings` fait 22 à 23 Mo dans le principal. Il faut voir qui retient autant de chaînes (sessionstore ? listes ? l10n ?).
@@ -102,7 +102,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## RAM : processus de contenu et sites
 
-- [ ] **C01** [P0] Mesurer le coût de notre script de page HUD dans chaque processus de contenu : une ligne du labo avec le script de page HUD désactivé, à 6 et 20 sites. C'est potentiellement 2 à 5 Mo × 19 processus.
+- [x] **C01** [P0] Mesurer le coût de notre script de page HUD dans chaque processus de contenu : une ligne du labo avec le script de page HUD désactivé, à 6 et 20 sites. C'est potentiellement 2 à 5 Mo × 19 processus. **Fait (tour 29) : le rapport mémoire somme désormais ce que chaque extension tient dans les pages ; le script de page du HUD pèse 0,4 Mo pour six pages et 1,4 Mo pour vingt. Il reste chargé partout : le gain serait invisible.**
 - [ ] **C02** [P0] Comprendre l'état bimodal à six sites : le plus gros onglet fait 160 ou 206 Mo, le principal 347 ou 410 Mo, à réglages identiques. Il faut identifier le site (rapport par fenêtre dans l'annotation) et la cause (A/B test du site, publicité, vidéo).
 - [ ] **C03** [P1] `js-non-window/runtime/shared-immutable-strings-cache` atteint ~96 Mo à vingt sites. C'est le source JS gardé pour `Function.prototype.toString`. Il faut voir si Gecko propose un mode de source paresseux ou de rejet pour les scripts tiers bloqués trop tard.
 - [ ] **C04** [P1] `script-data` fait ~100 Mo à vingt sites. Il faut comparer avec un profil sans uBlock pour savoir combien les scripts tiers non bloqués coûtent encore.
@@ -124,7 +124,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## RAM : uBlock Origin et le processus d'extension
 
 - [ ] **U01** [P0] La page de fond d'uBlock pèse 42 à 80 Mo selon les jobs. Il faut comprendre ce qui varie (sélection compilée chargée ou non, listes en cours de mise à jour au moment de la mesure).
-- [ ] **U02** [P0] Le processus d'extension pèse 130–175 Mo au total. Il faut séparer la part d'uBlock de la part du HUD (rapport par add-on dans about:memory) et l'afficher dans l'annotation du labo.
+- [x] **U02** [P0] Le processus d'extension pèse 130–175 Mo au total. Il faut séparer la part d'uBlock de la part du HUD (rapport par add-on dans about:memory) et l'afficher dans l'annotation du labo. **Fait (tour 29) : l'annotation du labo donne `addons (explicit MB)` ; le HUD tient ~2 Mo dans le processus d'extension, uBlock 45 à 83 Mo (272 Mo dans un job).**
 - [ ] **U03** [P1] La CPU d'uBlock à 20 sites a atteint 14,6 % d'un cœur dans un job. Il faut identifier le travail (cosmétique ? procédural ? MutationObserver ?) avec le profiler.
 - [ ] **U04** [P1] Retester uBlock Origin Lite (MV3, sans page de fond persistante) avec les listes équivalentes, sur 3 jobs, en mémoire **et** en efficacité de blocage (sonde publicitaire). Ne jamais le présenter comme défaut sans preuve d'efficacité.
 - [ ] **U05** [P1] Les listes Maximum allégées : mesurer le taux de blocage réel sur 50 sites contre les listes complètes (on a retiré 7 listes AdGuard sur la base de la mémoire seulement).
@@ -140,7 +140,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [ ] **H01** [P0] La page de fond du HUD est persistante (MV2) : 2 369 lignes, une vingtaine d'appels de minuteurs et jusqu'à six `setInterval` (batterie, santé et rappels toutes les 10 min toujours armés ; connexions, sommeil des onglets et nettoyage de l'historique selon l'usage et les réglages). Il faut la passer en page d'événements (non persistante) ou regrouper tous les minuteurs en un seul réveil adaptatif.
 - [ ] **H02** [P2] Le panneau Connexions n'écoute `<all_urls>` que tant qu'il est ouvert (vérifié dans `watchConnections` : arrêt automatique après inactivité). Il manque un test qui empêche une régression.
-- [ ] **H03** [P0] `onBeforeRequest` bloquant sur chaque navigation principale (`focusGuard`) : une attente synchrone vers le processus d'extension à chaque clic. Il faut mesurer la latence ajoutée et ne l'enregistrer que si le mode concentration est actif.
+- [x] **H03** [P0] `onBeforeRequest` bloquant sur chaque navigation principale (`focusGuard`) : une attente synchrone vers le processus d'extension à chaque clic. Il faut mesurer la latence ajoutée et ne l'enregistrer que si le mode concentration est actif. **Fait : `focusGuard` n'est enregistré que pendant une session de concentration, et seulement pour les sites distrayants ; l'écouteur des conteneurs ne se réveille que pour les banques et les messageries. Un test (`hud.test.mjs`) échoue si un écouteur bloquant vise toutes les adresses.**
 - [ ] **H04** [P2] La compatibilité d'agent utilisateur n'est bloquante que sur les hôtes listés (vérifié : `uaCompatPatterns`, rien si la liste est vide). Il manque un test anti-régression.
 - [ ] **H05** [P1] Le script de page HUD est enregistré pour tous les sites. Il faut le charger à la demande (barre de commande, outils m01–m15) plutôt que partout, ou au moins garder un chargeur minimal et charger le reste à l'usage.
 - [ ] **H06** [P1] `TAB_TEXT_PROBE` lit `document.body.innerText` jusqu'à 2 000 000 caractères. C'est coûteux sur les grosses pages : il faut plafonner bien plus bas, et seulement à la demande.
@@ -204,9 +204,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Sécurité : surface d'attaque locale
 
-- [ ] **S01** [P0] Activer le jeton du démon par défaut (`daemon_token=true`), avec un fichier jeton protégé par les ACL de l'utilisateur. Aujourd'hui, tout processus local qui peut joindre 127.0.0.1 pilote le navigateur.
-- [ ] **S02** [P0] Le démon accepte des connexions TCP ligne par ligne sans origine. Il faut exiger le jeton pour tout client non-extension, même quand `daemon_token` est coupé, ou passer à un tube nommé Windows avec ACL (pas de port réseau du tout).
-- [ ] **S03** [P0] Lister toutes les méthodes du démon et leur niveau de risque : ouvrir une URL, lire une page, exécuter un script de page, cliquer (agent), télécharger, lire le coffre de prompts. Chaque méthode dangereuse doit demander une confirmation dans le navigateur.
+- [x] **S01** [P0] Activer le jeton du démon par défaut (`daemon_token=true`), avec un fichier jeton protégé par les ACL de l'utilisateur. Aujourd'hui, tout processus local qui peut joindre 127.0.0.1 pilote le navigateur. **Fait : `daemon_token` est activé par défaut (commit 29bad5f). La CI vérifie qu'une page web ne joint pas le démon et qu'un client ligne sans jeton reçoit -32001.**
+- [ ] **S02** [P0] Le démon accepte des connexions TCP ligne par ligne sans origine. Il faut exiger le jeton pour tout client non-extension, même quand `daemon_token` est coupé, ou passer à un tube nommé Windows avec ACL (pas de port réseau du tout). *En cours : avec le jeton activé par défaut, un client ligne doit d'abord envoyer `auth`. Reste le cas où l'utilisateur coupe le jeton, et le tube nommé.*
+- [ ] **S03** [P0] Lister toutes les méthodes du démon et leur niveau de risque : ouvrir une URL, lire une page, exécuter un script de page, cliquer (agent), télécharger, lire le coffre de prompts. Chaque méthode dangereuse doit demander une confirmation dans le navigateur. *En cours : un programme qui détient le jeton (script, agent) ne peut plus affaiblir une protection, réinitialiser les réglages, supprimer un profil ni toucher à la clé IA (-32017) ; seul le HUD le peut. Reste l'inventaire complet des méthodes.*
 - [ ] **S04** [P1] La protection contre le DNS rebinding : vérifier `Host` et `Origin` sur le WebSocket et sur HTTP `/rpc`. Il faut un test e2e avec une page web qui tente `fetch("http://127.0.0.1:9477/rpc")` et `new WebSocket(...)`.
 - [ ] **S05** [P1] Le port RDP (débogage distant) est ouvert quand le moteur n'est pas embarqué (Firefox système). C'est un accès total au navigateur pour tout processus local. Il faut le documenter en rouge, ou le refuser par défaut.
 - [ ] **S06** [P1] Le port du démon est fixe (9477 par défaut) : n'importe quel logiciel sait où frapper. Il faut un port aléatoire, écrit dans un fichier protégé.
@@ -220,9 +220,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Sécurité : extension HUD
 
-- [ ] **X01** [P0] Réduire les permissions : `management`, `browsingData`, `cookies` et `webRequestBlocking` sont-elles toutes nécessaires ? Il faut passer ce qui est possible en `optional_permissions`, demandées à l'usage.
+- [ ] **X01** [P0] Réduire les permissions : `management`, `browsingData`, `cookies` et `webRequestBlocking` sont-elles toutes nécessaires ? Il faut passer ce qui est possible en `optional_permissions`, demandées à l'usage. *En cours : `activeTab`, redondant avec `<all_urls>`, est retiré. `SECURITY.md` justifie maintenant chaque écouteur `webRequest`. Restent les `optional_permissions`.*
 - [ ] **X02** [P0] La CSP autorise `ws://` et `http://` vers `127.0.0.1:*` et `localhost:*`, tous ports. Il faut la restreindre au seul port du démon (impossible statiquement : passer par le launcher qui réécrit le manifeste, ou par un seul port fixe connu).
-- [ ] **X03** [P0] `web_accessible_resources: ["src/*"]` expose tout le code du HUD à toutes les pages : empreinte numérique (une page détecte OxideFox) et surface d'attaque. Il faut le restreindre au strict nécessaire.
+- [x] **X03** [P0] `web_accessible_resources: ["src/*"]` expose tout le code du HUD à toutes les pages : empreinte numérique (une page détecte OxideFox) et surface d'attaque. Il faut le restreindre au strict nécessaire. **Fait : `web_accessible_resources` liste les 25 modules du script de page un par un ; un test vérifie que la liste égale le graphe d'imports de `content.mjs` et n'expose ni la page de fond, ni le client du démon, ni le code IA.**
 - [ ] **X04** [P1] `tabs.executeScript` avec du code construit (`wrapScript(snippet)`) : vérifier qu'aucune donnée de page ou d'agent n'est concaténée sans échappement dans le code exécuté.
 - [ ] **X05** [P1] Les messages entre le script de page et le fond : valider l'expéditeur (`sender.id`, `sender.url`) et le schéma de chaque message.
 - [ ] **X06** [P1] Le HUD peut lire le texte de toute page (sondes). Il faut le documenter dans PRIVACY et ne jamais l'envoyer hors de la machine sans action explicite.
@@ -419,7 +419,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Tests, CI et labo mémoire
 
-- [ ] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent.
+- [ ] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent. *En cours : voir A03.*
 - [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo).
 - [ ] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure.
 - [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.

@@ -62,7 +62,7 @@ test("manifest is a clean Firefox MV2 manifest", async () => {
   assert.equal(manifest.applications, undefined, "use browser_specific_settings only");
   assert.equal(manifest.browser_specific_settings.gecko.id, "oxidefox@oxidefox.dev");
   assert.equal(manifest.content_scripts, undefined, "the page loader is registered at run time (memory levels)");
-  assert.ok(manifest.web_accessible_resources.includes("src/*"), "content.mjs must be importable from the loader");
+  assert.ok(manifest.web_accessible_resources.includes("src/hud/content.mjs"), "content.mjs must be importable from the loader");
   assert.match(manifest.content_security_policy, /connect-src[^;]*ws:\/\/127\.0\.0\.1:\*/);
   assert.match(manifest.content_security_policy, /script-src 'self'/);
   // Every extension page (start, settings, sidebar, help…) runs under this
@@ -952,4 +952,42 @@ test("the API sandbox opens from the command bar, from the page's address, and o
   const sent = await bg.handleMessage({ type: MSG.RPC, method: "browser.http.send", params: { url: "https://x.example" } }, { url: "moz-extension://uuid/pages/api.html" });
   assert.equal(sent.ok, true);
   assert.deepEqual(asked, [["browser.http.send", { url: "https://x.example" }]]);
+});
+
+test("web pages can load only the modules the page script imports, nothing more", async () => {
+  // A web-accessible file can be loaded by any page that learns the
+  // extension's address; the background, the daemon client and the AI code
+  // must not be among them. The list must still hold every module
+  // content.mjs imports, or the in-page HUD breaks.
+  const { readFileSync } = await import("node:fs");
+  const { dirname, join, normalize } = await import("node:path");
+  const root = new URL("..", import.meta.url).pathname;
+  const seen = new Set();
+  const queue = ["src/hud/content.mjs"];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = readFileSync(join(root, file), "utf8");
+    for (const m of text.matchAll(/(?:import|export)\s[^;]*?from\s*["'](\.[^"']+)["']|import\(\s*["'](\.[^"']+)["']/g)) {
+      queue.push(normalize(join(dirname(file), m[1] ?? m[2])).replaceAll("\\", "/"));
+    }
+  }
+  const war = manifest.web_accessible_resources.filter((r) => r.startsWith("src/"));
+  assert.ok(!war.some((r) => r.includes("*")), "no wildcard: list the modules");
+  assert.deepEqual([...war].sort(), [...seen].sort());
+  for (const secret of ["src/hud/background.mjs", "src/hud/daemon-client.mjs", "src/hud/ai-model.mjs"]) assert.ok(!war.includes(secret), secret);
+});
+
+test("no blocking request listener wakes the extension for every page", async () => {
+  // A blocking listener holds each navigation until the extension process
+  // answers: focus and containers listen to their own sites only, and View
+  // as Device to its own window.
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/hud/background.mjs", import.meta.url), "utf8");
+  const wide = [...source.matchAll(/addListener\??\.?\(([\s\S]{0,400}?)\["blocking"/g)].map((m) => m[1]).filter((args) => args.includes("<all_urls>") && !args.includes("windowId"));
+  assert.deepEqual(wide, []);
+  const { CONTAINER_PATTERNS, CONTAINER_GROUPS, sitePatterns } = await import("../src/hud/container-model.mjs");
+  assert.deepEqual(sitePatterns(["paypal.com"]), ["*://paypal.com/*", "*://*.paypal.com/*"]);
+  for (const host of [...CONTAINER_GROUPS.bank.hosts, ...CONTAINER_GROUPS.mail.hosts]) assert.ok(CONTAINER_PATTERNS.includes(`*://*.${host}/*`), host);
 });

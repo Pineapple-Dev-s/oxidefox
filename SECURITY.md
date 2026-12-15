@@ -230,7 +230,6 @@ its features use, and nothing else:
 | Permission | Why |
 |---|---|
 | `<all_urls>` | the in-page HUD (Alt+K command bar, Alt+Click stealing, X-ray, error pipe) must run on any site the user opens; at the `extreme` memory level it is only injected on local origins, and elsewhere on demand when a command is run |
-| `activeTab` | run a command on the current tab from the toolbar or a shortcut |
 | `bookmarks` | the command bar's local search (bookmarks), duplicate and dead-bookmark checks in the sidebar |
 | `browserSettings` | the light/dark toggle for sites (`overrideContentColorScheme`) |
 | `browsingData` | the "nuke this origin" command (cookies and storage of one site) |
@@ -246,11 +245,18 @@ its features use, and nothing else:
 | `sessions` | "Recently closed" on the start page and restoring tabs after a restart |
 | `tabs` | tab sleep, duplicate tabs, workspaces, the responsive wall |
 | `topSites` | the start page's shortcuts |
-| `webRequest` | `ua_compat` only (with `webRequestBlocking`): the User-Agent header of the hosts the user listed is replaced by Chrome's; no other request is looked at (the listener is registered for those hosts alone, and not at all when the list is empty) |
-| `webRequestBlocking` | lets that `ua_compat` listener change the header before the request leaves |
+| `webRequest` | five listeners, each woken only for its own requests: `ua_compat` (the User-Agent of the hosts the user listed becomes Chrome's; not registered when the list is empty), the address-bar search redirect (the search engine's host), View as Device (the User-Agent of its own window), the Bank/Mail containers (the bank and webmail sites listed in `container-model.mjs`) and the Zen focus timer (the distracting sites, only while a focus run lasts). None reads request bodies or responses; a test fails if a blocking listener is registered for every address |
+| `webRequestBlocking` | lets those listeners change the header, redirect or cancel the navigation before it leaves |
 
-The extension talks only to `https://api.github.com` (update check, once a
-day at most) and to the local daemon on `127.0.0.1` (its CSP enforces both).
+The extension's pages may connect only to the hosts its CSP lists: the
+local daemon on `127.0.0.1`/`localhost`, `https://api.github.com` (update
+check, once a day at most) and the sources of OxideFox Search and the
+command bar's answers (DuckDuckGo HTML, Wikipedia, MDN, Stack Exchange,
+Hacker News Algolia, npm, crates.io, PyPI, arXiv, OpenStreetMap
+Nominatim), contacted only when you search. Web pages may load only the
+modules of the in-page HUD (`web_accessible_resources` lists them one by
+one, never the background, the daemon client or the AI code) and the
+search page.
 The AI assistant does not widen this: requests to the provider are sent by
 the launcher with the system `curl`, so the extension never holds the key.
 *All tabs of this window* reads the tabs with a small page script run by

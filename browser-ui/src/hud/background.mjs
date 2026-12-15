@@ -26,9 +26,9 @@ import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
 import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fitWindow, geckoMajor } from "./device-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
-import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, containerMode, isolationFor } from "./container-model.mjs";
+import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
+import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
 import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
@@ -185,6 +185,7 @@ export function createBackground(browser, deps = {}) {
   /** Stop the focus timer. */
   function stopFocus() {
     focusUntil = 0;
+    browser.webRequest?.onBeforeRequest?.removeListener?.(focusGuard);
     const timers = deps.timers ?? globalThis;
     for (const id of focusTimers) timers.clearTimeout?.(id);
     focusTimers = [];
@@ -196,12 +197,17 @@ export function createBackground(browser, deps = {}) {
   function startFocus() {
     stopFocus();
     focusUntil = (deps.now ?? Date.now)() + FOCUS_MINUTES * 60_000;
+    // Only during the run, and only for the distracting sites.
+    browser.webRequest?.onBeforeRequest?.addListener?.(focusGuard, { urls: sitePatterns(DISTRACTIONS), types: ["main_frame"] }, ["blocking"]);
     const timers = deps.timers ?? globalThis;
     const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
     const notify = (message) =>
       browser.notifications?.create?.(`focus:${Date.now()}`, { type: "basic", title: "OxideFox Zen", message, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
     focusTimers.push(
-      timers.setTimeout(() => notify(fr ? `${FOCUS_MINUTES} minutes de concentration : faites une pause de ${BREAK_MINUTES} minutes.` : `${FOCUS_MINUTES} minutes of focus: take a ${BREAK_MINUTES}-minute break.`), FOCUS_MINUTES * 60_000),
+      timers.setTimeout(() => {
+        browser.webRequest?.onBeforeRequest?.removeListener?.(focusGuard);
+        notify(fr ? `${FOCUS_MINUTES} minutes de concentration : faites une pause de ${BREAK_MINUTES} minutes.` : `${FOCUS_MINUTES} minutes of focus: take a ${BREAK_MINUTES}-minute break.`);
+      }, FOCUS_MINUTES * 60_000),
       timers.setTimeout(() => notify(fr ? "Pause terminée : on s'y remet ?" : "Break over: back to it?"), (FOCUS_MINUTES + BREAK_MINUTES) * 60_000),
     );
   }
@@ -2062,7 +2068,6 @@ export function createBackground(browser, deps = {}) {
       checkReminders().catch(() => 0);
       checkWatches().catch(() => []);
     }, 10 * 60_000);
-    browser.webRequest?.onBeforeRequest?.addListener(focusGuard, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
     // Notes: the icon follows the page; clicking it edits the note.
     browser.tabs?.onUpdated?.addListener?.((tabId, change, tab) => {
       if (change?.url || change?.status === "complete") showNoteIcon(tabId, tab?.url ?? change.url).catch(() => false);
@@ -2078,7 +2083,8 @@ export function createBackground(browser, deps = {}) {
     });
     if (browser.contextualIdentities) {
       await loadAutoContainers().catch(() => "off");
-      browser.webRequest?.onBeforeRequest?.addListener(isolateSensitive, { urls: ["<all_urls>"], types: ["main_frame"] }, ["blocking"]);
+      // Woken for banks and webmail only, never for the other pages.
+      browser.webRequest?.onBeforeRequest?.addListener(isolateSensitive, { urls: [...CONTAINER_PATTERNS], types: ["main_frame"] }, ["blocking"]);
     }
   }
 

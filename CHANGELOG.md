@@ -5,6 +5,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The HUD asks for less and wakes less**: `activeTab` (redundant) is
+  gone; web pages may load only the 25 modules of the in-page HUD instead
+  of all its code; the Bank/Mail container listener is woken for banks and
+  webmail only, and the Zen focus listener only during a focus run, instead
+  of both holding every navigation until the extension answered.
+
 - **Scripts and agents holding the daemon token may no longer weaken a
   protection**: changing ad blocking, DoH, HTTPS-only, Safe Browsing, the
   token, the daemon port, raw prefs, the AI endpoint, agent permissions,

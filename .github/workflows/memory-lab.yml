@@ -163,7 +163,6 @@ jobs:
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
           # Round 29: Gecko's RemoteSettings worker (62-71 MB in the main
           # process at the settled figure) stops after 5 s idle instead of 30.
-          - { id: windows-saver-6-rsidle, os: windows, name: "saver, 6 sites, settings worker stops after 5 s idle", workload: six, args: "--pref services.settings.worker_idle_max_milliseconds=5000", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -275,7 +274,6 @@ jobs:
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
           # Round 29: Gecko's RemoteSettings worker (62-71 MB in the main
           # process at the settled figure) stops after 5 s idle instead of 30.
-          - { id: windows-saver-6-rsidle, os: windows, name: "saver, 6 sites, settings worker stops after 5 s idle", workload: six, args: "--pref services.settings.worker_idle_max_milliseconds=5000", admin: "" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

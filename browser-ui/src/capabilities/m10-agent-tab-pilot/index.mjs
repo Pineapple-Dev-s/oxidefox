@@ -1022,7 +1022,7 @@ export default {
   id: "m10",
   name: "Agent Tab Pilot",
   summary: "Token-scoped opt-in tab automation with a 90%-compressed semantic accessibility tree.",
-  keyboardShortcut: "Alt+Tab",
+  keyboardShortcut: "none (agents call it)",
   targetFiles: [
     "browser-ui/src/capabilities/m10-agent-tab-pilot/index.mjs",
     "crates/oxidefox-daemon/src/capabilities/m10_agent_tab_pilot.rs",

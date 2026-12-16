@@ -83,11 +83,9 @@
       "description": "__MSG_cmdCommandBar__"
     },
     "steal-element": {
-      "suggested_key": { "default": "Alt+Shift+C" },
       "description": "__MSG_cmdSteal__"
     },
     "extract-skill": {
-      "suggested_key": { "default": "Alt+Shift+S" },
       "description": "__MSG_cmdSkill__"
     },
     "slop-xray": {
@@ -95,7 +93,6 @@
       "description": "__MSG_cmdXray__"
     },
     "test-armory": {
-      "suggested_key": { "default": "Alt+T" },
       "description": "__MSG_cmdFill__"
     },
     "zen-mode": {

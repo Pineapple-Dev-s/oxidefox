@@ -70,8 +70,10 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
 - `browser-ui/manifest.json` declares the background page, the content
   script, the sidebar (also the options page), the DevTools page, the
   browser action, and the keyboard commands (Alt+K command bar,
-  Alt+Shift+H sidebar, Alt+Shift+C steal, Alt+Shift+S skill, Alt+X X-ray,
-  Alt+T test data, Alt+Shift+Z zen).
+  Alt+Shift+H sidebar, Alt+X X-ray, Alt+Shift+Z zen, Alt+Shift+D duplicate
+  tab, Ctrl+, settings, F1 help; steal, skill and test data have no default
+  key, since Alt+T is Gecko's Tools menu and Alt+Shift+S/C are page access
+  keys, and are reached from the command bar or given a key by the user).
 - `browser-ui/src/hud/` is the HUD runtime:
   - `protocol.mjs` — the message types and the run plan that routes each of
     the 24 m11 commands to the page, the background, a panel, or DevTools.

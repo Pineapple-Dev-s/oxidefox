@@ -31,7 +31,7 @@ impl_handler!(
     id = "m14",
     name = "Dev Test Armory",
     summary = "Offline deterministic form filler, JWT/cookie inspector, UUIDv7/ULID generator, and a HEX↔OKLCH lab.",
-    shortcut = "Alt+T",
+    shortcut = "Alt+K (command bar)",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m14_dev_test_armory.rs",
         "browser-ui/src/capabilities/m14-dev-test-armory/index.mjs",

@@ -44,7 +44,7 @@ impl_handler!(
     name = "Agent Tab Pilot",
     summary =
         "Token-scoped opt-in tab automation with a 90%-compressed semantic accessibility tree.",
-    shortcut = "Alt+Tab",
+    shortcut = "none (agents call it)",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m10_agent_tab_pilot.rs",
         "browser-ui/src/capabilities/m10-agent-tab-pilot/index.mjs",
@@ -1500,7 +1500,7 @@ mod tests {
     fn reports_slot_identity() {
         let cap = AgentTabPilot;
         assert_eq!(cap.id(), "m10");
-        assert_eq!(cap.keyboard_shortcut(), "Alt+Tab");
+        assert_eq!(cap.keyboard_shortcut(), "none (agents call it)");
         assert_eq!(cap.ping().get("ok").unwrap().as_bool(), Some(true));
         assert_eq!(text(&cap.describe(), "id"), "m10");
     }

@@ -108,6 +108,9 @@ test("keyboard shortcuts follow Firefox's commands grammar and map to plans", ()
   const KEY = /^([A-Z0-9]|F([1-9]|1[0-2])|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right)$/;
   const seen = new Set();
   for (const [name, cmd] of Object.entries(manifest.commands)) {
+    if (name !== "_execute_sidebar_action") assert.ok(KEYBOARD[name], `${name} is not routed`);
+    // A command without a default key is set by the user (F03).
+    if (!cmd.suggested_key) continue;
     const key = cmd.suggested_key.default;
     const parts = key.split("+");
     const main = parts.pop();
@@ -119,9 +122,22 @@ test("keyboard shortcuts follow Firefox's commands grammar and map to plans", ()
     assert.ok(parts.some((p) => p !== "Shift"), `${name}: needs Alt/Ctrl/Command`);
     assert.ok(!seen.has(key), `duplicate shortcut ${key}`);
     seen.add(key);
-    if (name !== "_execute_sidebar_action") assert.ok(KEYBOARD[name], `${name} is not routed`);
   }
   for (const name of Object.keys(KEYBOARD)) assert.ok(manifest.commands[name], `${name} routed but not declared`);
+});
+
+test("no default shortcut takes a key Windows, Gecko or common sites already use (F03)", () => {
+  // Gecko's menu bar access keys on Windows (File, Edit, View, History,
+  // Bookmarks, Tools, Help), Windows' own Alt chords, and the page access
+  // keys that act (Wikipedia's Alt+Shift+S saves an edit, Alt+Shift+E edits,
+  // Alt+Shift+P previews, Alt+Shift+F searches).
+  const TAKEN = ["Alt+F", "Alt+E", "Alt+V", "Alt+S", "Alt+B", "Alt+T", "Alt+H", "Alt+Space", "Alt+F4", "Alt+Shift+S", "Alt+Shift+E", "Alt+Shift+P", "Alt+Shift+F", "Alt+Shift+C"];
+  for (const [name, cmd] of Object.entries(manifest.commands)) {
+    const key = cmd.suggested_key?.default;
+    assert.ok(!TAKEN.includes(key), `${name} takes ${key}`);
+  }
+  // The niche tools are reached from the command bar (Alt+K) or set by the user.
+  for (const name of ["steal-element", "extract-skill", "test-armory"]) assert.equal(manifest.commands[name].suggested_key, undefined, name);
 });
 
 test("Settings open with Ctrl+, (as in Edge and VS Code; Alt+, on macOS)", async () => {

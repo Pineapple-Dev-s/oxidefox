@@ -470,7 +470,7 @@ export default {
   id: "m02",
   name: "Skill Extractor",
   summary: "Scan a live site's design system into an OKLCH palette, typography, and a SKILL.md blueprint.",
-  keyboardShortcut: "Alt+Shift+S",
+  keyboardShortcut: "Alt+K (command bar)",
   targetFiles: [
     "browser-ui/src/capabilities/m02-skill-extractor/index.mjs",
     "crates/oxidefox-daemon/src/capabilities/m02_skill_extractor.rs",

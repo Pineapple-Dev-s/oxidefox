@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Fewer keyboard conflicts**: the element stealer (Alt+Shift+C), the
+  skill extractor (Alt+Shift+S) and the test-data filler (Alt+T) no longer
+  have a default key. Alt+T is the Tools menu on Windows, and Alt+Shift+S
+  and Alt+Shift+C are page access keys (Wikipedia's Alt+Shift+S saves an
+  edit). They stay one Alt+K away in the command bar, Alt+click still
+  steals an element, and Settings › Keyboard shortcuts gives them a key
+  again. A test now refuses any default key Gecko or common sites use.
 - **Custom prefs that override a protection are named**: a `prefs` entry
   that touches the sandbox, site isolation, TLS and certificate checks,
   Safe Browsing, encrypted DNS, tracking or cookie protection, extension

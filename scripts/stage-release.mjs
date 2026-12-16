@@ -127,8 +127,8 @@ classique fonctionnent aussi).${windows ? "\nSi Firefox est absent, le lanceur p
    habituel n'est pas touché), le daemon Rust et le HUD.
 
 Raccourcis : Alt+K barre de commandes · Alt+Shift+H panneau HUD ·
-Alt+Clic voler un élément · Alt+X audit anti-slop · Alt+T remplir le
-formulaire · Alt+Shift+Z mode Zen · DevTools > onglet « OxideFox ».
+Alt+Clic voler un élément · Alt+X audit anti-slop · Alt+Shift+Z
+mode Zen · DevTools > onglet « OxideFox ».
 
 Fermez Firefox pour arrêter OxideFox.
 

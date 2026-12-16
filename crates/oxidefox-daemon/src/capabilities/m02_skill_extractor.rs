@@ -42,7 +42,7 @@ impl_handler!(
     name = "Skill Extractor",
     summary =
         "Scan a live site's design system into an OKLCH palette, typography, and a SKILL.md blueprint.",
-    shortcut = "Alt+Shift+S",
+    shortcut = "Alt+K (command bar)",
     files = [
         "crates/oxidefox-daemon/src/capabilities/m02_skill_extractor.rs",
         "browser-ui/src/capabilities/m02-skill-extractor/index.mjs",
@@ -792,7 +792,7 @@ mod tests {
     fn reports_slot_identity() {
         let cap = SkillExtractor;
         assert_eq!(cap.id(), "m02");
-        assert_eq!(cap.keyboard_shortcut(), "Alt+Shift+S");
+        assert_eq!(cap.keyboard_shortcut(), "Alt+K (command bar)");
         assert!(cap.target_files().iter().any(|f| f.contains("m02")));
     }
 

@@ -941,7 +941,7 @@ export default {
   id: "m14",
   name: "Dev Test Armory",
   summary: "Offline deterministic form filler, JWT/cookie inspector, UUIDv7/ULID generator, and a HEX↔OKLCH lab.",
-  keyboardShortcut: "Alt+T",
+  keyboardShortcut: "Alt+K (command bar)",
   targetFiles: [
     "browser-ui/src/capabilities/m14-dev-test-armory/index.mjs",
     "crates/oxidefox-daemon/src/capabilities/m14_dev_test_armory.rs",

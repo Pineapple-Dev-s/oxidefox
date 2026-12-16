@@ -227,8 +227,8 @@ export const HELP = Object.freeze({
         body: [
           [
             "Barre de commandes (m11) : Alt+K, ou Ctrl+K sur localhost ; tapez quelques lettres d'un outil puis Entrée. Alt+Maj+H ouvre le panneau latéral.",
-            "Voleur d'élément (m01) : Alt+clic (ou Alt+Maj+C puis clic) sur un élément ; son HTML, son CSS et ses animations deviennent une demande propre pour une IA, copiée.",
-            "Extracteur de compétence (m02) : Alt+Maj+S ; les couleurs, polices et espacements de la page deviennent un fichier SKILL.md, rangé dans le coffre.",
+            "Voleur d'élément (m01) : Alt+clic sur un élément ; son HTML, son CSS et ses animations deviennent une demande propre pour une IA, copiée.",
+            "Extracteur de compétence (m02) : depuis la barre de commandes (Alt+K) ; les couleurs, polices et espacements de la page deviennent un fichier SKILL.md, rangé dans le coffre.",
             "Erreurs de console (m03) : sur localhost, les erreurs, promesses rejetées et réponses 5xx sont dédoublonnées dans le panneau, prêtes à donner à une IA.",
             "Calque comparatif (m04) : superpose une maquette à la page, avec transparence réglable, pour vérifier un rendu au pixel.",
             "Retouche visuelle (m05) : modifiez le CSS à la souris ; chaque changement s'annule, et l'ensemble devient une demande de modification de code exacte.",
@@ -239,7 +239,7 @@ export const HELP = Object.freeze({
             "Pilote d'onglet (m10) : un agent IA agit dans un onglet, sous surveillance ; par défaut chaque action demande votre accord (règles par site dans les réglages) et tout est journalisé.",
             "Rayons X anti-« slop » (m12) : Alt+X ; une note sur 100 (contraste WCAG, décalages de mise en page, cibles tactiles, motifs d'interface générés à la chaîne).",
             "Espaces Git (m13) : regroupe les onglets par dépôt Git, repère les serveurs de développement locaux et sépare les cookies de chaque espace.",
-            "Arsenal de test (m14) : Alt+T remplit le formulaire actif avec des données de test reproductibles ; aussi inspecteur JWT et cookies, générateur UUIDv7/ULID, convertisseur HEX↔OKLCH.",
+            "Arsenal de test (m14) : depuis la barre de commandes (Alt+K), remplit le formulaire actif avec des données de test reproductibles ; aussi inspecteur JWT et cookies, générateur UUIDv7/ULID, convertisseur HEX↔OKLCH.",
             "Mode zen (m15) : Alt+Maj+Z ; plein écran sans bordure et onglets verticaux.",
           ],
         ],
@@ -476,8 +476,8 @@ export const HELP = Object.freeze({
         body: [
           [
             "Command bar (m11): Alt+K, or Ctrl+K on localhost; type a few letters of a tool, then Enter. Alt+Shift+H opens the sidebar.",
-            "Element stealer (m01): Alt+click (or Alt+Shift+C, then click) an element; its HTML, CSS and motion become a clean AI prompt, copied.",
-            "Skill extractor (m02): Alt+Shift+S; the page's colours, fonts and spacing become a SKILL.md file, kept in the vault.",
+            "Element stealer (m01): Alt+click an element; its HTML, CSS and motion become a clean AI prompt, copied.",
+            "Skill extractor (m02): from the command bar (Alt+K); the page's colours, fonts and spacing become a SKILL.md file, kept in the vault.",
             "Console errors (m03): on localhost, errors, rejected promises and 5xx responses are deduplicated in the panel, ready for an AI.",
             "Onion skin (m04): lays a mock-up over the page, with adjustable opacity, to check a rendering pixel by pixel.",
             "Visual tweaker (m05): edit CSS with the mouse; every change can be undone, and the whole becomes an exact code-change prompt.",
@@ -488,7 +488,7 @@ export const HELP = Object.freeze({
             "Tab pilot (m10): an AI agent acts in a tab, under supervision; by default every action asks for your approval (per-site rules in Settings) and everything is logged.",
             "Anti-slop X-ray (m12): Alt+X; a score out of 100 (WCAG contrast, layout shifts, tap targets, mass-produced interface patterns).",
             "Git workspaces (m13): groups tabs by Git repository, spots local dev servers and keeps each workspace's cookies apart.",
-            "Test armory (m14): Alt+T fills the focused form with reproducible test data; also a JWT and cookie inspector, a UUIDv7/ULID generator and a HEX↔OKLCH converter.",
+            "Test armory (m14): from the command bar (Alt+K), fills the focused form with reproducible test data; also a JWT and cookie inspector, a UUIDv7/ULID generator and a HEX↔OKLCH converter.",
             "Zen mode (m15): Alt+Shift+Z; borderless full screen and vertical tabs.",
           ],
         ],

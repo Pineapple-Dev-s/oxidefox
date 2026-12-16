@@ -23,6 +23,15 @@ on:
       - scripts/memory-lab.mjs
       - crates/oxidefox-cli/src/working_set.rs
   workflow_dispatch:
+    inputs:
+      settle_at:
+        # C09: e.g. 660 leaves every row's tabs alone ten minutes before the
+        # settled figure, both browsers, to see whether memory comes back
+        # down or the sites keep growing. Manual runs only: the usual lab
+        # stays within five minutes (issue #2).
+        description: "Seconds after start for the settled figure (default 45; 660 = ten minutes after the loads)"
+        required: false
+        default: ""
 
 concurrency:
   group: memory-lab-${{ github.ref }}
@@ -33,7 +42,7 @@ permissions:
 
 env:
   # Seconds after each browser's start for the settled figure.
-  SETTLE_AT: "45"
+  SETTLE_AT: ${{ inputs.settle_at || '45' }}
 
 jobs:
   package:
@@ -156,11 +165,6 @@ jobs:
         row:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
-          # C09: the same twenty sites left alone for ten minutes (the settled
-          # figure 11 min after each browser started, both browsers): does
-          # memory come back down, or do the sites leak? Not a lever, not a
-          # baseline (row-lever 2).
-          - { id: windows-saver-20-10min, os: windows, name: "saver, 20 sites, 10 min later", workload: mixed20, args: "", admin: "", settle: "660" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
           # The six sites twice more as shipped: jobs land near 695 or 800 MB,
           # so a figure is the median of three jobs (rounds 25-26).
@@ -264,7 +268,7 @@ jobs:
     name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · pair ${{ matrix.run }}
     needs: warm
     runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
-    timeout-minutes: ${{ matrix.row.settle && 16 || 6 }}
+    timeout-minutes: ${{ inputs.settle_at && 16 || 6 }}
     strategy:
       fail-fast: false
       matrix:
@@ -272,11 +276,6 @@ jobs:
         row:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
-          # C09: the same twenty sites left alone for ten minutes (the settled
-          # figure 11 min after each browser started, both browsers): does
-          # memory come back down, or do the sites leak? Not a lever, not a
-          # baseline (row-lever 2).
-          - { id: windows-saver-20-10min, os: windows, name: "saver, 20 sites, 10 min later", workload: mixed20, args: "", admin: "", settle: "660" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
           # The six sites twice more as shipped: jobs land near 695 or 800 MB,
           # so a figure is the median of three jobs (rounds 25-26).
@@ -351,7 +350,6 @@ jobs:
           LEVER: ${{ matrix.row.args }}
           ADMIN_POLICIES: ${{ matrix.row.admin || '' }}
           RUN: ${{ matrix.run }}
-          ROW_SETTLE: ${{ matrix.row.settle || '' }}
         run: |
           started=$(date +%s)
           mkdir -p out
@@ -362,10 +360,10 @@ jobs:
           # The pair, started together: a slow minute on the runner hits both.
           report=(); [ "$RUN" = 1 ] && report=(--memory-report)
           # shellcheck disable=SC2086 # the lever's options are words
-          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --settle-at "${ROW_SETTLE:-$SETTLE_AT}" \
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --settle-at "$SETTLE_AT" \
             --workload "$WORKLOAD" --memory saver --profile-dir "$RUNNER_TEMP/ox/p" "${report[@]}" --run-label "run $RUN" > out/ox.log 2>&1 &
           oxpid=$!
-          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --settle-at "${ROW_SETTLE:-$SETTLE_AT}" --workload "$WORKLOAD" \
+          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
             --profile-dir "$RUNNER_TEMP/brave" --run-label "run $RUN" > out/brave.log 2>&1 || true
           wait "$oxpid" || true
           cat out/ox.log out/brave.log > out/lab.log
@@ -379,7 +377,7 @@ jobs:
           printf '%s\n' "$WORKLOAD" > out/row-workload
           # A lever row (options or policies) is judged against the shipped
           # rows of the same workload (docs/MEMORY-LAB.md, the rule).
-          if [ -n "$LEVER$ADMIN_POLICIES" ]; then echo 1; elif [ -n "$ROW_SETTLE" ]; then echo 2; else echo 0; fi > out/row-lever
+          if [ -n "$LEVER$ADMIN_POLICIES" ]; then echo 1; else echo 0; fi > out/row-lever
           echo "$(( $(date +%s) - started ))" > out/seconds
           echo "pair measured in $(cat out/seconds) s"
 

@@ -5,6 +5,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **A FAQ** (`docs/FAQ.md`, in French `docs/FAQ.fr.md`): why Gecko, why
+  uBlock Origin and not a built-in blocker, why the files are not signed
+  yet, what is sent, why Windows only. CONTRIBUTING has a guide to the
+  memory lab (adding a row, reading its annotations). The lab now names the
+  system modules loaded and the session's size, and a manual run can take
+  the settled figure ten minutes later (`settle_at`).
 - **uBlock Origin list updates spaced out** in the Saver (default) and
   Extreme memory levels: uBlock looks for due lists every 4 hours instead
   of every hour and waits 3 minutes after launch instead of 37 s. Each

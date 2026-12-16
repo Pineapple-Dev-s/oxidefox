@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 71 faits (cochés), 252 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
+**323 points : 73 faits (cochés), 250 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -111,7 +111,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **C06** [P1] À vingt sites, les processus `webCOOP+COEP` (npmjs, cloudflare) sont séparés. Il faut voir s'ils restent après fermeture de l'onglet.
 - [ ] **C07** [P1] Le processus `webServiceWorker=https://youtube.com` vit 13 Mo pour un service worker. Il faut limiter la durée de vie des service workers inactifs (`dom.serviceWorkers.idle_timeout`).
 - [ ] **C08** [P1] Mesurer la décharge automatique d'onglets sous pression mémoire réelle (Windows avec 4 Go et 8 Go), pas seulement l'émulation.
-- [ ] **C09** [P1] Ajouter au labo une ligne « 20 sites + 10 min » pour voir si la mémoire redescend, ou monte (fuites des sites). *En cours : ligne `windows-saver-20-10min` ajoutée au labo. Mêmes 20 sites, chiffre posé 11 min après le démarrage, pour les deux navigateurs. Ni levier ni référence (docs/MEMORY-LAB.md). Reste à lire le résultat.*
+- [ ] **C09** [P1] Ajouter au labo une ligne « 20 sites + 10 min » pour voir si la mémoire redescend, ou monte (fuites des sites). *En cours : une ligne fixe de 10 min contredirait la règle des 5 min du labo (issue #2). Le labo se lance donc à la main avec `settle_at` = 660 : chiffre posé 11 min après le démarrage, pour toutes les lignes et les deux navigateurs (docs/MEMORY-LAB.md). Le labo habituel ne change pas. Reste à le lancer et à lire le résultat.*
 - [ ] **C10** [P1] Ajouter une ligne « une heure de navigation scriptée » (fuites du HUD, de l'agent ou d'uBlock sur la durée).
 - [ ] **C11** [P2] Le cache d'images décodées est plafonné en Économe : tester un plafond plus bas sur 3 jobs avant de le changer.
 - [ ] **C12** [P2] Mesurer le bfcache réel en navigation (2 pages) contre 0 page, sur 3 jobs.
@@ -454,8 +454,8 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [x] **DOC01** [P1] La documentation est énorme (ARCHITECTURE, USAGE, MEMORY-LAB, AUTOCRITIQUE, KNOWN_ISSUES, PRIVACY…). Il faut une page « commencer » d'une seule page pour l'utilisateur normal. **Fait :** `docs/COMMENCER.fr.md` et sa jumelle `docs/START.md`, liées en tête du README : installer (setup.exe, SmartScreen), premier lancement, cinq raccourcis, ce qui est déjà réglé, que faire si ça ne marche pas. Un test vérifie que les deux disent la même chose, tiennent en une page et n'enseignent que des raccourcis du manifeste. Au passage, le guide ne parlait que du .zip : l'installateur y est maintenant en premier, et le README et USAGE montraient encore les trois raccourcis retirés par F03 : corrigé.
 - [x] **DOC02** [P1] MEMORY-LAB est un journal de 28 tours en paragraphes denses. Il faut un tableau récapitulatif en tête (levier, gain, livré ou non). **Fait : MEMORY-LAB commence par un tableau de 19 leviers (tour, résultat, livré ou non), avant les tours détaillés.**
 - [x] **DOC03** [P1] La doc Linux et macOS en pause : la marquer clairement en tête de chaque page concernée. **Fait :** PLATFORMS, packaging/README, SIGNING et la section Linux du labo le disaient déjà ; le guide, COMPARISON (et sa ligne Plateformes), USAGE (téléchargement, mise à jour auto), ENTERPRISE, ROADMAP et MEMORY-LAB › Linux le disent maintenant en tête ou à l'endroit concerné.
-- [ ] **DOC04** [P2] Une FAQ « pourquoi pas Chromium », « pourquoi uBlock et pas un bloqueur natif », « pourquoi pas signé ».
-- [ ] **DOC05** [P2] Le guide de contribution : comment lancer le labo, comment ajouter une ligne, comment lire les annotations.
+- [x] **DOC04** [P2] Une FAQ « pourquoi pas Chromium », « pourquoi uBlock et pas un bloqueur natif », « pourquoi pas signé ». **Fait :** `docs/FAQ.md` et `docs/FAQ.fr.md`, liées depuis le README. Six questions : pourquoi Gecko et pas Chromium ; est-ce un fork de Firefox ; pourquoi uBlock et pas un bloqueur intégré (avec les chiffres du labo, 45 Mo et E02b) ; pourquoi les fichiers ne sont pas signés (SignPath en préparation, sommes SHA-256 et attestation en attendant) ; les données envoyées ; pourquoi seulement Windows.
+- [x] **DOC05** [P2] Le guide de contribution : comment lancer le labo, comment ajouter une ligne, comment lire les annotations. **Fait :** une section « The memory lab » dans CONTRIBUTING.md et « Le labo mémoire » dans CONTRIBUER.fr.md. Elle explique quand le labo se lance (et sa limite de 5 min), comment ajouter une ligne (dans les deux jobs `warm` et `measure`, et la différence entre levier et référence), et comment lire chaque annotation (`lab`, `lab verdict`, `lab json`, `report`, `idle CPU`, `profile`, `modules`), avec la règle du verdict « gain ».
 - [ ] **DOC06** [P2] Des captures d'écran réelles de Windows 11 dans le README, pas seulement des captures de CI.
 
 ## Projet, gouvernance et communauté

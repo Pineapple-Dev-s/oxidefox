@@ -407,7 +407,7 @@ and the [code of conduct](CODE_OF_CONDUCT.md); AI agents follow [AGENTS.md](AGEN
 
 | For | Read |
 |---|---|
-| Using OxideFox | [GUIDE.fr.md](docs/GUIDE.fr.md) (français) · [USAGE.md](docs/USAGE.md) (every setting and command) · [MIGRATION.md](docs/MIGRATION.md) (from Chrome, Edge, Firefox) · [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) ([en français](docs/KNOWN_ISSUES.fr.md)) |
+| Using OxideFox | [FAQ.md](docs/FAQ.md) ([en français](docs/FAQ.fr.md)) · [GUIDE.fr.md](docs/GUIDE.fr.md) (français) · [USAGE.md](docs/USAGE.md) (every setting and command) · [MIGRATION.md](docs/MIGRATION.md) (from Chrome, Edge, Firefox) · [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) ([en français](docs/KNOWN_ISSUES.fr.md)) |
 | Privacy and security | [PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md)) · [SECURITY.md](SECURITY.md) · [THIRD-PARTY.md](THIRD-PARTY.md) |
 | Administrators | [ENTERPRISE.md](docs/ENTERPRISE.md) |
 | Developers and agents | [ARCHITECTURE.md](ARCHITECTURE.md) · [API.md](docs/API.md) · [openrpc.json](docs/openrpc.json) · [PROMPTS.md](docs/PROMPTS.md) · [specs](docs/specs) |

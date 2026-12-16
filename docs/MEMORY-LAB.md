@@ -56,14 +56,14 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
-## Rows that watch, not compare
+## Watching memory over time
 
-`windows-saver-20-10min` (C09) loads the twenty sites like
-`windows-saver-20`, then leaves both browsers alone and takes the settled
-figure 11 minutes after each one started: set side by side with the
-45-second row, it tells whether memory comes back down or the sites keep
-growing. It is neither a lever nor a shipped baseline (`row-lever` 2), so
-no verdict is drawn from it.
+C09: a manual run (Actions › Memory lab › Run workflow) with `settle_at`
+set to `660` takes every row's settled figure 11 minutes after each
+browser started, for both browsers. Read against the usual 45-second
+figures, it tells whether memory comes back down or the sites keep
+growing. The usual lab stays within five minutes (issue #2), so this is
+never run by default.
 
 Every row with `--memory-report` (its first job) also prints the system
 modules loaded once settled, naming those OxideFox may not need (R04),

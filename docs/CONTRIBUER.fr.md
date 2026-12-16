@@ -59,6 +59,36 @@ bash scripts/verify.sh                    # tout, comme la CI
 Sous Windows, ces commandes marchent dans Git Bash ; `scripts/verify.sh`
 n'exige ni `npm` ni accès à crates.io.
 
+## Le labo mémoire
+
+`.github/workflows/memory-lab.yml` compare OxideFox à Brave sur la même
+machine Windows. Il se lance à chaque PR qui touche aux réglages de
+mémoire, aux scripts du labo ou au nettoyeur Windows, et à la main
+(Actions › Memory lab › Run workflow). Il tient en cinq minutes (issue #2).
+Les résultats de chaque tour sont dans `docs/MEMORY-LAB.md`.
+
+**Ajouter une ligne** (un levier = une ligne) : copier une ligne de la
+matrice `row:` **dans les deux jobs `warm` et `measure`**, avec un nouvel
+`id`. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
+options de `scripts/browser-e2e.mjs` qui forment le levier ; `admin`
+contient des stratégies d'administrateur en JSON. Une ligne qui a l'un des
+deux est un **levier** ; sans aucun des deux, c'est une **référence** (ce
+qui est livré). Retirer la ligne une fois son verdict écrit dans
+`docs/MEMORY-LAB.md`.
+
+**Lire le résultat** dans les annotations du job de synthèse :
+- `lab <id>` : médianes, minimum et maximum sur trois jobs, face à Brave,
+  et le CPU au repos.
+- `lab verdict <id>` : **gain** seulement si le plus haut chiffre du levier
+  reste sous le plus bas de la référence. Sinon, **pas de conclusion**.
+- `lab json` et l'artefact `lab-summary.json` : les mêmes chiffres, en
+  nombres.
+- `report`, `idle CPU`, `profile`, `modules` : rapports mémoire de Gecko,
+  CPU par processus, modules système chargés et taille de la session.
+
+Aucun chiffre n'entre dans le README ou une note de version sans verdict
+**gain**. En local : `node scripts/memory-lab.mjs lab.log`.
+
 ## Ajouts courants
 
 - **Un raccourci de recherche** (`@alias`) : `SEARCH_SHORTCUTS` dans

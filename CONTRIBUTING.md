@@ -93,6 +93,46 @@ a check: split it rather than make one job longer. What already does:
   `scripts/repro-check.sh --copy a|b DIR` then `--compare A B` makes the two
   reproducible builds on two runners.
 
+## The memory lab
+
+`.github/workflows/memory-lab.yml` measures OxideFox against Brave on the
+same Windows runner. It runs on every pull request that touches the
+memory prefs, the lab scripts or the Windows trimmer, and by hand from
+Actions › Memory lab › Run workflow. It stays within five minutes
+(issue #2). What each round found is in `docs/MEMORY-LAB.md`.
+
+**Add a row** (one lever = one row): copy a line of the `row:` matrix,
+**in both the `warm` and the `measure` jobs** (the row's two profiles are
+used once in `warm`, then measured three times), and give it a new `id`:
+
+```yaml
+- { id: windows-saver-20-mylever, os: windows, name: "saver, 20 sites, my lever", workload: mixed20, args: "--pref foo.bar=0", admin: "" }
+```
+
+- `workload`: `six` (six sites), `mixed20` (twenty) or `browse` (links
+  followed in six tabs).
+- `args`: the lever, as `scripts/browser-e2e.mjs` options placed first (so
+  they win). `admin`: an administrator's policies JSON (another blocker,
+  for example). A row with either is a **lever**; a row with neither is a
+  **shipped** baseline.
+- Remove the row once its verdict is written in `docs/MEMORY-LAB.md`: rows
+  cost runner time.
+
+**Read the result**, in the summary job's annotations:
+
+| Annotation | What it says |
+|---|---|
+| `lab <id>` | the row's medians, minimum and maximum over its three jobs, OxideFox against Brave, idle CPU, and whether the idle CPU target is met |
+| `lab verdict <id>` | for a lever: **gain** only when its highest settled figure is below the lowest of the shipped row of the same workload; overlapping ranges are **no claim** |
+| `lab json` | the same figures as numbers; `lab-summary.json` (artifact) has them all |
+| `report`, `idle CPU`, `profile`, `modules` | first job of each row: Gecko's memory reports, idle CPU by process and thread, what the main threads run, the system modules loaded and the session's size |
+
+A figure reaches the README, the CHANGELOG or a release note only with a
+**gain** verdict (`docs/MEMORY-LAB.md` › The rule for claiming a gain).
+Locally, `node scripts/memory-lab.mjs lab.log` summarises a log and
+`node scripts/memory-lab.mjs --compare lever.log shipped.log` gives the
+verdict.
+
 ## Common additions
 
 **A search shortcut (`@alias` in the address bar).** Add

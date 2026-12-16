@@ -1,0 +1,13 @@
+# Linters used by CI only, pinned with their hashes
+# (pip install --require-hashes -r scripts/lint-tools/requirements.txt).
+# A new version is a deliberate change here: ShellCheck 0.12's SC2337 broke
+# the lint job once when the version floated.
+pyflakes==4.1.0 \
+    --hash=sha256:b2e05e6bac8e49b67be2a6ffa63422c60f7193fc72e8180255907b41ec997dc1
+shellcheck-py==0.12.0.1 \
+    --hash=sha256:31ffd1104e3855bcb4801325d499bc132128830dd45d32cb867885123b9aa0ef \
+    --hash=sha256:d704211f984dcf4a2af86fa170e93cb1dcdb175da9e2a4d14e4850a8be95b510 \
+    --hash=sha256:ba81508debf530849fbfdf0abb97490ca42a5a88b4bb46372dd38f1079096be5 \
+    --hash=sha256:f0c890c1a63ac690b570c3e84c8e9f4d37cf82dd0e8166c81ffd99287f9486c7
+codespell==2.4.3 \
+    --hash=sha256:af2505b335e8573dbd2d384d1c4ef498f4006f4ba2d6fceca01e55b91f52628a

@@ -10,14 +10,14 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**322 points : 34 faits (cochés), 288 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
+**323 points : 35 faits (cochés), 288 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
 | Ma méthode : autocritique | 3 | 5 | 5 | 1 | 14 |
 | RAM : processus principal | 3 | 8 | 8 | 2 | 21 |
 | RAM : processus de contenu et sites | 2 | 8 | 6 | 2 | 18 |
-| RAM : uBlock Origin et le processus d'extension | 2 | 6 | 4 | 1 | 13 |
+| RAM : uBlock Origin et le processus d'extension | 2 | 7 | 4 | 1 | 14 |
 | RAM et CPU : notre propre HUD | 2 | 5 | 7 | 1 | 15 |
 | CPU au repos, énergie et batterie | 2 | 6 | 5 | 1 | 14 |
 | Démarrage, disque et installateur | 1 | 6 | 5 | 1 | 13 |
@@ -42,7 +42,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 | Mesures et honnêteté | 2 | 3 | 2 | 0 | 7 |
 | Documentation | 0 | 3 | 3 | 0 | 6 |
 | Projet, gouvernance et communauté | 0 | 2 | 3 | 1 | 6 |
-| **Total** | **43** | **133** | **122** | **24** | **322** |
+| **Total** | **43** | **134** | **122** | **24** | **323** |
 
 ## Ce qui est grave, en une page
 
@@ -126,6 +126,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [x] **U01** [P0] La page de fond d'uBlock pèse 42 à 80 Mo selon les jobs. Il faut comprendre ce qui varie (sélection compilée chargée ou non, listes en cours de mise à jour au moment de la mesure). **Fait (compris) : après toutes les mesures d'un run (le labo ferme ensuite le navigateur), un GC et un CC complets sont lancés et la mémoire d'uBlock est relue. Labo de c6bce84 : avant le GC, la page de fond pèse 41, 64 ou 122 Mo selon le job (dont 47,5 Mo de chaînes, `js-zones/strings`, dans le plus lourd) ; après, le processus d'uBlock retombe à 40,7 à 41,8 Mo dans 4 relevés sur 5 (56 Mo dans le cinquième). L'écart est donc du déchet de compilation des listes, que le GC n'a pas encore ramassé au moment de la mesure, pas de la mémoire gardée. Piste à mesurer au labo (règle A01) : une passe mémoire tardive dans le processus d'uBlock, après sa compilation, en plus de celle du démarrage.** *Ajout (labos 9caf80c à 48071ce) : après GC, le processus d'uBlock fait souvent ~190 Mo (13 valeurs sur 20 au-dessus de 80 Mo), contre 41 Mo à c6bce84. C'est de la mémoire vivante. Le code d'uBlock 1.77.4 (`src/js/start.js`) l'explique, en accord avec le profil d'E02 : au lancement, si une liste choisie a au moins deux fois sa période de mise à jour, uBlock lance une mise à jour « d'urgence » 2 s après (37 s sinon). Il télécharge une liste par seconde, les recompile, puis écrit son cache (`selfieDelayInSeconds` : 53 s). Un profil neuf a toujours les vieilles listes du paquet, donc chaque passage du labo fait tout ce travail. Les 41 Mo valent une fois ce travail fini ; un utilisateur ne paie les ~190 Mo que le temps d'une mise à jour. Reste à lire l'état d'uBlock au moment de la mesure (U01b).*
 - [ ] **U01b** [P1] Lire au moment de la mesure si uBlock met à jour ses listes (date de ses ressources, `assetsUpdate`), et voir si livrer des listes récentes avec chaque version évite une mise à jour, puis une compilation, au premier lancement.
+- [ ] **U01c** [P1] **Bug trouvé par la ligne E02b du labo** : « bloqueur coupé » (`adblock: false`) ne coupait rien sur un profil existant. La politique retirait seulement l'entrée d'uBlock, et la copie déjà installée (livrée avec le moteur, installée au premier démarrage) continuait de tourner : 37,5 Mo de page de fond et 6,9 % d'un cœur au repos dans la ligne « uBlock coupé ». *En cours : coupé, les deux bloqueurs passent en `installation_mode: blocked`, ce qui les retire du profil. Rallumé, uBlock se réinstalle depuis addons.mozilla.org. Reste à le voir dans le labo (plus de page de fond d'uBlock dans cette ligne).*
 - [x] **U02** [P0] Le processus d'extension pèse 130–175 Mo au total. Il faut séparer la part d'uBlock de la part du HUD (rapport par add-on dans about:memory) et l'afficher dans l'annotation du labo. **Fait (tour 29) : l'annotation du labo donne `addons (explicit MB)` ; le HUD tient ~2 Mo dans le processus d'extension, uBlock 45 à 83 Mo (272 Mo dans un job).**
 - [ ] **U03** [P1] La CPU d'uBlock à 20 sites a atteint 14,6 % d'un cœur dans un job. Il faut identifier le travail (cosmétique ? procédural ? MutationObserver ?) avec le profiler.
 - [ ] **U04** [P1] Retester uBlock Origin Lite (MV3, sans page de fond persistante) avec les listes équivalentes, sur 3 jobs, en mémoire **et** en efficacité de blocage (sonde publicitaire). Ne jamais le présenter comme défaut sans preuve d'efficacité.
@@ -239,11 +240,11 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [ ] **K01** [P0] Le délai entre une version de sécurité de Firefox et la release OxideFox correspondante n'est pas mesuré. Il faut une cible (≤ 48 h), une alerte automatique et une release automatisée quand seul le moteur change. *En cours : cible de 48 h écrite dans SECURITY.md ; la veille quotidienne du moteur donne maintenant l'attente en heures face à cette cible dans son ticket et son avertissement (testé). Release automatique faite : `engine-release.yml` se lance après une CI verte sur main. Si, depuis la dernière release, seuls `packaging/engine-floor.txt` et `CHANGELOG.md` ont changé (la PR de la veille du moteur), il crée le tag suivant (`nextTag`, testé) et lance `release.yml` (qui accepte maintenant `workflow_dispatch`, car un tag poussé par un workflow ne déclenche rien). Il se coupe avec la variable `ENGINE_AUTO_RELEASE = off`. Pas encore vu en vrai : il ne tourne que sur main.*
 - [x] **K02** [P0] Les mises à jour automatiques d'OxideFox : vérifier la signature ou le hachage de chaque paquet téléchargé (attestation GitHub, sha256 publié) avant installation, et refuser un retour en arrière (downgrade). **Fait : le sha256 de `SHA256SUMS.txt` et l'attestation de provenance GitHub étaient déjà vérifiés ; une release récente sans `SHA256SUMS.txt` est maintenant refusée (`unverified_verdict`, testé). La mise à jour automatique ne prend qu'une version plus récente (`pick` avec `Greater`) ; revenir en arrière n'existe que par la commande explicite de retour arrière.**
-- [ ] **K03** [P1] Le niveau du bac à sable du contenu sous Windows (`security.sandbox.content.level`) : vérifier en CI qu'il reste au niveau de Firefox (pas abaissé par un réglage d'OxideFox).
+- [ ] **K03** [P1] Le niveau du bac à sable du contenu sous Windows (`security.sandbox.content.level`) : vérifier en CI qu'il reste au niveau de Firefox (pas abaissé par un réglage d'OxideFox). *En cours : un test Rust interdit tout réglage `security.sandbox.*` dans le code d'OxideFox. Les vérifications moteur sous Windows lisent le niveau (défaut et valeur utilisateur) et échouent sous 8 ou si une valeur utilisateur existe. Reste à le voir en CI.*
 - [ ] **K04** [P1] La protection ACG/CIG (Arbitrary Code Guard) et les DLL tierces injectées : vérifier que nos DLL ne cassent pas les mitigations Windows de Gecko.
 - [ ] **K05** [P1] La politique d'extensions : uBlock est installé par politique depuis le paquet. Il faut vérifier son hachage à chaque démarrage, ou au moins à la mise à jour.
 - [ ] **K06** [P1] Les mises à jour d'uBlock passent par AMO (signées) ou par notre paquet ? Il faut éviter de figer une vieille version vulnérable.
-- [ ] **K07** [P1] HTTPS-First et HTTPS-Only : vérifier le comportement par défaut et les exceptions (https_exceptions), avec un test e2e.
+- [ ] **K07** [P1] HTTPS-First et HTTPS-Only : vérifier le comportement par défaut et les exceptions (https_exceptions), avec un test e2e. *En cours : les vérifications moteur testent déjà l'exception (`https-only-load-insecure` = 1 pour l'hôte listé, 0 pour un autre). Elles lisent maintenant aussi HTTPS-Only (vrai), HTTPS-First (vrai) et l'absence de sonde HTTP en clair. Le test de comportement réel (un site HTTP mis à niveau) demande un hôte non local, car Firefox ne met pas à niveau 127.0.0.1. Reste à le voir en CI.*
 - [ ] **K08** [P2] CRLite et OCSP : vérifier `security.pki.crlite_mode` en vrai (révocation testée sur un certificat révoqué connu).
 - [ ] **K09** [P2] La Safe Browsing : est-elle active ? Si elle est coupée pour la vie privée, la protection anti-phishing repose sur uBlock seul (liste curben-phishing). Il faut documenter le compromis clairement.
 - [ ] **K10** [P2] La télémétrie de plantage est coupée (crash reporter retiré) : aucun retour sur les plantages réels. Il faut proposer un rapport local lisible, envoyé seulement par l'utilisateur.
@@ -255,12 +256,12 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [ ] **L01** [P0] Signer le setup.exe et les binaires (SignPath gratuit pour l'open source, Certum sinon). Le workflow est prêt, mais coupé faute de certificat.
 - [x] **L02** [P0] Mettre la section « Code signing policy » sur la page d'accueil, exigée par SignPath. **Fait : section « Code signing policy » du README (statut non signé dit clairement, fichiers concernés, rôles, approbation manuelle avec 2FA, provenance, vie privée), liée depuis le sommaire.**
-- [ ] **L03** [P1] Les actions GitHub sont épinglées par SHA : bien. Il faut ajouter Dependabot ou Renovate pour suivre leurs mises à jour de sécurité.
-- [ ] **L04** [P1] `cargo audit` et `cargo deny` en CI (avis RustSec, licences, sources). Vérifier qu'ils tournent réellement et échouent.
-- [ ] **L05** [P1] Les dépendances npm des outils de CI (eslint…) : verrouillées, auditées, jamais livrées dans le navigateur.
+- [x] **L03** [P1] Les actions GitHub sont épinglées par SHA : bien. Il faut ajouter Dependabot ou Renovate pour suivre leurs mises à jour de sécurité. **Fait (déjà là)** : `.github/dependabot.yml` suit les actions chaque semaine (groupées). Il ne sert qu'une fois sur `main` : Dependabot lit la branche par défaut, donc après la fusion de la PR #1. Rust et JS n'ont aucune dépendance tierce.
+- [ ] **L04** [P1] `cargo audit` et `cargo deny` en CI (avis RustSec, licences, sources). Vérifier qu'ils tournent réellement et échouent. *En cours : `cargo audit --deny warnings` tourne en CI, mais le workspace n'a aucune crate tierce, donc il n'a rien à voir. `cargo deny` n'apporterait rien de plus. À la place, `verify.sh` échoue si `Cargo.lock` gagne une source de registre ou git : une dépendance doit être une décision. Reste à le voir en CI.*
+- [ ] **L05** [P1] Les dépendances npm des outils de CI (eslint…) : verrouillées, auditées, jamais livrées dans le navigateur. *En cours : `scripts/lint-tools/` verrouille ESLint (`package-lock.json`, `npm ci --ignore-scripts` puis `npm audit`) et pyflakes, ShellCheck et codespell (`requirements.txt` avec hachages, `--require-hashes`). Dependabot les suit. Rien n'est livré dans le navigateur. Reste à le voir en CI.*
 - [ ] **L06** [P1] La build reproductible Windows : elle est comparée sur deux runners. Il faut publier la recette pour qu'un tiers la refasse.
-- [ ] **L07** [P1] Le moteur téléchargé chez Mozilla : vérifier sa signature GPG ou son hachage (SHA512SUMS signé) avant de l'empaqueter.
-- [ ] **L08** [P1] uBlock téléchargé : vérifier le hachage contre la release GitHub signée.
+- [ ] **L07** [P1] Le moteur téléchargé chez Mozilla : vérifier sa signature GPG ou son hachage (SHA512SUMS signé) avant de l'empaqueter. *En cours : le moteur vient de Taskcluster, pas d'archive.mozilla.org. Le paquetage vérifie le SHA-256 de l'archive contre le `chain-of-trust.json` de la tâche Mozilla, lui-même signé Ed25519 par une clé de worker (clés de scriptworker). Il s'arrête en cas d'écart. Reste à le voir en CI.*
+- [ ] **L08** [P1] uBlock téléchargé : vérifier le hachage contre la release GitHub signée. *En cours : le paquetage compare chaque fichier de l'add-on d'AMO (hors `META-INF/`) avec le `firefox.signed.xpi` de la release GitHub de la même version. Il s'arrête si un fichier diffère. Reste à le voir en CI.*
 - [ ] **L09** [P2] Publier un SBOM (CycloneDX ou SPDX) avec chaque release.
 - [ ] **L10** [P2] Les attestations de provenance (SLSA) : elles existent (attest). Il faut documenter comment l'utilisateur les vérifie (`gh attestation verify`).
 - [ ] **L11** [P2] La protection de la branche `main` : revue obligatoire, signatures de commits, pas de force-push.

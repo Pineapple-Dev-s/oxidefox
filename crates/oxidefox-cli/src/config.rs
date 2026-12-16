@@ -756,7 +756,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "adblock",
         values: "true | false",
-        help: "install the uBlock Origin content blocker",
+        help: "install the uBlock Origin content blocker (false removes it from the profile, its own filters with it)",
     },
     KeyDoc {
         key: "blocker",

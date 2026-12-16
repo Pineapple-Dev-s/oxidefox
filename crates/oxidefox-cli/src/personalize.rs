@@ -1752,6 +1752,14 @@ pub fn policies(base: &Json, config: &Config, daemon_port: u16) -> Json {
         ]);
         policies["ExtensionSettings"][other] =
             Json::obj(vec![("installation_mode", Json::String("blocked".into()))]);
+    } else {
+        // Off means off: without an entry, the copy already in the profile
+        // (bundled, installed on the first start) kept running; "blocked"
+        // removes it. Turning the blocker back on installs it again.
+        for id in [UBLOCK_ID, UBOL_ID] {
+            policies["ExtensionSettings"][id] =
+                Json::obj(vec![("installation_mode", Json::String("blocked".into()))]);
+        }
     }
     let mut extensions = vec![(EXTENSION_ID, managed_storage(config, daemon_port))];
     if config.adblock {
@@ -2724,8 +2732,15 @@ mod tests {
         c.adblock = false;
         let doc = policies(&base, &c, 1);
         let settings = doc["policies"].get("ExtensionSettings");
-        assert!(settings.and_then(|s| s.get(UBOL_ID)).is_none());
-        assert!(settings.and_then(|s| s.get(UBLOCK_ID)).is_none());
+        // Both blockers removed, the one already in the profile included.
+        for id in [UBOL_ID, UBLOCK_ID] {
+            let mode = settings
+                .and_then(|s| s.get(id))
+                .and_then(|e| e.get("installation_mode"));
+            assert_eq!(mode, Some(&Json::String("blocked".into())), "{id}");
+        }
+        let managed = doc["policies"]["3rdparty"]["Extensions"].get(UBLOCK_ID);
+        assert!(managed.is_none());
     }
 
     #[test]
@@ -2774,10 +2789,13 @@ mod tests {
         assert!(ublock.get("toOverwrite").is_none());
         assert!(ublock.get("userSettings").is_some());
         c.adblock = false;
-        assert!(
-            policies(&base, &c, 1).get("policies").unwrap()["ExtensionSettings"]
-                .get(UBLOCK_ID)
-                .is_none()
+        let off = policies(&base, &c, 1);
+        assert_eq!(
+            off["policies"]["ExtensionSettings"][UBLOCK_ID]["installation_mode"],
+            Json::String("blocked".into())
         );
+        assert!(off["policies"]["3rdparty"]["Extensions"]
+            .get(UBLOCK_ID)
+            .is_none());
     }
 }

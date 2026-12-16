@@ -5,6 +5,25 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Fixed: turning the ad blocker off now turns it off**: with `adblock`
+  off, the policies only dropped uBlock Origin's entry, so the copy already
+  in the profile (bundled, installed on the first start) kept running, with
+  its background page and its idle CPU. Both blockers are now blocked by
+  policy, which removes them; turning it back on installs uBlock Origin
+  again (its own settings start over). Found by the memory lab's new
+  "uBlock off" row.
+- **CI linters locked**: ESLint from a lock file (`npm ci`, then `npm audit`),
+  pyflakes, ShellCheck and codespell from a hash-pinned requirements file
+  (`scripts/lint-tools/`), followed by Dependabot; `verify.sh` fails if
+  `Cargo.lock` gains a third-party crate, and the CI checks that the Windows
+  content sandbox keeps Gecko's own level.
+- **Engine and uBlock Origin checked before packaging**: the engine archive's
+  SHA-256 must match the chain-of-trust file of the Mozilla Taskcluster task
+  that built it, and that file must carry a valid Ed25519 signature from a
+  Mozilla worker key (checked with the standard library only). The uBlock
+  Origin add-on from addons.mozilla.org must hold the same files as the
+  Firefox build on its GitHub release. `oxidefox-engine.json` records both
+  results.
 - **Narrower extension CSP**: the HUD may reach the loopback only as
   `127.0.0.1` (the daemon, the port scan, the dev-server radar), no longer
   any `localhost` port; a test keeps names and host wildcards out.

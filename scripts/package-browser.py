@@ -35,6 +35,7 @@ Taskcluster index, downloads it, and renames the brand strings inside
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -148,6 +149,104 @@ def find_target_artifact(task_id: str) -> str:
         token = page.get("continuationToken")
         if not token:
             raise LookupError("no public/build/target.* archive")
+
+
+# Ed25519 keys of Mozilla's Taskcluster workers that sign each task's
+# chain-of-trust.json (mozilla-releng/scriptworker, constants.py; Dec 2023
+# rotation, bug 1868558). The engine archive's SHA-256 is listed in that file.
+COT_KEYS = {
+    "docker-worker": "kni6ts7z/MRkvs7i6+SF/T6UWj0hAJoHEcrgHB8BBR0=",
+    "generic-worker": "Kz/aZIVeR6NP8gQU1U+2CCIZqvbd+4QCP6J63lflwik=",
+}
+
+# Ed25519 verification (RFC 8032, section 6), standard library only: the
+# packager runs on a bare Python and checks one signature per engine.
+_P = 2**255 - 19
+_Q = 2**252 + 27742317777372353535851937790883648493
+_D = -121665 * pow(121666, _P - 2, _P) % _P
+_SQRT_M1 = pow(2, (_P - 1) // 4, _P)
+
+
+def _ed_add(a: tuple, b: tuple) -> tuple:
+    x = (a[1] - a[0]) * (b[1] - b[0]) % _P
+    y = (a[1] + a[0]) * (b[1] + b[0]) % _P
+    c = 2 * a[3] * b[3] * _D % _P
+    d = 2 * a[2] * b[2] % _P
+    e, f, g, h = y - x, d - c, d + c, y + x
+    return (e * f, g * h, f * g, e * h)
+
+
+def _ed_mul(scalar: int, point: tuple) -> tuple:
+    out = (0, 1, 1, 0)
+    while scalar > 0:
+        if scalar & 1:
+            out = _ed_add(out, point)
+        point = _ed_add(point, point)
+        scalar >>= 1
+    return out
+
+
+def _ed_x(y: int, sign: int) -> int | None:
+    if y >= _P:
+        return None
+    x2 = (y * y - 1) * pow(_D * y * y + 1, _P - 2, _P)
+    if x2 % _P == 0:
+        return None if sign else 0
+    x = pow(x2, (_P + 3) // 8, _P)
+    if (x * x - x2) % _P:
+        x = x * _SQRT_M1 % _P
+    if (x * x - x2) % _P:
+        return None
+    return _P - x if (x & 1) != sign else x
+
+
+def _ed_point(raw: bytes) -> tuple | None:
+    y = int.from_bytes(raw, "little")
+    sign, y = y >> 255, y & ((1 << 255) - 1)
+    x = _ed_x(y, sign)
+    return None if x is None else (x, y, 1, x * y % _P)
+
+
+_ED_GY = 4 * pow(5, _P - 2, _P) % _P
+_ED_G = (_ed_x(_ED_GY, 0), _ED_GY, 1, _ed_x(_ED_GY, 0) * _ED_GY % _P)
+
+
+def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    a, r = _ed_point(public), _ed_point(signature[:32])
+    s = int.from_bytes(signature[32:], "little")
+    if a is None or r is None or s >= _Q:
+        return False
+    h = int.from_bytes(hashlib.sha512(signature[:32] + public + message).digest(), "little") % _Q
+    left, right = _ed_mul(s, _ED_G), _ed_add(r, _ed_mul(h, a))
+    return (left[0] * right[2] - right[0] * left[2]) % _P == 0 and (left[1] * right[2] - right[1] * left[2]) % _P == 0
+
+
+def verify_engine(url: str, archive: Path) -> str:
+    """Check the downloaded engine against the chain of trust of the Mozilla
+    task that built it: chain-of-trust.json, signed by the worker's Ed25519
+    key, lists the SHA-256 of each artifact. A mismatch or a bad signature
+    stops the packager; returns what was checked."""
+    match = re.match(r"^(.*/queue/v1/task/[^/]+/artifacts/)(.+)$", url)
+    if not match:
+        raise SystemExit(f"error: cannot verify an engine from {url} (not a Taskcluster artifact)")
+    base, name = match.groups()
+    with urllib.request.urlopen(base + "public/chain-of-trust.json", timeout=60) as response:
+        cot = response.read()
+    with urllib.request.urlopen(base + "public/chain-of-trust.json.sig", timeout=60) as response:
+        signature = response.read()
+    signer = next((worker for worker, key in COT_KEYS.items() if ed25519_verify(base64.b64decode(key), cot, signature)), None)
+    if signer is None:
+        raise SystemExit(
+            "error: the engine's chain-of-trust.json is not signed by a known Mozilla worker key "
+            "(a key rotation? see COT_KEYS and mozilla-releng/scriptworker constants.py)"
+        )
+    expected = json.loads(cot).get("artifacts", {}).get(name, {}).get("sha256")
+    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if expected != actual:
+        raise SystemExit(f"error: engine archive SHA-256 {actual} does not match Mozilla's chain of trust ({expected})")
+    return f"sha256 {actual[:16]}… in chain-of-trust.json signed by the {signer} key"
 
 
 def download(url: str, dest: Path) -> None:
@@ -397,6 +496,43 @@ def install_ublock(gecko: Path, local: Path | None) -> str | None:
         return None
 
 
+UBLOCK_RELEASE = "https://api.github.com/repos/gorhill/uBlock/releases/tags/{version}"
+
+
+def check_ublock_release(gecko: Path, version: str) -> str:
+    """Compare the add-on from addons.mozilla.org with the Firefox build on
+    uBlock Origin's own GitHub release: every file but the signature
+    (META-INF/) must be byte for byte the same. A difference stops the
+    packager; an unreachable release only leaves a note."""
+    target = gecko / "distribution" / "extensions" / f"{UBLOCK_ID}.xpi"
+    try:
+        release = get_json(UBLOCK_RELEASE.format(version=version))
+        asset = next(a for a in release.get("assets", []) if re.search(r"\.firefox(\.signed)?\.xpi$", a.get("name", "")))
+        with urllib.request.urlopen(asset["browser_download_url"], timeout=120) as response:
+            theirs = response.read()
+    except (OSError, ValueError, KeyError, StopIteration) as err:
+        return f"not compared with its GitHub release ({err})"
+
+    def digest(xpi: zipfile.ZipFile, name: str) -> str:
+        data = xpi.read(name)
+        if name == "manifest.json":
+            # A self-hosted build may carry an update address; nothing else may differ.
+            manifest = json.loads(data)
+            manifest.get("browser_specific_settings", {}).get("gecko", {}).pop("update_url", None)
+            data = json.dumps(manifest, sort_keys=True).encode()
+        return hashlib.sha256(data).hexdigest()
+
+    def contents(xpi: zipfile.ZipFile) -> dict:
+        return {n: digest(xpi, n) for n in xpi.namelist() if not n.startswith("META-INF/") and not n.endswith("/")}
+
+    with zipfile.ZipFile(target) as mine, zipfile.ZipFile(io.BytesIO(theirs)) as other:
+        a, b = contents(mine), contents(other)
+    differ = sorted(n for n in a.keys() | b.keys() if a.get(n) != b.get(n))
+    if differ:
+        raise SystemExit(f"error: uBlock Origin {version} from addons.mozilla.org differs from its GitHub release in {len(differ)} file(s): {', '.join(differ[:5])}")
+    return f"same {len(a)} files as {asset['name']} on its GitHub release"
+
+
 ENGINE_SUMS = "oxidefox-engine.sha256"
 ENGINE_BINARY_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".ja"}
 ENGINE_BINARY_NAMES = {"firefox", "firefox-bin", "plugin-container", "XUL"}
@@ -494,10 +630,13 @@ def main() -> int:
         version = cached["version"]
         languages = cached["languages"]
         ublock = cached["ublock"]
+        verified = cached.get("verified", "not recorded")
+        ublock_check = cached.get("ublock_check")
         log(f"engine: Gecko {version} from {engine_source}")
     else:
         if cache_key is None:
             engine_source = "local archive"
+        verified = "local archive, not checked"
         with tempfile.TemporaryDirectory() as tmp:
             archive = args.gecko_archive
             if archive is None:
@@ -505,6 +644,8 @@ def main() -> int:
                     url, engine_source = resolve_engine(args.target)
                 archive = Path(tmp) / url.rsplit("/", 1)[-1]
                 download(url, archive)
+                verified = verify_engine(url, archive)
+                log(f"integrity: engine verified ({verified})")
             extract_engine(archive, stage / "gecko")
         gecko = stage / "gecko"
         version = engine_version(gecko)
@@ -531,6 +672,9 @@ def main() -> int:
         ublock = None if args.no_ublock else install_ublock(gecko, args.ublock_xpi)
         if ublock:
             log(f"uBlock Origin {ublock} bundled (blocks from the first page, offline too)")
+        ublock_check = check_ublock_release(gecko, ublock) if ublock and args.ublock_xpi is None else None
+        if ublock_check:
+            log(f"integrity: uBlock Origin {ublock_check}")
 
         if cache_key is not None:
             entry = args.engine_cache / cache_key
@@ -538,7 +682,8 @@ def main() -> int:
                 shutil.rmtree(args.engine_cache)
             shutil.copytree(gecko, entry / "gecko")
             (entry / "meta.json").write_text(
-                json.dumps({"source": engine_source, "version": version, "languages": languages, "ublock": ublock}), encoding="utf-8"
+                json.dumps({"source": engine_source, "version": version, "languages": languages, "ublock": ublock, "verified": verified, "ublock_check": ublock_check}),
+                encoding="utf-8",
             )
             log(f"engine: prepared engine kept in the cache ({cache_key})")
 
@@ -567,6 +712,8 @@ def main() -> int:
                 "accepts_unsigned": True,
                 "languages": ["en-US", *languages],
                 "ublock": ublock,
+                "verified": verified,
+                "ublock_check": ublock_check,
             },
             indent=2,
         )

@@ -1292,11 +1292,14 @@ const done = arguments[arguments.length - 1];
     }
   };
   const out = { prefs: {} };
-  for (const name of ["taskbar.grouping.useprofile", "signon.management.page.breach-alerts.enabled", "signon.management.page.vulnerable-passwords.enabled", "browser.urlbar.quickactions.enabled", "privacy.fingerprintingProtection.overrides", "media.hardwaremediakeys.enabled", "widget.windows.mica", "identity.fxaccounts.enabled", "security.sandbox.content.level", "network.http.http3.enable", "security.tls.enable_kyber", "network.dns.echconfig.enabled", "oxidefox.https_exceptions", "oxidefox.autoconfig", "browser.tabs.hoverPreview.enabled", "browser.tabs.hoverPreview.showThumbnails", "sidebar.verticalTabs", "image.animation_mode"]) out.prefs[name] = read(name);
+  for (const name of ["taskbar.grouping.useprofile", "signon.management.page.breach-alerts.enabled", "signon.management.page.vulnerable-passwords.enabled", "browser.urlbar.quickactions.enabled", "privacy.fingerprintingProtection.overrides", "media.hardwaremediakeys.enabled", "widget.windows.mica", "identity.fxaccounts.enabled", "security.sandbox.content.level", "network.http.http3.enable", "security.tls.enable_kyber", "network.dns.echconfig.enabled", "oxidefox.https_exceptions", "oxidefox.autoconfig", "browser.tabs.hoverPreview.enabled", "browser.tabs.hoverPreview.showThumbnails", "sidebar.verticalTabs", "image.animation_mode", "dom.security.https_only_mode", "dom.security.https_first", "dom.security.https_only_mode_send_http_background_request"]) out.prefs[name] = read(name);
   const perms = Services.perms;
   const principal = (url) => Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(url), {});
   out.httpsException = perms.testPermissionFromPrincipal(principal("http://${E2E_HTTP_HOST}"), "https-only-load-insecure");
   out.httpsOther = perms.testPermissionFromPrincipal(principal("http://not-listed.test"), "https-only-load-insecure");
+  // K03: the content sandbox level as the engine set it, and nobody else.
+  out.sandboxDefault = p.getDefaultBranch("").getPrefType("security.sandbox.content.level") ? p.getDefaultBranch("").getIntPref("security.sandbox.content.level") : null;
+  out.sandboxUserSet = p.prefHasUserValue("security.sandbox.content.level");
   // E02c: Firefox's thumbnail helper kept from starting with the trimmer.
   out.thumbnailsHelper = [...Services.catMan.enumerateCategory("browser-window-idle-tasks")].some((e) => /\\/BrowserThumbnails\\.sys\\.mjs$/.test(e.entry));
   out.thumbnailsHelperOff = read("oxidefox.thumbnails_helper_off");
@@ -1630,6 +1633,9 @@ async function runEngineChecks(port, daemon, pid) {
     // with a thumbnail except at Ultra-light.
     // Animated images play once from Saver up (memory lab rounds 22-24).
     if (facts?.prefs && (memoryLevel ?? "saver") !== "standard" && facts.prefs["image.animation_mode"] !== "once") failures.push(`animated images still loop at ${memoryLevel ?? "saver"} (${JSON.stringify(facts.prefs["image.animation_mode"])})`);
+    // K03: Gecko's Windows content sandbox (9 in firefox.js on Mozilla's
+    // main branch) is never lowered, by a default or by a user value.
+    if (facts?.prefs && process.platform === "win32" && (facts.sandboxUserSet || !(facts.prefs["security.sandbox.content.level"] >= 8) || facts.sandboxDefault !== facts.prefs["security.sandbox.content.level"])) failures.push(`content sandbox ${JSON.stringify({ level: facts.prefs["security.sandbox.content.level"], default: facts.sandboxDefault, userSet: facts.sandboxUserSet })}, expected Gecko's own Windows level (8 or more)`);
     // E02c: no thumbnail helper (top-site lookups after each page load) when thumbnails are off.
     if (facts && (memoryLevel ?? "saver") !== "standard" && facts.thumbnailsHelper !== false) failures.push(`Firefox's thumbnail helper still starts at ${memoryLevel ?? "saver"} (${JSON.stringify({ helper: facts.thumbnailsHelper, off: facts.thumbnailsHelperOff })})`);
     if (facts?.prefs && facts.prefs["browser.tabs.hoverPreview.enabled"] !== true) failures.push(`tab previews on hover are off (${JSON.stringify(facts.prefs["browser.tabs.hoverPreview.enabled"])})`);
@@ -1746,6 +1752,10 @@ async function runEngineChecks(port, daemon, pid) {
       failures.push(...engineScriptProblems(engineScript));
     }
     if (facts?.httpsException !== 1) failures.push(`HTTPS-Only exception for ${E2E_HTTP_HOST} is ${facts?.httpsException}, expected 1 (allow)`);
+    // K07: HTTPS-Only by default (https_only), HTTPS-First under it, and
+    // no plain-HTTP probe sent beside the upgraded request.
+    const https = facts?.prefs ? ["dom.security.https_only_mode", "dom.security.https_first", "dom.security.https_only_mode_send_http_background_request"].map((n) => facts.prefs[n]) : null;
+    if (https && JSON.stringify(https) !== "[true,true,false]") failures.push(`HTTPS defaults ${JSON.stringify(https)} (https_only_mode, https_first, send_http_background_request), expected [true,true,false]`);
     if (facts?.httpsOther !== 0) failures.push(`a site outside https_exceptions has permission ${facts?.httpsOther}`);
     if (facts?.prefs?.["taskbar.grouping.useprofile"] !== true) failures.push("taskbar.grouping.useprofile is not on");
     if (facts?.prefs?.["signon.management.page.breach-alerts.enabled"] !== true) failures.push("breach alerts are off");

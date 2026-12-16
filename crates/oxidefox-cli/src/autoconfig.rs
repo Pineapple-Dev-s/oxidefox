@@ -893,6 +893,22 @@ mod tests {
     }
 
     #[test]
+    fn no_oxidefox_setting_touches_the_engine_sandbox() {
+        // K03: the content, GPU and other process sandboxes stay at the
+        // engine's own levels; the browser e2e reads the level on Windows.
+        let needle = ["security", "sandbox", ""].join(".");
+        for (file, text) in [
+            ("autoconfig.rs", include_str!("autoconfig.rs")),
+            ("personalize.rs", include_str!("personalize.rs")),
+            ("policies.rs", include_str!("policies.rs")),
+            ("profile.rs", include_str!("profile.rs")),
+            ("launch.rs", include_str!("launch.rs")),
+        ] {
+            assert!(!text.contains(&needle), "{file} sets a {needle}* pref");
+        }
+    }
+
+    #[test]
     fn the_clipboard_guard_is_installed_and_only_clears_what_it_saw_copied() {
         let dir = std::env::temp_dir().join(format!("oxidefox-guard-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);

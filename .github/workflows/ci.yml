@@ -84,7 +84,10 @@ jobs:
           exit 0
 
       - name: Spelling of the English documentation (codespell, see .codespellrc)
-        run: pipx run codespell README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spell"
+          "$RUNNER_TEMP/spell/bin/pip" install --quiet --only-binary=:all: --require-hashes -r scripts/lint-tools/requirements.txt
+          "$RUNNER_TEMP/spell/bin/codespell" README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine
 
       - name: Clippy (zero warnings)
         env:
@@ -173,13 +176,16 @@ jobs:
 
       - name: ESLint (recommended rules)
         run: |
-          npm install --silent --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/eslint" eslint@9 @eslint/js@9 globals@15
+          # Exact versions from the lock file (integrity hashes), then audited.
+          mkdir -p "$RUNNER_TEMP/eslint" && cp scripts/lint-tools/package.json scripts/lint-tools/package-lock.json "$RUNNER_TEMP/eslint/"
+          npm ci --silent --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/eslint"
+          npm audit --prefix "$RUNNER_TEMP/eslint" --audit-level=high
           ESLINT_HOME="$RUNNER_TEMP/eslint" "$RUNNER_TEMP/eslint/node_modules/.bin/eslint" -c scripts/eslint.config.mjs browser-ui scripts
 
       - name: pyflakes and ShellCheck
         run: |
           python3 -m venv "$RUNNER_TEMP/lint"
-          "$RUNNER_TEMP/lint/bin/pip" install --quiet pyflakes shellcheck-py
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --only-binary=:all: --require-hashes -r scripts/lint-tools/requirements.txt
           "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
           "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
 

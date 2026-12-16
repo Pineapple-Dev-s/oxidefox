@@ -55,6 +55,9 @@ if command -v node >/dev/null 2>&1; then
 else
   fail "node not found (required for slot-boundary check)"
 fi
+# L04: no third-party crate (cargo audit has nothing to scan); a new one
+# must be a decision, so any registry or git source in Cargo.lock fails here.
+if grep -q '^source = ' Cargo.lock; then fail "Cargo.lock has a third-party crate: $(grep -B2 '^source = ' Cargo.lock | grep '^name' | tr '\n' ' ')"; else pass "Cargo.lock: workspace crates only"; fi
 # The logo SVGs are written by scripts/brand.py: a hand edit drifts.
 if command -v python3 >/dev/null 2>&1; then
   if python3 scripts/brand.py --check; then pass "logo files match scripts/brand.py"; else fail "logo files stale (python3 scripts/brand.py)"; fi

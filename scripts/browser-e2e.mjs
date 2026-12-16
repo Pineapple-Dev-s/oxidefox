@@ -2819,6 +2819,25 @@ try {
             // nothing is asked of the server).
             const synced = memoryReport ? await chromeScript('const now = Math.round(Date.now() / 1000); const p = Services.prefs; return p.getChildList("services.settings.").filter((n) => n.endsWith(".last_check")).map((n) => [n.slice(18, -11), now - p.getIntPref(n, 0)]).sort((a, b) => a[1] - b[1]).map(([c, age]) => c + " " + age + "s").join(", ");').catch(() => "") : "";
             if (synced) console.log(`browser-e2e: memory-report ${label} settled: remote settings synced (age) ${synced}`);
+            // R04: the system modules loaded by now (the shared system realm
+            // holds them all), with the ones OxideFox may not need picked out;
+            // R08: what the session costs (its JSON in memory, the file on
+            // disk). Read locally, once settled.
+            const modules = memoryReport ? await chromeScript(`const all = [...(Cu.loadedESModules ?? []), ...(Cu.loadedJSModules ?? [])];
+              const idle = /pocket|nimbus|asrouter|messagingsystem|normandy|shopping|discoverypane|topsites|newtab|activitystream|quicksuggest|contentrelevancy|ml\\/|genai|translations|sidebar.*review|feature-callout|spotlight|screenshots|webcompat-reporter/i;
+              const short = (u) => u.replace(/^resource:\\/\\/(gre)?\\/?(modules\\/)?|^chrome:\\/\\//, "").replace(/\\.sys\\.mjs$|\\.jsm$|\\.mjs$/, "");
+              const picked = all.filter((u) => idle.test(u)).map(short).sort();
+              return all.length + " loaded; worth a look (" + picked.length + "): " + picked.join(", ");`).catch((err) => `unavailable (${String(err?.message ?? err).split("\n")[0].slice(0, 120)})`) : "";
+            if (modules) console.log(`browser-e2e: memory-report ${label} settled: system modules ${modules}`);
+            const session = memoryReport ? await chromeScript(`return (async () => {
+              const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
+              const state = SessionStore.getBrowserState();
+              let file = -1;
+              try { file = (await IOUtils.stat(PathUtils.join(PathUtils.profileDir, "sessionstore-backups", "recovery.jsonlz4"))).size; } catch {}
+              const tabs = JSON.parse(state).windows.reduce((n, w) => n + w.tabs.length, 0);
+              return "state " + Math.round(state.length / 1024) + " kB for " + tabs + " tabs, recovery.jsonlz4 " + (file < 0 ? "not written yet" : Math.round(file / 1024) + " kB");
+            })();`).catch((err) => `unavailable (${String(err?.message ?? err).split("\n")[0].slice(0, 120)})`) : "";
+            if (session) console.log(`browser-e2e: memory-report ${label} settled: session ${session}`);
             if (memoryReport) await printMemoryReport(`${label} settled`);
             // U01: uBlock Origin's page is 43 or 78 MB from one job to the
             // next. After every figure of the run (the lab closes the

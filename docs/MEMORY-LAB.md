@@ -56,6 +56,20 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
+## Rows that watch, not compare
+
+`windows-saver-20-10min` (C09) loads the twenty sites like
+`windows-saver-20`, then leaves both browsers alone and takes the settled
+figure 11 minutes after each one started: set side by side with the
+45-second row, it tells whether memory comes back down or the sites keep
+growing. It is neither a lever nor a shipped baseline (`row-lever` 2), so
+no verdict is drawn from it.
+
+Every row with `--memory-report` (its first job) also prints the system
+modules loaded once settled, naming those OxideFox may not need (R04),
+and the session's size, in memory and on disk (R08): the `modules`
+annotations.
+
 ## The idle CPU target
 
 OxideFox at rest, pages loaded and settled, should use **at most Brave's

@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Secret files closed to other Windows accounts**: the daemon's client
+  token and the AI key get a protected ACL (owner and SYSTEM only, nothing
+  inherited), so a portable copy in a shared folder no longer lets another
+  account on the PC read them.
 - **Lighter download check**: the page script behind *verify download* sends
   back only the lines that hold a SHA-256 (at most 500) instead of up to
   2,000,000 characters of page text; a hash further down a very long page is

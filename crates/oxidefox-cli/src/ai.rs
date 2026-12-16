@@ -103,8 +103,93 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
+    restrict_to_owner(path)?;
     file.write_all(bytes)?;
     file.sync_all()
+}
+
+/// Keep other accounts of this PC out of a secret file (the AI key, the
+/// daemon's client token): on Windows, a protected ACL that grants the file
+/// owner and SYSTEM only, set before anything is written. A portable copy
+/// may live in a shared folder whose inherited rights let every user read.
+/// On Unix the file is created with mode 0600 instead.
+pub(crate) fn restrict_to_owner(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        owner_acl::apply(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod owner_acl {
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    /// Owner rights and SYSTEM, full control; "P": inherited entries dropped.
+    const SDDL: &str = "D:P(A;;FA;;;OW)(A;;FA;;;SY)";
+    const SDDL_REVISION_1: u32 = 1;
+    const DACL_SECURITY_INFORMATION: u32 = 0x4;
+    const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl: *const u16,
+            revision: u32,
+            descriptor: *mut *mut core::ffi::c_void,
+            size: *mut u32,
+        ) -> i32;
+        fn SetFileSecurityW(
+            file: *const u16,
+            information: u32,
+            descriptor: *mut core::ffi::c_void,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(memory: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+    }
+
+    fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
+        text.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn apply(path: &Path) -> io::Result<()> {
+        let sddl = wide(std::ffi::OsStr::new(SDDL));
+        let file = wide(path.as_os_str());
+        let mut descriptor: *mut core::ffi::c_void = core::ptr::null_mut();
+        // SAFETY: both strings are NUL-terminated UTF-16 buffers that outlive
+        // the calls; the descriptor is allocated by the system and freed once.
+        unsafe {
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                core::ptr::null_mut(),
+            ) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            let done = SetFileSecurityW(
+                file.as_ptr(),
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                descriptor,
+            );
+            let error = io::Error::last_os_error();
+            LocalFree(descriptor);
+            if done == 0 {
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
@@ -569,6 +654,20 @@ mod tests {
                 .permissions()
                 .mode();
             assert_eq!(mode & 0o077, 0, "only the user can read the key file");
+        }
+        #[cfg(windows)]
+        {
+            // S08: an owner-only ACL, nothing inherited from the folder.
+            let out = Command::new("icacls")
+                .arg(dir.join(KEY_FILE))
+                .output()
+                .unwrap();
+            let acl = String::from_utf8_lossy(&out.stdout).to_string();
+            assert!(acl.contains("OWNER RIGHTS:(F)"), "{acl}");
+            assert!(acl.contains("NT AUTHORITY\\SYSTEM:(F)"), "{acl}");
+            for open in ["Users", "Everyone", "Authenticated", "(I)"] {
+                assert!(!acl.contains(open), "{open} in {acl}");
+            }
         }
         assert!(forget_key(&dir));
         assert!(!forget_key(&dir));

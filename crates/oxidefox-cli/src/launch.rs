@@ -585,17 +585,11 @@ fn timed<T>(
 /// `daemon_token` is on (`oxidefox call` reads it).
 pub const DAEMON_TOKEN_FILE: &str = "daemon-token.txt";
 
-/// Write `text` to `path`, readable by the current user only on Unix (on
-/// Windows the per-user data folder already keeps other users out).
+/// Write `text` to `path`, readable by the current user only: mode 0600
+/// on Unix, an owner-only ACL on Windows (a portable copy may sit in a
+/// folder every account can read).
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    io::Write::write_all(&mut options.open(path)?, text.as_bytes())
+    crate::ai::write_private(path, text.as_bytes())
 }
 
 /// Ping a daemon on `127.0.0.1:port` with the line protocol.

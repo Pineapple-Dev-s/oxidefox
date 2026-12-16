@@ -309,15 +309,20 @@ the OxideFox HUD inside Gecko picks it up, and:
 1. with `open`, opens that address in a new background tab, which becomes
    the agent's tab (later requests act on it; without one, on the active
    tab);
-2. the first time this agent acts on a page, shows the m10 opt-in prompt in
+2. refuses at once, before anything reaches the page, when the tab is a
+   bank, a payment service or a card form or wallet (the HUD's
+   `agentForbidden`: the *Bank* container's sites and `PAYMENT_HOSTS`);
+   the answer has `ok: false` and `refused: "bank"` or `"payment"`, and no
+   setting or rule lifts it;
+3. the first time this agent acts on a page, shows the m10 opt-in prompt in
    the page (the tab comes to the front);
-3. captures the page's accessibility tree and runs m10 with the user's
+4. captures the page's accessibility tree and runs m10 with the user's
    per-site `agent_permissions`, so `deny` and `read` sites refuse actions;
-4. shows the m10 confirmation prompt for a click on a destructive or paying
+5. shows the m10 confirmation prompt for a click on a destructive or paying
    control, typing into a secret field, any click or typing on a page
    suspected of prompt injection, and everything on `confirm_all` sites;
    the agent cannot pass `confirm` itself;
-5. applies the allowed actions to the page (click, focus, scroll, type with
+6. applies the allowed actions to the page (click, focus, scroll, type with
    `input`/`change` events, read the text of a node, secrets masked) and
    answers with the new compressed tree and its `fingerprint`.
 

@@ -252,7 +252,9 @@ test("the command line: the file first or last, with or without --name and --jso
   const dir = mkdtempSync(join(tmpdir(), "lab-cli-"));
   const log = join(dir, "lab.log");
   writeFileSync(log, LOG);
-  const script = new URL("../../scripts/memory-lab.mjs", import.meta.url).pathname;
+  const { fileURLToPath } = await import("node:url");
+  // fileURLToPath, not .pathname: "/D:/a/..." is no path on Windows.
+  const script = fileURLToPath(new URL("../../scripts/memory-lab.mjs", import.meta.url));
   const run = (...args) => execFileSync(process.execPath, [script, ...args], { encoding: "utf8" });
   assert.match(run(log), /^lever: OxideFox 1279 MB/);
   assert.match(run(log, "--name", "six"), /^six: OxideFox 1279 MB/);

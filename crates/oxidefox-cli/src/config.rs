@@ -2018,6 +2018,52 @@ pub fn security_report(
     (100u8.saturating_sub(lost), items)
 }
 
+/// Gecko prefs that guard a protection (O03): a custom `prefs` entry under
+/// one of these prefixes is named on its own (`config set`, `doctor`), not
+/// only as "custom prefs". `(prefix, what it guards)`.
+pub const PROTECTION_PREFS: &[(&str, &str)] = &[
+    ("security.sandbox.", "the content sandbox"),
+    ("fission.", "site isolation"),
+    ("security.ssl.", "TLS checks"),
+    ("security.tls.", "TLS versions"),
+    ("security.cert_pinning.", "certificate pinning"),
+    ("security.OCSP.", "certificate revocation"),
+    ("security.pki.", "certificate checks"),
+    (
+        "security.remote_settings.crlite",
+        "certificate revocation (CRLite)",
+    ),
+    ("security.mixed_content.", "mixed-content blocking"),
+    ("dom.security.https_only", "HTTPS-Only"),
+    ("browser.safebrowsing.", "Safe Browsing"),
+    ("network.trr.", "encrypted DNS"),
+    ("network.cookie.cookieBehavior", "Total Cookie Protection"),
+    ("privacy.trackingprotection.", "tracking protection"),
+    (
+        "privacy.fingerprintingProtection",
+        "fingerprinting protection",
+    ),
+    ("xpinstall.signatures.required", "extension signatures"),
+    ("extensions.install_origins", "extension install origins"),
+    ("devtools.debugger.remote-enabled", "remote debugging"),
+    ("network.IDN_show_punycode", "look-alike address display"),
+];
+
+/// The custom prefs of `config` that touch a protection, as
+/// `(pref, what it guards)`, in key order (see [`PROTECTION_PREFS`]).
+pub fn protection_prefs(config: &Config) -> Vec<(String, &'static str)> {
+    config
+        .prefs
+        .keys()
+        .filter_map(|key| {
+            PROTECTION_PREFS
+                .iter()
+                .find(|(prefix, _)| key.starts_with(prefix))
+                .map(|(_, what)| (key.clone(), *what))
+        })
+        .collect()
+}
+
 /// The keys `after` weakens compared with `before`.
 pub fn newly_weakened(before: &Config, after: &Config) -> Vec<(&'static str, &'static str)> {
     let old: Vec<&str> = weakened(before).into_iter().map(|(k, _)| k).collect();
@@ -2099,6 +2145,41 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_prefs_that_touch_a_protection_are_named() {
+        let mut c = Config::default();
+        assert!(protection_prefs(&c).is_empty());
+        c.prefs
+            .insert("browser.tabs.warnOnClose".into(), Json::Bool(false));
+        assert!(
+            protection_prefs(&c).is_empty(),
+            "a harmless pref is not named"
+        );
+        c.prefs
+            .insert("security.sandbox.content.level".into(), Json::Number(2.0));
+        c.prefs
+            .insert("xpinstall.signatures.required".into(), Json::Bool(false));
+        assert_eq!(
+            protection_prefs(&c),
+            vec![
+                (
+                    "security.sandbox.content.level".to_string(),
+                    "the content sandbox"
+                ),
+                (
+                    "xpinstall.signatures.required".to_string(),
+                    "extension signatures"
+                ),
+            ]
+        );
+        // Every prefix names a real pref family: no empty or duplicate entry.
+        let mut seen = std::collections::BTreeSet::new();
+        for (prefix, what) in PROTECTION_PREFS {
+            assert!(!prefix.is_empty() && !what.is_empty());
+            assert!(seen.insert(*prefix), "{prefix} twice");
+        }
+    }
 
     #[test]
     fn the_new_settings_validate_their_values() {

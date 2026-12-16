@@ -163,6 +163,17 @@ pub fn cmd_config(rest: &[String]) -> ExitCode {
                     for (lowered, cost) in config::newly_weakened(&before, &c) {
                         eprintln!("warning: less protection ({lowered}): {cost}");
                     }
+                    let had: Vec<String> = config::protection_prefs(&before)
+                        .into_iter()
+                        .map(|(k, _)| k)
+                        .collect();
+                    for (pref, what) in config::protection_prefs(&c) {
+                        if !had.contains(&pref) {
+                            eprintln!(
+                                "warning: the custom pref {pref} overrides {what}; OxideFox no longer vouches for it"
+                            );
+                        }
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(err) if err == "unknown key" => usage_error(&unknown_key(key)),
@@ -490,6 +501,12 @@ pub fn cmd_doctor(rest: &[String]) -> ExitCode {
             true,
             "protection",
             "every protection at its recommended level".into(),
+        );
+    }
+    for (pref, what) in config::protection_prefs(&loaded.config) {
+        doc.warn(
+            "protection",
+            format!("custom pref {pref} overrides {what} (oxidefox config get prefs)"),
         );
     }
     for (key, cost) in lowered {

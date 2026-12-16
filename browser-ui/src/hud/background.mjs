@@ -27,7 +27,7 @@ import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
 import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fitWindow, geckoMajor } from "./device-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
-import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
+import { agentForbidden, AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
@@ -439,6 +439,19 @@ export function createBackground(browser, deps = {}) {
       if (!tab) agentTabs.delete(agent);
     }
     tab ??= await activeTab();
+    // I07: never on a bank, a payment service or a card form, whatever
+    // the agent or the user's rules say; nothing reaches the page.
+    const forbidden = agentForbidden(tab?.url);
+    if (forbidden) {
+      return {
+        tabId: tab?.id ?? null,
+        ok: false,
+        refused: forbidden,
+        error: `OxideFox never lets an agent act on a ${forbidden === "bank" ? "bank or payment service" : "payment page"} (${new URL(tab.url).hostname}); do it yourself.`,
+        denied: 0,
+        allowed: 0,
+      };
+    }
     const reply = await sendToPage(tab, "agent-act", { agent, actions: request.actions ?? [], fingerprint: request.fingerprint });
     // The picture for the agent log is taken after the reply is sent.
     lastAgentShot = (reply?.allowed ?? 0) > 0 ? pictureAgentRun(tab?.id, agent, reply.allowed) : Promise.resolve(false);

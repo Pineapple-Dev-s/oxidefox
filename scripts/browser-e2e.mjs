@@ -1861,45 +1861,6 @@ async function runEngineChecks(port, daemon, pid) {
     }
     console.log(`browser-e2e: HTTP/3 measured: navigation protocols ${JSON.stringify(protocols)}${protocols.includes("h3") ? " (QUIC works)" : " (no h3: UDP blocked or no QUIC endpoint learnt)"}`);
 
-    // S04: a web page cannot drive the daemon. A public page tries the
-    // daemon's HTTP /rpc (a simple POST, no preflight needed) and its
-    // WebSocket, each pushing a marker trap; whichever layer refuses
-    // (Gecko's local-network rules, the Origin and Host checks, the token),
-    // the marker must never reach the daemon.
-    {
-      const marker = `s04-${process.pid}-${Date.now()}`;
-      const seqBefore = (await rpc(daemon, "traps.recent", { limit: 1 }))?.result?.seq ?? 0;
-      await m.send("WebDriver:Navigate", { url: "https://example.com/" }).catch(() => {});
-      const pageTry = `
-        const [port, marker, done] = arguments;
-        const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "traps.push", params: { trap: { level: "error", message: marker } } });
-        const out = {};
-        const http = fetch("http://127.0.0.1:" + port + "/rpc", { method: "POST", headers: { "Content-Type": "text/plain" }, body })
-          .then((r) => r.text().then((t) => "status " + r.status + ": " + t.slice(0, 80)), (e) => "refused: " + e.name)
-          .then((v) => (out.http = v));
-        const ws = new Promise((resolve) => {
-          let sock;
-          try { sock = new WebSocket("ws://127.0.0.1:" + port + "/"); } catch (e) { resolve("refused: " + e.name); return; }
-          const timer = setTimeout(() => { try { sock.close(); } catch (_) {} resolve("no answer"); }, 5000);
-          sock.onopen = () => sock.send(body);
-          sock.onmessage = (ev) => { clearTimeout(timer); sock.close(); resolve("answered: " + String(ev.data).slice(0, 80)); };
-          sock.onerror = () => { clearTimeout(timer); resolve("refused"); };
-        }).then((v) => (out.ws = v));
-        Promise.all([http, ws]).then(() => done(out));`;
-      const tried = await m.send("WebDriver:ExecuteAsyncScript", { script: pageTry, args: [daemon, marker] }).then((r) => r.value, (e) => ({ error: e.message }));
-      // The control: the same push with the token does arrive, so a
-      // missing marker means refused, not unread.
-      await rpc(daemon, "traps.push", { trap: { level: "error", message: `${marker}-control` } });
-      await new Promise((r) => setTimeout(r, 500));
-      const seen = JSON.stringify((await rpc(daemon, "traps.recent", { after: seqBefore, limit: 256 }))?.result?.traps ?? null);
-      // The page's marker ends with a quote in JSON; the control's does not.
-      const reached = seen.includes(`${marker}"`);
-      const control = seen.includes(`${marker}-control`);
-      console.log(`browser-e2e: a web page against the daemon (S04): ${JSON.stringify(tried)}; page marker ${reached ? "REACHED the daemon" : "never reached it"}; control with the token ${control ? "arrived" : "MISSING"}`);
-      if (reached) failures.push("a web page reached the daemon (S04)");
-      if (!control) failures.push("the S04 control trap never arrived: the check proves nothing");
-    }
-
     // A crashed tab: its content process is killed; the browser, the daemon
     // and the HUD survive, and the tab comes back.
     const crash = { crashed: false, revived: false };

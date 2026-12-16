@@ -778,6 +778,20 @@ test("agents: open goes to a new background tab that the agent keeps; prompts br
   assert.equal(refused.ok, false);
 });
 
+test("agents never act on banks, payment services or card forms (I07)", async () => {
+  const { browser, sentToTabs, created } = fakeBrowser();
+  browser.tabs.get = async (id) => ({ id, url: "https://www.paypal.com/myaccount/transfer", windowId: 1, status: "complete" });
+  const bg = createBackground(browser, offlineDeps());
+  const before = sentToTabs.length;
+  const reply = await bg.runAgentJob({ agent: "claude", request: { open: "https://www.paypal.com/myaccount/transfer", actions: [{ type: "click", target: "n3" }] } });
+  assert.equal(created.length, 1, "the page may open: the user sees where the agent wanted to go");
+  assert.equal(sentToTabs.length, before, "nothing reaches the page");
+  assert.equal(reply.ok, false);
+  assert.equal(reply.refused, "bank");
+  assert.match(reply.error, /never lets an agent act on a bank or payment service \(www\.paypal\.com\)/);
+  assert.deepEqual([reply.denied, reply.allowed], [0, 0]);
+});
+
 test("agents: a new tab is used only once it has left about:blank (Firefox reports it complete first)", async () => {
   const { browser, sentToTabs } = fakeBrowser();
   let calls = 0;

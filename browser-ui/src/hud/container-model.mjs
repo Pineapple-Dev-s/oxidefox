@@ -150,3 +150,35 @@ export function isolationFor(details, mode, stores) {
 export function containerMode(value) {
   return AUTO_CONTAINER_MODES.includes(/** @type {string} */ (value)) ? /** @type {"off" | "banks" | "all"} */ (value) : AUTO_CONTAINERS_DEFAULT;
 }
+
+/**
+ * Payment pages no agent may act on (I07), on top of the banks and
+ * payment services above: card forms and wallets that a
+ * shop sends you to. A host covers its subdomains.
+ */
+export const PAYMENT_HOSTS = Object.freeze([
+  "checkout.stripe.com", "js.stripe.com", "pay.google.com", "payments.google.com", "pay.amazon.com", "payments.amazon.com",
+  "secure.checkout.visa.com", "src.mastercard.com", "masterpass.com", "klarna.com", "alma.eu", "oney.fr", "lydia-app.com",
+  "adyen.com", "checkout.com", "braintreegateway.com", "worldpay.com", "payplug.com", "lemonway.com", "mangopay.com",
+  "secure.payzen.eu", "paiement.systempay.fr", "e-transactions.fr", "monetico-services.com", "secure-checkout.apple.com",
+]);
+
+/**
+ * Why an agent may not act on `url` (I07): `"bank"` for a bank or payment
+ * service, `"payment"` for a card form or wallet, null otherwise. Holds
+ * whatever the automatic-container setting says.
+ * @param {unknown} url
+ * @returns {"bank" | "payment" | null}
+ */
+export function agentForbidden(url) {
+  let host;
+  try {
+    const u = new URL(String(url ?? ""));
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    host = u.hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return null;
+  }
+  if (containerGroupOf(`https://${host}/`, "banks") === "bank") return "bank";
+  return PAYMENT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) ? "payment" : null;
+}

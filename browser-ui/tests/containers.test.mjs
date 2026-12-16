@@ -120,3 +120,21 @@ test("without containers in the engine, nothing is moved", async () => {
   const bg = createBackground({ runtime: { getURL: (p) => p }, storage: { local: { get: async () => ({}) } }, tabs: { get: async () => ({ id: 1, index: 0, url: "about:blank" }), create: async () => assert.fail("no tab may open") } }, {});
   assert.deepEqual(await bg.isolateSensitive({ type: "main_frame", url: "https://www.lcl.fr/", tabId: 1 }), {});
 });
+
+test("agents never act on banks, payment services or card forms (I07)", async () => {
+  const { agentForbidden, PAYMENT_HOSTS } = await import("../src/hud/container-model.mjs");
+  assert.equal(agentForbidden("https://www.credit-agricole.fr/particulier.html"), "bank");
+  assert.equal(agentForbidden("https://www.paypal.com/signin"), "bank");
+  assert.equal(agentForbidden("https://checkout.stripe.com/c/pay/cs_1"), "payment");
+  assert.equal(agentForbidden("https://pay.google.com./"), "payment");
+  assert.equal(agentForbidden("https://www.klarna.com/fr/"), "payment");
+  assert.equal(agentForbidden("https://developer.mozilla.org/"), null);
+  assert.equal(agentForbidden("https://notstripe.com/"), null);
+  assert.equal(agentForbidden("https://stripe.com.evil.example/"), null);
+  assert.equal(agentForbidden("javascript:alert(1)"), null);
+  assert.equal(agentForbidden("http://checkout.stripe.com/"), "payment");
+  assert.equal(agentForbidden("ftp://checkout.stripe.com/"), null);
+  assert.equal(agentForbidden("not a url"), null);
+  assert.equal(agentForbidden(undefined), null);
+  assert.ok(PAYMENT_HOSTS.every((h) => h === h.toLowerCase() && !h.startsWith(".")));
+});

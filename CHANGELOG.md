@@ -5,6 +5,20 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Custom prefs that override a protection are named**: a `prefs` entry
+  that touches the sandbox, site isolation, TLS and certificate checks,
+  Safe Browsing, encrypted DNS, tracking or cookie protection, extension
+  signatures or remote debugging now gets its own warning from
+  `oxidefox config set` and `oxidefox doctor`, instead of only "custom
+  prefs".
+- **Agents never act on banks or payment pages**: a request for a bank, a
+  payment service (PayPal, Revolut…) or a card form or wallet (Stripe
+  Checkout, Google Pay, Klarna…) is refused before anything reaches the
+  page, whatever the agent or your rules say.
+- **Memory lab summary as data**: each run publishes `lab-summary.json`
+  and a compact annotation with every row's figures.
+- **The update check sends no cookie and no referrer**, and the privacy
+  page says what GitHub sees (your IP address and the browser's user agent).
 - **Secret files closed to other Windows accounts**: the daemon's client
   token and the AI key get a protected ACL (owner and SYSTEM only, nothing
   inherited), so a portable copy in a shared folder no longer lets another

@@ -413,7 +413,9 @@ jobs:
             name=$(cat $(echo "$dirs" | head -1)/row-name)
             os=$(cat $(echo "$dirs" | head -1)/row-os)
             label="$name"; [ "$os" = windows ] && label="Windows, $name"
-            title="lab $name"; [ "$os" = windows ] && title="lab Windows $name"
+            # The row id, not its name: a comma ends an annotation title, and
+            # rows sharing "saver" were shown as one.
+            title="lab $id"
             for d in $dirs; do cat "$d/lab.log"; done > "$id.log"
             seconds=$(for d in $dirs; do cat "$d/seconds" 2>/dev/null; done | sort -n | tail -1)
             node scripts/memory-lab.mjs "$id.log" --name "$label" > "$id.txt"
@@ -437,7 +439,7 @@ jobs:
             done
             verdict=$(node scripts/memory-lab.mjs --compare "$id.log" "shipped-$workload.log")
             echo "$id against the shipped $workload rows: $verdict"
-            echo "::notice title=lab verdict $(cat "$first/row-name")::$verdict"
+            echo "::notice title=lab verdict $id::$(cat "$first/row-name"): $verdict"
           done
           exit "$failed"
 

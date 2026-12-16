@@ -10,6 +10,35 @@ that each job of the lab stays under two minutes. Round 17's figures are
 not comparable with earlier rounds: at 45 s the 2-minute memory pass has
 not run yet, nor has the Windows trimmer emptied uBlock Origin's process.
 
+## Every lever at a glance
+
+Windows rounds 12 to 30 (private working set), plus the Linux rounds that
+tried uBlock Origin Lite and the Remote Settings worker. "Shipped" means in *saver* today; "no" means the round
+found no gain, and the lever is not to be tried again without a new idea.
+Each line is detailed in its round below.
+
+| Lever | Round | Result | Shipped |
+|---|---|---|---|
+| Empty background tabs' working sets (the trimmer) | 12, 15 | twenty sites 0.82 x at 150 s; nothing at 45 s | yes |
+| Empty the resting uBlock process too | 15 | 7 MB private at 150 s | yes |
+| Background heap-minimize | 13 | nothing | no |
+| Two style threads | 14 | nothing | no |
+| Background timers throttled after 3 s | 21 | idle CPU 3.6 % vs 3.4 % | no |
+| No idle process for about: pages | 21 | within the noise, one process less | yes |
+| uBlock's default lists instead of maximum | 21 | about 120 MB less, blocks less | no (default stays maximum) |
+| Maximum lists without the AdGuard lists that repeat EasyList | 22 | about 125 MB less | yes |
+| Reduced motion alone | 23 | nothing | no |
+| Animated images played once | 23, 24 | about 80 MB less, idle CPU 1.8 % vs 5.4 % | yes |
+| Animations decoded a few frames at a time | 24 | nothing | no |
+| Unseen decoded images dropped after 10 s | 25 | nothing | no |
+| 8 MB memory cache | 25 | nothing | no |
+| Gamepad API off | 26 | nothing (idle CPU 10.4 % vs 10.1 %) | no |
+| Background-tab timers at a third of their budget | 27, 28 | idle CPU gain did not come back | no |
+| Remote Settings worker exits after 5 s idle | 16, 29 | worker still alive; nothing | no, never again |
+| uBlock Origin Lite | 9, 13, 14 | about 1.3 x instead of 1.9 x, blocks less | opt-in (`blocker = "lite"`) |
+| uBlock off (self-review E02b, December 2026) | — | 9 to 57 MB less at twenty sites, same idle CPU | opt-in (`adblock off`) |
+| uBlock quiet (no badge, no saved totals) | 30 | nothing | no |
+
 ## The rule for claiming a gain
 
 Written after round 25, where "80 to 100 MB less" was announced from two

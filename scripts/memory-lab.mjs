@@ -409,7 +409,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const name = nameAt >= 0 ? args[nameAt + 1] : "lever";
   const jsonAt = args.indexOf("--json");
   const id = jsonAt >= 0 ? args[jsonAt + 1] : null;
-  const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1 && i !== jsonAt + 1);
+  // An option's value is not the file (an absent option is at -1: its
+  // "value" would be the first argument).
+  const values = new Set([nameAt, jsonAt].filter((at) => at >= 0).map((at) => at + 1));
+  const file = args.find((a, i) => !a.startsWith("--") && !values.has(i));
   if (!file || (jsonAt >= 0 && !id)) {
     console.error("usage: node scripts/memory-lab.mjs lab.log [--name NAME] [--json ROW_ID]");
     process.exit(2);

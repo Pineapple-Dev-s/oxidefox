@@ -318,7 +318,7 @@ async function checkUpdate(settings, s) {
   let releases = cached?.releases;
   if (!cached || Date.now() - cached.at > UPDATE_EVERY_MS) {
     try {
-      const res = await fetch(settings.releasesApi, { headers: { Accept: "application/vnd.github+json" } });
+      const res = await fetch(settings.releasesApi, { headers: { Accept: "application/vnd.github+json" }, credentials: "omit", referrerPolicy: "no-referrer" });
       showClockNotice(clockNotice(Date.now(), res.headers.get("date"), s));
       if (res.ok) {
         releases = (await res.json()).map((r) => ({

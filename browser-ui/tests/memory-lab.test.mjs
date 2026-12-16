@@ -243,3 +243,22 @@ test("the JSON summary carries the settled figures, the CPU and the claim rule (
   // Round-trips through JSON: what the workflow writes is what a reader gets.
   assert.deepEqual(JSON.parse(JSON.stringify(json)), json);
 });
+
+test("the command line: the file first or last, with or without --name and --json", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "lab-cli-"));
+  const log = join(dir, "lab.log");
+  writeFileSync(log, LOG);
+  const script = new URL("../../scripts/memory-lab.mjs", import.meta.url).pathname;
+  const run = (...args) => execFileSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  assert.match(run(log), /^lever: OxideFox 1279 MB/);
+  assert.match(run(log, "--name", "six"), /^six: OxideFox 1279 MB/);
+  assert.match(run("--name", "six", log), /^six: OxideFox 1279 MB/);
+  const json = JSON.parse(run(log, "--name", "six", "--json", "windows-saver-6"));
+  assert.equal(json.id, "windows-saver-6");
+  assert.equal(json.name, "six");
+  assert.throws(() => run("--json", "x"), /usage/);
+});

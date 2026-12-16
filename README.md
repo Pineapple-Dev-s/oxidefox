@@ -224,6 +224,10 @@ real PC ([MEASURE-WINDOWS.md](docs/MEASURE-WINDOWS.md) runs the same
 measurement on yours). One run of a six-site job can differ from the next by 100 MB, so
 no gain under that is claimed from a single job.
 
+Failures are published as plainly as gains: [MEMORY-LAB.md › Every lever
+at a glance](docs/MEMORY-LAB.md#every-lever-at-a-glance) lists every lever
+tried, including the many that gained nothing.
+
 Older rounds (Linux, paused since December 2026; Windows before round 17,
 read after the launcher's 2-minute memory pass) gave lower ratios and are
 kept in [MEMORY-LAB.md](docs/MEMORY-LAB.md), not compared with these.

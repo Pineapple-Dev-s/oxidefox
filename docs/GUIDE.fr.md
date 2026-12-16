@@ -1,6 +1,11 @@
 # Guide de démarrage d'OxideFox
 
-OxideFox est un navigateur complet pour Windows (et Linux) : le moteur Gecko
+> **Windows 10 et 11 seulement pour l'instant.** Linux et macOS sont en
+> pause depuis décembre 2026 : la 0.13.0-preview.1 est la dernière version
+> pour eux, sans mises à jour ni correctifs du moteur
+> ([PLATFORMS.md](PLATFORMS.md)). Ce qui suit les cite encore pour mémoire.
+
+OxideFox est un navigateur complet pour Windows : le moteur Gecko
 de Firefox est inclus, rien d'autre à installer, pas besoin de droits
 administrateur. Ce guide va de l'installation aux réglages utiles.
 
@@ -8,6 +13,17 @@ Vous préférez écouter ? La [visite audio](VISITE-AUDIO.fr.md) présente
 l'essentiel en cinq chapitres (4 min 30).
 
 ## 1. Installer
+
+**Le plus simple : l'installateur.** Téléchargez
+`OxideFox-…-windows-x64-setup.exe` sur la
+[page des versions](https://github.com/Pineapple-Dev-s/oxidefox/releases)
+et lancez-le : il installe OxideFox pour vous seul, dans
+`%LOCALAPPDATA%\Programs\OxideFox`, sans droits administrateur, avec un
+raccourci dans le menu Démarrer. SmartScreen peut avertir la première fois
+(voir l'étape 3 ci-dessous). Il se désinstalle depuis *Paramètres >
+Applications*.
+
+**Sans installer (archive .zip) :**
 
 1. Téléchargez `OxideFox-…-windows-x64.zip` sur la
    [page des versions](https://github.com/Pineapple-Dev-s/oxidefox/releases).
@@ -44,9 +60,9 @@ winget install --manifest packaging\winget     # depuis une copie du dépôt, en
 choco pack packaging\choco\oxidefox.nuspec; choco install oxidefox --source .
 ```
 
-Sous Linux, `packaging/aur/PKGBUILD` (Arch : `makepkg -si`) et
-`packaging/flatpak/` (`flatpak-builder --user --install`) construisent un
-paquet à partir de l'archive publiée ; la CI construit et démarre les deux.
+Sous Linux (en pause, figé à la 0.13), `packaging/aur/PKGBUILD` et
+`packaging/flatpak/` construisaient un paquet à partir de l'archive
+publiée ; la CI ne les construit plus.
 
 Mettez ensuite à jour par le gestionnaire (`scoop update oxidefox`…) ; vos
 profils restent dans `%LOCALAPPDATA%\OxideFox` (`~/.local/share/oxidefox`

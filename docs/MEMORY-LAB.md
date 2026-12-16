@@ -72,6 +72,9 @@ Safe Browsing's URL classifier and the gamepad thread.
 
 ## Linux (PSS of the whole process group)
 
+*Paused since December 2026 ([PLATFORMS.md](PLATFORMS.md)): these rounds
+are kept for the record; the lab runs on Windows only.*
+
 Round 1 (December 2026): extreme, uBlock's standard lists, small caches, one process per site, fewer GC threads and site isolation off were all within the noise (1.56 x Brave); only the JS heap settings gained (1.49 x).
 
 Round 2: those settings again (1.51 x, now shipped in saver); a smaller nursery, one WebRender thread and no Ion gave nothing more.

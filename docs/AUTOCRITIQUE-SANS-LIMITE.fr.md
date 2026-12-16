@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 62 faits (cochés), 261 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
+**323 points : 64 faits (cochés), 259 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -451,9 +451,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Documentation
 
-- [ ] **DOC01** [P1] La documentation est énorme (ARCHITECTURE, USAGE, MEMORY-LAB, AUTOCRITIQUE, KNOWN_ISSUES, PRIVACY…). Il faut une page « commencer » d'une seule page pour l'utilisateur normal.
+- [x] **DOC01** [P1] La documentation est énorme (ARCHITECTURE, USAGE, MEMORY-LAB, AUTOCRITIQUE, KNOWN_ISSUES, PRIVACY…). Il faut une page « commencer » d'une seule page pour l'utilisateur normal. **Fait :** `docs/COMMENCER.fr.md` et sa jumelle `docs/START.md`, liées en tête du README : installer (setup.exe, SmartScreen), premier lancement, cinq raccourcis, ce qui est déjà réglé, que faire si ça ne marche pas. Un test vérifie que les deux disent la même chose, tiennent en une page et n'enseignent que des raccourcis du manifeste. Au passage, le guide ne parlait que du .zip : l'installateur y est maintenant en premier, et le README et USAGE montraient encore les trois raccourcis retirés par F03 : corrigé.
 - [x] **DOC02** [P1] MEMORY-LAB est un journal de 28 tours en paragraphes denses. Il faut un tableau récapitulatif en tête (levier, gain, livré ou non). **Fait : MEMORY-LAB commence par un tableau de 19 leviers (tour, résultat, livré ou non), avant les tours détaillés.**
-- [ ] **DOC03** [P1] La doc Linux et macOS en pause : la marquer clairement en tête de chaque page concernée.
+- [x] **DOC03** [P1] La doc Linux et macOS en pause : la marquer clairement en tête de chaque page concernée. **Fait :** PLATFORMS, packaging/README, SIGNING et la section Linux du labo le disaient déjà ; le guide, COMPARISON (et sa ligne Plateformes), USAGE (téléchargement, mise à jour auto), ENTERPRISE, ROADMAP et MEMORY-LAB › Linux le disent maintenant en tête ou à l'endroit concerné.
 - [ ] **DOC04** [P2] Une FAQ « pourquoi pas Chromium », « pourquoi uBlock et pas un bloqueur natif », « pourquoi pas signé ».
 - [ ] **DOC05** [P2] Le guide de contribution : comment lancer le labo, comment ajouter une ligne, comment lire les annotations.
 - [ ] **DOC06** [P2] Des captures d'écran réelles de Windows 11 dans le README, pas seulement des captures de CI.

@@ -37,6 +37,7 @@ test("the French pages and their English twins exist, and the README links the F
     ["docs/GUIDE.fr.md", "docs/USAGE.md"],
     ["docs/CONTRIBUER.fr.md", "CONTRIBUTING.md"],
     ["docs/KNOWN_ISSUES.fr.md", "docs/KNOWN_ISSUES.md"],
+    ["docs/COMMENCER.fr.md", "docs/START.md"],
   ];
   for (const [fr, en] of pairs) {
     assert.ok(existsSync(new URL(`../../${fr}`, import.meta.url)), fr);
@@ -44,4 +45,19 @@ test("the French pages and their English twins exist, and the README links the F
   }
   const readme = read("README.md");
   for (const [fr] of pairs) assert.ok(readme.includes(fr.replace(/^docs\//, "docs/")), `README links ${fr}`);
+});
+
+test("the one-page start says the same in both languages and stays one page (DOC01)", () => {
+  const en = read("docs/START.md");
+  const fr = read("docs/COMMENCER.fr.md");
+  assert.equal(fr.split("\n## ").length, en.split("\n## ").length, "the same sections");
+  assert.equal(rows(fr), rows(en), "the same shortcut rows");
+  for (const page of [en, fr]) {
+    assert.ok(page.split("\n").length <= 90, "one page");
+    assert.match(page, /windows-x64-setup\.exe/);
+  }
+  // The shortcuts it teaches are the manifest's.
+  const manifest = JSON.parse(read("browser-ui/manifest.json"));
+  const keys = new Set(Object.values(manifest.commands ?? {}).map((c) => c.suggested_key?.default).filter(Boolean));
+  for (const key of ["Alt+K", "Alt+Shift+H", "F1"]) assert.ok(keys.has(key), key);
 });

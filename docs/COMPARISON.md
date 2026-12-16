@@ -1,7 +1,11 @@
 # OxideFox compared with other browsers
 
+> **OxideFox ships for Windows only for now** (Linux and macOS paused since
+> December 2026, [PLATFORMS.md](PLATFORMS.md)). Older figures below that
+> name Linux come from before the pause.
+
 An honest comparison, including where others do better. OxideFox's own
-figures come from CI runs on a GitHub Linux runner (proportional memory of
+figures come from CI runs on a GitHub runner (proportional memory of
 the whole process tree, six or twenty real sites, see
 [ARCHITECTURE.md](../ARCHITECTURE.md)); what is said of other browsers is
 their documented default behaviour, not a test of ours.
@@ -22,7 +26,7 @@ their documented default behaviour, not a test of ours.
 | Encrypted DNS by default | Quad9 (blocks known malicious domains) | in some countries (United States, Canada…) | when your DNS provider offers it | like Chrome | – |
 | Sign-in to Google services | works at Strict | works | works | works | may need exceptions (fingerprinting resistance) |
 | Tools for developers and AI agents | local daemon with a JSON-RPC API, 15 HUD tools | DevTools | DevTools | DevTools | DevTools |
-| Platforms | Windows, Linux (macOS: launcher only) | Windows, Linux, macOS, mobile | Windows, Linux, macOS, mobile | Windows, Linux, macOS, mobile | Windows, Linux, macOS |
+| Platforms | Windows (Linux and macOS paused) | Windows, Linux, macOS, mobile | Windows, Linux, macOS, mobile | Windows, Linux, macOS, mobile | Windows, Linux, macOS |
 
 Microsoft Edge is Chromium like Chrome (Manifest V3, no full uBlock
 Origin) and has its own tracking prevention, *Balanced* by default.

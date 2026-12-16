@@ -63,7 +63,8 @@ reports `admin policies: …` or the reason the file was ignored.
   launcher applies it over the user's `config.json` and locks it, so the
   settings page and agents cannot change it. On/off settings are
   `REG_DWORD` 1/0, the others `REG_SZ`. `oxidefox-cli policies` lists what
-  is imposed on a machine. On Linux and macOS the same settings go in
+  is imposed on a machine. On Linux and macOS (paused, see
+  [PLATFORMS.md](PLATFORMS.md)) the same settings went in
   `/etc/oxidefox/policies.json` (an object, as in `config.json`).
 - **Group Policy (Gecko):** Mozilla's own ADMX templates target the
   Firefox registry keys; whether the unbranded engine reads them has not

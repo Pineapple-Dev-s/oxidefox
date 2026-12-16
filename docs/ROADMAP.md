@@ -29,8 +29,10 @@ Where OxideFox is going, in rough order. Dates are not promised; the
 ## Later
 
 - Self-hostable, end-to-end encrypted sync of bookmarks and settings.
-- Native packages: `.deb`, `.rpm`, Flatpak, AppImage; a standalone macOS app
-  with the engine included, signed and notarised.
+- When Linux and macOS come back ([PLATFORMS.md](PLATFORMS.md), paused
+  since December 2026): native packages (`.deb`, `.rpm`, Flatpak,
+  AppImage) and a standalone macOS app with the engine included, signed and
+  notarised.
 - Agent features with explicit permission: a per-site prompt before an
   agent reads a page, and a log of what agents read.
 

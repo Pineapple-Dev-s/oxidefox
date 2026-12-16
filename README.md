@@ -12,7 +12,9 @@
 
 <p>
   <a href="https://github.com/Pineapple-Dev-s/oxidefox/releases"><b>Download</b></a> ·
-  <a href="docs/GUIDE.fr.md"><b>Guide en français</b></a> ·
+  <a href="docs/START.md"><b>Getting started</b></a> ·
+  <a href="docs/COMMENCER.fr.md"><b>Commencer</b></a> ·
+  <a href="docs/GUIDE.fr.md">Guide en français</a> ·
   <a href="docs/USAGE.md">Full reference</a> ·
   <a href="https://pineapple-dev-s.github.io/oxidefox/">Live workbench</a> ·
   <a href="docs/KNOWN_ISSUES.md">Known issues</a> ·
@@ -351,8 +353,8 @@ a spec, so contributors and agents never collide.
 
 | ID | Tool | Open it with | Spec |
 |---|---|---|---|
-| `m01` | **Element Stealer** — Alt+Click an element, get its DOM, CSS and motion as a prompt | <kbd>Alt</kbd>+Click · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | [m01](docs/specs/m01.md) |
-| `m02` | **Skill Extractor** — a page's design system as OKLCH tokens and a `SKILL.md` | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | [m02](docs/specs/m02.md) |
+| `m01` | **Element Stealer** — Alt+Click an element, get its DOM, CSS and motion as a prompt | <kbd>Alt</kbd>+Click · command bar | [m01](docs/specs/m01.md) |
+| `m02` | **Skill Extractor** — a page's design system as OKLCH tokens and a `SKILL.md` | command bar (<kbd>Alt</kbd>+<kbd>K</kbd>) | [m02](docs/specs/m02.md) |
 | `m03` | **Console Error Pipe** — deduplicated, redacted errors for your agent | DevTools › OxideFox | [m03](docs/specs/m03.md) |
 | `m04` | **Onion Skin Split** — compare a reference and your localhost | HUD sidebar | [m04](docs/specs/m04.md) |
 | `m05` | **Visual Vibe Tweaker** — edit CSS live, get the exact change as a prompt | command bar | [m05](docs/specs/m05.md) |
@@ -364,7 +366,7 @@ a spec, so contributors and agents never collide.
 | `m11` | **Command Bar** — every command, search engine and open tab | <kbd>Alt</kbd>+<kbd>K</kbd> | [m11](docs/specs/m11.md) |
 | `m12` | **Anti-Slop X-Ray** — a live /100 audit of a page's UI craft | <kbd>Alt</kbd>+<kbd>X</kbd> | [m12](docs/specs/m12.md) |
 | `m13` | **Git Repo Workspaces** — tabs bound to a repository, port radar | HUD sidebar | [m13](docs/specs/m13.md) |
-| `m14` | **Dev Test Armory** — form filler, JWT decoder, UUIDv7, OKLCH lab | <kbd>Alt</kbd>+<kbd>T</kbd> | [m14](docs/specs/m14.md) |
+| `m14` | **Dev Test Armory** — form filler, JWT decoder, UUIDv7, OKLCH lab | command bar (<kbd>Alt</kbd>+<kbd>K</kbd>) | [m14](docs/specs/m14.md) |
 | `m15` | **Vertical Zen Chrome** — collapsible vertical tabs and Zen mode | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | [m15](docs/specs/m15.md) |
 
 Try them all in your browser, no install: **[the live workbench](https://pineapple-dev-s.github.io/oxidefox/)**

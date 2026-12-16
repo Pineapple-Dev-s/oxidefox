@@ -5,6 +5,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **A one-page start**: `docs/START.md` and `docs/COMMENCER.fr.md`, linked
+  at the top of the README: install, first start, five shortcuts, what is
+  already set up, what to do when something goes wrong. The French guide
+  now starts with the installer, and the pages that still read as if Linux
+  were supported say it is paused.
 - **Agents only on the sites you allow**: the sidebar's Agents section has
   a switch, "Only on the sites I allow", a list of the sites agents may act
   on (each with its mode: you approve each action, read only, or only risky

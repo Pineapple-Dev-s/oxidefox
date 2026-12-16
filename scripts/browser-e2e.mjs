@@ -2826,11 +2826,17 @@ try {
             const modules = memoryReport ? await chromeScript(`const all = [...(Cu.loadedESModules ?? []), ...(Cu.loadedJSModules ?? [])];
               const idle = /pocket|nimbus|asrouter|messagingsystem|normandy|shopping|discoverypane|topsites|newtab|activitystream|quicksuggest|contentrelevancy|ml\\/|genai|translations|sidebar.*review|feature-callout|spotlight|screenshots|webcompat-reporter/i;
               const short = (u) => u.replace(/^resource:\\/\\/(gre)?\\/?(modules\\/)?|^chrome:\\/\\//, "").replace(/\\.sys\\.mjs$|\\.jsm$|\\.mjs$/, "");
-              const picked = all.filter((u) => idle.test(u)).map(short).sort();
-              return all.length + " loaded; worth a look (" + picked.length + "): " + picked.join(", ");`).catch((err) => `unavailable (${String(err?.message ?? err).split("\n")[0].slice(0, 120)})`) : "";
+              const picked = all.filter((u) => idle.test(u)).map(short);
+              const family = (n) => (n.match(idle)?.[0] ?? "other").toLowerCase().replace(/\\/$/, "");
+              const groups = new Map();
+              for (const n of picked) groups.set(family(n), [...(groups.get(family(n)) ?? []), n.split("/").pop()]);
+              const ranked = [...groups].sort((a, b) => b[1].length - a[1].length);
+              return all.length + " loaded; worth a look " + picked.length + ": " + ranked.map(([g, names]) => g + " " + names.length).join(", ") + " | " + ranked.map(([g, names]) => g + ": " + names.sort().join(" ")).join("; ");`).catch((err) => `unavailable (${String(err?.message ?? err).split("\n")[0].slice(0, 120)})`) : "";
             if (modules) console.log(`browser-e2e: memory-report ${label} settled: system modules ${modules}`);
             const session = memoryReport ? await chromeScript(`return (async () => {
-              const { SessionStore } = ChromeUtils.importESModule("resource:///modules/sessionstore/SessionStore.sys.mjs");
+              // A browser window has it already; else from where this Gecko keeps it.
+              const load = (u) => { try { return ChromeUtils.importESModule(u).SessionStore; } catch { return null; } };
+              const SessionStore = globalThis.SessionStore ?? load("moz-src:///browser/components/sessionstore/SessionStore.sys.mjs") ?? load("resource:///modules/sessionstore/SessionStore.sys.mjs");
               const state = SessionStore.getBrowserState();
               let file = -1;
               try { file = (await IOUtils.stat(PathUtils.join(PathUtils.profileDir, "sessionstore-backups", "recovery.jsonlz4"))).size; } catch {}

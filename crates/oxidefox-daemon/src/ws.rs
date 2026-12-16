@@ -319,53 +319,105 @@ fn read_frame<R: Read>(r: &mut R) -> io::Result<(bool, u8, Vec<u8>)> {
     Ok((fin, opcode, payload))
 }
 
-/// Read one complete message, reassembling fragments. Control frames that
-/// arrive between fragments are returned immediately.
-pub fn read_message<R: Read>(r: &mut R) -> io::Result<Message> {
-    let mut buffer: Vec<u8> = Vec::new();
-    let mut kind: Option<u8> = None;
-    loop {
-        let (fin, opcode, payload) = read_frame(r)?;
-        match opcode {
-            0x8 => return Ok(Message::Close),
-            0x9 => return Ok(Message::Ping(payload)),
-            0xA => return Ok(Message::Pong(payload)),
-            0x1 | 0x2 => {
-                if kind.is_some() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "interleaved message",
-                    ));
+/// Errors that end a WebSocket with a close code (RFC 6455 §7.4.1).
+const ERR_UTF8: &str = "invalid UTF-8";
+const ERR_TOO_LARGE: &str = "message too large";
+
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+/// The close code to send before hanging up on a peer whose frames broke
+/// the protocol: 1007 for text that is not UTF-8, 1009 for a message over
+/// [`MAX_MESSAGE`], 1002 for anything else malformed. `None` for an I/O
+/// failure (the peer left or timed out: nothing to say).
+pub fn close_code(err: &io::Error) -> Option<u16> {
+    if err.kind() != io::ErrorKind::InvalidData {
+        return None;
+    }
+    Some(match err.to_string().as_str() {
+        ERR_UTF8 => 1007,
+        ERR_TOO_LARGE | "frame too large" => 1009,
+        _ => 1002,
+    })
+}
+
+/// RFC 6455 §7.4: the close codes a peer may send (1004–1006 and 1015 are
+/// reserved for reports, never sent on the wire).
+fn valid_close_code(code: u16) -> bool {
+    matches!(code, 1000..=1003 | 1007..=1011 | 3000..=4999)
+}
+
+/// Reads messages from one connection, keeping a fragmented message in
+/// progress across the control frames that may arrive between its
+/// fragments (a ping in the middle of a long message is answered, and the
+/// message still arrives whole).
+#[derive(Default)]
+pub struct MessageReader {
+    buffer: Vec<u8>,
+    kind: Option<u8>,
+}
+
+impl MessageReader {
+    /// Read the next complete message, or a control frame.
+    pub fn read<R: Read>(&mut self, r: &mut R) -> io::Result<Message> {
+        loop {
+            let (fin, opcode, payload) = read_frame(r)?;
+            match opcode {
+                0x8 => return close_message(&payload),
+                0x9 => return Ok(Message::Ping(payload)),
+                0xA => return Ok(Message::Pong(payload)),
+                0x1 | 0x2 => {
+                    if self.kind.is_some() {
+                        return Err(invalid("interleaved message"));
+                    }
+                    self.kind = Some(opcode);
+                    self.buffer = payload;
                 }
-                kind = Some(opcode);
-                buffer = payload;
-            }
-            0x0 => {
-                if kind.is_none() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "orphan continuation",
-                    ));
+                0x0 => {
+                    if self.kind.is_none() {
+                        return Err(invalid("orphan continuation"));
+                    }
+                    if self.buffer.len() + payload.len() > MAX_MESSAGE {
+                        return Err(invalid(ERR_TOO_LARGE));
+                    }
+                    self.buffer.extend_from_slice(&payload);
                 }
-                buffer.extend_from_slice(&payload);
+                _ => return Err(invalid("unknown opcode")),
             }
-            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unknown opcode")),
-        }
-        if buffer.len() > MAX_MESSAGE {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "message too large",
-            ));
-        }
-        if fin {
-            return match kind {
-                Some(0x1) => String::from_utf8(buffer)
-                    .map(Message::Text)
-                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid UTF-8")),
-                _ => Ok(Message::Binary(buffer)),
-            };
+            if fin {
+                let buffer = std::mem::take(&mut self.buffer);
+                return match self.kind.take() {
+                    Some(0x1) => String::from_utf8(buffer)
+                        .map(Message::Text)
+                        .map_err(|_| invalid(ERR_UTF8)),
+                    _ => Ok(Message::Binary(buffer)),
+                };
+            }
         }
     }
+}
+
+/// A close frame: empty, or a valid code then a UTF-8 reason.
+fn close_message(payload: &[u8]) -> io::Result<Message> {
+    match payload {
+        [] => Ok(Message::Close),
+        [_] => Err(invalid("close frame with a 1-byte payload")),
+        [a, b, reason @ ..] => {
+            if !valid_close_code(u16::from_be_bytes([*a, *b])) {
+                return Err(invalid("invalid close code"));
+            }
+            std::str::from_utf8(reason).map_err(|_| invalid(ERR_UTF8))?;
+            Ok(Message::Close)
+        }
+    }
+}
+
+/// Read one complete message, reassembling fragments, on a connection that
+/// has no message in progress (see [`MessageReader`] to keep one across
+/// control frames).
+pub fn read_message<R: Read>(r: &mut R) -> io::Result<Message> {
+    MessageReader::default().read(r)
 }
 
 /// Encode one unmasked server frame.
@@ -472,6 +524,71 @@ mod tests {
         stream.extend(std::iter::repeat(0u8).take(half));
         let err = read_message(&mut &stream[..]).unwrap_err();
         assert_eq!(err.to_string(), "message too large");
+    }
+
+    #[test]
+    fn a_ping_between_fragments_keeps_the_message_in_progress() {
+        // Autobahn 5.6-5.9: "Hel", ping, "lo" arrives as one "Hello".
+        let mask = [9, 8, 7, 6];
+        let mut wire = encode_client_frame(0x1, false, b"Hel", mask);
+        wire.extend(encode_client_frame(0x9, true, b"p", mask));
+        wire.extend(encode_client_frame(0x0, true, b"lo", mask));
+        let mut input = &wire[..];
+        let mut reader = MessageReader::default();
+        assert!(matches!(reader.read(&mut input).unwrap(), Message::Ping(p) if p == b"p"));
+        assert!(matches!(reader.read(&mut input).unwrap(), Message::Text(t) if t == "Hello"));
+        // A character split across two fragments is whole once assembled.
+        let mut wire = encode_client_frame(0x1, false, &[0xC3], mask);
+        wire.extend(encode_client_frame(0x0, true, &[0xA9], mask));
+        assert!(matches!(read_message(&mut &wire[..]).unwrap(), Message::Text(t) if t == "é"));
+        // A continuation that would pass the limit is refused (1009).
+        let mut reader = MessageReader {
+            buffer: vec![0; MAX_MESSAGE],
+            kind: Some(0x1),
+        };
+        let err = reader
+            .read(&mut &encode_client_frame(0x0, true, b"x", mask)[..])
+            .unwrap_err();
+        assert_eq!(close_code(&err), Some(1009));
+    }
+
+    #[test]
+    fn broken_frames_get_the_close_code_the_rfc_names() {
+        let mask = [1, 2, 3, 4];
+        let code = |wire: Vec<u8>| close_code(&read_message(&mut &wire[..]).unwrap_err());
+        assert_eq!(
+            code(encode_client_frame(0x1, true, &[0xFF], mask)),
+            Some(1007)
+        );
+        assert_eq!(code(encode_client_frame(0x3, true, b"", mask)), Some(1002));
+        assert_eq!(code(encode_client_frame(0x0, true, b"x", mask)), Some(1002));
+        assert_eq!(code(header(true, 0x1, MAX_MESSAGE as u64 + 1)), Some(1009));
+        // Close frames: empty, or a valid code and a UTF-8 reason.
+        let close =
+            |payload: &[u8]| read_message(&mut &encode_client_frame(0x8, true, payload, mask)[..]);
+        assert!(matches!(close(b""), Ok(Message::Close)));
+        assert!(matches!(
+            close(&[0x03, 0xE8, b'o', b'k']),
+            Ok(Message::Close)
+        ));
+        assert!(matches!(close(&3000u16.to_be_bytes()), Ok(Message::Close)));
+        assert_eq!(close_code(&close(&[0x03]).unwrap_err()), Some(1002));
+        for bad in [0u16, 999, 1004, 1005, 1006, 1012, 1015, 2999, 5000] {
+            assert_eq!(
+                close_code(&close(&bad.to_be_bytes()).unwrap_err()),
+                Some(1002),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            close_code(&close(&[0x03, 0xE8, 0xFF]).unwrap_err()),
+            Some(1007)
+        );
+        // A peer that left: nothing to send.
+        assert_eq!(
+            close_code(&read_message(&mut &[0x81][..]).unwrap_err()),
+            None
+        );
     }
 
     #[test]

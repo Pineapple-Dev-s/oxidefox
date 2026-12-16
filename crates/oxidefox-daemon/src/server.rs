@@ -1388,6 +1388,7 @@ fn websocket_loop(
     let outbox: Outbox = Arc::new(Mutex::new(stream));
     let mut pacer = Pacer::new(MAX_REQUESTS_PER_SEC);
     let mut unanswered = 0u32;
+    let mut messages = ws::MessageReader::default();
     loop {
         // Wait for the next frame without consuming anything, so a quiet
         // spell never cuts a frame in half.
@@ -1421,7 +1422,7 @@ fn websocket_loop(
         }
         // A frame has started: it must arrive in full promptly.
         let _ = reader.get_ref().set_read_timeout(Some(HANDSHAKE_TIMEOUT));
-        let message = ws::read_message(&mut reader);
+        let message = messages.read(&mut reader);
         if message.is_ok() {
             unanswered = 0;
         }
@@ -1456,7 +1457,14 @@ fn websocket_loop(
                 let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &1000u16.to_be_bytes()));
                 break;
             }
-            Err(_) => break,
+            Err(err) => {
+                // A broken frame gets its close code (1002, 1007, 1009)
+                // before the hang-up; a peer that left gets nothing.
+                if let Some(code) = ws::close_code(&err) {
+                    let _ = send_bytes(&outbox, &ws::encode_frame(0x8, &code.to_be_bytes()));
+                }
+                break;
+            }
         }
     }
     Ok(())
@@ -2216,6 +2224,89 @@ mod tests {
         assert!(status("https://evil.example", false).starts_with("HTTP/1.1 403"));
         assert!(status("null", false).starts_with("HTTP/1.1 403"));
         assert!(status("moz-extension://hud-uuid", false).starts_with("HTTP/1.1 200"));
+    }
+
+    /// Open a WebSocket as the HUD; the reader is past the 101 head.
+    fn hud_socket(addr: std::net::SocketAddr) -> (TcpStream, BufReader<TcpStream>) {
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let request = format!(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: moz-extension://0d9f-test\r\n\r\n",
+            addr.port()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+        }
+        (stream, reader)
+    }
+
+    /// One short server frame: (opcode, payload).
+    fn server_frame(reader: &mut BufReader<TcpStream>) -> (u8, Vec<u8>) {
+        let mut head = [0u8; 2];
+        reader.read_exact(&mut head).unwrap();
+        let len = match head[1] {
+            126 => {
+                let mut b = [0u8; 2];
+                reader.read_exact(&mut b).unwrap();
+                u16::from_be_bytes(b) as usize
+            }
+            n => n as usize,
+        };
+        let mut body = vec![0u8; len];
+        reader.read_exact(&mut body).unwrap();
+        (head[0] & 0x0F, body)
+    }
+
+    #[test]
+    fn websocket_fragments_survive_a_ping_and_broken_frames_get_a_close_code() {
+        let (addr, _srv) = live();
+        let (mut stream, mut reader) = hud_socket(addr);
+        let mask = [5, 6, 7, 8];
+        let request = br#"{"jsonrpc":"2.0","id":4,"method":"ping"}"#;
+        let (first, rest) = request.split_at(10);
+        stream
+            .write_all(&ws::encode_client_frame(0x1, false, first, mask))
+            .unwrap();
+        stream
+            .write_all(&ws::encode_client_frame(0x9, true, b"hi", mask))
+            .unwrap();
+        stream
+            .write_all(&ws::encode_client_frame(0x0, true, rest, mask))
+            .unwrap();
+        assert_eq!(server_frame(&mut reader), (0xA, b"hi".to_vec()), "the pong");
+        let (opcode, body) = server_frame(&mut reader);
+        assert_eq!(opcode, 0x1);
+        assert!(
+            String::from_utf8(body).unwrap().contains("pong"),
+            "the whole request was answered"
+        );
+        // Text that is not UTF-8: close 1007, then the hang-up.
+        stream
+            .write_all(&ws::encode_client_frame(0x1, true, &[b'{', 0xFF], mask))
+            .unwrap();
+        assert_eq!(
+            server_frame(&mut reader),
+            (0x8, 1007u16.to_be_bytes().to_vec())
+        );
+        // A bad close code: 1002.
+        let (mut stream, mut reader) = hud_socket(addr);
+        stream
+            .write_all(&ws::encode_client_frame(
+                0x8,
+                true,
+                &999u16.to_be_bytes(),
+                mask,
+            ))
+            .unwrap();
+        assert_eq!(
+            server_frame(&mut reader),
+            (0x8, 1002u16.to_be_bytes().to_vec())
+        );
     }
 
     #[test]

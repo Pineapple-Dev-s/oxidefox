@@ -5,6 +5,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **WebSocket fixes**: a ping that arrived between two fragments of a
+  message made the daemon drop the message and then close the connection
+  on the next fragment; the message now arrives whole. Close frames are
+  checked (code and reason), and a broken frame gets its close code before
+  the daemon hangs up (1007 for text that is not UTF-8, 1009 for a message
+  over 16 MB, 1002 otherwise) instead of a silent disconnect.
 - **A stricter JSON parser**: the daemon's parser now passes all of
   JSONTestSuite (95 documents accepted, 186 refused, nothing panics). It
   used to accept numbers such as `01`, `1.` or `-.5` and raw tabs or line

@@ -45,7 +45,8 @@ export function elementsByIndex(tree) {
     if (!node || typeof node !== "object" || Array.isArray(node)) continue;
     out.push(node.element ?? null);
     const kids = Array.isArray(node.children) ? node.children : [];
-    for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+    // Reversed onto the stack, so the first child is walked first.
+    stack.push(...[...kids].reverse());
   }
   return out;
 }

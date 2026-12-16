@@ -317,7 +317,9 @@ the OxideFox HUD inside Gecko picks it up, and:
 3. the first time this agent acts on a page, shows the m10 opt-in prompt in
    the page (the tab comes to the front);
 4. captures the page's accessibility tree and runs m10 with the user's
-   per-site `agent_permissions`, so `deny` and `read` sites refuse actions;
+   per-site `agent_permissions`, so `deny` and `read` sites refuse actions
+   (the sidebar's "Only on the sites I allow" switch sets `"*": "deny"`
+   and lists each allowed site by its exact host: agents act nowhere else);
 5. shows the m10 confirmation prompt for a click on a destructive or paying
    control, typing into a secret field, any click or typing on a page
    suspected of prompt injection, and everything on `confirm_all` sites;

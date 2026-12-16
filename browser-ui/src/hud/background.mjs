@@ -27,6 +27,7 @@ import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
 import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fitWindow, geckoMajor } from "./device-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
+import { listedSites, onlyListed, withOnlyListed, withoutSite, withSite } from "./agent-sites-model.mjs";
 import { agentForbidden, AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
@@ -554,6 +555,7 @@ export function createBackground(browser, deps = {}) {
 
   /** The sidebar's Agents list: state, or let a blocked agent ask again. */
   async function agents(message) {
+    if ("onlyListed" in message || "allowSite" in message || typeof message.forgetSite === "string") return agentSites(message);
     if (typeof message.unblock === "string") {
       const secret = await agentSecret();
       if (!secret) return fail("agent actions need OxideFox's own engine");
@@ -561,7 +563,40 @@ export function createBackground(browser, deps = {}) {
       if (via !== "daemon") return fail("the OxideFox launcher is not running");
       return ok({ unblocked: result?.unblocked === true, status: await hostCall("browser.agent.status") });
     }
-    return ok({ status: await hostCall("browser.agent.status") });
+    const [status, config] = await Promise.all([hostCall("browser.agent.status"), hostCall("browser.config.get")]);
+    const rules = config?.config?.agent_permissions;
+    return ok({ status, onlyListed: onlyListed(rules), sites: listedSites(rules) });
+  }
+
+  /**
+   * I07: the sites agents may act on. `onlyListed` turns the whitelist on or
+   * off, `allowSite` lists the active tab's site (or `url`) in `mode`,
+   * `forgetSite` removes a rule; every change is saved in the launcher's
+   * `agent_permissions`, which m10 reads on each request. Answers the rules.
+   * @param {{ onlyListed?: boolean, allowSite?: boolean, url?: string, mode?: string, forgetSite?: string }} message
+   */
+  async function agentSites(message) {
+    const config = await hostCall("browser.config.get");
+    if (!config?.config) return fail("the OxideFox launcher is not running");
+    let rules = config.config.agent_permissions;
+    if (typeof message.onlyListed === "boolean") rules = withOnlyListed(rules, message.onlyListed);
+    if (message.allowSite) {
+      const url = typeof message.url === "string" ? message.url : (await activeTab())?.url;
+      const listed = withSite(rules, url, message.mode);
+      if ("error" in listed) return fail(listed.error);
+      rules = listed.rules;
+    }
+    if (typeof message.forgetSite === "string") rules = withoutSite(rules, message.forgetSite);
+    let saved;
+    try {
+      saved = (await daemon.call("browser.config.set", { values: { agent_permissions: rules } })).result;
+    } catch (err) {
+      // Locked by config.json or an administrator's policy, say.
+      return fail(err);
+    }
+    const now = saved?.config?.agent_permissions;
+    if (!now) return fail("the OxideFox launcher is not running");
+    return ok({ onlyListed: onlyListed(now), sites: listedSites(now) });
   }
 
   async function sendToPage(tab, action, params) {

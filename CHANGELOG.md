@@ -5,6 +5,14 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Agents only on the sites you allow**: the sidebar's Agents section has
+  a switch, "Only on the sites I allow", a list of the sites agents may act
+  on (each with its mode: you approve each action, read only, or only risky
+  actions asked) and a button that adds the current tab's site. With the
+  switch on, every other site refuses agents before anything reaches the
+  page. Banks and payment pages cannot be added. The rules are the
+  launcher's `agent_permissions` (`"*": "deny"` plus one rule per site),
+  so `config.json` and the settings page show the same list.
 - **Fewer keyboard conflicts**: the element stealer (Alt+Shift+C), the
   skill extractor (Alt+Shift+S) and the test-data filler (Alt+T) no longer
   have a default key. Alt+T is the Tools menu on Windows, and Alt+Shift+S

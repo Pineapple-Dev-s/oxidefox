@@ -89,45 +89,70 @@ function paintStatus(status) {
   lastVia = via;
 }
 
-/** The protection level next to the daemon pill (launcher settings). */
+/** How each per-site agent mode reads in the sidebar. */
+const AGENT_MODE_WORDS = {
+  fr: { confirm_all: "chaque action vous est demandée", read: "lecture seule", ask: "seuls les gestes risqués sont demandés", deny: "refusé" },
+  en: { confirm_all: "you approve each action", read: "read only", ask: "only risky actions are asked", deny: "denied" },
+};
+
 /**
- * Agents acting on tabs (`browser.agent.act`): those blocked after three
- * refused prompts, with a button to let them ask again. Hidden when there
- * is nothing to say.
+ * Agents acting on tabs (`browser.agent.act`): the sites they may act on
+ * (I07: a switch for "only the sites I allow", the listed sites, a button
+ * for the current tab's site), then those blocked after three refused
+ * prompts, with a button to let them ask again. Hidden without OxideFox's
+ * own engine (agents cannot act there).
+ * @param {string} [notice] what the last change answered, if it failed
  */
-async function paintAgents() {
+async function paintAgents(notice) {
   const reply = await send({ type: MSG.AGENTS }).catch(() => null);
   const status = reply?.ok ? reply.status : null;
   const section = $("#panel-agents");
   const blocked = Array.isArray(status?.blocked) ? status.blocked : [];
   const fr = /^fr/i.test(uiLanguage);
-  if (!status?.available || (!blocked.length && !status.pending)) {
+  const words = AGENT_MODE_WORDS[fr ? "fr" : "en"];
+  if (!status?.available) {
     section.hidden = true;
     return;
   }
-  const rows = blocked.map((agent) =>
+  const change = async (message) => {
+    const answer = await send({ type: MSG.AGENTS, ...message }).catch((err) => ({ ok: false, error: String(err) }));
+    paintAgents(answer?.ok ? undefined : String(answer?.error ?? "?"));
+  };
+  const toggle = el("input", { type: "checkbox", id: "agents-only-listed", checked: reply.onlyListed === true, onchange: (e) => change({ onlyListed: e.target.checked }) });
+  const rows = [
+    el("li", { class: "row" }, el("label", { for: "agents-only-listed" }, toggle, fr ? " Seulement sur les sites que j'autorise" : " Only on the sites I allow")),
+    ...(reply.sites ?? []).map((site) =>
+      el(
+        "li",
+        { class: "row" },
+        el("span", {}, `${site.pattern} · ${words[site.mode] ?? site.mode}`),
+        el("button", { type: "button", class: "mini", title: fr ? "Retirer cette règle" : "Remove this rule", onclick: () => change({ forgetSite: site.pattern }) }, "×"),
+      ),
+    ),
     el(
       "li",
       { class: "row" },
-      el("span", {}, fr ? `${agent} : bloqué après trois refus` : `${agent}: blocked after three refusals`),
-      el(
-        "button",
-        {
-          type: "button",
-          onclick: async () => {
-            await send({ type: MSG.AGENTS, unblock: agent }).catch(() => null);
-            paintAgents();
-          },
-        },
-        fr ? "Autoriser à nouveau" : "Allow again",
-      ),
+      el("button", { type: "button", onclick: () => change({ allowSite: true }) }, fr ? "Autoriser le site de cet onglet" : "Allow this tab's site"),
+      el("span", { class: "muted" }, reply.onlyListed ? (fr ? "les autres sites sont refusés" : "other sites are refused") : fr ? "les autres sites : chaque action demandée" : "other sites: you approve each action"),
     ),
-  );
-  if (status.pending) rows.unshift(el("li", { class: "muted" }, fr ? `${status.pending} demande(s) en attente` : `${status.pending} request(s) waiting`));
+  ];
+  if (notice) rows.push(el("li", { class: "muted", role: "alert" }, notice));
+  if (status.pending) rows.push(el("li", { class: "muted" }, fr ? `${status.pending} demande(s) en attente` : `${status.pending} request(s) waiting`));
+  for (const agent of blocked) {
+    rows.push(
+      el(
+        "li",
+        { class: "row" },
+        el("span", {}, fr ? `${agent} : bloqué après trois refus` : `${agent}: blocked after three refusals`),
+        el("button", { type: "button", onclick: () => change({ unblock: agent }) }, fr ? "Autoriser à nouveau" : "Allow again"),
+      ),
+    );
+  }
   $("#agents").replaceChildren(...rows);
   section.hidden = false;
 }
 
+/** The protection level next to the daemon pill (launcher settings). */
 async function paintProtection() {
   const pill = $("#protection");
   const reply = await send({ type: MSG.RPC, method: "browser.config.get" }).catch(() => null);

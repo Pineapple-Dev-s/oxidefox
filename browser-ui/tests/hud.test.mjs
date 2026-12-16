@@ -808,6 +808,49 @@ test("agents never act on banks, payment services or card forms (I07)", async ()
   assert.deepEqual([reply.denied, reply.allowed], [0, 0]);
 });
 
+test("the sidebar lists the sites agents may act on, saved in the launcher (I07)", async () => {
+  const { browser } = fakeBrowser();
+  browser.tabs.query = async () => [{ id: 7, url: "https://github.com/x", active: true, windowId: 1 }];
+  const bg = createBackground(browser, offlineDeps());
+  let rules = { "z.org": "read" };
+  const asked = [];
+  bg.daemon.call = async (method, params) => {
+    asked.push(method);
+    if (method === "browser.config.set") rules = params.values.agent_permissions;
+    if (method === "browser.agent.status") return { via: "daemon", result: { available: true, blocked: [] } };
+    return { via: "daemon", result: { config: { agent_permissions: rules } } };
+  };
+  const sidebar = {};
+  const on = await bg.handleMessage({ type: MSG.AGENTS, onlyListed: true, allowSite: true }, sidebar);
+  assert.deepEqual(on, { ok: true, onlyListed: true, sites: [{ pattern: "github.com", mode: "confirm_all" }, { pattern: "z.org", mode: "read" }] });
+  assert.deepEqual(rules, { "z.org": "read", "*": "deny", "github.com": "confirm_all" });
+  const status = await bg.handleMessage({ type: MSG.AGENTS }, sidebar);
+  assert.equal(status.onlyListed, true);
+  assert.equal(status.sites.length, 2);
+  assert.equal(status.status.available, true);
+  const off = await bg.handleMessage({ type: MSG.AGENTS, onlyListed: false, forgetSite: "z.org" }, sidebar);
+  assert.deepEqual(off, { ok: true, onlyListed: false, sites: [{ pattern: "github.com", mode: "confirm_all" }] });
+  // A payment page is refused, and nothing is saved.
+  const sets = asked.filter((m) => m === "browser.config.set").length;
+  const pay = await bg.handleMessage({ type: MSG.AGENTS, allowSite: true, url: "https://checkout.stripe.com/c/pay/x" }, sidebar);
+  assert.equal(pay.ok, false);
+  assert.match(pay.error, /payment page/);
+  assert.equal(asked.filter((m) => m === "browser.config.set").length, sets);
+  // A page cannot list itself.
+  const page = await bg.handleMessage({ type: MSG.AGENTS, allowSite: true }, { tab: { id: 7 }, url: "https://github.com/x" });
+  assert.equal(page.ok, false);
+  assert.deepEqual(rules, { "github.com": "confirm_all" });
+  // A locked setting is said, not swallowed.
+  bg.daemon.call = async (method) => {
+    if (method === "browser.config.set") throw new Error("agent_permissions: locked (edit config.json to change it)");
+    return { via: "daemon", result: { config: { agent_permissions: rules } } };
+  };
+  const locked = await bg.handleMessage({ type: MSG.AGENTS, onlyListed: true }, sidebar);
+  assert.match(locked.error, /locked/);
+  bg.daemon.call = async () => ({ via: "in-process", result: null });
+  assert.match((await bg.handleMessage({ type: MSG.AGENTS, onlyListed: true }, sidebar)).error, /launcher is not running/);
+});
+
 test("agents: a new tab is used only once it has left about:blank (Firefox reports it complete first)", async () => {
   const { browser, sentToTabs } = fakeBrowser();
   let calls = 0;

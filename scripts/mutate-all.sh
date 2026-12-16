@@ -34,6 +34,8 @@ pairs=(
   "power-model power"
   "download-model hud"
   "connections-model connections"
+  "agent-act agent-act"
+  "agent-sites-model agent-sites"
 )
 
 run_pair() {

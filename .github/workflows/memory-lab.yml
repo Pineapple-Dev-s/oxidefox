@@ -161,9 +161,12 @@ jobs:
           # so a figure is the median of three jobs (rounds 25-26).
           - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
-          # E02b: what uBlock Origin costs at twenty sites (memory, idle CPU,
-          # and in the profile the main thread's webRequest work), as a lever.
-          - { id: windows-saver-20-noublock, os: windows, name: "saver, 20 sites, uBlock off (E02b)", workload: mixed20, args: "--adblock off", admin: "" }
+          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
+          # less at twenty sites and no main-process idle CPU; row removed.
+          # U03: uBlock without its toolbar badge (the button sits in the
+          # extensions panel, the count is not seen) and without its saved
+          # request totals (written every 23 s); main-process IPC per page.
+          - { id: windows-saver-20-ubo-quiet, os: windows, name: "saver, 20 sites, uBlock quiet (U03)", workload: mixed20, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"userSettings":[["prefetchingDisabled","true"],["hyperlinkAuditingDisabled","true"],["noCSPReports","true"],["webrtcIPAddressHidden","true"],["suspendUntilListsAreLoaded","true"],["cloudStorageEnabled","false"],["showIconBadge","false"]],"advancedSettings":[["requestStatsDisabled","true"]]}}}}}' }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -273,9 +276,12 @@ jobs:
           # so a figure is the median of three jobs (rounds 25-26).
           - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
-          # E02b: what uBlock Origin costs at twenty sites (memory, idle CPU,
-          # and in the profile the main thread's webRequest work), as a lever.
-          - { id: windows-saver-20-noublock, os: windows, name: "saver, 20 sites, uBlock off (E02b)", workload: mixed20, args: "--adblock off", admin: "" }
+          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
+          # less at twenty sites and no main-process idle CPU; row removed.
+          # U03: uBlock without its toolbar badge (the button sits in the
+          # extensions panel, the count is not seen) and without its saved
+          # request totals (written every 23 s); main-process IPC per page.
+          - { id: windows-saver-20-ubo-quiet, os: windows, name: "saver, 20 sites, uBlock quiet (U03)", workload: mixed20, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"userSettings":[["prefetchingDisabled","true"],["hyperlinkAuditingDisabled","true"],["noCSPReports","true"],["webrtcIPAddressHidden","true"],["suspendUntilListsAreLoaded","true"],["cloudStorageEnabled","false"],["showIconBadge","false"]],"advancedSettings":[["requestStatsDisabled","true"]]}}}}}' }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -851,6 +851,26 @@ test("the sidebar lists the sites agents may act on, saved in the launcher (I07)
   assert.match((await bg.handleMessage({ type: MSG.AGENTS, onlyListed: true }, sidebar)).error, /launcher is not running/);
 });
 
+test("the sidebar undoes what agents typed in the active tab, and logs it (I08)", async () => {
+  const { browser, sentToTabs } = fakeBrowser();
+  const bg = createBackground(browser, offlineDeps());
+  const logged = [];
+  bg.daemon.call = async (method, params) => (logged.push([method, params]), { via: "daemon", result: {} });
+  browser.tabs.sendMessage = async (tabId, message) => (sentToTabs.push({ tabId, message }), { ok: true, restored: 2, gone: 1, kept: 0, site: "https://example.org" });
+  const reply = await bg.handleMessage({ type: MSG.AGENTS, undoTyping: true }, {});
+  assert.deepEqual(reply, { ok: true, restored: 2, gone: 1, kept: 0 });
+  assert.equal(sentToTabs.at(-1).message.action, "agent-undo");
+  assert.deepEqual(logged, [["browser.agent.log", { entry: { action: "undo", agent: "user", status: "applied", origin: "https://example.org", reason: "2 field(s) restored" } }]]);
+  // Nothing to undo: nothing logged.
+  browser.tabs.sendMessage = async () => ({ ok: true, restored: 0, gone: 0, kept: 0, site: "https://example.org" });
+  assert.equal((await bg.handleMessage({ type: MSG.AGENTS, undoTyping: true }, {})).restored, 0);
+  assert.equal(logged.length, 1);
+  // A browser page cannot be undone in, and says why.
+  browser.tabs.query = async () => [{ id: 3, url: "about:addons", active: true }];
+  const refused = await bg.handleMessage({ type: MSG.AGENTS, undoTyping: true }, {});
+  assert.equal(refused.ok, false);
+});
+
 test("agents: a new tab is used only once it has left about:blank (Firefox reports it complete first)", async () => {
   const { browser, sentToTabs } = fakeBrowser();
   let calls = 0;

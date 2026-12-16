@@ -78,21 +78,71 @@ function readableText(element) {
   return redactSecrets(raw.replace(/\s+/g, " ").trim()).slice(0, READ_MAX_CHARS);
 }
 
+/** How many typings a page remembers for `undoTyping` (the oldest go first). */
+export const UNDO_LIMIT = 50;
+
+/** Fire a bubbling `type` event on `element` with the page's own `Event`. */
+function fireOn(element, type, win) {
+  const EventImpl = win?.Event ?? globalThis.Event;
+  if (typeof EventImpl === "function" && typeof element.dispatchEvent === "function") {
+    element.dispatchEvent(new EventImpl(type, { bubbles: true }));
+  }
+}
+
+/** The text a field holds (null: the element takes no text). */
+function typedText(element) {
+  if (element.isContentEditable) return String(element.textContent ?? "");
+  if ("value" in element) return String(element.value ?? "");
+  return null;
+}
+
+function setTypedText(element, text) {
+  if (element.isContentEditable) element.textContent = text;
+  else element.value = text;
+}
+
+/**
+ * I08: put back, newest first, the text every remembered agent typing
+ * replaced, and forget them. A field the page has removed since is
+ * counted as gone; one the user changed after the agent is left alone.
+ * Clicks cannot be undone.
+ * @param {{ element: any, before: string, typed: string | null }[]} undo filled by `applyAction`
+ * @param {any} win the page's window (for `Event`)
+ * @returns {{ restored: number, gone: number, kept: number }}
+ */
+export function undoTyping(undo, win) {
+  const out = { restored: 0, gone: 0, kept: 0 };
+  while (undo.length) {
+    const { element, before, typed } = undo.pop();
+    if (element.isConnected === false) {
+      out.gone += 1;
+      continue;
+    }
+    // Someone typed in the field after the agent: their text stays.
+    if (typedText(element) !== typed) {
+      out.kept += 1;
+      continue;
+    }
+    setTypedText(element, before);
+    fireOn(element, "input", win);
+    fireOn(element, "change", win);
+    out.restored += 1;
+  }
+  return out;
+}
+
 /**
  * Apply one allowed action to a live element.
  * @param {any} element
  * @param {{ type: string, text?: string }} action
  * @param {any} win the page's window (for `Event`)
+ * @param {{ element: any, before: string, typed: string | null }[]} [undo]
+ *   typing is remembered here (the text before and after), for `undoTyping`
  * @returns {{ ok: boolean, text?: string, error?: string }}
  */
-export function applyAction(element, action, win) {
+export function applyAction(element, action, win, undo) {
   if (!element) return { ok: false, error: "the element is gone (the page changed)" };
-  const fire = (type) => {
-    const EventImpl = win?.Event ?? globalThis.Event;
-    if (typeof EventImpl === "function" && typeof element.dispatchEvent === "function") {
-      element.dispatchEvent(new EventImpl(type, { bubbles: true }));
-    }
-  };
+  const fire = (type) => fireOn(element, type, win);
   try {
     switch (action?.type) {
       case "read":
@@ -110,12 +160,13 @@ export function applyAction(element, action, win) {
       case "type": {
         const text = String(action.text ?? "");
         element.focus?.();
-        if (element.isContentEditable) {
-          element.textContent = text;
-        } else if ("value" in element) {
-          element.value = text;
-        } else {
-          return { ok: false, error: "the element does not take text" };
+        const before = typedText(element);
+        if (before === null) return { ok: false, error: "the element does not take text" };
+        setTypedText(element, text);
+        if (Array.isArray(undo)) {
+          // Read back: a field may reshape what it is given.
+          undo.push({ element, before, typed: typedText(element) });
+          if (undo.length > UNDO_LIMIT) undo.shift();
         }
         fire("input");
         fire("change");

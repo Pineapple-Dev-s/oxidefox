@@ -316,10 +316,20 @@ réglages vous le demande.
 - **Permissions par site** (*Réglages > Agents IA*, ou
   `oxidefox-cli config set agent_permissions '{"*.banque.fr": "deny", "github.com": "confirm_all", "*.google.com": "read"}'`) :
   `deny` interdit tout accès, `read` permet seulement la lecture,
-  `confirm_all` vous demande chaque action, `ask` (par défaut) demande pour
-  les secrets, les actions irréversibles et les injections suspectes. Le
-  motif le plus précis l'emporte, puis le plus strict. Un agent ne peut pas
-  remplacer ces règles : le lanceur les impose à chaque appel.
+  `confirm_all` (par défaut) vous demande chaque action sauf la lecture,
+  `ask` demande seulement pour les secrets, les actions irréversibles et les
+  injections suspectes. Le motif le plus précis l'emporte, puis le plus
+  strict. Un agent ne peut pas remplacer ces règles : le lanceur les impose
+  à chaque appel. Une banque ou une page de paiement est toujours refusée,
+  quelles que soient les règles.
+- **Seulement les sites que vous autorisez** : dans la section *Agents* du
+  panneau latéral, l'interrupteur « Seulement sur les sites que j'autorise »
+  refuse les agents partout ailleurs (`"*": "deny"`). « Autoriser le site de
+  cet onglet » ajoute le site de l'onglet ; × le retire.
+- **Annuler** : « Annuler ce que les agents ont tapé ici » (même section)
+  remet dans les champs de l'onglet le texte d'avant, du plus récent au plus
+  ancien. Un champ où vous avez écrit depuis est laissé tel quel. Un clic ne
+  peut pas être annulé. L'annulation est notée dans le journal.
 - Trois confirmations refusées de suite bloquent l'agent jusqu'à ce que vous
   lui redonniez l'accès.
 - Limite : la détection d'injection repose sur des phrases connues (français,

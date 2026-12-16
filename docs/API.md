@@ -326,7 +326,10 @@ the OxideFox HUD inside Gecko picks it up, and:
    the agent cannot pass `confirm` itself;
 6. applies the allowed actions to the page (click, focus, scroll, type with
    `input`/`change` events, read the text of a node, secrets masked) and
-   answers with the new compressed tree and its `fingerprint`.
+   answers with the new compressed tree and its `fingerprint`. The page
+   remembers what each typing replaced (in memory, never sent), so the
+   sidebar's "Undo what agents typed here" can put it back; clicks cannot
+   be undone.
 
 Node ids (`n12`) come from the `tree` of the previous answer: send that
 answer's `fingerprint` with the next actions, and if the page changed in

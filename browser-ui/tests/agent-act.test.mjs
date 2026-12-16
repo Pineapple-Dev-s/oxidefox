@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGENT_MAX_RUNNING, AGENT_RETRY_MS, applyAction, createAgentLoop, elementsByIndex, httpRpc, pendingConfirmations, targetIndex } from "../src/hud/agent-act.mjs";
+import { AGENT_MAX_RUNNING, AGENT_RETRY_MS, applyAction, createAgentLoop, elementsByIndex, httpRpc, pendingConfirmations, targetIndex, UNDO_LIMIT, undoTyping } from "../src/hud/agent-act.mjs";
 
 test("the walk skips holes, text and arrays, in m10's pre-order", () => {
   const tree = { element: "a", children: [null, "text", [{ element: "x" }], { element: "b", children: [{ element: "c" }] }, { element: "d" }] };
@@ -169,4 +169,45 @@ test("once() answers one job with its counts; stop() ends the loop", async () =>
   });
   await stopping.start();
   assert.equal(polls, 1);
+});
+
+test("what agents typed goes back, newest first; the user's own typing stays (I08)", () => {
+  const events = [];
+  const field = (value) => ({ value, isConnected: true, dispatchEvent: (e) => events.push(e.type) });
+  const undo = [];
+  const name = field("Ada");
+  const mail = field("");
+  applyAction(name, { type: "type", text: "Bob" }, {}, undo);
+  applyAction(name, { type: "type", text: "Eve" }, {}, undo);
+  applyAction(mail, { type: "type", text: "e@x" }, {}, undo);
+  const editable = { isContentEditable: true, textContent: "old", isConnected: true };
+  applyAction(editable, { type: "type", text: "new" }, {}, undo);
+  applyAction({}, { type: "type", text: "x" }, {}, undo);
+  applyAction(name, { type: "click" }, {}, undo);
+  assert.equal(undo.length, 4, "only typing that happened is remembered");
+  assert.deepEqual(undo[0], { element: name, before: "Ada", typed: "Bob" });
+  mail.value = "mine@x";
+  events.length = 0;
+  assert.deepEqual(undoTyping(undo, {}), { restored: 3, gone: 0, kept: 1 });
+  assert.deepEqual([name.value, mail.value, editable.textContent], ["Ada", "mine@x", "old"]);
+  assert.deepEqual(events, ["input", "change", "input", "change"], "the page hears each restore");
+  assert.equal(undo.length, 0, "an undo is done once");
+  // A field the page removed since is counted, not touched.
+  const gone = field("a");
+  applyAction(gone, { type: "type", text: "b" }, {}, undo);
+  gone.isConnected = false;
+  assert.deepEqual(undoTyping(undo, {}), { restored: 0, gone: 1, kept: 0 });
+  assert.equal(gone.value, "b");
+  // A field the page reshapes is compared with what it kept.
+  const upper = { isConnected: true, set value(v) { this.v = v.toUpperCase(); }, get value() { return this.v; } };
+  upper.v = "A";
+  applyAction(upper, { type: "type", text: "b" }, {}, undo);
+  assert.deepEqual(undoTyping(undo, {}), { restored: 1, gone: 0, kept: 0 });
+  assert.equal(upper.value, "A");
+  // Without a list, nothing is remembered; the list keeps the newest only.
+  applyAction(field(""), { type: "type", text: "x" }, {});
+  for (let i = 0; i <= UNDO_LIMIT; i += 1) applyAction(field(String(i)), { type: "type", text: "x" }, {}, undo);
+  assert.equal(UNDO_LIMIT, 50);
+  assert.equal(undo.length, UNDO_LIMIT);
+  assert.equal(undo[0].before, "1");
 });

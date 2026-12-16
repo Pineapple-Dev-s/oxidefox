@@ -36,7 +36,7 @@ import { installConsolePipe } from "../capabilities/m03-console-error-pipe/index
 import { createTweaker } from "../capabilities/m05-visual-vibe-tweaker/index.mjs";
 import { createFrameProfiler, profileMarkdown } from "../capabilities/m07-webgl-shader-radar/index.mjs";
 import { captureAccessibilityTree, buildOptInPrompt, buildConfirmPrompt, fingerprint } from "../capabilities/m10-agent-tab-pilot/index.mjs";
-import { elementsByIndex, targetIndex, pendingConfirmations, applyAction } from "./agent-act.mjs";
+import { elementsByIndex, targetIndex, pendingConfirmations, applyAction, undoTyping } from "./agent-act.mjs";
 import { isToggleChord } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { pageMarkdown } from "./page-markdown.mjs";
 import { createMacroPage } from "./macro-page.mjs";
@@ -107,6 +107,8 @@ export function boot(env = {}) {
   let watcher = null;
   /** Agent name -> when the user's opt-in on this page ends (the prompt says how long). */
   const agentOptIns = new Map();
+  /** What agents typed on this page, to undo it (I08; never sent anywhere). */
+  const agentTyping = [];
 
   doc.addEventListener(
     "focusin",
@@ -663,12 +665,15 @@ export function boot(env = {}) {
       const reads = [];
       const dispatched = (result?.dispatched ?? []).map((d) => {
         if (d.status !== "applied") return d;
-        const outcome = applyAction(elements[targetIndex(d.target)], actions[d.index], win);
+        const outcome = applyAction(elements[targetIndex(d.target)], actions[d.index], win, agentTyping);
         if (typeof outcome.text === "string") reads.push({ index: d.index, text: outcome.text });
         return outcome.ok ? d : { ...d, status: "failed", reason: outcome.error };
       });
       return answer(result, { dispatched, reads });
     },
+
+    // The user undoes what agents typed on this page (sidebar › Agents).
+    "agent-undo": async () => ({ ok: true, ...undoTyping(agentTyping, win), site: win.location.origin }),
 
     "slop-xray": async () => {
       const render = (report) => {

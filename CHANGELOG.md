@@ -13,6 +13,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   page. Banks and payment pages cannot be added. The rules are the
   launcher's `agent_permissions` (`"*": "deny"` plus one rule per site),
   so `config.json` and the settings page show the same list.
+- **Undo what agents typed**: the same section has "Undo what agents typed
+  here", which puts back the text each field of the current tab had before
+  an agent typed in it, newest first. A field you typed in since is left
+  alone; clicks cannot be undone. The page keeps what it needs in memory
+  only, and the undo goes to the agent log.
 - **Fewer keyboard conflicts**: the element stealer (Alt+Shift+C), the
   skill extractor (Alt+Shift+S) and the test-data filler (Alt+T) no longer
   have a default key. Alt+T is the Tools menu on Windows, and Alt+Shift+S

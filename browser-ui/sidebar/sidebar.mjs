@@ -136,7 +136,17 @@ async function paintAgents(notice) {
       el("span", { class: "muted" }, reply.onlyListed ? (fr ? "les autres sites sont refusés" : "other sites are refused") : fr ? "les autres sites : chaque action demandée" : "other sites: you approve each action"),
     ),
   ];
-  if (notice) rows.push(el("li", { class: "muted", role: "alert" }, notice));
+  // I08: what agents typed in this tab's fields goes back (clicks cannot).
+  const undo = async () => {
+    const answer = await send({ type: MSG.AGENTS, undoTyping: true }).catch((err) => ({ ok: false, error: String(err) }));
+    if (!answer?.ok) return paintAgents(String(answer?.error ?? "?"));
+    const n = answer.restored ?? 0;
+    const said = fr ? `${n} champ(s) remis comme avant` : `${n} field(s) put back`;
+    const left = answer.kept ? (fr ? `, ${answer.kept} laissé(s) : vous y avez écrit depuis` : `, ${answer.kept} left: you typed there since`) : "";
+    paintAgents(`${said}${left}.`);
+  };
+  rows.push(el("li", { class: "row" }, el("button", { type: "button", onclick: undo }, fr ? "Annuler ce que les agents ont tapé ici" : "Undo what agents typed here")));
+  if (notice) rows.push(el("li", { class: "muted", role: "status" }, notice));
   if (status.pending) rows.push(el("li", { class: "muted" }, fr ? `${status.pending} demande(s) en attente` : `${status.pending} request(s) waiting`));
   for (const agent of blocked) {
     rows.push(

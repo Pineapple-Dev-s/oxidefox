@@ -556,6 +556,7 @@ export function createBackground(browser, deps = {}) {
   /** The sidebar's Agents list: state, or let a blocked agent ask again. */
   async function agents(message) {
     if ("onlyListed" in message || "allowSite" in message || typeof message.forgetSite === "string") return agentSites(message);
+    if (message.undoTyping === true) return undoAgentTyping();
     if (typeof message.unblock === "string") {
       const secret = await agentSecret();
       if (!secret) return fail("agent actions need OxideFox's own engine");
@@ -597,6 +598,20 @@ export function createBackground(browser, deps = {}) {
     const now = saved?.config?.agent_permissions;
     if (!now) return fail("the OxideFox launcher is not running");
     return ok({ onlyListed: onlyListed(now), sites: listedSites(now) });
+  }
+
+  /**
+   * I08: put back what agents typed in the active tab's fields (the page
+   * remembers it, newest first; clicks cannot be undone), and say so in the
+   * agent log.
+   */
+  async function undoAgentTyping() {
+    const reply = await sendToPage(await activeTab(), "agent-undo");
+    if (!reply?.ok) return reply ?? fail("the page did not answer");
+    if (reply.restored > 0) {
+      await hostCall("browser.agent.log", { entry: { action: "undo", agent: "user", status: "applied", origin: reply.site, reason: `${reply.restored} field(s) restored` } });
+    }
+    return ok({ restored: reply.restored, gone: reply.gone, kept: reply.kept });
   }
 
   async function sendToPage(tab, action, params) {

@@ -662,7 +662,11 @@ mod tests {
                 .arg(dir.join(KEY_FILE))
                 .output()
                 .unwrap();
-            let acl = String::from_utf8_lossy(&out.stdout).to_string();
+            // The entries only, after the file name: the path holds "Users".
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            let acl = text
+                .split_once(KEY_FILE)
+                .map_or(text.as_str(), |(_, rest)| rest);
             assert!(acl.contains("OWNER RIGHTS:(F)"), "{acl}");
             assert!(acl.contains("NT AUTHORITY\\SYSTEM:(F)"), "{acl}");
             for open in ["Users", "Everyone", "Authenticated", "(I)"] {

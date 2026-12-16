@@ -402,25 +402,37 @@ pub fn git_status(dir: &Path) -> Result<GitState, String> {
     // S09: a folder's own `.git/config` can make `git status` run a
     // program (a `filter.*.clean` driver, `core.fsmonitor`), and the folder
     // may come from a downloaded archive. Reading the configuration runs
-    // nothing; a repository with a filter is left alone, fsmonitor is
-    // forced off (Git passes `-c` on to the Git processes it starts) and
-    // submodules, whose configuration is not checked, are not entered.
-    match run_bounded(
-        "git",
-        &[
-            NO_FSMONITOR[0],
-            NO_FSMONITOR[1],
-            "config",
-            "--get-regexp",
-            r"^filter\.",
-        ],
-        Some(dir),
-        TOOL_TIMEOUT,
-    ) {
-        Ok(found) if !found.trim().is_empty() => return Err(FILTER_REFUSED.into()),
-        Err(e) if e.contains("not a git repository") => return Err("Not a Git repository.".into()),
-        // Exit 1 with nothing printed: no filter.
-        _ => {}
+    // nothing; a repository whose own settings (its `config`, the files it
+    // includes, its `config.worktree`) define a filter is left alone. The
+    // user's global and system settings are theirs and not checked: Git
+    // for Windows and Git LFS put `filter.lfs.*` there for everyone.
+    // fsmonitor is forced off (Git passes `-c` on to the Git processes it
+    // starts) and submodules, whose configuration is not checked, are not
+    // entered.
+    for scope in ["--local", "--worktree"] {
+        match run_bounded(
+            "git",
+            &[
+                NO_FSMONITOR[0],
+                NO_FSMONITOR[1],
+                "config",
+                scope,
+                "--includes",
+                "--get-regexp",
+                r"^filter\.",
+            ],
+            Some(dir),
+            TOOL_TIMEOUT,
+        ) {
+            Ok(found) if !found.trim().is_empty() => return Err(FILTER_REFUSED.into()),
+            Err(e)
+                if e.contains("not a git repository") || e.contains("inside a git repository") =>
+            {
+                return Err("Not a Git repository.".into())
+            }
+            // Exit 1 with nothing printed: no filter.
+            _ => {}
+        }
     }
     run_bounded(
         "git",
@@ -695,9 +707,59 @@ mod tests {
         let set = |k: &str, v: &str| {
             run_bounded("git", &["config", k, v], Some(&dir), TOOL_TIMEOUT).unwrap()
         };
+        // A filter in a file the repository includes counts too.
+        let extra = dir.join("extra.cfg");
+        std::fs::write(&extra, "[filter \"x\"]\n\tclean = anything\n").unwrap();
+        set("include.path", &extra.display().to_string());
+        assert_eq!(git_status(&dir).unwrap_err(), FILTER_REFUSED);
+        run_bounded(
+            "git",
+            &["config", "--unset", "include.path"],
+            Some(&dir),
+            TOOL_TIMEOUT,
+        )
+        .unwrap();
+        assert!(git_status(&dir).is_ok());
         set("filter.x.clean", "anything");
         assert_eq!(git_status(&dir).unwrap_err(), FILTER_REFUSED);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_users_own_git_filters_do_not_count() {
+        // Git LFS installs `filter.lfs.*` in the global settings (Git for
+        // Windows in the system ones): every repository would be refused.
+        let Some(dir) = scratch_repo("globalfilter") else {
+            return;
+        };
+        let global = dir.with_extension("gitconfig");
+        std::fs::write(&global, "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n").unwrap();
+        let seen = std::process::Command::new("git")
+            .args(["config", "--get-regexp", r"^filter\."])
+            .current_dir(&dir)
+            .env("GIT_CONFIG_GLOBAL", &global)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("filter.lfs"))
+            .unwrap_or(false);
+        if seen {
+            // This Git reads GIT_CONFIG_GLOBAL (2.32+): the same lookup as
+            // git_status, with that global file, finds nothing.
+            for scope in ["--local", "--worktree"] {
+                let out = std::process::Command::new("git")
+                    .args(["config", scope, "--includes", "--get-regexp", r"^filter\."])
+                    .current_dir(&dir)
+                    .env("GIT_CONFIG_GLOBAL", &global)
+                    .output()
+                    .unwrap();
+                assert!(
+                    String::from_utf8_lossy(&out.stdout).trim().is_empty(),
+                    "{scope}"
+                );
+            }
+        }
+        assert!(git_status(&dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&global);
     }
 
     #[cfg(unix)]

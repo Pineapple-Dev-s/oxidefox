@@ -171,7 +171,7 @@ Every launcher method was read for what reaches the disk or a program
 
 | Method | Input | Check |
 |---|---|---|
-| `browser.dev.git` | a folder | absolute; no network or device path (`\\server\share`, `\\?\…`: opening one makes Windows connect to the server and may send the user's NTLM credentials); a repository whose settings define a `filter.*` program is left alone; `git` runs with `core.fsmonitor=false`, without optional locks and without entering submodules, so a downloaded folder's `.git/config` cannot start a program |
+| `browser.dev.git` | a folder | absolute; no network or device path (`\\server\share`, `\\?\…`: opening one makes Windows connect to the server and may send the user's NTLM credentials); a repository whose own settings (its `config`, the files it includes, its `config.worktree`) define a `filter.*` program is left alone, while the user's global and system settings (where Git LFS puts its filter) are not held against it; `git` runs with `core.fsmonitor=false`, without optional locks and without entering submodules, so a downloaded folder's `.git/config` cannot start a program |
 | `browser.download.hash` | a file | absolute, no network or device path, a regular file only (no folder, device or pipe) |
 | `browser.backup.request` (`restore`) | a backup name | one plain folder name: no separator, no leading dot, no drive (`C:x`), no `:` and no control character, and the backup's manifest must exist; checked again when the restore runs |
 | `browser.users.*` | a profile name | 1 to 32 letters, digits, `-` or `_`; an existing profile for `duplicate`, `remove` and `open` |

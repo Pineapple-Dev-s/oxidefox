@@ -19,7 +19,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   Checked in uBlock's code that the policy re-applied at each start keeps
   its compiled snapshot.
 - **Launcher methods audited for paths**: `browser.dev.git` no longer runs
-  Git in a repository whose settings define a filter program, and always
+  Git in a repository whose own settings define a filter program (the
+  user's global ones, such as Git LFS's, do not count), and always
   runs it with `core.fsmonitor=false` and without entering submodules, so
   a folder from a downloaded archive cannot start a program through its
   `.git/config`. Windows network and device paths (`\\server\share`,

@@ -164,6 +164,24 @@ What OxideFox defends against, and what it does not:
 - The workspace builds **offline** against the Rust standard library only,
   minimizing the supply-chain surface.
 
+### Launcher methods that take a path or a name
+
+Every launcher method was read for what reaches the disk or a program
+(December 2026). The ones that take a path or a name, and what stops them:
+
+| Method | Input | Check |
+|---|---|---|
+| `browser.dev.git` | a folder | absolute; no network or device path (`\\server\share`, `\\?\…`: opening one makes Windows connect to the server and may send the user's NTLM credentials); a repository whose settings define a `filter.*` program is left alone; `git` runs with `core.fsmonitor=false`, without optional locks and without entering submodules, so a downloaded folder's `.git/config` cannot start a program |
+| `browser.download.hash` | a file | absolute, no network or device path, a regular file only (no folder, device or pipe) |
+| `browser.backup.request` (`restore`) | a backup name | one plain folder name: no separator, no leading dot, no drive (`C:x`), no `:` and no control character, and the backup's manifest must exist; checked again when the restore runs |
+| `browser.users.*` | a profile name | 1 to 32 letters, digits, `-` or `_`; an existing profile for `duplicate`, `remove` and `open` |
+| `browser.dev.clone` | host, owner, repository | three known hosts; owner and repository checked as names, searched only under the usual folders of the home directory |
+| `browser.folder.open`, `browser.page.open` | a word | one of a fixed list; the folders and pages are the launcher's own |
+| `browser.tor.open` | an address | `http` or `https` only, at most one start per second |
+
+The JSON parser under all of them follows RFC 8259 and passes
+JSONTestSuite; a request body that is not UTF-8 is refused.
+
 ## Supply chain
 
 How to check that a download is the code in this repository, and what CI

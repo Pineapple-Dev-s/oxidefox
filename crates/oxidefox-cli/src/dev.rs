@@ -25,6 +25,28 @@ pub const DEV_PORTS: [u16; 14] = [
     1313, 3000, 3001, 4200, 4321, 5000, 5173, 5174, 6006, 8000, 8080, 8081, 8888, 9000,
 ];
 
+/// `git -c core.fsmonitor=false`: no repository may start its monitor.
+const NO_FSMONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
+
+/// Why [`git_status`] leaves a repository with a filter driver alone.
+pub const FILTER_REFUSED: &str =
+    "This repository's settings run a filter program; OxideFox does not run Git there.";
+
+/// Why a network or device path is refused.
+pub const NETWORK_PATH_REFUSED: &str = r"Network and device paths (\\server\share, \\?\...) are refused: opening one would connect this PC to that server.";
+
+/// A UNC or device path (`\\server\share`, `//server/share`, `\\?\…`,
+/// `\\.\…`): on Windows, merely opening one connects to the server (and
+/// may send the user's NTLM credentials), so paths that come from a page
+/// or a program are refused when they start with two separators.
+pub fn is_network_path(path: &str) -> bool {
+    let mut chars = path.trim_start().chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (Some('\\' | '/'), Some('\\' | '/'))
+    )
+}
+
 /// The output of `program args…`, or a short reason when it is missing,
 /// fails, or runs longer than `timeout` (it is then killed).
 pub fn run_bounded(
@@ -371,17 +393,46 @@ pub fn git_status(dir: &Path) -> Result<GitState, String> {
     if !dir.is_absolute() {
         return Err("the path must be absolute".into());
     }
+    if is_network_path(&dir.to_string_lossy()) {
+        return Err(NETWORK_PATH_REFUSED.into());
+    }
     if !dir.is_dir() {
         return Err("no such folder".into());
+    }
+    // S09: a folder's own `.git/config` can make `git status` run a
+    // program (a `filter.*.clean` driver, `core.fsmonitor`), and the folder
+    // may come from a downloaded archive. Reading the configuration runs
+    // nothing; a repository with a filter is left alone, fsmonitor is
+    // forced off (Git passes `-c` on to the Git processes it starts) and
+    // submodules, whose configuration is not checked, are not entered.
+    match run_bounded(
+        "git",
+        &[
+            NO_FSMONITOR[0],
+            NO_FSMONITOR[1],
+            "config",
+            "--get-regexp",
+            r"^filter\.",
+        ],
+        Some(dir),
+        TOOL_TIMEOUT,
+    ) {
+        Ok(found) if !found.trim().is_empty() => return Err(FILTER_REFUSED.into()),
+        Err(e) if e.contains("not a git repository") => return Err("Not a Git repository.".into()),
+        // Exit 1 with nothing printed: no filter.
+        _ => {}
     }
     run_bounded(
         "git",
         &[
+            NO_FSMONITOR[0],
+            NO_FSMONITOR[1],
             "--no-optional-locks",
             "status",
             "--porcelain=v2",
             "--branch",
             "--untracked-files=normal",
+            "--ignore-submodules=all",
         ],
         Some(dir),
         TOOL_TIMEOUT,
@@ -594,6 +645,87 @@ pub fn find_clone(roots: &[PathBuf], host: &str, owner: &str, repo: &str) -> Opt
 // Tests change one setting at a time on top of the defaults, for readability.
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
+
+    #[test]
+    fn network_and_device_paths_are_recognised() {
+        for path in [
+            r"\\evil\share",
+            "//evil/share",
+            r"\\?\UNC\evil\s",
+            r"\\.\pipe\x",
+            r"/\evil",
+            "  \\\\evil",
+        ] {
+            assert!(is_network_path(path), "{path}");
+        }
+        for path in [
+            r"C:\Users\me\a.zip",
+            "/home/me/a.zip",
+            r"\Users\me",
+            "",
+            "a",
+        ] {
+            assert!(!is_network_path(path), "{path}");
+        }
+        assert!(git_status(Path::new(if cfg!(windows) {
+            r"\\evil\share"
+        } else {
+            "//evil/share"
+        }))
+        .unwrap_err()
+        .contains("Network"));
+    }
+
+    /// A fresh repository in a temporary folder, or None without Git.
+    fn scratch_repo(name: &str) -> Option<PathBuf> {
+        let dir = std::env::temp_dir().join(format!("oxidefox-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).ok()?;
+        run_bounded("git", &["init", "-q"], Some(&dir), TOOL_TIMEOUT).ok()?;
+        std::fs::write(dir.join("a.txt"), "x").ok()?;
+        Some(dir)
+    }
+
+    #[test]
+    fn a_repository_whose_settings_run_a_filter_is_left_alone() {
+        let Some(dir) = scratch_repo("filter") else {
+            return; // no Git on this machine
+        };
+        assert!(git_status(&dir).is_ok());
+        let set = |k: &str, v: &str| {
+            run_bounded("git", &["config", k, v], Some(&dir), TOOL_TIMEOUT).unwrap()
+        };
+        set("filter.x.clean", "anything");
+        assert_eq!(git_status(&dir).unwrap_err(), FILTER_REFUSED);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_repository_cannot_start_its_fsmonitor_hook() {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(dir) = scratch_repo("fsmonitor") else {
+            return;
+        };
+        let marker = dir.with_extension("fired");
+        let hook = dir.with_extension("hook.sh");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hook_path = hook.display().to_string();
+        run_bounded(
+            "git",
+            &["config", "core.fsmonitor", &hook_path],
+            Some(&dir),
+            TOOL_TIMEOUT,
+        )
+        .unwrap();
+        let state = git_status(&dir).unwrap();
+        assert_eq!(state.untracked, 1, "{:?}", state.files);
+        assert!(!marker.exists(), "the repository's hook ran");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&hook);
+    }
+
     use super::*;
 
     #[test]

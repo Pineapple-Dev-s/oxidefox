@@ -1792,6 +1792,9 @@ fn download_hash(params: &Json) -> Result<Json, (i64, String)> {
     if !path.is_absolute() {
         return Err((ERR_INVALID_PARAMS, "path must be absolute".into()));
     }
+    if crate::dev::is_network_path(raw) {
+        return Err((ERR_INVALID_PARAMS, crate::dev::NETWORK_PATH_REFUSED.into()));
+    }
     let meta = std::fs::metadata(path)
         .map_err(|err| (ERR_INVALID_PARAMS, format!("cannot read the file: {err}")))?;
     if !meta.is_file() {

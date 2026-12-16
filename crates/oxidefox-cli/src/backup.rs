@@ -889,12 +889,24 @@ pub enum Pending {
 }
 
 /// Queue `action` for the next engine start (replacing any earlier one).
+/// A backup's name as it may come from a page or a program: one plain
+/// folder name, never a path. Refused: separators, `..` and other leading
+/// dots, a drive (`C:x` would replace the backups folder in `join` on
+/// Windows), an NTFS stream (`a:b`) and control characters.
+pub fn is_plain_name(name: &str) -> bool {
+    use std::path::Component;
+    let mut parts = Path::new(name).components();
+    matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(_)), None)
+    ) && !name.starts_with('.')
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+}
+
 pub fn request(dir: &Path, action: &Pending) -> io::Result<()> {
     if let Pending::Restore(name) = action {
-        let valid = !name.is_empty()
-            && !name.contains(['/', '\\', '\n'])
-            && !name.starts_with('.')
-            && dir.join(name).join(MANIFEST).is_file();
+        let valid = is_plain_name(name) && dir.join(name).join(MANIFEST).is_file();
         if !valid {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
@@ -965,6 +977,9 @@ pub fn run_pending(profile: &Path, dir: &Path) -> Option<Result<String, String>>
             record_outcome(dir, error.as_deref());
             made.map(|b| format!("backup: {} ({})", b.path.display(), human_size(b.bytes)))
                 .map_err(|e| format!("backup failed ({e})"))
+        }
+        Pending::Restore(name) if !is_plain_name(&name) => {
+            Err(format!("restore of {name:?} refused: not a backup name"))
         }
         Pending::Restore(name) => {
             let source = dir.join(&name);
@@ -1076,6 +1091,24 @@ pub fn human_size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_backup_name_from_a_page_is_one_plain_folder_name() {
+        for good in ["2026-12-14_10-00-00-manual", "Mon profil importé", "x.y"] {
+            assert!(is_plain_name(good), "{good}");
+        }
+        for bad in [
+            "", ".", "..", ".hidden", "a/b", r"a\b", "../x", r"..\x", "C:x", "C:", "a:b", "/abs",
+            "a\nb", "a\rb", "a\0b",
+        ] {
+            assert!(!is_plain_name(bad), "{bad:?}");
+        }
+        let dir =
+            std::env::temp_dir().join(format!("oxidefox-backup-names-{}", std::process::id()));
+        assert!(request(&dir, &Pending::Restore("C:x".into())).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn long_paths_are_copied_and_measured() {
         // Deeper than Windows' old 260-character limit (MAX_PATH): Rust

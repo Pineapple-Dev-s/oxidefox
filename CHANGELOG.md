@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Launcher methods audited for paths**: `browser.dev.git` no longer runs
+  Git in a repository whose settings define a filter program, and always
+  runs it with `core.fsmonitor=false` and without entering submodules, so
+  a folder from a downloaded archive cannot start a program through its
+  `.git/config`. Windows network and device paths (`\\server\share`,
+  `\\?\…`) are refused by `browser.dev.git` and `browser.download.hash`
+  (opening one connects the PC to that server). A backup name must be a
+  plain folder name (`C:x` was accepted). SECURITY.md lists every method
+  that takes a path or a name and its check.
 - **WebSocket fixes**: a ping that arrived between two fragments of a
   message made the daemon drop the message and then close the connection
   on the next fragment; the message now arrives whole. Close frames are

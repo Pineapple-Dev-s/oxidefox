@@ -79,7 +79,7 @@ jobs:
           echo "floor: $check"
           case "$check" in behind*) ;; *) exit 0 ;; esac
           branch="engine/gecko-$latest"
-          if gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number' | grep -q .; then
+          if [ -n "$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
             echo "a pull request for Gecko $latest is already open"
             exit 0
           fi

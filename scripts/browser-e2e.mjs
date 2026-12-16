@@ -2557,9 +2557,12 @@ try {
       const named = [...ends].map((end) => `${resolved.get(end.split(" ")[0]) ?? "?"} (${end})`);
       console.log(`browser-e2e: network connections at rest (${samples} samples, every 5 s): ${named.join(", ") || "none open when sampled"}`);
       if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Connections at rest (${samples} samples)::${named.join(", ").slice(0, 1500) || "none open when sampled"}${direct.length ? ` · NOT from a resolved name: ${direct.join(", ")}` : ""}`);
-      // Informational until seen on CI: then a connection no resolved name
-      // explains fails, like an undocumented name.
-      if (direct.length) console.log(`browser-e2e: connections straight to an IP address (no lookup gave it): ${direct.join(", ")}`);
+      // A connection no resolved name explains fails, like an undocumented
+      // name (seen clean on CI at d59838e: 12 connections, all named).
+      if (direct.length) {
+        console.error(`browser-e2e: the browser connected straight to IP addresses no lookup gave: ${direct.join(", ")}`);
+        ok = false;
+      }
       const unknown = unknownHosts(hosts, documentedHosts(readFileSync(new URL("../docs/PRIVACY.md", import.meta.url), "utf8")));
       console.log(`browser-e2e: network inventory after ${Math.round((Date.now() - launchedAt) / 1000)} s at rest (${files.length} log files, ${text.length} characters, ${(text.match(/nsHostResolver/g) ?? []).length} resolver lines): ${hosts.join(", ") || "no host resolved"}`);
       if (!files.length) console.log("browser-e2e: network inventory unavailable: Gecko wrote no DNS log");

@@ -51,7 +51,7 @@ if command -v node >/dev/null 2>&1; then
   # The real-browser script runs only in CI: at least make sure it loads
   # (a module-level error would otherwise surface there first).
   e2e_status=0; e2e_usage=$(node scripts/browser-e2e.mjs 2>&1) || e2e_status=$?
-  if [ "$e2e_status" = 2 ] && printf '%s' "$e2e_usage" | grep -q "^usage: browser-e2e.mjs"; then pass "browser-e2e.mjs loads (usage on no arguments)"; else fail "browser-e2e.mjs does not load: $e2e_usage"; fi
+  if [ "$e2e_status" = 2 ] && grep -q "^usage: browser-e2e.mjs" <<<"$e2e_usage"; then pass "browser-e2e.mjs loads (usage on no arguments)"; else fail "browser-e2e.mjs does not load: $e2e_usage"; fi
 else
   fail "node not found (required for slot-boundary check)"
 fi

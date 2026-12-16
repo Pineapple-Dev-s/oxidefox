@@ -25,7 +25,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Connections at rest**: during the Windows network inventory, the TCP
   connections of the browser's processes are sampled every 5 s and matched
   with the addresses Gecko's resolver handed out, so a connection straight
-  to an IP address no longer escapes the DNS log (reported for now).
+  to an IP address no longer escapes the DNS log: one no lookup explains
+  fails CI.
 - **Idle profile in the memory lab**: each run profiles every process's
   main thread for 12 s once settled (Gecko's labels and JS functions) and
   reports where the idle CPU goes.

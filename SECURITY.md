@@ -279,11 +279,15 @@ its features use, and nothing else:
 | `webRequestBlocking` | lets those listeners change the header, redirect or cancel the navigation before it leaves |
 
 The extension's pages may connect only to the hosts its CSP lists: the
-loopback address `127.0.0.1` on any port (the daemon, whose port each
-profile picks, and the probes of the command bar's *Scan ports* and of
-the workspaces' dev-server radar; the name `localhost` is not allowed, so
-nothing can reach a server that answers only on `::1` or a name a hosts
-file redirects), `https://api.github.com` (update
+daemon's own port on `127.0.0.1` and no other local port (each profile
+runs the HUD from its own copy, `oxidefox-hud` in the profile folder, whose
+manifest the launcher rewrites with that profile's daemon port; the
+shipped manifest names the default, 9477; the name `localhost` is not
+allowed either). The command bar's *Scan ports* and the workspaces'
+dev-server radar are read by the launcher (`browser.dev.probe`: a `GET /`
+to `127.0.0.1` only, the first 4 KB of the answer), so a compromised
+extension page cannot reach the development servers, databases or admin
+consoles listening on the machine. `https://api.github.com` (update
 check, once a day at most) and the sources of OxideFox Search and the
 command bar's answers (DuckDuckGo HTML, Wikipedia, MDN, Stack Exchange,
 Hacker News Algolia, npm, crates.io, PyPI, arXiv, OpenStreetMap

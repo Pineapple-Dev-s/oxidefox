@@ -691,7 +691,9 @@ jobs:
         shell: bash
         run: |
           set +e
-          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --engine-checks --timeout 180 2>&1 | tee engine.log
+          # Port 9487 (a second profile's): the HUD reaches it only through
+          # the CSP the launcher rewrites in the profile's copy (X02).
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --engine-checks --daemon-port 9487 --timeout 180 2>&1 | tee engine.log
           status=${PIPESTATUS[0]}
           summary=$(grep -E "browser-e2e" engine.log | tail -20 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=engine-checks ${{ matrix.target }}::$summary"

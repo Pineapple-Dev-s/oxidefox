@@ -481,6 +481,29 @@
       }
     },
     {
+      "name": "browser.dev.probe",
+      "summary": "{probes: [{port, open, status, headers, body}]}: what answers on each 127.0.0.1 port, read by the launcher",
+      "description": "{probes: [{port, open, status, headers, body}]}: what answers on each 127.0.0.1 port, read by the launcher (GET /, HTTP/1.0, the first 4 KB of the page, header names in lower case); status, headers and body only for open ports. The HUD's port radar and \"Scan Local Ports\" use it, so the extension itself needs no access to local ports",
+      "tags": [
+        {
+          "name": "Browser (only when the daemon runs inside the launcher)"
+        }
+      ],
+      "params": [
+        {
+          "name": "params",
+          "description": "{ports: [1–65535], timeout_ms?} (at most 1,024 ports; 50–2,000 ms, 400 by default)",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {}
+      }
+    },
+    {
       "name": "browser.disk",
       "summary": "free space on the profile's disk: {freeBytes, low, critical}",
       "description": "free space on the profile's disk: {freeBytes, low, critical} (under 1 GiB / 200 MiB; freeBytes is null when unknown)",

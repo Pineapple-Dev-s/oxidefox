@@ -1245,6 +1245,7 @@ pub const METHOD_RISK: &[(&str, &str)] = &[
     ("browser.agent.status", "read"),
     ("browser.dev.docker", "read"),
     ("browser.dev.git", "read"),
+    ("browser.dev.probe", "read"),
     ("browser.dev.clone", "read"),
     ("browser.ai.get", "read"),
     ("browser.memory", "read"),
@@ -1658,6 +1659,7 @@ impl BrowserHost {
                 Ok(crate::dev::containers_json(&crate::dev::docker_containers()))
             }
             "browser.dev.git" => dev_git(params),
+            "browser.dev.probe" => dev_probe(params),
             "browser.dev.clone" => dev_clone(params),
             "browser.agent.act" => self.agent_act(params),
             "browser.agent.next" => self.agent_next(params),
@@ -1730,6 +1732,39 @@ fn presets_json() -> Json {
         })
         .collect();
     Json::obj(vec![("presets", Json::Array(presets))])
+}
+
+/// `browser.dev.probe` `{ports: [1..65535], timeout_ms?}` (at most
+/// [`crate::dev::MAX_PROBE_PORTS`] ports, 50 to 2,000 ms each, 400 by
+/// default): what answers on each `127.0.0.1` port, read by the launcher so
+/// the HUD needs no access to every local port (X02).
+fn dev_probe(params: &Json) -> Result<Json, (i64, String)> {
+    let bad = |m: &str| (ERR_INVALID_PARAMS, m.to_string());
+    let Some(Json::Array(items)) = params.get("ports") else {
+        return Err(bad("ports must be a list of port numbers"));
+    };
+    if items.len() > crate::dev::MAX_PROBE_PORTS {
+        return Err(bad("at most 1024 ports at once"));
+    }
+    let mut ports = Vec::with_capacity(items.len());
+    for item in items {
+        match item {
+            Json::Number(n) if n.fract() == 0.0 && *n >= 1.0 && *n <= 65535.0 => {
+                let port = *n as u16;
+                if !ports.contains(&port) {
+                    ports.push(port);
+                }
+            }
+            _ => return Err(bad("each port is a whole number from 1 to 65535")),
+        }
+    }
+    let timeout = match params.get("timeout_ms") {
+        None | Some(Json::Null) => 400.0,
+        Some(Json::Number(n)) if (50.0..=2000.0).contains(n) => *n,
+        _ => return Err(bad("timeout_ms is 50 to 2000")),
+    };
+    let probes = crate::dev::probe_ports(&ports, std::time::Duration::from_millis(timeout as u64));
+    Ok(crate::dev::probes_json(&probes))
 }
 
 /// `browser.dev.git {path}`: the read-only Git state of an absolute folder

@@ -5,6 +5,20 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The HUD can no longer reach every local port** (X02). Its pages were
+  allowed to connect to any port on `127.0.0.1`, so a flaw in one of them
+  could reach the development servers, databases and admin consoles running
+  on the PC. Each profile now runs the HUD from its own copy (in the profile
+  folder, refreshed only when the HUD or the port changes) whose
+  `connect-src` names that profile's daemon port only. *Scan Local Ports*
+  and the workspaces' server radar are read by the launcher through the new
+  `browser.dev.probe` method; without the launcher they say so instead of
+  scanning.
+- **Lab:** two lever rows test whether the Windows memory trimmer costs
+  idle CPU at twenty sites (off, and trimming only the processes that rest).
+  `OXIDEFOX_TRIM` is a lab switch; nothing changes for users before the
+  verdict.
+
 - **Firefox's hidden new-tab feeds stay off** in the Saver (default) and
   Extreme memory levels: the memory lab found Activity Stream's 60 modules
   loaded although the HUD replaces Firefox's new tab. The 18 feeds that only

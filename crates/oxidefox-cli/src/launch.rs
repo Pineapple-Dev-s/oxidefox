@@ -1393,7 +1393,7 @@ fn run_engine_once(
     if install_over_rdp {
         let addr = format!("127.0.0.1:{rdp_port}");
         match rdp::connect_with_retry(&addr, RDP_START_TIMEOUT)
-            .and_then(|mut client| client.install_temporary_addon(extension))
+            .and_then(|mut client| client.install_temporary_addon(&profile::hud_in_use(profile_dir, extension)))
         {
             Ok(id) => log(&format!("hud: installed {id} over the debugger protocol")),
             Err(err) => log(&format!(

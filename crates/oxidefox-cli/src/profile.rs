@@ -272,6 +272,141 @@ pub fn manifest_json(options: &ProfileOptions) -> String {
 /// in-place update of the add-on (see [`build`]).
 pub const HUD_MANIFEST_COPY: &str = "oxidefox-hud-manifest.json";
 
+/// The profile folder holding this profile's copy of the HUD (X02).
+pub const HUD_COPY_DIR: &str = "oxidefox-hud";
+
+/// What the HUD is made of (`scripts/package-browser.py`'s `HUD_RUNTIME`):
+/// only these are copied, not the repository's tests or node modules.
+pub const HUD_RUNTIME: [&str; 9] = [
+    "manifest.json",
+    "_locales",
+    "background",
+    "sidebar",
+    "devtools",
+    "pages",
+    "icons",
+    "src",
+    "wallpapers",
+];
+
+/// The daemon address in the shipped manifest's CSP (`connect-src`).
+const CSP_DAEMON: [&str; 2] = ["ws://127.0.0.1:9477", "http://127.0.0.1:9477"];
+
+/// The HUD's manifest with its CSP opened to `daemon_port` only: the
+/// shipped one allows the default port, and each profile's daemon has its
+/// own (X02: no extension page may reach the other local ports).
+pub fn manifest_for_port(manifest: &str, daemon_port: u16) -> String {
+    let mut out = manifest.to_string();
+    for from in CSP_DAEMON {
+        let to = from.replace(":9477", &format!(":{daemon_port}"));
+        out = out.replace(from, &to);
+    }
+    out
+}
+
+/// A fingerprint of the HUD's files (names, sizes, dates) and of the port:
+/// the copy is refreshed only when it changes.
+fn hud_fingerprint(source: &Path, daemon_port: u16) -> std::io::Result<String> {
+    fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+        let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name = format!("{rel}/{}", entry.file_name().to_string_lossy());
+            let meta = entry.metadata()?;
+            if meta.is_dir() {
+                walk(&entry.path(), &name, out)?;
+            } else {
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                out.push(format!("{name} {} {modified}", meta.len()));
+            }
+        }
+        Ok(())
+    }
+    let mut lines = vec![format!("port {daemon_port}")];
+    for name in HUD_RUNTIME {
+        let path = source.join(name);
+        if path.is_dir() {
+            walk(&path, name, &mut lines)?;
+        } else if let Ok(meta) = fs::metadata(&path) {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            lines.push(format!("{name} {} {modified}", meta.len()));
+        }
+    }
+    // FNV-1a: a change detector, not a security check.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in lines.join("\n").bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    Ok(format!("{hash:016x} {} files", lines.len() - 1))
+}
+
+/// Copy `dir` (recursively) to `to`.
+fn copy_tree(dir: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.metadata()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Make `copy` this profile's HUD: the files of `source` with the manifest
+/// opened to `daemon_port` only. Rewritten only when the HUD or the port
+/// changed; returns the fingerprint.
+pub fn refresh_hud_copy(source: &Path, copy: &Path, daemon_port: u16) -> std::io::Result<String> {
+    let fingerprint = hud_fingerprint(source, daemon_port)?;
+    let stamp = copy.join(".oxidefox-copy");
+    if matches!(fs::read_to_string(&stamp), Ok(old) if old == fingerprint)
+        && copy.join("manifest.json").is_file()
+    {
+        return Ok(fingerprint);
+    }
+    let fresh = copy.with_extension("new");
+    let _ = fs::remove_dir_all(&fresh);
+    fs::create_dir_all(&fresh)?;
+    for name in HUD_RUNTIME {
+        let from = source.join(name);
+        if name == "manifest.json" {
+            let manifest = fs::read_to_string(&from)?;
+            fs::write(fresh.join(name), manifest_for_port(&manifest, daemon_port))?;
+        } else if from.is_dir() {
+            copy_tree(&from, &fresh.join(name))?;
+        } else if from.is_file() {
+            fs::copy(&from, fresh.join(name))?;
+        }
+    }
+    fs::write(fresh.join(".oxidefox-copy"), &fingerprint)?;
+    if copy.exists() {
+        fs::remove_dir_all(copy)?;
+    }
+    fs::rename(&fresh, copy)?;
+    Ok(fingerprint)
+}
+
+/// The HUD folder a profile's proxy file points at (its own copy, or the
+/// shared folder when the copy could not be made), else `fallback`.
+pub fn hud_in_use(profile_root: &Path, fallback: &Path) -> PathBuf {
+    fs::read_to_string(profile_root.join("extensions").join(EXTENSION_ID))
+        .ok()
+        .map(|p| PathBuf::from(p.trim()))
+        .filter(|p| p.join("manifest.json").is_file())
+        .unwrap_or_else(|| fallback.to_path_buf())
+}
+
 /// Write the profile; returns the written paths in order.
 pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
     let root = &options.target;
@@ -311,19 +446,38 @@ pub fn build(options: &ProfileOptions) -> Result<Vec<PathBuf>, String> {
                 ));
             }
             let absolute = absolute_path(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            // A proxy file holds the absolute path of the unpacked add-on.
-            files.push((proxy.clone(), format!("{}\n", absolute.display())));
-            // Firefox notices a proxied add-on changed only by its path or
-            // its folder's date, not by an edited manifest.json (a HUD
-            // updated in place): a copy of the manifest tells.
             let manifest = fs::read_to_string(dir.join("manifest.json"))
                 .map_err(|e| format!("{}: {e}", dir.join("manifest.json").display()))?;
-            files.push((hud_stamp.clone(), manifest));
+            // X02: the profile's own copy of the HUD, its CSP opened to this
+            // profile's daemon port only. Should the copy fail (a full disk),
+            // the shared folder, whose CSP allows the default port only.
+            fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
+            let copy = root.join(HUD_COPY_DIR);
+            let copied = refresh_hud_copy(&absolute, &copy, options.daemon_port)
+                .and_then(|fingerprint| absolute_path(&copy).map(|dir| (dir, fingerprint)));
+            let (hud, stamp) = match copied {
+                Ok((copy, fingerprint)) => (
+                    copy,
+                    format!(
+                        "{}\n{fingerprint}\n",
+                        manifest_for_port(&manifest, options.daemon_port)
+                    ),
+                ),
+                Err(_) => (absolute, manifest),
+            };
+            // A proxy file holds the absolute path of the unpacked add-on.
+            files.push((proxy.clone(), format!("{}\n", hud.display())));
+            // Firefox notices a proxied add-on changed only by its path or
+            // its folder's date, not by an edited manifest.json (a HUD
+            // updated in place): the manifest and the files' fingerprint
+            // tell.
+            files.push((hud_stamp.clone(), stamp));
         }
         None => {
             // A stale proxy from an earlier build would point at a moved tree.
             registry_stale = fs::remove_file(&proxy).is_ok();
             let _ = fs::remove_file(&hud_stamp);
+            let _ = fs::remove_dir_all(root.join(HUD_COPY_DIR));
         }
     }
 
@@ -614,8 +768,13 @@ mod tests {
         let proxy = fs::read_to_string(dir.join("extensions").join(EXTENSION_ID)).unwrap();
         assert_eq!(
             proxy.trim(),
-            absolute_path(&ext).unwrap().display().to_string()
+            absolute_path(&dir.join(HUD_COPY_DIR))
+                .unwrap()
+                .display()
+                .to_string(),
+            "the profile's own copy of the HUD"
         );
+        assert_eq!(hud_in_use(&dir, &ext), PathBuf::from(proxy.trim()));
         assert!(dir.join("distribution/policies.json").is_file());
         let js = fs::read_to_string(dir.join("user.js")).unwrap();
         assert!(js.trim_end().ends_with("user_pref(\"mine\", 1);"));
@@ -653,12 +812,67 @@ mod tests {
         };
         build(&options).unwrap();
         assert!(!dir.join("extensions").join(EXTENSION_ID).exists());
+        assert!(!dir.join(HUD_COPY_DIR).exists(), "the copy goes too");
+        assert_eq!(hud_in_use(&dir, &ext), ext);
         assert!(!registry.exists(), "dropped with the proxy");
         fs::write(&registry, "{}").unwrap();
         build(&options).unwrap();
         assert!(registry.exists(), "kept when there was no proxy to remove");
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&ext);
+    }
+
+    #[test]
+    fn each_profile_gets_a_hud_whose_csp_reaches_its_own_daemon_only() {
+        let source = default_extension_dir().expect("browser-ui/ next to the crate");
+        let shipped = fs::read_to_string(source.join("manifest.json")).unwrap();
+        for from in CSP_DAEMON {
+            assert!(shipped.contains(from), "the shipped CSP names {from}");
+        }
+        assert!(!shipped.contains("127.0.0.1:*"), "no port wildcard (X02)");
+        let rewritten = manifest_for_port(&shipped, 9487);
+        assert!(rewritten.contains("ws://127.0.0.1:9487 http://127.0.0.1:9487"));
+        assert!(!rewritten.contains(":9477"));
+        assert_eq!(manifest_for_port(&shipped, 9477), shipped);
+        oxidefox_protocol::Json::parse(&rewritten).expect("still JSON");
+
+        let copy = temp_dir("hud-copy").join(HUD_COPY_DIR);
+        let first = refresh_hud_copy(&source, &copy, 9487).unwrap();
+        assert_eq!(
+            fs::read_to_string(copy.join("manifest.json")).unwrap(),
+            rewritten
+        );
+        assert!(copy.join("src/hud/background.mjs").is_file());
+        assert!(!copy.join("tests").exists(), "the HUD only, not its tests");
+        // Unchanged: nothing rewritten (the stamp keeps its date).
+        let stamp = copy.join(".oxidefox-copy");
+        let before = fs::metadata(&stamp).unwrap().modified().unwrap();
+        assert_eq!(refresh_hud_copy(&source, &copy, 9487).unwrap(), first);
+        assert_eq!(fs::metadata(&stamp).unwrap().modified().unwrap(), before);
+        // Another port: rewritten.
+        let other = refresh_hud_copy(&source, &copy, 9497).unwrap();
+        assert_ne!(other, first);
+        assert!(fs::read_to_string(copy.join("manifest.json"))
+            .unwrap()
+            .contains("ws://127.0.0.1:9497 "));
+        assert!(!copy.with_extension("new").exists());
+        let _ = fs::remove_dir_all(copy.parent().unwrap());
+    }
+
+    #[test]
+    fn the_copied_hud_matches_the_packaged_one() {
+        let script = include_str!("../../../scripts/package-browser.py");
+        let line = script
+            .lines()
+            .find(|l| l.starts_with("HUD_RUNTIME = "))
+            .expect("HUD_RUNTIME in package-browser.py");
+        let listed: Vec<&str> = line
+            .split('"')
+            .enumerate()
+            .filter(|(i, _)| i % 2 == 1)
+            .map(|(_, s)| s)
+            .collect();
+        assert_eq!(listed, HUD_RUNTIME.to_vec());
     }
 
     #[test]

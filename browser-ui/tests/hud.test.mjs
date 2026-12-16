@@ -63,9 +63,11 @@ test("manifest is a clean Firefox MV2 manifest", async () => {
   assert.equal(manifest.browser_specific_settings.gecko.id, "oxidefox@oxidefox.dev");
   assert.equal(manifest.content_scripts, undefined, "the page loader is registered at run time (memory levels)");
   assert.ok(manifest.web_accessible_resources.includes("src/hud/content.mjs"), "content.mjs must be importable from the loader");
-  assert.match(manifest.content_security_policy, /connect-src[^;]*ws:\/\/127\.0\.0\.1:\*/);
-  // X02: loopback only by address; the extension never reaches `localhost`
-  // by name (the daemon is ws://127.0.0.1, the probes fetch 127.0.0.1).
+  // X02: the daemon's port only (the launcher rewrites it in each
+  // profile's copy of the HUD), loopback by address only; local servers are
+  // probed by the launcher (browser.dev.probe), never by the extension.
+  assert.match(manifest.content_security_policy, /connect-src[^;]* ws:\/\/127\.0\.0\.1:9477 http:\/\/127\.0\.0\.1:9477(;|$)/);
+  assert.doesNotMatch(manifest.content_security_policy, /127\.0\.0\.1:\*|:\*/);
   assert.doesNotMatch(manifest.content_security_policy, /localhost|\[::1\]|(https?|wss?):\/\/\*(:\*)?(\s|;|$)|\s(\*|https?:|wss?:)(\s|;|$)/);
   assert.match(manifest.content_security_policy, /script-src 'self'/);
   // Every extension page (start, settings, sidebar, help…) runs under this
@@ -356,9 +358,10 @@ test("background runs privileged commands", async () => {
   assert.equal((await bg.runCommand("zen-mode")).zen, true);
   assert.equal(browser.windows.state, "fullscreen");
   assert.equal((await bg.runCommand("zen-mode")).zen, false);
+  // Without the launcher, no scan (the extension cannot reach local ports).
   const ports = await bg.runCommand("scan-ports", { params: { ports: [3000, 5173] } });
-  assert.deepEqual(ports.open, []);
-  assert.equal(ports.closed, 2);
+  assert.equal(ports.ok, false);
+  assert.match(ports.error, /launcher/);
   const wall = await bg.runCommand("sync-wall");
   assert.equal(wall.ok, true);
   assert.equal(created[0].url, "moz-extension://uuid/pages/sync-wall.html?url=http%3A%2F%2Flocalhost%3A3000%2F");
@@ -587,12 +590,24 @@ test("Zen mode runs a Pomodoro: focus, then a break, cancelled on leaving", asyn
 
 test("the port radar names the framework that actually answers", async () => {
   const { browser } = fakeBrowser();
-  const fetch = async (url) => {
-    if (url.includes(":3000/")) return { type: "basic", status: 200, headers: new Map([["content-type", "text/html"]]), text: async () => '<script type="module" src="/@vite/client"></script>' };
-    if (url.includes(":8080/")) return { type: "basic", status: 200, headers: new Map(), text: async () => "<p>hello</p>" };
-    throw new Error("refused");
+  const asked = [];
+  // What the launcher's browser.dev.probe answers.
+  const probe = async (ports) => {
+    asked.push(ports);
+    return ports.map((port) =>
+      port === 3000
+        ? { port, open: true, status: 200, headers: { "content-type": "text/html" }, body: '<script type="module" src="/@vite/client"></script>' }
+        : port === 8080
+          ? { port, open: true, status: 200, headers: {}, body: "<p>hello</p>" }
+          : { port, open: false },
+    );
   };
-  const bg = createBackground(browser, { ...offlineDeps(), fetch });
+  let fetched = 0;
+  const fetch = async () => {
+    fetched += 1;
+    throw new Error("the extension must not fetch local ports itself");
+  };
+  const bg = createBackground(browser, { ...offlineDeps(), fetch, probe });
   const r = await bg.runCommand("scan-ports", { params: { ports: [3000, 8080, 9999] } });
   assert.deepEqual(
     r.open.map((p) => [p.port, p.service, p.detected]),
@@ -601,6 +616,8 @@ test("the port radar names the framework that actually answers", async () => {
       [8080, "HTTP alternate", false],
     ],
   );
+  assert.deepEqual(asked, [[3000, 8080, 9999]]);
+  assert.equal(fetched, 0);
 });
 
 test("many open tabs warn once, then again only after dropping well below", () => {

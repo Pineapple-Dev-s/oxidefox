@@ -165,7 +165,7 @@ impl Policy {
             // Quiet: not while it works (nor before its load is known);
             // it is trimmed at a later look, once it rests.
             if self.mode == TrimMode::Quiet
-                && busy.get(&s.pid).map_or(true, |b| *b > QUIET_PER_MILLE)
+                && !matches!(busy.get(&s.pid), Some(b) if *b <= QUIET_PER_MILLE)
             {
                 continue;
             }

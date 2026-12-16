@@ -332,13 +332,27 @@ export function createBackground(browser, deps = {}) {
     }
   }
 
+  /**
+   * What answers on local ports, read by the launcher (`browser.dev.probe`):
+   * the extension's own pages may not reach local ports other than the
+   * daemon's (X02). `null` when the launcher is not reachable.
+   * @param {number[]} ports
+   * @returns {Promise<object[] | null>}
+   */
+  const probeLocal =
+    deps.probe ??
+    (async (ports) => {
+      const answer = await hostCall("browser.dev.probe", { ports, timeout_ms: 400 });
+      return Array.isArray(answer?.probes) ? answer.probes : null;
+    });
+
   async function workspaces() {
-    const { group, probePorts, RADAR_PORTS, MAX_PORTS } = await loadM13();
+    const { group, RADAR_PORTS, MAX_PORTS } = await loadM13();
     const tabs = (await browser.tabs.query({})).filter((t) => typeof t.url === "string");
     // Ports published by Docker containers join the radar.
     const docker = await hostCall("browser.dev.docker");
     const ports = radarPorts(RADAR_PORTS, docker, MAX_PORTS);
-    const probes = await probePorts({ fetch: fetchImpl, ports, timeoutMs: 400 });
+    const probes = (await probeLocal(ports)) ?? ports.map((port) => ({ port, open: false }));
     const result = group({ tabs: tabs.map((t) => ({ url: t.url })), probes, ports });
     return ok({ result, docker, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
   }
@@ -759,7 +773,7 @@ export function createBackground(browser, deps = {}) {
   /** Commands that need privileged APIs. */
   async function runBackground(id, tab, params) {
     const { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } = await loadM11();
-    const { fingerprint, probePorts } = await loadM13();
+    const { fingerprint } = await loadM13();
     const command = COMMANDS.find((c) => c.id === id);
     switch (id) {
       case "nuke-origin": {
@@ -783,7 +797,8 @@ export function createBackground(browser, deps = {}) {
       }
       case "scan-ports": {
         const plan = planPortScan(params?.ports);
-        const probes = await probePorts({ fetch: fetchImpl, ports: plan.ports, timeoutMs: 400 });
+        const probes = await probeLocal(plan.ports);
+        if (!probes) return fail("Scanning local ports needs the OxideFox launcher (start OxideFox from its shortcut).");
         // The framework actually answering (headers and page), not only the
         // port's usual owner.
         const open = probes

@@ -489,6 +489,161 @@ pub fn local_servers(extra: &[u16], per_port: Duration) -> Vec<u16> {
     open
 }
 
+/// At most this many ports in one [`probe_ports`] call.
+pub const MAX_PROBE_PORTS: usize = 1024;
+/// At most this many bytes of a page are returned by [`probe_ports`] (the
+/// HUD's fingerprints need only the start of the page).
+pub const MAX_PROBE_BODY: usize = 4096;
+/// At most this many ports are probed at once.
+const PROBE_THREADS: usize = 64;
+
+/// What answered on one loopback port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    /// The port.
+    pub port: u16,
+    /// Something accepted the connection.
+    pub open: bool,
+    /// The HTTP status, when it answered HTTP.
+    pub status: Option<u16>,
+    /// Its response headers, names in lower case.
+    pub headers: Vec<(String, String)>,
+    /// The start of its page.
+    pub body: String,
+}
+
+/// Split an HTTP response into status, headers (names in lower case) and
+/// the start of the body; `None` when it is not HTTP.
+pub fn parse_http_response(raw: &[u8]) -> Option<(u16, Vec<(String, String)>, String)> {
+    let text = String::from_utf8_lossy(raw);
+    let (head, body) = match text.find("\r\n\r\n") {
+        Some(i) => (&text[..i], &text[i + 4..]),
+        None => (&text[..], ""),
+    };
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next()?;
+    let mut parts = status_line.splitn(3, ' ');
+    if !parts.next()?.starts_with("HTTP/") {
+        return None;
+    }
+    let status = parts.next()?.parse::<u16>().ok()?;
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
+        .take(64)
+        .collect();
+    let body: String = body.chars().take(MAX_PROBE_BODY).collect();
+    Some((status, headers, body))
+}
+
+/// Ask `127.0.0.1:port` for its home page (`GET /`, HTTP/1.0, no
+/// compression), at most `timeout` to connect and as much again to read.
+/// Only the loopback address is ever contacted.
+pub fn probe_port(port: u16, timeout: Duration) -> Probe {
+    use std::io::Write;
+    let closed = Probe {
+        port,
+        open: false,
+        status: None,
+        headers: Vec::new(),
+        body: String::new(),
+    };
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
+        return closed;
+    };
+    let open = Probe {
+        open: true,
+        ..closed
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let request = format!(
+        "GET / HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nUser-Agent: OxideFox port radar\r\nAccept: text/html,*/*\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return open;
+    }
+    let deadline = Instant::now() + timeout;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 2048];
+    // Headers plus the start of the page, then stop.
+    while raw.len() < MAX_PROBE_BODY + 8192 && Instant::now() < deadline {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+        }
+    }
+    match parse_http_response(&raw) {
+        Some((status, headers, body)) => Probe {
+            status: Some(status),
+            headers,
+            body,
+            ..open
+        },
+        None => open,
+    }
+}
+
+/// [`probe_port`] for each of `ports` (at most [`MAX_PROBE_PORTS`]), in
+/// their order, [`PROBE_THREADS`] at a time.
+pub fn probe_ports(ports: &[u16], timeout: Duration) -> Vec<Probe> {
+    let ports: Vec<u16> = ports.iter().copied().take(MAX_PROBE_PORTS).collect();
+    let mut out = Vec::with_capacity(ports.len());
+    for chunk in ports.chunks(PROBE_THREADS) {
+        let handles: Vec<_> = chunk
+            .iter()
+            .map(|&port| std::thread::spawn(move || probe_port(port, timeout)))
+            .collect();
+        for (h, &port) in handles.into_iter().zip(chunk) {
+            out.push(h.join().unwrap_or(Probe {
+                port,
+                open: false,
+                status: None,
+                headers: Vec::new(),
+                body: String::new(),
+            }));
+        }
+    }
+    out
+}
+
+/// `browser.dev.probe`'s answer: `{probes: [{port, open, status, headers,
+/// body}]}`, the shape the HUD's radar reads.
+pub fn probes_json(probes: &[Probe]) -> Json {
+    Json::obj(vec![(
+        "probes",
+        Json::Array(
+            probes
+                .iter()
+                .map(|p| {
+                    let mut fields = vec![
+                        ("port", Json::Number(f64::from(p.port))),
+                        ("open", Json::Bool(p.open)),
+                    ];
+                    if p.open {
+                        fields.push((
+                            "status",
+                            p.status.map_or(Json::Null, |s| Json::Number(f64::from(s))),
+                        ));
+                        fields.push((
+                            "headers",
+                            Json::Object(
+                                p.headers
+                                    .iter()
+                                    .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+                                    .collect(),
+                            ),
+                        ));
+                        fields.push(("body", Json::String(p.body.clone())));
+                    }
+                    Json::obj(fields)
+                })
+                .collect(),
+        ),
+    )])
+}
+
 /// Code hosts whose repositories can be matched with a local clone.
 pub const CLONE_HOSTS: [&str; 3] = ["github.com", "gitlab.com", "codeberg.org"];
 
@@ -872,6 +1027,60 @@ mod tests {
         let r = run_bounded("sleep", &["5"], None, Duration::from_millis(300));
         assert!(r.unwrap_err().contains("did not answer"));
         assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn an_http_answer_is_split_into_status_headers_and_page() {
+        let raw = b"HTTP/1.1 200 OK\r\nServer: Vite\r\nX-Powered-By: Express\r\nContent-Type: text/html\r\n\r\n<title>App</title>";
+        let (status, headers, body) = parse_http_response(raw).unwrap();
+        assert_eq!(status, 200);
+        assert!(headers.contains(&("server".into(), "Vite".into())));
+        assert!(headers.contains(&("x-powered-by".into(), "Express".into())));
+        assert_eq!(body, "<title>App</title>");
+        assert!(parse_http_response(b"SSH-2.0-OpenSSH_9.6\r\n").is_none());
+        assert!(parse_http_response(b"").is_none());
+        assert!(parse_http_response(b"HTTP/1.1 abc\r\n\r\n").is_none());
+        let long = [b"HTTP/1.0 404 Not Found\r\n\r\n".as_slice(), &[b'a'; 9000]].concat();
+        assert_eq!(parse_http_response(&long).unwrap().2.len(), MAX_PROBE_BODY);
+    }
+
+    #[test]
+    fn the_radar_reads_a_local_server_and_a_closed_port() {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut req = [0u8; 512];
+            let n = conn.read(&mut req).unwrap();
+            let req = String::from_utf8_lossy(&req[..n]).to_string();
+            conn.write_all(b"HTTP/1.1 200 OK\r\nServer: next.js\r\n\r\n<div id=\"__next\"></div>")
+                .unwrap();
+            req
+        });
+        // A port just freed: nothing listens there.
+        let closed = {
+            let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            l.local_addr().unwrap().port()
+        };
+        let probes = probe_ports(&[port, closed], Duration::from_secs(2));
+        let request = server.join().unwrap();
+        assert!(request.starts_with("GET / HTTP/1.0\r\n"), "{request}");
+        assert!(request.contains(&format!("Host: 127.0.0.1:{port}")));
+        assert_eq!(probes[0].port, port);
+        assert!(probes[0].open);
+        assert_eq!(probes[0].status, Some(200));
+        assert!(probes[0].body.contains("__next"));
+        assert_eq!(probes[1].port, closed);
+        assert!(!probes[1].open);
+        let json = probes_json(&probes).to_string();
+        assert!(json.contains("\"server\":\"next.js\""), "{json}");
+        assert!(
+            json.contains(&format!("{{\"open\":false,\"port\":{closed}}}")),
+            "{json}"
+        );
+        let many: Vec<u16> = (1..=2000).collect();
+        assert_eq!(many.iter().take(MAX_PROBE_PORTS).count(), MAX_PROBE_PORTS);
     }
 
     #[test]

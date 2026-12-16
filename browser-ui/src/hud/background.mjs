@@ -31,7 +31,7 @@ import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMod
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
 import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
 import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
-import { resumeDelay, latestFinished, baseName, downloadVerdict } from "./download-model.mjs";
+import { resumeDelay, latestFinished, baseName, downloadVerdict, HASH_LINES_PROBE } from "./download-model.mjs";
 import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
 import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
 import { TAB_TEXT_PROBE, buildMessages, isLocalEndpoint, looksInjected, tabsToRead } from "./ai-model.mjs";
@@ -860,12 +860,12 @@ export function createBackground(browser, deps = {}) {
         const sha256 = answer?.result?.sha256;
         if (!sha256) return fail("The launcher could not read the file: start OxideFox with its launcher to check downloads.");
         // The page the file came from when it is still open, else this tab:
-        // what the user selected there, or its whole text.
+        // the lines holding a SHA-256 in what the user selected there, or in its text.
         const open = (await browser.tabs.query({}).catch(() => [])) ?? [];
         const source = open.find((t) => item.referrer && t.url === item.referrer) ?? tab;
         let text = "";
         if (source && isScriptableUrl(source.url)) {
-          const [found] = (await browser.tabs.executeScript(source.id, { code: "String(getSelection()) || document.body.innerText.slice(0, 2000000)" }).catch(() => [""])) ?? [""];
+          const [found] = (await browser.tabs.executeScript(source.id, { code: HASH_LINES_PROBE }).catch(() => [""])) ?? [""];
           text = String(found ?? "");
         }
         const file = baseName(item.filename);
@@ -934,8 +934,10 @@ export function createBackground(browser, deps = {}) {
         const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png" });
         const key = globalThis.crypto.randomUUID();
         shots.set(key, { dataUrl, title: tab.title ?? "" });
-        // Handed over once; only the few newest wait for their page.
+        // Handed over once; only the few newest wait for their page, and
+        // for a minute at most (a page closed before it asked frees it).
         for (const old of [...shots.keys()].slice(0, -3)) shots.delete(old);
+        (deps.timers ?? globalThis).setTimeout?.(() => shots.delete(key), 60000);
         await browser.tabs.create({ url: browser.runtime.getURL(`pages/annotate.html#${key}`), index: (tab.index ?? 0) + 1 });
         return ok({ command: id, hint: "Screenshot taken: annotate it in the new tab." });
       }
@@ -1131,6 +1133,9 @@ export function createBackground(browser, deps = {}) {
 
   function handleMessage(message, sender = {}) {
     if (!isHudMessage(message)) return undefined;
+    // runtime.onMessage only carries this extension's own messages; a
+    // sender naming another one is refused all the same.
+    if (sender?.id && browser.runtime?.id && sender.id !== browser.runtime.id) return undefined;
     switch (message.type) {
       case MSG.RPC:
         if (typeof message.method !== "string") return Promise.resolve(fail("method must be a string"));

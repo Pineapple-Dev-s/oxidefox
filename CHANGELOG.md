@@ -5,6 +5,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Lighter download check**: the page script behind *verify download* sends
+  back only the lines that hold a SHA-256 (at most 500) instead of up to
+  2,000,000 characters of page text; a hash further down a very long page is
+  now found.
 - **Fixed: turning the ad blocker off now turns it off**: with `adblock`
   off, the policies only dropped uBlock Origin's entry, so the copy already
   in the profile (bundled, installed on the first start) kept running, with

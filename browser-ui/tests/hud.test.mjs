@@ -309,6 +309,8 @@ test("background routes RPC through the daemon client (in-process when offline)"
   assert.equal(reply.via, "in-process");
   assert.deepEqual(reply.result, await getCapability("m12").executeSample({ id: "m12" }));
   assert.equal(bg.handleMessage({ type: "foreign" }), undefined);
+  assert.equal(bg.handleMessage({ type: MSG.STATUS }, { id: "other@addon" }), undefined, "another extension is not answered");
+  assert.notEqual(bg.handleMessage({ type: MSG.STATUS }, { id: "oxidefox@oxidefox.dev" }), undefined);
   const bad = await bg.handleMessage({ type: MSG.RPC, method: "capability.describe", params: { id: "m99" } });
   assert.equal(bad.ok, false);
 });
@@ -844,7 +846,7 @@ test("the background page loads m11 and m13 only when a command needs them", asy
 });
 
 test("downloads: a network cut resumes by itself (3 tries, later each time), and the last file is checked against the page", async () => {
-  const { RESUME_DELAYS_MS, resumeDelay, latestFinished, baseName, publishedHashes, downloadVerdict } = await import("../src/hud/download-model.mjs");
+  const { RESUME_DELAYS_MS, resumeDelay, latestFinished, baseName, publishedHashes, downloadVerdict, HASH_LINES_PROBE } = await import("../src/hud/download-model.mjs");
   // Model: only network errors on a resumable download, three times.
   const cut = { state: "interrupted", error: "NETWORK_FAILED", canResume: true };
   assert.deepEqual([0, 1, 2, 3].map((n) => resumeDelay(cut, n)), [5000, 20000, 60000, null]);
@@ -873,6 +875,18 @@ test("downloads: a network cut resumes by itself (3 tries, later each time), and
   assert.equal(downloadVerdict(good, `${bad}  other.zip`, "tool-1.2.zip").state, "other");
   assert.equal(downloadVerdict(good, "Download tool 1.2", "tool-1.2.zip").state, "absent");
   assert.match(downloadVerdict(good, sums, "tool-1.2.zip", "fr-FR").line, /identique/);
+  // The page script sends only the lines holding a SHA-256 (H06), the
+  // selection first, whatever the page's size.
+  const probe = (selection, body) => new Function("getSelection", "document", `return ${HASH_LINES_PROBE};`)(() => selection, { body: body == null ? null : { innerText: body } });
+  const big = `${"filler line\n".repeat(300000)}${good}  tool-1.2.zip\r\nend`;
+  assert.ok(big.length > 3000000);
+  assert.equal(probe("", big), `${good}  tool-1.2.zip`);
+  assert.equal(downloadVerdict(good, probe("", big), "tool-1.2.zip").state, "match", "a hash past the old 2,000,000-character cut");
+  assert.equal(probe(`${bad}  picked`, big), `${bad}  picked`, "the selection wins");
+  assert.equal(probe("", null), "");
+  assert.equal(probe("", `${"x".repeat(5000)}${good}  tool-1.2.zip${"y".repeat(5000)}`), `${"x".repeat(2000)}${good}  tool-1.2.zip${"y".repeat(2000 - 78)}`, "a long line keeps 2,000 characters around its hash");
+  assert.equal(probe("", `${good}${"y".repeat(5000)}`), `${good}${"y".repeat(2000 - 64)}`);
+  assert.equal(probe("", `${good}\n`.repeat(600)).split("\n").length, 500, "500 lines at most");
 
   // Background: the real listeners and the command, with a fake launcher.
   const { browser } = fakeBrowser();

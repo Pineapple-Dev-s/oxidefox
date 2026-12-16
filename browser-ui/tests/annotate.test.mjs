@@ -141,8 +141,9 @@ function setup() {
       create: async (props) => created.push(props),
     },
   };
-  const bg = createBackground(browser, { timers: { setTimeout: () => 0, clearTimeout() {} }, fetch: async () => Promise.reject(new Error("x")) });
-  return { bg, created };
+  const later = [];
+  const bg = createBackground(browser, { timers: { setTimeout: (f, ms) => (later.push({ f, ms }), 0), clearTimeout() {} }, fetch: async () => Promise.reject(new Error("x")) });
+  return { bg, created, later };
 }
 
 test("the capture is handed to the annotator page once, never to a web page", async () => {
@@ -167,6 +168,17 @@ test("the capture is handed to the annotator page once, never to a web page", as
   const keys = created.slice(1).map((c) => c.url.split("#")[1]);
   assert.equal((await bg.handleMessage({ type: MSG.ANNOTATE_SHOT, id: keys[0] }, page)).ok, false);
   assert.equal((await bg.handleMessage({ type: MSG.ANNOTATE_SHOT, id: keys[4] }, page)).ok, true);
+});
+
+test("a capture whose page never asked is dropped after a minute", async () => {
+  const { bg, created, later } = setup();
+  await bg.runCommand("annotate-screenshot", { tabId: 4 });
+  const key = created[0].url.split("#")[1];
+  const expiry = later.filter((t) => t.ms === 60000);
+  assert.equal(expiry.length, 1);
+  expiry[0].f();
+  const page = { tab: { id: 9 }, url: "moz-extension://x/pages/annotate.html" };
+  assert.equal((await bg.handleMessage({ type: MSG.ANNOTATE_SHOT, id: key }, page)).ok, false);
 });
 
 test("not on a page that cannot be captured", async () => {

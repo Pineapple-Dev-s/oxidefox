@@ -56,6 +56,25 @@ export function baseName(path) {
 }
 
 /**
+ * Page script for the download check: only the lines of the selection, or
+ * of the page's text, that hold a SHA-256, so a large page sends a few
+ * lines instead of megabytes (at most 500 lines; a longer line keeps
+ * 2,000 characters on each side of its first SHA-256).
+ */
+export const HASH_LINES_PROBE = `(() => {
+  const text = String(getSelection()) || (document.body ? document.body.innerText : "");
+  const out = [];
+  for (const line of text.split(/\\r?\\n/)) {
+    const at = line.search(/[0-9a-fA-F]{64}/);
+    if (at >= 0) {
+      out.push(line.length > 4000 ? line.slice(Math.max(0, at - 2000), at + 2000) : line);
+      if (out.length >= 500) break;
+    }
+  }
+  return out.join("\\n");
+})()`;
+
+/**
  * The SHA-256 values written in a text, lowercase and without duplicates,
  * and those on a line that names the file (a `SHA256SUMS` list, a table).
  * @param {string} text

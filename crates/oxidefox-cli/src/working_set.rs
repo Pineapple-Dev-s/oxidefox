@@ -44,6 +44,36 @@ pub const IDLE_SECS: u64 = 30;
 /// (its timers may have brought pages back).
 pub const RETRIM_SECS: u64 = 300;
 
+/// In [`TrimMode::Quiet`], a process is trimmed only if it used at most
+/// this share of one core (per mille) since the previous look: a busy
+/// background tab would read its pages straight back, paying page faults
+/// for nothing.
+pub const QUIET_PER_MILLE: u64 = 20;
+
+/// How the trimmer chooses (the memory lab compares them; the launcher
+/// reads `OXIDEFOX_TRIM`, a lab switch, and otherwise uses the default).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrimMode {
+    /// Every process kept in the background for [`IDLE_SECS`].
+    #[default]
+    Always,
+    /// Only those that also stayed under [`QUIET_PER_MILLE`] of one core.
+    Quiet,
+    /// Never.
+    Off,
+}
+
+impl TrimMode {
+    /// `OXIDEFOX_TRIM`'s value: `off`, `quiet`, anything else the default.
+    pub fn from_env(value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("off") => Self::Off,
+            Some("quiet") => Self::Quiet,
+            _ => Self::Always,
+        }
+    }
+}
+
 /// File in the profile where the engine script lists the engine processes
 /// that rest without Gecko lowering their priority (the extension process).
 pub const QUIET_FILE: &str = "oxidefox-quiet.json";
@@ -78,11 +108,18 @@ pub struct Seen {
     pub pid: u32,
     /// Gecko keeps it at idle priority: background tabs only.
     pub background: bool,
+    /// The CPU time it has used since it started, in milliseconds, when
+    /// it could be read.
+    pub cpu_ms: Option<u64>,
 }
 
 /// Which processes to trim, from one look to the next.
 #[derive(Debug, Default)]
 pub struct Policy {
+    /// How to choose.
+    pub mode: TrimMode,
+    /// Each process's CPU time at the previous look, and when.
+    last_cpu: HashMap<u32, (Instant, u64)>,
     /// When each process was first seen in the background (this period).
     background_since: HashMap<u32, Instant>,
     /// When each process was last trimmed (this background period).
@@ -99,10 +136,37 @@ impl Policy {
             .retain(|pid, _| seen.iter().any(|s| s.pid == *pid && s.background));
         self.trimmed_at
             .retain(|pid, _| seen.iter().any(|s| s.pid == *pid && s.background));
+        // How busy each process was since the previous look (per mille of
+        // one core), when both looks read its CPU time.
+        let mut busy = HashMap::new();
+        for s in seen {
+            if let Some(cpu) = s.cpu_ms {
+                if let Some((then, before)) = self.last_cpu.get(&s.pid) {
+                    let ms = now.duration_since(*then).as_millis() as u64;
+                    if ms > 0 {
+                        busy.insert(s.pid, cpu.saturating_sub(*before) * 1000 / ms);
+                    }
+                }
+            }
+        }
+        self.last_cpu = seen
+            .iter()
+            .filter_map(|s| s.cpu_ms.map(|cpu| (s.pid, (now, cpu))))
+            .collect();
+        if self.mode == TrimMode::Off {
+            return Vec::new();
+        }
         let mut due = Vec::new();
         for s in seen.iter().filter(|s| s.background) {
             let since = *self.background_since.entry(s.pid).or_insert(now);
             if now.duration_since(since) < idle {
+                continue;
+            }
+            // Quiet: not while it works (nor before its load is known);
+            // it is trimmed at a later look, once it rests.
+            if self.mode == TrimMode::Quiet
+                && busy.get(&s.pid).map_or(true, |b| *b > QUIET_PER_MILLE)
+            {
                 continue;
             }
             let ready = match self.trimmed_at.get(&s.pid) {
@@ -154,6 +218,7 @@ pub struct Stats {
 #[cfg(windows)]
 pub fn watch(
     engine_pid: u32,
+    mode: TrimMode,
     profile_dir: std::path::PathBuf,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     stats: std::sync::Arc<std::sync::Mutex<Stats>>,
@@ -162,7 +227,10 @@ pub fn watch(
     std::thread::Builder::new()
         .name("oxidefox-working-set".into())
         .spawn(move || {
-            let mut policy = Policy::default();
+            let mut policy = Policy {
+                mode,
+                ..Policy::default()
+            };
             let tick = Duration::from_millis(500);
             let mut waited = Duration::ZERO;
             while !stop.load(Ordering::Relaxed) {
@@ -182,6 +250,7 @@ pub fn watch(
                         win::is_background(pid).map(|background| Seen {
                             pid,
                             background: background || quiet.contains(&pid),
+                            cpu_ms: win::cpu_ms(pid),
                         })
                     })
                     .collect();
@@ -240,7 +309,49 @@ mod win {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
         fn GetPriorityClass(process: Handle) -> u32;
         fn SetProcessWorkingSetSize(process: Handle, min: usize, max: usize) -> i32;
+        fn GetProcessTimes(
+            process: Handle,
+            creation: *mut FileTime,
+            exit: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    impl FileTime {
+        /// In milliseconds (a FILETIME counts 100 ns).
+        fn ms(&self) -> u64 {
+            ((u64::from(self.high) << 32) | u64::from(self.low)) / 10_000
+        }
+    }
+
+    /// The CPU time (kernel and user) `pid` has used, in milliseconds.
+    pub fn cpu_ms(pid: u32) -> Option<u64> {
+        // SAFETY: the handle is checked and closed; the four FILETIMEs are
+        // valid, writable and correctly laid out for the call.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let (mut c, mut e, mut k, mut u) = (
+                FileTime::default(),
+                FileTime::default(),
+                FileTime::default(),
+                FileTime::default(),
+            );
+            let ok = GetProcessTimes(process, &mut c, &mut e, &mut k, &mut u) != 0;
+            CloseHandle(process);
+            ok.then(|| k.ms() + u.ms())
+        }
     }
 
     /// Every process's `(pid, parent pid)`.
@@ -328,10 +439,12 @@ mod tests {
         let bg = |pid| Seen {
             pid,
             background: true,
+            cpu_ms: None,
         };
         let fg = |pid| Seen {
             pid,
             background: false,
+            cpu_ms: None,
         };
         assert!(
             p.due(t0, &[bg(7), fg(8)]).is_empty(),
@@ -352,10 +465,12 @@ mod tests {
         let bg = |pid| Seen {
             pid,
             background: true,
+            cpu_ms: None,
         };
         let fg = |pid| Seen {
             pid,
             background: false,
+            cpu_ms: None,
         };
         assert_eq!(p.due(at(t0, 0), &[bg(5)]), Vec::<u32>::new());
         assert_eq!(p.due(at(t0, 40), &[bg(5)]), vec![5]);
@@ -376,15 +491,79 @@ mod tests {
         let bg = |pid| Seen {
             pid,
             background: true,
+            cpu_ms: None,
         };
         let fg = |pid| Seen {
             pid,
             background: false,
+            cpu_ms: None,
         };
         for step in 0..10u64 {
             let seen = if step % 2 == 0 { [bg(3)] } else { [fg(3)] };
             assert!(p.due(at(t0, step * 15), &seen).is_empty());
         }
+    }
+
+    #[test]
+    fn quiet_mode_waits_for_a_background_process_to_rest() {
+        let t0 = Instant::now();
+        let mut p = Policy {
+            mode: TrimMode::Quiet,
+            ..Policy::default()
+        };
+        let bg = |pid, cpu_ms| Seen {
+            pid,
+            background: true,
+            cpu_ms: Some(cpu_ms),
+        };
+        // 7 rests (0.1 % of a core), 8 works (10 %): only 7 is trimmed.
+        assert!(p.due(t0, &[bg(7, 1000), bg(8, 1000)]).is_empty());
+        assert!(p.due(at(t0, 15), &[bg(7, 1015), bg(8, 2500)]).is_empty());
+        assert_eq!(
+            p.due(at(t0, IDLE_SECS), &[bg(7, 1030), bg(8, 4000)]),
+            vec![7]
+        );
+        // 8 calms down: trimmed at the next look.
+        assert_eq!(
+            p.due(at(t0, IDLE_SECS + 15), &[bg(7, 1031), bg(8, 4100)]),
+            vec![8]
+        );
+        // Exactly at the threshold counts as resting; unknown load waits.
+        let mut p = Policy {
+            mode: TrimMode::Quiet,
+            ..Policy::default()
+        };
+        let edge = QUIET_PER_MILLE * 15; // ms over 15 s
+        p.due(t0, &[bg(1, 0), bg(2, 0)]);
+        p.due(at(t0, 15), &[bg(1, edge), bg(2, 0)]);
+        let unknown = Seen {
+            pid: 2,
+            background: true,
+            cpu_ms: None,
+        };
+        assert_eq!(p.due(at(t0, 30), &[bg(1, 2 * edge), unknown]), vec![1]);
+    }
+
+    #[test]
+    fn off_mode_trims_nothing_and_the_switch_reads_three_words() {
+        let t0 = Instant::now();
+        let mut p = Policy {
+            mode: TrimMode::Off,
+            ..Policy::default()
+        };
+        let bg = Seen {
+            pid: 4,
+            background: true,
+            cpu_ms: Some(0),
+        };
+        for step in 0..40u64 {
+            assert!(p.due(at(t0, step * 15), &[bg]).is_empty());
+        }
+        assert_eq!(TrimMode::from_env(Some("off")), TrimMode::Off);
+        assert_eq!(TrimMode::from_env(Some(" quiet ")), TrimMode::Quiet);
+        assert_eq!(TrimMode::from_env(Some("always")), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(Some("")), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(None), TrimMode::Always);
     }
 
     #[test]

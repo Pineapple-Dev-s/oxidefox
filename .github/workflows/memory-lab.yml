@@ -165,6 +165,13 @@ jobs:
         row:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          # Idle CPU at twenty sites is twice Brave's (15 % vs 7 % of one core,
+          # a61e3dd). The settled window (45-60 s) is when the trimmer empties
+          # background tabs that may still be working, which then fault
+          # their pages back in: the trimmer off, and trimming only the
+          # processes that also rest (under 2 % of one core).
+          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
+          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
           # The six sites twice more as shipped: jobs land near 695 or 800 MB,
           # so a figure is the median of three jobs (rounds 25-26).
@@ -276,6 +283,13 @@ jobs:
         row:
           - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
           - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          # Idle CPU at twenty sites is twice Brave's (15 % vs 7 % of one core,
+          # a61e3dd). The settled window (45-60 s) is when the trimmer empties
+          # background tabs that may still be working, which then fault
+          # their pages back in: the trimmer off, and trimming only the
+          # processes that also rest (under 2 % of one core).
+          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
+          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
           - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
           # The six sites twice more as shipped: jobs land near 695 or 800 MB,
           # so a figure is the median of three jobs (rounds 25-26).

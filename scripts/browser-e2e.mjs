@@ -166,6 +166,14 @@ const parallelLoad = args.includes("--parallel-load");
 // automatic trim (140 s after the start) and print the figure after it
 // (left out of CI, where every job stays under two minutes).
 const trimWait = args.includes("--trim-wait");
+// --trim off|quiet: how the launcher's Windows trimmer chooses (a memory-lab
+// lever, passed as OXIDEFOX_TRIM): off, or only background processes that
+// also rest. Without it, the shipped behaviour.
+const trimMode = opt("trim", null);
+if (trimMode && !["off", "quiet"].includes(trimMode)) {
+  console.error(`browser-e2e: --trim takes off or quiet, not ${trimMode}`);
+  process.exit(2);
+}
 // Seconds since the script started, for the phase timings in the log.
 const t0 = Date.now();
 const mark = (phase) => console.log(`browser-e2e: time ${phase} at ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -2474,7 +2482,7 @@ const child = spawn(launcher, launchArgs, {
   // The headless window is 1366 × 768 (Gecko's default, made explicit):
   // the other browsers are measured at the same size, as what is drawn
   // grows with the window.
-  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), ...(networkLog ? { MOZ_LOG: "timestamp,sync,nsHostResolver:5", MOZ_LOG_FILE: networkLog } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
+  env: { ...process.env, ...(gui ? { LOCALAPPDATA: dataHome, XDG_DATA_HOME: dataHome } : {}), ...(networkLog ? { MOZ_LOG: "timestamp,sync,nsHostResolver:5", MOZ_LOG_FILE: networkLog } : {}), MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]), ...(trimMode ? { OXIDEFOX_TRIM: trimMode } : {}), ...(marionettePort ? { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } : {}) },
 });
 let exited = null;
 child.on("exit", (code) => (exited = code));

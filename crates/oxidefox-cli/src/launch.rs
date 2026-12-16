@@ -1411,8 +1411,12 @@ fn run_engine_once(
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stats =
             std::sync::Arc::new(std::sync::Mutex::new(crate::working_set::Stats::default()));
+        // OXIDEFOX_TRIM (off | quiet): a memory-lab switch, not a setting.
+        let mode =
+            crate::working_set::TrimMode::from_env(std::env::var("OXIDEFOX_TRIM").ok().as_deref());
         let thread = crate::working_set::watch(
             child.id(),
+            mode,
             profile_dir.to_path_buf(),
             stop.clone(),
             stats.clone(),

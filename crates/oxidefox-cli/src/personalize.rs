@@ -104,6 +104,8 @@ fn s(v: &str) -> Pref {
 /// instead of a fixed 120 Hz, decoded images are capped at 512 MB, the
 /// JavaScript heap grows 1.1x to 1.5x between collections with balanced
 /// limits, and its nursery stops at 8 MB, and animated images play once.
+/// Activity Stream's feeds that serve only Firefox's own new tab page
+/// ([`NEWTAB_ONLY_FEEDS`]) are not started.
 /// With `unload_tabs` (`tab_sleep` is not
 /// `off`), tabs also unload early when the system runs low; without it,
 /// no tab is ever unloaded.
@@ -273,6 +275,16 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
             Pref::Bool(false),
         ),
     ];
+    // R04: Activity Stream starts one feed per `feeds.<name>` pref that is
+    // true (Store.sys.mjs), each with its modules, timers and sometimes
+    // its network requests; the lab saw 60 of its modules loaded. These
+    // serve only Firefox's new tab, which the HUD replaces. Kept: the ones
+    // about:preferences, the places actions and the top sites read.
+    out.extend(
+        NEWTAB_ONLY_FEEDS
+            .iter()
+            .map(|&name| (name, Pref::Bool(false))),
+    );
     if extreme {
         out.extend([
             ("dom.ipc.processCount", Pref::Int(2)),
@@ -1105,6 +1117,30 @@ pub fn system_language() -> Option<String> {
     }
 }
 
+/// Activity Stream feeds that serve only Firefox's new tab page (Gecko
+/// 162's `FEEDS_DATA`, still present upstream), turned off at `saver` and
+/// `extreme`: the HUD provides the new tab page.
+pub const NEWTAB_ONLY_FEEDS: &[&str] = &[
+    "browser.newtabpage.activity-stream.feeds.systemtick",
+    "browser.newtabpage.activity-stream.feeds.sectionslayoutfeed",
+    "browser.newtabpage.activity-stream.feeds.wallpaperfeed",
+    "browser.newtabpage.activity-stream.feeds.webnotificationsfeed",
+    "browser.newtabpage.activity-stream.feeds.adsfeed",
+    "browser.newtabpage.activity-stream.feeds.inferredpersonalizationfeed",
+    "browser.newtabpage.activity-stream.feeds.smartshortcutsfeed",
+    "browser.newtabpage.activity-stream.feeds.newtabattributionfeed",
+    "browser.newtabpage.activity-stream.feeds.newtabmessaging",
+    "browser.newtabpage.activity-stream.feeds.listsfeed",
+    "browser.newtabpage.activity-stream.feeds.privacyfeed",
+    "browser.newtabpage.activity-stream.feeds.recentsearchesfeed",
+    "browser.newtabpage.activity-stream.feeds.pictureofthedayfeed",
+    "browser.newtabpage.activity-stream.feeds.framedwidgetsfeed",
+    "browser.newtabpage.activity-stream.feeds.timerfeed",
+    "browser.newtabpage.activity-stream.feeds.travelfeed",
+    "browser.newtabpage.activity-stream.feeds.externalcomponentsfeed",
+    "browser.newtabpage.activity-stream.feeds.extensionwidgetsfeed",
+];
+
 /// uBlock Origin's managed settings. Always: privacy settings (no
 /// prefetching, no hyperlink auditing, no CSP reports, local IP address
 /// hidden from WebRTC, network held until the lists are loaded so no ad
@@ -1887,6 +1923,35 @@ pub fn pretty(value: &Json) -> String {
 // Tests change one setting at a time on top of the defaults, for readability.
 #[allow(clippy::field_reassign_with_default)]
 mod tests {
+
+    #[test]
+    fn the_new_tab_only_feeds_stay_off_below_standard() {
+        let prefs = super::memory_prefs("saver", true);
+        for name in super::NEWTAB_ONLY_FEEDS {
+            assert!(name.starts_with("browser.newtabpage.activity-stream.feeds."));
+            assert!(
+                prefs
+                    .iter()
+                    .any(|(n, v)| n == name && matches!(v, super::Pref::Bool(false))),
+                "{name}"
+            );
+        }
+        // What about:preferences, the places actions and the top sites read.
+        for kept in [
+            "aboutpreferences",
+            "places",
+            "prefs",
+            "system.topsites",
+            "newtabinit",
+        ] {
+            let name = format!("browser.newtabpage.activity-stream.feeds.{kept}");
+            assert!(!prefs.iter().any(|(n, _)| *n == name), "{kept}");
+        }
+        assert!(super::memory_prefs("extreme", true)
+            .iter()
+            .any(|(n, _)| *n == super::NEWTAB_ONLY_FEEDS[0]));
+        assert!(super::memory_prefs("standard", true).is_empty());
+    }
     use super::*;
 
     #[cfg(windows)]

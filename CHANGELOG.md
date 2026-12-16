@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Firefox's hidden new-tab feeds stay off** in the Saver (default) and
+  Extreme memory levels: the memory lab found Activity Stream's 60 modules
+  loaded although the HUD replaces Firefox's new tab. The 18 feeds that only
+  serve that page (sponsored content, wallpapers, travel, timers, widgets,
+  inferred personalisation, a tick every 5 minutes…) no longer start; the
+  ones about:preferences and the top sites read are kept. No memory figure
+  is claimed before the lab's verdict.
 - **A FAQ** (`docs/FAQ.md`, in French `docs/FAQ.fr.md`): why Gecko, why
   uBlock Origin and not a built-in blocker, why the files are not signed
   yet, what is sent, why Windows only. CONTRIBUTING has a guide to the

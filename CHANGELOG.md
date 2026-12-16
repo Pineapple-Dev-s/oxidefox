@@ -27,6 +27,10 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   with the addresses Gecko's resolver handed out, so a connection straight
   to an IP address no longer escapes the DNS log: one no lookup explains
   fails CI.
+- **No thumbnail helper at Saver and Extreme**: thumbnails are off at these
+  levels, but Firefox's per-window thumbnail helper still looked up the new
+  tab page's top sites in the history database after every page load; the
+  engine script no longer starts it (found with the idle profile).
 - **Idle profile in the memory lab**: each run profiles every process's
   main thread for 12 s once settled (Gecko's labels and JS functions) and
   reports where the idle CPU goes.

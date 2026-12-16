@@ -46,6 +46,13 @@
 //! (`startup`, `startup-late`, `blocker-settled`, `idle` or `background`) and sets `oxidefox.autoconfig` so
 //! tests can see it ran.
 //!
+//! **Thumbnails helper** (with the trimmer): Firefox's per-window
+//! `BrowserThumbnails` still asks Places for the new tab page's top sites
+//! after every page load, before checking that thumbnails are off
+//! (`browser.pagethumbnails.capturing_disabled`, set at the same levels).
+//! The script removes it from `browser-window-idle-tasks` before the first
+//! window, and sets `oxidefox.thumbnails_helper_off` (memory lab, E02).
+//!
 //! **Separate search bar** (`search_bar`). Firefox dropped the pref that
 //! used to show it (`browser.search.widget.inNavBar` is now only written
 //! by the toolbar code); the launcher writes `oxidefox.search_bar` instead
@@ -355,6 +362,8 @@ pub fn cfg_file() -> String {
 // Clipboard guard: a login detail copied from about:logins leaves the clipboard after
 // {CLIPBOARD_SECS} s (oxidefox.clipboard.clear_secs) if the clipboard still holds it.
 // Tab memory: a line in the tab preview with the memory of the tab's processes (oxidefox.tab_memory).
+// Thumbnails helper: not started with the memory trimmer, as thumbnails are off then
+// (it queried the new tab page's top sites after every page load anyway).
 // Signed extensions: an extension (not the OxideFox HUD) whose Mozilla signature is missing or
 // broken is turned off (oxidefox.extensions.unsigned_disabled), as signatures are not required.
 // Delete nothing here: the launcher rewrites it.
@@ -433,6 +442,22 @@ try {{
   // Called with each browser window once it has finished starting.
   const onWindow = [];
   if (settings.trim) {{
+    // Page thumbnails are off at this level (browser.pagethumbnails.capturing_disabled),
+    // but Firefox's per-window thumbnail helper still asks Places for the new tab
+    // page's top sites after every page load before it checks that pref: it is not
+    // started at all (its window-close hook already ignores a window it never saw).
+    try {{
+      const categories = Cc["@mozilla.org/categorymanager;1"].getService(Ci.nsICategoryManager);
+      for (const item of [...categories.enumerateCategory("browser-window-idle-tasks")]) {{
+        const entry = item.QueryInterface(Ci.nsICategoryEntry).entry;
+        if (/\/BrowserThumbnails\.sys\.mjs$/.test(entry)) {{
+          categories.deleteCategoryEntry("browser-window-idle-tasks", entry, false);
+          defaults.setBoolPref("oxidefox.thumbnails_helper_off", true);
+        }}
+      }}
+    }} catch (error) {{
+      Components.utils.reportError("OxideFox thumbnails helper: " + error);
+    }}
     const memory = Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
     let last = 0;
     const windows = new Set();

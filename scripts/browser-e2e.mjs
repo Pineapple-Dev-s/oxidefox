@@ -1297,6 +1297,9 @@ const done = arguments[arguments.length - 1];
   const principal = (url) => Services.scriptSecurityManager.createContentPrincipal(Services.io.newURI(url), {});
   out.httpsException = perms.testPermissionFromPrincipal(principal("http://${E2E_HTTP_HOST}"), "https-only-load-insecure");
   out.httpsOther = perms.testPermissionFromPrincipal(principal("http://not-listed.test"), "https-only-load-insecure");
+  // E02c: Firefox's thumbnail helper kept from starting with the trimmer.
+  out.thumbnailsHelper = [...Services.catMan.enumerateCategory("browser-window-idle-tasks")].some((e) => /\\/BrowserThumbnails\\.sys\\.mjs$/.test(e.entry));
+  out.thumbnailsHelperOff = read("oxidefox.thumbnails_helper_off");
   try {
     const { Troubleshoot } = ChromeUtils.importESModule("resource://gre/modules/Troubleshoot.sys.mjs");
     const snap = await Troubleshoot.snapshot();
@@ -1627,6 +1630,8 @@ async function runEngineChecks(port, daemon, pid) {
     // with a thumbnail except at Ultra-light.
     // Animated images play once from Saver up (memory lab rounds 22-24).
     if (facts?.prefs && (memoryLevel ?? "saver") !== "standard" && facts.prefs["image.animation_mode"] !== "once") failures.push(`animated images still loop at ${memoryLevel ?? "saver"} (${JSON.stringify(facts.prefs["image.animation_mode"])})`);
+    // E02c: no thumbnail helper (top-site lookups after each page load) when thumbnails are off.
+    if (facts && (memoryLevel ?? "saver") !== "standard" && facts.thumbnailsHelper !== false) failures.push(`Firefox's thumbnail helper still starts at ${memoryLevel ?? "saver"} (${JSON.stringify({ helper: facts.thumbnailsHelper, off: facts.thumbnailsHelperOff })})`);
     if (facts?.prefs && facts.prefs["browser.tabs.hoverPreview.enabled"] !== true) failures.push(`tab previews on hover are off (${JSON.stringify(facts.prefs["browser.tabs.hoverPreview.enabled"])})`);
     // A web page must not drive the daemon: POST /rpc (CORS and no-cors),
     // a WebSocket, and the token-less line protocol never reach a method.

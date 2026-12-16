@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 64 faits (cochés), 259 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
+**323 points : 65 faits (cochés), 258 encore ouverts. Urgents (P0) : 43, dont 33 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -402,7 +402,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [x] **RS01** [P0] Pas de clippy dans mon environnement : la CI le fait-elle ? Il faut `cargo clippy -- -D warnings` sur Windows en CI. **Fait : la CI Windows lance `cargo clippy --workspace --all-targets -- -D warnings` (le code `cfg(windows)` n'était jamais vérifié) ; premier passage vert (run 49514971715).**
 - [ ] **RS02** [P1] `commands.rs` (3 074 lignes), `personalize.rs` (2 692), `config.rs` (2 673), `browser_host.rs` (2 265) et `update.rs` (2 170) : des fichiers trop gros. Il faut les découper par responsabilité.
-- [ ] **RS03** [P1] Le JSON maison (`oxidefox-protocol`) : un parseur fait main est un risque (profondeur, nombres, Unicode). Il faut un fuzzing et des tests de conformité (JSONTestSuite).
+- [x] **RS03** [P1] Le JSON maison (`oxidefox-protocol`) : un parseur fait main est un risque (profondeur, nombres, Unicode). Il faut un fuzzing et des tests de conformité (JSONTestSuite). **Fait :** les 316 cas de `test_parsing` de JSONTestSuite (nst, commit 1ef36fa, licence MIT) sont dans `crates/oxidefox-protocol/tests/json_test_suite.rs` (les deux cas de plus de 100 Ko sont fabriqués dans le test). Le premier passage a trouvé 13 écarts, tous des documents acceptés à tort : des nombres hors grammaire (`01`, `-01`, `1.`, `-.5`, `2.e3`) et des caractères de contrôle bruts dans les chaînes (tabulation, saut de ligne). Le parseur suit maintenant la grammaire de la RFC 8259. Il a aussi trouvé que l'écrivain produisait `\0` pour NUL, ce que JSON (et `JSON.parse` du navigateur) refuse : c'est maintenant `\u0000`. Les 95 `y_` passent, les 186 `n_` sont refusés, aucun `i_` ne panique. Un fuzzing déterministe fait 200 mutations de chaque cas (environ 56 000 documents) : aucun ne panique, et tout document accepté se réécrit puis se relit à l'identique. Enfin, `POST /rpc` décodait le corps avec `from_utf8_lossy`, alors que le WebSocket et la ligne TCP refusent l'UTF-8 invalide : il le refuse maintenant aussi (-32700).
 - [ ] **RS04** [P1] Le WebSocket maison (`ws.rs`) : tests de conformité (Autobahn), limites de taille de trame, masquage.
 - [ ] **RS05** [P1] La MSRV 1.70 est ancienne et prive de `is_none_or`, `div_ceil`… Il faut la monter si aucun utilisateur ne compile avec 1.70 (on livre des binaires).
 - [ ] **RS06** [P2] Un thread par connexion dans le démon : il faut borner le nombre de connexions.

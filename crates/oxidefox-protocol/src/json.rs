@@ -109,7 +109,6 @@ fn write_escaped(s: &str, out: &mut String) {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            '\0' => out.push_str("\\0"),
             c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
@@ -271,6 +270,10 @@ impl<'a> Parser<'a> {
                 if b == b'"' || b == b'\\' {
                     break;
                 }
+                // RFC 8259: control characters only as escapes.
+                if b < 0x20 {
+                    return Err(format!("unescaped control character at index {}", self.pos));
+                }
                 self.pos += 1;
             }
             s.push_str(&self.src[run..self.pos]);
@@ -287,7 +290,6 @@ impl<'a> Parser<'a> {
                         'n' => '\n',
                         'r' => '\r',
                         't' => '\t',
-                        '0' => '\0',
                         '"' => '"',
                         '\\' => '\\',
                         '/' => '/',
@@ -351,16 +353,44 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn digits(&mut self) -> usize {
+        let start = self.pos;
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.pos += 1;
+        }
+        self.pos - start
+    }
+
+    /// RFC 8259's grammar exactly: `-? (0 | [1-9][0-9]*) (.[0-9]+)?
+    /// ([eE][+-]?[0-9]+)?`; `01`, `1.`, `.5`, `-.5` and `1.e3` are refused
+    /// (Rust's `f64::from_str` would take most of them). Out-of-range values
+    /// become infinity, which is written back as null.
     fn parse_number(&mut self) -> Result<Json, String> {
         let start = self.pos;
+        let bad = |p: &Self| format!("invalid number at index {}", p.pos);
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
-        while let Some(c) = self.peek() {
-            if c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-') {
+        match self.peek() {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                self.digits();
+            }
+            _ => return Err(bad(self)),
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            if self.digits() == 0 {
+                return Err(bad(self));
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
-            } else {
-                break;
+            }
+            if self.digits() == 0 {
+                return Err(bad(self));
             }
         }
         let raw = &self.src[start..self.pos];
@@ -589,6 +619,42 @@ mod tests {
     #[test]
     fn rejects_unterminated_string() {
         assert!(Json::parse("\"abc").is_err());
+    }
+
+    #[test]
+    fn numbers_follow_the_rfc_grammar() {
+        for good in [
+            "0", "-0", "1", "-12", "1.5", "0.25", "1e3", "1E+3", "2.5e-3", "-0.0e0",
+        ] {
+            assert!(Json::parse(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "01", "-01", "1.", "-2.", ".5", "-.5", "1.e3", "1e", "1e+", "+1", "-", "--1", "1.5.2",
+            "0x1", "1e1.5",
+        ] {
+            assert!(Json::parse(bad).is_err(), "{bad}");
+        }
+        assert_eq!(Json::parse("1e400").unwrap().to_string(), "null");
+        assert_eq!(
+            Json::parse("[-0.5e1]").unwrap(),
+            Json::Array(vec![Json::Number(-5.0)])
+        );
+    }
+
+    #[test]
+    fn control_characters_are_only_accepted_and_written_as_escapes() {
+        assert!(Json::parse("\"a\tb\"").is_err());
+        assert!(Json::parse("\"a\nb\"").is_err());
+        assert!(Json::parse("\"\u{1}\"").is_err());
+        assert_eq!(
+            Json::parse(r#""a\tb""#).unwrap(),
+            Json::String("a\tb".into())
+        );
+        // NUL is \u0000 on the wire (\0 is not JSON: browsers refuse it).
+        assert!(Json::parse(r#""\0""#).is_err());
+        let nul = Json::String("a\0b\u{1f}".into());
+        assert_eq!(nul.to_string(), r#""a\u0000b\u001f""#);
+        assert_eq!(Json::parse(&nul.to_string()).unwrap(), nul);
     }
 
     #[test]

@@ -1355,8 +1355,17 @@ fn handle_http(
             };
             let mut body = vec![0u8; length];
             reader.read_exact(&mut body)?;
-            let text = String::from_utf8_lossy(&body);
-            let out = server.handle_text(&text);
+            // Like the WebSocket and the line protocol: UTF-8 or nothing
+            // (a lossy decode would hand the parser text nobody sent).
+            let out = match std::str::from_utf8(&body) {
+                Ok(text) => server.handle_text(text),
+                Err(_) => {
+                    Stats::bump(&server.stats.errors);
+                    RpcResponse::err(0, ERR_PARSE_ERROR, "the request is not UTF-8")
+                        .to_json()
+                        .to_string()
+                }
+            };
             stream.write_all(ws::http_response("200 OK", "application/json", &out).as_bytes())
         }
         _ => respond(&mut stream, "404 Not Found", "unknown route"),
@@ -2371,6 +2380,37 @@ mod tests {
         // A header line longer than MAX_HEADER_LINE gets no answer.
         let long = format!("X-Long: {}\r\n", "a".repeat(MAX_HEADER_LINE + 1));
         assert!(!http(&long).contains("pong"));
+    }
+
+    #[test]
+    fn an_http_body_that_is_not_utf8_is_a_parse_error() {
+        let listener = bind_loopback(0).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let serving = server();
+        thread::spawn(move || {
+            let _ = serving.serve(listener);
+        });
+        let post = |body: &[u8]| {
+            let mut s = TcpStream::connect(addr).unwrap();
+            let head = format!(
+                "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            s.write_all(head.as_bytes()).unwrap();
+            s.write_all(body).unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        };
+        // A method name with a byte that is not UTF-8: a lossy decode used
+        // to turn it into U+FFFD and run the request anyway.
+        let mut bad = br#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":""#.to_vec();
+        bad.extend_from_slice(&[0xff, b'"', b'}', b'}']);
+        let out = post(&bad);
+        assert!(out.contains("-32700"), "{out}");
+        assert!(out.contains("not UTF-8"), "{out}");
+        assert!(!out.contains("pong"), "{out}");
+        assert!(post(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#).contains("pong"));
     }
 
     #[test]

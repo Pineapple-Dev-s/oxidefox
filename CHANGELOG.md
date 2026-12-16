@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **A stricter JSON parser**: the daemon's parser now passes all of
+  JSONTestSuite (95 documents accepted, 186 refused, nothing panics). It
+  used to accept numbers such as `01`, `1.` or `-.5` and raw tabs or line
+  breaks inside strings; both are refused now, as browsers do. It also
+  wrote a NUL character as `\0`, which is not JSON: it is `\u0000` now.
+  `POST /rpc` refuses a body that is not UTF-8 (-32700), like the
+  WebSocket and the line protocol already did. A `config.json` edited by
+  hand with a raw tab inside a value is now reported and the defaults are
+  used, as for any other syntax error.
 - **A one-page start**: `docs/START.md` and `docs/COMMENCER.fr.md`, linked
   at the top of the README: install, first start, five shortcuts, what is
   already set up, what to do when something goes wrong. The French guide

@@ -73,7 +73,7 @@ import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
-import { documentedHosts, hostsFromLog, inventoryRestMs, unknownHosts } from "./network-inventory.mjs";
+import { addressesFromLog, documentedHosts, hostsFromLog, inventoryRestMs, remoteEnds, treePids, unexplainedEnds, unknownHosts } from "./network-inventory.mjs";
 import { hotspotLine, threadHotspots } from "./gecko-profile.mjs";
 
 const args = process.argv.slice(2);
@@ -2122,6 +2122,25 @@ async function idleCpu(measure, seconds = 20, rootPid = 0) {
 }
 
 /**
+ * Windows: the remote ends (`address port`) of the TCP connections held by
+ * `rootPid` and every process below it, from one PowerShell call; `null`
+ * when Windows would not say.
+ * @param {number} rootPid
+ * @returns {string[] | null}
+ */
+function windowsConnections(rootPid) {
+  if (process.platform !== "win32") return null;
+  try {
+    const script = "$p = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId); $c = @(Get-NetTCPConnection -State Established,SynSent -ErrorAction SilentlyContinue | Select-Object OwningProcess,RemoteAddress,RemotePort); ConvertTo-Json -Compress -Depth 3 @{ p = $p; c = $c }";
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const { p, c } = JSON.parse(out);
+    return remoteEnds([c ?? []].flat(), treePids([p ?? []].flat(), rootPid));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Windows: the CPU time used so far by `rootPid` and every process below
  * it, from one `Win32_Process` query (no memory counters), for idleCpu().
  * @param {number} rootPid
@@ -2515,11 +2534,32 @@ try {
     // page open (ten minutes in the weekly run; docs/PRIVACY.md lists every
     // such server).
     if (networkLog) {
-      const left = launchedAt + inventoryRestMs(process.env.OXIDEFOX_INVENTORY_SECONDS) - Date.now();
-      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      // Meanwhile, every 5 s, the TCP connections the browser's processes
+      // hold: one straight to an IP address never shows in the DNS log.
+      const restUntil = launchedAt + inventoryRestMs(process.env.OXIDEFOX_INVENTORY_SECONDS);
+      const ends = new Set();
+      let samples = 0;
+      while (Date.now() < restUntil) {
+        const seen = windowsConnections(child.pid);
+        if (seen) {
+          samples += 1;
+          for (const end of seen) ends.add(end);
+        }
+        const wait = Math.min(5000, restUntil - Date.now());
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
       const files = readdirSync(dataHome).filter((f) => f.startsWith("net.log"));
       const text = files.map((f) => readFileSync(join(dataHome, f), "utf8")).join("\n");
       const hosts = hostsFromLog(text);
+      // V01: each remote end, named by the lookup that gave its address.
+      const resolved = addressesFromLog(text);
+      const direct = unexplainedEnds([...ends], resolved);
+      const named = [...ends].map((end) => `${resolved.get(end.split(" ")[0]) ?? "?"} (${end})`);
+      console.log(`browser-e2e: network connections at rest (${samples} samples, every 5 s): ${named.join(", ") || "none open when sampled"}`);
+      if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Connections at rest (${samples} samples)::${named.join(", ").slice(0, 1500) || "none open when sampled"}${direct.length ? ` · NOT from a resolved name: ${direct.join(", ")}` : ""}`);
+      // Informational until seen on CI: then a connection no resolved name
+      // explains fails, like an undocumented name.
+      if (direct.length) console.log(`browser-e2e: connections straight to an IP address (no lookup gave it): ${direct.join(", ")}`);
       const unknown = unknownHosts(hosts, documentedHosts(readFileSync(new URL("../docs/PRIVACY.md", import.meta.url), "utf8")));
       console.log(`browser-e2e: network inventory after ${Math.round((Date.now() - launchedAt) / 1000)} s at rest (${files.length} log files, ${text.length} characters, ${(text.match(/nsHostResolver/g) ?? []).length} resolver lines): ${hosts.join(", ") || "no host resolved"}`);
       if (!files.length) console.log("browser-e2e: network inventory unavailable: Gecko wrote no DNS log");

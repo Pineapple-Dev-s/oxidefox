@@ -96,6 +96,92 @@ export function unknownHosts(hosts, documented) {
   });
 }
 
+/**
+ * An IP address as compared here: lower case, no brackets, IPv4-mapped
+ * IPv6 (`::ffff:1.2.3.4`) as plain IPv4.
+ * @param {string} ip
+ */
+export function normalizeIp(ip) {
+  const text = String(ip ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const mapped = text.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  return mapped ? mapped[1] : text;
+}
+
+/**
+ * Whether an address never leaves the machine (or the link): loopback,
+ * unspecified, link-local.
+ * @param {string} ip normalized
+ */
+export function isLocalAddress(ip) {
+  return /^(127\.|0\.0\.0\.0$|169\.254\.)/.test(ip) || ip === "::1" || ip === "::" || ip.startsWith("fe80:");
+}
+
+/**
+ * Every address Gecko's resolver handed out, with the name it was for
+ * (`CompleteLookup: <host> has <address>` at nsHostResolver:5).
+ * @param {string} text the MOZ_LOG output
+ * @returns {Map<string, string>} address → host name
+ */
+export function addressesFromLog(text) {
+  const out = new Map();
+  for (const m of String(text).matchAll(/CompleteLookup: (\S+) has ([0-9a-f.:[\]%]+)/gi)) {
+    const ip = normalizeIp(m[2]);
+    if (ip && !out.has(ip)) out.set(ip, m[1].toLowerCase().replace(/\.$/, ""));
+  }
+  return out;
+}
+
+/**
+ * The process ids of `rootPid` and everything below it.
+ * @param {{ ProcessId: number, ParentProcessId: number }[]} rows
+ * @param {number} rootPid
+ * @returns {Set<number>}
+ */
+export function treePids(rows, rootPid) {
+  const parent = new Map();
+  for (const row of rows ?? []) if (row && row.ProcessId > 0) parent.set(row.ProcessId, row.ParentProcessId);
+  const pids = new Set();
+  for (const pid of parent.keys()) {
+    for (let at = pid, hops = 0; at > 0 && hops < 64; at = parent.get(at) ?? 0, hops += 1) {
+      if (at === rootPid) {
+        pids.add(pid);
+        break;
+      }
+    }
+  }
+  if (rootPid > 0) pids.add(rootPid);
+  return pids;
+}
+
+/**
+ * The remote ends (`address port`) of the TCP connections a set of
+ * processes holds, the machine's own addresses left out.
+ * @param {{ OwningProcess: number, RemoteAddress: string, RemotePort: number }[]} connections
+ * @param {Set<number>} pids
+ * @returns {string[]}
+ */
+export function remoteEnds(connections, pids) {
+  const ends = new Set();
+  for (const c of connections ?? []) {
+    if (!c || !pids.has(Number(c.OwningProcess))) continue;
+    const ip = normalizeIp(c.RemoteAddress);
+    if (!ip || isLocalAddress(ip)) continue;
+    ends.add(`${ip} ${Number(c.RemotePort) || 0}`);
+  }
+  return [...ends];
+}
+
+/**
+ * The remote ends no resolved name accounts for: a connection straight to
+ * an IP address, which the DNS log alone cannot see.
+ * @param {string[]} ends `address port`
+ * @param {Map<string, string>} resolved from addressesFromLog()
+ * @returns {string[]}
+ */
+export function unexplainedEnds(ends, resolved) {
+  return ends.filter((end) => !resolved.has(end.split(" ")[0]));
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const text = process.argv.slice(2).map((f) => readFileSync(f, "utf8")).join("\n");
   const privacy = readFileSync(new URL("../docs/PRIVACY.md", import.meta.url), "utf8");

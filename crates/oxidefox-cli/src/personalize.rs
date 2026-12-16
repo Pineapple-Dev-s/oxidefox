@@ -1112,6 +1112,15 @@ pub fn system_language() -> Option<String> {
 /// also every list of [`MAX_BLOCKER_LISTS`] plus the regional ones,
 /// re-applied at each start; with `"standard"`, uBlock keeps its default
 /// lists and the user's choices.
+///
+/// With `memory` at `"saver"` or `"extreme"`, uBlock's list updates are
+/// spaced out (U06): it looks for due lists every 4 hours instead of every
+/// hour and waits 3 minutes after launch instead of 37 s. Each list it
+/// updates makes it rebuild its whole engine (CPU and a memory peak) and
+/// rewrite its snapshot a minute later; lists are only fetched once past
+/// their own expiry, so this costs at most a few hours of freshness. A
+/// list more than twice past its expiry is still fetched 2 s after
+/// launch, as uBlock does by itself (uBO 1.77.4, `start.js`).
 pub fn ublock_managed(config: &Config) -> Option<Json> {
     let setting = |name: &str, value: &str| {
         Json::Array(vec![Json::String(name.into()), Json::String(value.into())])
@@ -1124,8 +1133,18 @@ pub fn ublock_managed(config: &Config) -> Option<Json> {
         setting("suspendUntilListsAreLoaded", "true"),
         setting("cloudStorageEnabled", "false"),
     ]);
+    let mut tail = vec![("userSettings", settings)];
+    if config.memory != "standard" {
+        tail.push((
+            "advancedSettings",
+            Json::Array(vec![
+                setting("autoUpdatePeriod", "4"),
+                setting("autoUpdateDelayAfterLaunch", "180"),
+            ]),
+        ));
+    }
     if config.blocker != "max" {
-        return Some(Json::obj(vec![("userSettings", settings)]));
+        return Some(Json::obj(tail));
     }
     let language = if config.language == "auto" {
         system_language().unwrap_or_default()
@@ -1137,13 +1156,12 @@ pub fn ublock_managed(config: &Config) -> Option<Json> {
         .chain(regional_blocker_lists(&language))
         .map(|l| Json::String((*l).into()))
         .collect();
-    Some(Json::obj(vec![
-        (
-            "toOverwrite",
-            Json::obj(vec![("filterLists", Json::Array(lists))]),
-        ),
-        ("userSettings", settings),
-    ]))
+    let mut doc = vec![(
+        "toOverwrite",
+        Json::obj(vec![("filterLists", Json::Array(lists))]),
+    )];
+    doc.extend(tail);
+    Some(Json::obj(doc))
 }
 
 /// The prefs implied by `config`, in write order.
@@ -2776,6 +2794,26 @@ mod tests {
         for want in ["easylist", "ublock-annoyances", "block-lan", "user-filters"] {
             assert!(lists.contains(&Json::String(want.into())), "{want}");
         }
+        // U09: uBlock keeps its compiled engine (the "selfie") across starts
+        // as long as the list selection holds; re-applying the same
+        // `filterLists` at each start does not touch it, but managed user
+        // filters (`toOverwrite.filters`, `adminSettings.userFilters`) throw
+        // it away whenever they differ from the stored ones (uBO 1.77.4,
+        // storage.js `restoreAdminSettings`). Neither is sent.
+        let ublock = &p["3rdparty"]["Extensions"][UBLOCK_ID];
+        assert!(ublock["toOverwrite"].get("filters").is_none());
+        assert!(ublock.get("adminSettings").is_none());
+        // U06: list updates spaced out in the default memory level only.
+        assert_eq!(c.memory, "saver");
+        let advanced = pretty(&ublock["advancedSettings"]);
+        assert!(advanced.contains("autoUpdatePeriod") && advanced.contains("\"4\""));
+        assert!(advanced.contains("autoUpdateDelayAfterLaunch"));
+        let mut standard = c.clone();
+        standard.memory = "standard".into();
+        let doc = policies(&base, &standard, 1);
+        let ublock = &doc["policies"]["3rdparty"]["Extensions"][UBLOCK_ID];
+        assert!(ublock.get("advancedSettings").is_none());
+        assert!(ublock["toOverwrite"].get("filterLists").is_some());
         let managed = &p["3rdparty"]["Extensions"][EXTENSION_ID];
         assert_eq!(managed["daemonPort"], Json::Number(9600.0));
         assert_eq!(

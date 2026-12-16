@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **uBlock Origin list updates spaced out** in the Saver (default) and
+  Extreme memory levels: uBlock looks for due lists every 4 hours instead
+  of every hour and waits 3 minutes after launch instead of 37 s. Each
+  updated list makes it rebuild its whole engine, a CPU and memory peak.
+  Lists more than twice past their expiry are still fetched right away.
+  Checked in uBlock's code that the policy re-applied at each start keeps
+  its compiled snapshot.
 - **Launcher methods audited for paths**: `browser.dev.git` no longer runs
   Git in a repository whose settings define a filter program, and always
   runs it with `core.fsmonitor=false` and without entering submodules, so

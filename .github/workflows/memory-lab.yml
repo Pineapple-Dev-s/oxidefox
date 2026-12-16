@@ -163,10 +163,6 @@ jobs:
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
           # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
           # less at twenty sites and no main-process idle CPU; row removed.
-          # U03: uBlock without its toolbar badge (the button sits in the
-          # extensions panel, the count is not seen) and without its saved
-          # request totals (written every 23 s); main-process IPC per page.
-          - { id: windows-saver-20-ubo-quiet, os: windows, name: "saver, 20 sites, uBlock quiet (U03)", workload: mixed20, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"userSettings":[["prefetchingDisabled","true"],["hyperlinkAuditingDisabled","true"],["noCSPReports","true"],["webrtcIPAddressHidden","true"],["suspendUntilListsAreLoaded","true"],["cloudStorageEnabled","false"],["showIconBadge","false"]],"advancedSettings":[["requestStatsDisabled","true"]]}}}}}' }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -278,10 +274,6 @@ jobs:
           - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
           # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
           # less at twenty sites and no main-process idle CPU; row removed.
-          # U03: uBlock without its toolbar badge (the button sits in the
-          # extensions panel, the count is not seen) and without its saved
-          # request totals (written every 23 s); main-process IPC per page.
-          - { id: windows-saver-20-ubo-quiet, os: windows, name: "saver, 20 sites, uBlock quiet (U03)", workload: mixed20, args: "", admin: '{"policies":{"3rdparty":{"Extensions":{"uBlock0@raymondhill.net":{"userSettings":[["prefetchingDisabled","true"],["hyperlinkAuditingDisabled","true"],["noCSPReports","true"],["webrtcIPAddressHidden","true"],["suspendUntilListsAreLoaded","true"],["cloudStorageEnabled","false"],["showIconBadge","false"]],"advancedSettings":[["requestStatsDisabled","true"]]}}}}}' }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -426,6 +418,9 @@ jobs:
             seconds=$(for d in $dirs; do cat "$d/seconds" 2>/dev/null; done | sort -n | tail -1)
             node scripts/memory-lab.mjs "$id.log" --name "$label" > "$id.txt"
             echo "slowest pair job: ${seconds:-?} s" >> "$id.txt"
+            # A08: the same figures as numbers, for readers that should not
+            # parse the text (lab-summary.json, uploaded below).
+            node scripts/memory-lab.mjs "$id.log" --name "$name" --json "$id" > "$id.json"
             cat "$id.txt"
             echo "::notice title=$title::$(sed -e 's/%/%25/g' "$id.txt" | awk '{printf "%s%%0A", $0}')"
             # Nothing measured is a failure, not a silent "n/a".
@@ -448,6 +443,29 @@ jobs:
             echo "::notice title=lab verdict $id::$(cat "$first/row-name"): $verdict"
           done
           exit "$failed"
+
+      # A08: every row's figures in one JSON file (an artifact) and one
+      # compact annotation, so nobody has to parse the text above.
+      - name: Machine-readable summary (lab-summary.json)
+        if: always()
+        run: |
+          ls ./*.json > /dev/null 2>&1 || { echo "no row summaries"; exit 0; }
+          node -e '
+            const fs = require("node:fs");
+            const rows = fs.readdirSync(".").filter((f) => f.endsWith(".json") && f !== "lab-summary.json")
+              .map((f) => JSON.parse(fs.readFileSync(f, "utf8"))).sort((a, b) => a.id.localeCompare(b.id));
+            fs.writeFileSync("lab-summary.json", JSON.stringify({ sha: process.env.GITHUB_SHA, run: Number(process.env.GITHUB_RUN_ID), rows }, null, 1));
+            const compact = rows.map((r) => [r.id, r.jobs, r.oxidefox.median, r.oxidefox.min, r.oxidefox.max, r.brave.median, r.ratio, r.oxidefox.cpu, r.brave.cpu]);
+            console.log("::notice title=lab json::" + JSON.stringify({ columns: ["id", "jobs", "ox", "oxMin", "oxMax", "brave", "ratio", "oxCpu", "braveCpu"], rows: compact }));
+          '
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: lab-summary
+          path: lab-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       # GitHub keeps 10 annotations per step: the rows above come first, the
       # engine's memory reports (only useful when digging) in their own step.

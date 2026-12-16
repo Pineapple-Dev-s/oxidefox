@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CPU_TARGET_POINTS, cpuTarget, median, parseLab, summarize } from "../../scripts/memory-lab.mjs";
+import { CPU_TARGET_POINTS, cpuTarget, median, parseLab, summarize, summaryJson } from "../../scripts/memory-lab.mjs";
 
 const LOG = [
   'browser-e2e: memory-bench saver+ublock [run 1] start-up: HUD connected after 2.1 s, idle {"processes":6,"pssMb":1062,"rssMb":1500}',
@@ -213,4 +213,33 @@ test("a lever is a gain only with three jobs a side and ranges that do not overl
   assert.equal(claim([830, 821, 900], shipped).verdict, "no claim");
   assert.match(claim([690, 700], shipped).reason, /fewer than 3 jobs \(lever 2, shipped 3\)/);
   assert.equal(claim([690, 700, 710], [756, 805]).verdict, "no claim");
+});
+
+test("the JSON summary carries the settled figures, the CPU and the claim rule (A08)", () => {
+  const settled = (who, mb, run) => `browser-e2e: memory-bench ${who} [run ${run}] 6 sites, settled 45 s later {"processes":13,"pssMb":${mb}}`;
+  const cpu = (who, pct, run) => `browser-e2e: memory-bench ${who} [run ${run}] 6 sites, idle CPU ${pct}% of one core`;
+  const log = [
+    settled("saver+ublock", 800, 1), settled("saver+ublock", 760, 2), settled("saver+ublock", 820, 3),
+    settled("Brave", 430, 1), settled("Brave", 440, 2), settled("Brave", 420, 3),
+    cpu("saver+ublock", 2.5, 1), cpu("Brave", 2.0, 1),
+  ].join("\n");
+  const json = summaryJson(log, "windows-saver-6", "saver, 6 sites");
+  assert.deepEqual(json, {
+    id: "windows-saver-6",
+    name: "saver, 6 sites",
+    jobs: 3,
+    oxidefox: { median: 800, min: 760, max: 820, cpu: 2.5, commit: null },
+    brave: { median: 430, min: 420, max: 440, cpu: 2, commit: null },
+    ratio: 1.86,
+    claimable: true,
+    cpuTargetMet: true,
+    blockerStopped: 0,
+  });
+  const empty = summaryJson("", "x", "x");
+  assert.equal(empty.ratio, null);
+  assert.equal(empty.claimable, false);
+  assert.equal(empty.cpuTargetMet, null);
+  assert.equal(empty.oxidefox.min, null);
+  // Round-trips through JSON: what the workflow writes is what a reader gets.
+  assert.deepEqual(JSON.parse(JSON.stringify(json)), json);
 });

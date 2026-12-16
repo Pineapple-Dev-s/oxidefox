@@ -4,7 +4,7 @@
  * Brave's runs on the same runner, their medians and the ratio between
  * them (what .github/workflows/memory-lab.yml compares from lever to lever).
  *
- *   node scripts/memory-lab.mjs lab.log [--name "lever name"]
+ *   node scripts/memory-lab.mjs lab.log [--name "lever name"] [--json ROW_ID]
  */
 
 import { readFileSync } from "node:fs";
@@ -184,6 +184,41 @@ export function summarize(text, name) {
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
     ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
   ];
+}
+
+/**
+ * The machine-readable summary of a lab log (A08): what the annotation
+ * says, as numbers, so nobody parses text. Figures are MB (settled private
+ * working set on Windows) and % of one core; null when not measured.
+ * @param {string} text
+ * @param {string} id the row id
+ * @param {string} name the row name
+ * @returns {{ id: string, name: string, jobs: number, oxidefox: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, brave: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, ratio: number | null, claimable: boolean, cpuTargetMet: boolean | null, blockerStopped: number }}
+ */
+export function summaryJson(text, id, name) {
+  const lab = parseLab(text);
+  const tenthMedian = (values) => (values.length ? median(values.map((v) => Math.round(v * 10))) / 10 : null);
+  const side = (settled, cpu, commit) => ({
+    median: median(settled),
+    min: settled.length ? Math.min(...settled) : null,
+    max: settled.length ? Math.max(...settled) : null,
+    cpu: tenthMedian(cpu),
+    commit: median(commit),
+  });
+  const oxidefox = side(lab.settledOxidefox, lab.cpuOxidefox, lab.commitSettledOxidefox);
+  const brave = side(lab.settledBrave, lab.cpuBrave, lab.commitSettledBrave);
+  const target = cpuTarget(lab.cpuOxidefox, lab.cpuBrave);
+  return {
+    id,
+    name,
+    jobs: lab.settledOxidefox.length,
+    oxidefox,
+    brave,
+    ratio: oxidefox.median && brave.median ? Math.round((oxidefox.median / brave.median) * 100) / 100 : null,
+    claimable: lab.settledOxidefox.length >= MIN_JOBS && lab.settledBrave.length >= MIN_JOBS,
+    cpuTargetMet: target === null ? null : target.startsWith("idle CPU target met"),
+    blockerStopped: lab.blockerStopped,
+  };
 }
 
 /**
@@ -372,10 +407,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const nameAt = args.indexOf("--name");
   const name = nameAt >= 0 ? args[nameAt + 1] : "lever";
-  const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1);
-  if (!file) {
-    console.error("usage: node scripts/memory-lab.mjs lab.log [--name NAME]");
+  const jsonAt = args.indexOf("--json");
+  const id = jsonAt >= 0 ? args[jsonAt + 1] : null;
+  const file = args.find((a, i) => !a.startsWith("--") && i !== nameAt + 1 && i !== jsonAt + 1);
+  if (!file || (jsonAt >= 0 && !id)) {
+    console.error("usage: node scripts/memory-lab.mjs lab.log [--name NAME] [--json ROW_ID]");
     process.exit(2);
   }
-  console.log(summarize(readFileSync(file, "utf8"), name).join("\n"));
+  // --json ROW_ID: one JSON object instead of the text lines (A08).
+  if (id) console.log(JSON.stringify(summaryJson(readFileSync(file, "utf8"), id, name)));
+  else console.log(summarize(readFileSync(file, "utf8"), name).join("\n"));
 }

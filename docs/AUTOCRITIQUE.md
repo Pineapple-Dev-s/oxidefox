@@ -1,6 +1,6 @@
-# Autocritique d'OxideFox — 0.13.0
+# Autocritique d'OxideFox — 0.14.0
 
-**Revue après la 0.11, tenue à jour pour la 0.13 : 500 points, dont 165 faits** (cochés) et **335 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
+**Revue après la 0.11, tenue à jour pour la 0.14 : 500 points, dont 165 faits** (cochés) et **335 encore ouverts**. Vingt-cinq domaines de vingt points couvrent tout le navigateur, du moteur à la documentation. Chaque point coché donne sa preuve en italique : un test, un job de CI ou un fichier source de Gecko. Un point fait seulement « en partie » reste ouvert, avec ce qui manque. Les points ouverts forment la feuille de route. Beaucoup demandent un vrai PC Windows 11, un lecteur d'écran, un certificat de signature ou un serveur, et il serait malhonnête de les cocher.
 
 Les revues précédentes suivent : celle de la 0.9 et les points faits des revues 0.6 et 0.7.
 

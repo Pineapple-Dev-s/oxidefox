@@ -116,8 +116,10 @@ vectors so it stays sharp from 16 to 1024 px.
 
 Take them in the dark theme with the default accent, at 100 % scaling, with
 no personal data (use example.org, the sample pages or the workbench). The
-README's screenshots are in `assets/screenshots/`: the pages at 1280 px
-with rounded corners and a 1 px hairline border, and `browser-agent.jpg`,
-the real window from CI. CI's real-browser jobs upload fresh captures of
+README's screenshots are in `assets/screenshots/`: six captures of the
+packaged browser by CI's Windows screenshot tour (the window, the start
+page, Search, Settings, Customise, the welcome page; the tour's profile uses
+the green accent). A manual CI run with *publish_screenshots* commits fresh
+ones to the branch it runs on. CI's real-browser jobs upload fresh captures of
 the packaged browser as the `OxideFox-screenshots-*` artifacts and publish
 1280 px JPEGs in the `screenshot · …` check runs.

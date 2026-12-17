@@ -7,6 +7,21 @@
  */
 export const RELEASE_NOTES = Object.freeze([
   {
+    version: "0.14",
+    fr: [
+      "Les agents IA demandent avant chaque clic ou saisie, jamais sur une banque ou une page de paiement ; vous pouvez les limiter aux sites que vous autorisez et annuler ce qu'ils ont tapé.",
+      "Les autres programmes du PC doivent présenter le jeton d'OxideFox, demandent votre accord avant d'agir et ne peuvent plus affaiblir une protection.",
+      "Moins de travail en arrière-plan (sans gain de mémoire promis) : listes d'uBlock Origin mises à jour moins souvent, flux cachés de la page Nouvel onglet de Firefox coupés, page d'arrière-plan de l'extension endormie quand elle n'a rien à faire.",
+      "Désactiver le bloqueur le désactive vraiment, une mise à jour interrompue est annulée au démarrage suivant, et le français revient dans les menus du moteur.",
+    ],
+    en: [
+      "AI agents ask before every click or typing, never act on banks or payment pages; you can limit them to the sites you allow and undo what they typed.",
+      "Other programs on the PC must present OxideFox's token, ask you before acting and can no longer weaken a protection.",
+      "Less background work (no memory gain claimed): uBlock Origin's lists updated less often, Firefox's hidden new-tab feeds off, the extension's background page asleep when it has nothing to do.",
+      "Turning the blocker off really turns it off, an interrupted update is undone at the next start, and French is back in the engine's menus.",
+    ],
+  },
+  {
     version: "0.13",
     fr: [
       "Nouveau look « Spaces », dans l'esprit d'Arc et de Zen : un dégradé doux tiré de votre couleur d'accent, la page posée dessus comme une carte, des onglets verticaux en cartes et une barre d'adresse en pilule.",

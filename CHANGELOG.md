@@ -5,6 +5,13 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+## 0.14.0-preview.1
+
+- **README pictures from the real browser on Windows**: the six
+  screenshots (window, start page, Search, Settings, Customise, welcome
+  page) now come from CI's Windows screenshot tour of the packaged build;
+  a manual CI run with `publish_screenshots` commits fresh ones. The older
+  Linux window and the pages rendered outside the browser are gone.
 - **The HUD can no longer reach every local port** (X02). Its pages were
   allowed to connect to any port on `127.0.0.1`, so a flaw in one of them
   could reach the development servers, databases and admin consoles running

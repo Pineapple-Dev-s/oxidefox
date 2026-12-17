@@ -860,11 +860,11 @@ jobs:
         run: |
           set -euo pipefail
           ls -la shots
+          # Only the six the README shows.
           declare -A names=(
-            [01-start-page]=start [02-settings]=settings [03-web-page]=web-page
+            [01-start-page]=start [02-settings]=settings
             [04-browser-window]=browser-window [05-customize]=customize
-            [06-settings-system]=settings-system [07-welcome]=welcome
-            [08-whats-new]=whats-new [09-search]=search [10-api-sandbox]=api-sandbox
+            [07-welcome]=welcome [09-search]=search
           )
           for shot in "${!names[@]}"; do
             [ -f "shots/$shot.png" ] && cp "shots/$shot.png" "assets/screenshots/${names[$shot]}.png"

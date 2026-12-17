@@ -9,14 +9,15 @@ GitHub prérempli ; rien n'est envoyé tout seul).
 
 - **Mémoire : Brave est plus léger** avec des onglets ouverts (labo mémoire
   de la CI sous Windows, trois passages chacun, *Économe* avec uBlock
-  Origin, profil déjà utilisé, mémoire privée 45 s après le démarrage) :
-  813 contre 426 Mo sur six sites (1,9 ×), 1 930 contre 1 307 Mo sur vingt
-  (1,5 ×). Le processus d'uBlock Origin et, sur les serveurs de la CI sans
+  Origin, profil déjà utilisé, mémoire privée 45 s après le démarrage,
+  tour 32) : environ 780 contre 430 Mo sur six sites (1,8 ×), 1 820 contre
+  1 230 Mo sur vingt (1,5 ×). Le processus d'uBlock Origin et, sur les serveurs de la CI sans
   carte graphique, les tampons du rendu logiciel en sont les plus grosses
   parts ; `blocker = "lite"` ramène six sites à environ 1,3 ×. OxideFox est
   plus léger en navigation (pages quittées : 0,92 ×). Il consomme aussi
-  plus de processeur au repos que Brave avec des onglets ouverts (6 %
-  contre 1 % d'un cœur sur six sites). Il ne décharge jamais un onglet pour
+  plus de processeur au repos que Brave avec des onglets ouverts (5 à 11 %
+  contre 1 à 2 % d'un cœur sur six sites, environ 15 % contre 13 % sur
+  vingt ; le processus d'uBlock Origin en est la plus grosse part). Il ne décharge jamais un onglet pour
   y arriver.
 - **Windows SmartScreen** avertit au premier démarrage, et avant
   l'installateur : les exécutables et l'installateur ne sont pas encore
@@ -34,7 +35,8 @@ GitHub prérempli ; rien n'est envoyé tout seul).
   HTTP/2 ; il n'est pas encore prouvé plus rapide.
 - **Pas essayé sur un vrai PC Windows par le projet :** le double-clic sur
   une machine neuve, l'installateur hors CI, l'analyse par Windows Defender, le passage à Tor
-  Browser, le stockage des clés par DPAPI. La CI les fait seulement sur des
+  Browser, le stockage des clés par DPAPI, un lecteur d'écran (NVDA,
+  Narrateur), `scripts/measure-windows.ps1`. La CI les fait seulement sur des
   serveurs Windows.
 - **Le blocage n'est pas indétectable :** certains sites détectent un
   bloqueur et refusent de fonctionner ; OxideFox demande avant d'affaiblir

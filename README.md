@@ -57,35 +57,39 @@ after asking you. Everything stays on your computer.
 | 🛡️ **Protected by default** | uBlock Origin with its strongest lists, strict tracking protection, HTTPS-Only, encrypted DNS (Quad9), Global Privacy Control — and Google, banks and video sites still work. A lowered protection is always named and asked for, never silent. |
 | 🪶 **Light, without surprises** | Memory levels that trim Gecko after the start and when you are idle. Tab sleep is **off** by default: your tabs stay loaded until *you* decide otherwise. |
 | 🧰 **Made for building the web** | Alt+Click any element to get its HTML and CSS as an AI prompt, a design-system extractor, a responsive wall, a UI craft audit, network-to-TypeScript, a form filler — 15 tools, offline. |
-| 🤖 **AI agents on a leash** | Claude Code, Codex or Cursor can read and drive real tabs through a local JSON-RPC daemon, but OxideFox asks you in the page, only you can answer, and every action is logged on your PC. |
+| 🤖 **AI agents on a leash** | Claude Code, Codex or Cursor can read and drive real tabs through a local JSON-RPC daemon, but OxideFox asks you before every click or typing, only you can answer, never on a bank or payment page, only on the sites you allow if you wish, and every action is logged on your PC. |
 | 🇫🇷 **French and English, first-class** | The interface, the HUD, the menus, the help and the guides; 8 interface languages ship with the engine. |
 | 🔓 **Open and local** | No account, no telemetry, no sponsored content. MPL-2.0. A Rust core with zero third-party crates. |
 
 ## Screenshots
 
-<p align="center"><img src="assets/screenshots/browser-agent.jpg" alt="The real OxideFox window: vertical tabs, uBlock Origin and the HUD in the toolbar, and an AI agent asking for permission to control the tab"/></p>
-<p align="center"><sub><b>The packaged browser, captured by CI:</b> an AI agent asks to control a tab — nothing happens until you click <i>Allow</i>, and only you can.</sub></p>
+<p align="center"><img src="assets/screenshots/browser-window.png" alt="The real OxideFox window on Windows: the vertical tab rail on the left, a pill-shaped address bar, uBlock Origin and the HUD in the toolbar, the page floating as a rounded card on the accent gradient"/></p>
+<p align="center"><sub><b>The packaged browser on Windows</b> (Gecko 162, captured by CI): the vertical tab rail, the pill-shaped address bar, the page as a card on the accent gradient.</sub></p>
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/screenshots/search.jpg" alt="OxideFox Search: results from seven sources (ten with the optional ones) merged into one list, with filters and per-source timing"/></td>
-    <td width="50%"><img src="assets/screenshots/start.png" alt="The start page: search box, shortcuts, recent downloads and OxideFox tools"/></td>
+    <td width="50%"><img src="assets/screenshots/start.png" alt="The start page: greeting and clock, the search box, shortcuts and OxideFox tools"/></td>
+    <td width="50%"><img src="assets/screenshots/search.png" alt="OxideFox Search: forty results from seven sources merged into one list, with filters and per-source timing"/></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>OxideFox Search</b> (<code>!all</code>) — seven sources (plus crates.io, arXiv and OpenStreetMap on request), instant answers, lenses and <code>site:</code> / <code>type:</code> / <code>after:</code> operators, one list without duplicates, captured by CI</sub></td>
-    <td align="center"><sub><b>Start page</b> — search, shortcuts in folders, recent downloads</sub></td>
+    <td align="center"><sub><b>Start page</b> — search, shortcuts, the OxideFox tools; the note at the top says that protections are lowered</sub></td>
+    <td align="center"><sub><b>OxideFox Search</b> (<code>!all</code>) — seven sources answered in 585 ms, 40 results in one list without duplicates, each source's timing</sub></td>
   </tr>
   <tr>
-    <td><img src="assets/screenshots/settings.png" alt="Settings: the protection summary and the appearance section"/></td>
-    <td><img src="assets/screenshots/start-fr.png" alt="The same start page in French"/></td>
+    <td><img src="assets/screenshots/settings.png" alt="Settings: the protection summary, with the blocker off and custom prefs shown in yellow, and the appearance section"/></td>
+    <td><img src="assets/screenshots/customize.png" alt="Customising the start page: backgrounds and what to show"/></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>Settings</b> — the protection level at a glance, every change explained</sub></td>
-    <td align="center"><sub><b>En français</b> — the whole interface follows the browser's language</sub></td>
+    <td align="center"><sub><b>Settings</b> — the protection level at a glance; CI runs with the blocker off and test prefs, and Settings says so in yellow instead of hiding it</sub></td>
+    <td align="center"><sub><b>Customise</b> — ten backgrounds or your own photo, and what the start page shows</sub></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/welcome.png" alt="The welcome page: look, accent colour and browser language"/></td>
+    <td valign="middle"><sub><b>Welcome page</b> — on the first start: Nocturne or Paper, the accent colour, the language (eight ship with the engine), then search engine, import and default browser.</sub></td>
   </tr>
 </table>
 
-<sub>The window above comes from a CI run of the packaged build (Gecko 162, captured on Linux before Linux was paused); the four pages are OxideFox's own pages from <code>browser-ui/pages</code>, rendered with the settings served by a real launcher. CI captures the real browser at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
+<sub>Every picture here is the real packaged browser on GitHub's <code>windows-latest</code> runner (Windows Server, no GPU), taken by CI's screenshot tour on the 0.14 code; a manual CI run with <i>publish_screenshots</i> refreshes them. CI captures the real browser at every push (artifacts <code>OxideFox-screenshots-*</code>).</sub>
 
 ## Get started
 
@@ -225,6 +229,14 @@ a PC with a graphics card does not pay; it has not yet been measured on a
 real PC ([MEASURE-WINDOWS.md](docs/MEASURE-WINDOWS.md) runs the same
 measurement on yours). One run of a six-site job can differ from the next by 100 MB, so
 no gain under that is claimed from a single job.
+
+Rounds 30 to 32, on the 0.14 code, gave the same picture: six sites
+751–809 MB against about 430 MB, twenty sites 1,822 MB against 1,230 MB
+with the shipped trimmer, browsing 794 MB against 863 MB (0.92 ×), and
+idle CPU at rest above Brave's (twenty sites 14.6 % against 12.7 % of a
+core, six sites 5 to 11.5 % against 1 to 1.6 %). The 0.14 changes that cut
+background work (uBlock's list checks, Firefox's hidden new-tab feeds) are
+**not claimed as a memory or CPU gain**: the runs disagree.
 
 Failures are published as plainly as gains: [MEMORY-LAB.md › Every lever
 at a glance](docs/MEMORY-LAB.md#every-lever-at-a-glance) lists every lever

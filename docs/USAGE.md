@@ -264,7 +264,7 @@ The site deploys from `main` through `.github/workflows/pages.yml` (repository *
 ```
 oxidefox/
 ├── assets/brand/            # logo, hero, wallpaper, architecture diagram (scripts/brand.py draws the logo)
-├── assets/screenshots/      # the README's screenshots of the HUD pages
+├── assets/screenshots/      # the README's screenshots (CI's Windows tour)
 ├── browser-ui/              # Gecko WebExtension (the HUD) + interactive workbench
 │   ├── manifest.json        # MV2: background page, content script, sidebar, devtools, commands
 │   ├── background/ sidebar/ devtools/ pages/   # extension pages

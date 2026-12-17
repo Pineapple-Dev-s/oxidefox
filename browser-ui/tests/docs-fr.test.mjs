@@ -25,9 +25,10 @@ test("the known issues: the same points in French", () => {
   const points = (text) => text.split("\n").filter((l) => l.startsWith("- **")).length;
   assert.equal(points(fr), points(en));
   // The memory figures match in both languages.
-  for (const [e, f] of [["813 vs 426 MB", "813 contre 426 Mo"], ["1,930 vs 1,307 MB", "1 930 contre 1 307 Mo"], ["0.92 ×", "0,92 ×"], ["6 % vs 1 %", "6 %\n  contre 1 %"]]) {
-    assert.ok(en.includes(e), e);
-    assert.ok(fr.includes(f), f);
+  const flat = (text) => text.replace(/\s+/g, " ");
+  for (const [e, f] of [["780 vs 430 MB", "780 contre 430 Mo"], ["1,820 vs 1,230 MB", "1 820 contre 1 230 Mo"], ["0.92 ×", "0,92 ×"], ["5 to 11 % vs 1 to 2 %", "5 à 11 % contre 1 à 2 %"], ["15 % vs 13 %", "15 % contre 13 %"]]) {
+    assert.ok(flat(en).includes(e), e);
+    assert.ok(flat(fr).includes(f), f);
   }
 });
 

@@ -22,10 +22,12 @@ export const TAB_TEXT_MAX = 30000;
 /**
  * Page script for "ask your tabs": the main text of a page, or the
  * selection, cut. Run with `tabs.executeScript` (no HUD loaded in the tab).
+ * No backslash in it (JS03): the template would eat it.
  */
 export const TAB_TEXT_PROBE = `(() => {
   const root = document.querySelector("main, article, [role=main]") || document.body;
-  return { text: String((root && root.innerText) || "").replace(/\\n{3,}/g, "\\n\\n").slice(0, ${TAB_TEXT_MAX}) };
+  const nl = String.fromCharCode(10);
+  return { text: String((root && root.innerText) || "").replace(new RegExp(nl + "{3,}", "g"), nl + nl).slice(0, ${TAB_TEXT_MAX}) };
 })()`;
 /** Minutes a session authorization lasts. */
 export const SESSION_MINUTES = 60;

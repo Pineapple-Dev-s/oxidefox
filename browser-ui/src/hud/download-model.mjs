@@ -63,15 +63,16 @@ export function baseName(path) {
  */
 export const HASH_LINES_PROBE = `(() => {
   const text = String(getSelection()) || (document.body ? document.body.innerText : "");
+  const nl = String.fromCharCode(10);
   const out = [];
-  for (const line of text.split(/\\r?\\n/)) {
+  for (const line of text.split(nl).map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l))) {
     const at = line.search(/[0-9a-fA-F]{64}/);
     if (at >= 0) {
       out.push(line.length > 4000 ? line.slice(Math.max(0, at - 2000), at + 2000) : line);
       if (out.length >= 500) break;
     }
   }
-  return out.join("\\n");
+  return out.join(nl);
 })()`;
 
 /**

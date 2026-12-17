@@ -5,6 +5,7 @@
  * them (what .github/workflows/memory-lab.yml compares from lever to lever).
  *
  *   node scripts/memory-lab.mjs lab.log [--name "lever name"] [--json ROW_ID]
+ *   node scripts/memory-lab.mjs --gate row.json...   (T06, exit 1 on a regression)
  */
 
 import { readFileSync } from "node:fs";
@@ -242,6 +243,46 @@ export function summaryJson(text, id, name) {
 }
 
 /**
+ * T06: the memory gate's ceilings, OxideFox/Brave, on the median of a
+ * shipped row's three jobs (never one job: they land 100 MB apart). Set
+ * above every median measured so far (docs/MEMORY-LAB.md: six sites 1.62 to
+ * 1.97 x, twenty 1.48 to 1.53 x, browsing 0.87 to 0.92 x), so only a real
+ * regression trips them.
+ */
+export const GATE_RATIOS = Object.freeze({
+  "windows-saver-6": 2.2,
+  "windows-saver-6-r2": 2.2,
+  "windows-saver-6-r3": 2.2,
+  "windows-saver-20": 1.8,
+  "windows-browse": 1.1,
+});
+
+/**
+ * The memory gate over the lab's row summaries ({@link summaryJson}): a
+ * gated row fails when its median ratio passes its ceiling. A row with
+ * fewer than {@link MIN_JOBS} measured jobs is skipped, not failed: a
+ * runner that lost a job says nothing about the browser.
+ * @param {Array<ReturnType<typeof summaryJson>>} rows
+ * @param {Record<string, number>} [ceilings]
+ * @returns {{ failed: string[], passed: string[], skipped: string[] }}
+ */
+export function memoryGate(rows, ceilings = GATE_RATIOS) {
+  const out = { failed: [], passed: [], skipped: [] };
+  for (const row of rows) {
+    const ceiling = ceilings[row?.id];
+    if (ceiling === undefined || row.against !== "Brave") continue;
+    if (row.jobs < MIN_JOBS || row.ratio === null || (row.brave?.median ?? null) === null) {
+      out.skipped.push(`${row.id}: ${row.jobs} job(s) measured, under ${MIN_JOBS}`);
+    } else if (row.ratio > ceiling) {
+      out.failed.push(`${row.id}: OxideFox/Brave ${row.ratio} > ${ceiling} (median of ${row.jobs} jobs, ${row.oxidefox.median} / ${row.brave.median} MB)`);
+    } else {
+      out.passed.push(`${row.id}: ${row.ratio} <= ${ceiling}`);
+    }
+  }
+  return out;
+}
+
+/**
  * What a browser process is, from its command line: Chromium's `--type=`,
  * Gecko's child type (the last argument after `-contentproc`), otherwise
  * the program's name (the browser itself, the launcher).
@@ -424,6 +465,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const { verdict, reason } = claim(lever, shipped);
     console.log(`${verdict}: ${reason}`);
     process.exit(0);
+  }
+  // --gate row.json...: the memory gate (T06); exit 1 on a regression.
+  if (args[0] === "--gate") {
+    const rows = args.slice(1).map((f) => JSON.parse(readFileSync(f, "utf8")));
+    const { failed, passed, skipped } = memoryGate(rows);
+    for (const line of passed) console.log(`gate passed: ${line}`);
+    for (const line of skipped) console.log(`gate skipped: ${line}`);
+    for (const line of failed) console.log(`::error title=memory gate::${line}`);
+    process.exit(failed.length ? 1 : 0);
   }
   const nameAt = args.indexOf("--name");
   const name = nameAt >= 0 ? args[nameAt + 1] : "lever";

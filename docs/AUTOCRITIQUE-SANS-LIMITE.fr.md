@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 93 faits (cochés), 230 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 94 faits (cochés), 229 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -429,7 +429,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [x] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure. **Fait : tour 33 (runs 49950511072, 49953827713, 49954818151, 49957851724) : 6 sites 0,85 × Edge et 0,66–0,68 × Firefox dans chaque job, 0,84 × Chrome en médiane (non revendiqué) ; 20 sites Chrome 1,41 × plus léger en médiane, Firefox stock plus lourd (0,85–0,88 ×), Edge non revendiqué ; README, COMPARISON et IDEAS corrigés ; trois défauts du chemin Firefox corrigés en route**
 - [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.
 - [ ] **T05** [P1] Ajouter Speedometer 3 et JetStream au labo : on optimise la mémoire, mais on ne mesure jamais la vitesse. Il faut vérifier que les réglages d'Économe ne la dégradent pas (taille du nursery, croissance du tas).
-- [ ] **T06** [P1] Le test de régression mémoire en CI (memory gate) : seuil sur la médiane de 3 runs, pas sur un run.
+- [x] **T06** [P1] Le test de régression mémoire en CI (memory gate) : seuil sur la médiane de 3 runs, pas sur un run. **Fait : le labo a maintenant une barrière : chaque ligne livrée contre Brave fait échouer le run si la médiane de ses trois jobs dépasse un plafond (6 sites 2,2 ×, 20 sites 1,8 ×, navigation 1,1 ×, au-dessus de toutes les médianes mesurées) ; une ligne à moins de trois jobs est sautée, jamais jugée sur un seul (memoryGate, testé ; MEMORY-LAB « The memory gate »)**
 - [ ] **T07** [P1] Les jobs dépassent encore parfois 2 min sur les runners lents (122–123 s). Il faut identifier l'étape et la découper.
 - [ ] **T08** [P1] L'efficacité du bloqueur : une sonde publicitaire existe. Il faut ajouter un score sur 30 sites (requêtes bloquées contre listes complètes), pour ne pas optimiser la mémoire au prix du blocage.
 - [ ] **T09** [P2] Les tests e2e Windows tournent sans session utilisateur réelle : ni Mica ni toasts. Il faut des tests de fumée sur une VM Windows avec bureau (self-hosted ? au moins documenté).

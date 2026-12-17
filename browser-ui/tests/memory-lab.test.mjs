@@ -328,3 +328,28 @@ test("T03: the row names its browser even when that browser gave no figure", () 
   assert.deepEqual(lab.brave, []);
   assert.equal(parseLab("lab: against Netscape\n").against, "Brave", "only a known browser");
 });
+
+test("T06: the memory gate fails on the median of three jobs, never on one", async () => {
+  const { memoryGate, GATE_RATIOS } = await import("../../scripts/memory-lab.mjs");
+  const row = (id, jobs, ox, brave, against = "Brave") => ({ id, against, jobs, oxidefox: { median: ox }, brave: { median: brave }, ratio: ox && brave ? Math.round((ox / brave) * 100) / 100 : null });
+  const result = memoryGate([
+    row("windows-saver-6", 3, 805, 430), // 1.87: within 2.2
+    row("windows-saver-20", 3, 2400, 1290), // 1.86: over 1.8
+    row("windows-browse", 2, 1200, 900), // two jobs only: skipped, whatever the ratio
+    row("windows-saver-6-edge", 3, 828, 977, "Edge"), // not gated
+    row("windows-saver-20-notrim", 3, 9999, 1000), // a lever, not gated
+  ]);
+  assert.deepEqual(result.passed, ["windows-saver-6: 1.87 <= 2.2"]);
+  assert.equal(result.failed.length, 1);
+  assert.match(result.failed[0], /^windows-saver-20: OxideFox\/Brave 1\.86 > 1\.8 \(median of 3 jobs/);
+  assert.equal(result.skipped.length, 1);
+  // Every gated row exists in the lab, and every ceiling clears the medians
+  // measured so far (docs/MEMORY-LAB.md).
+  const { readFile } = await import("node:fs/promises");
+  const rows = JSON.parse(await readFile(new URL("../../scripts/lab-rows.json", import.meta.url), "utf8")).rows;
+  for (const id of Object.keys(GATE_RATIOS)) assert.ok(rows.some((r) => r.id === id && r.against === "Brave" && !r.manual), id);
+  assert.ok(GATE_RATIOS["windows-saver-6"] > 1.97 && GATE_RATIOS["windows-saver-20"] > 1.53 && GATE_RATIOS["windows-browse"] > 0.92);
+  // The workflow runs it on the row summaries.
+  const workflow = await readFile(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  assert.match(workflow, /node scripts\/memory-lab\.mjs --gate \$rows/);
+});

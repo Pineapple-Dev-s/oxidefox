@@ -57,6 +57,18 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
+## The memory gate
+
+A lever's gain needs the rule above; a regression is caught by the gate
+(T06): in every lab run, each shipped row against Brave fails the run
+when the **median of its three jobs** passes a ceiling, OxideFox/Brave:
+2.2 × for six sites (medians so far 1.62 to 1.97 ×), 1.8 × for twenty
+(1.48 to 1.53 ×), 1.1 × for browsing (0.87 to 0.92 ×). One job never
+decides: they land 100 MB apart on the same commit. A row with fewer than
+three measured jobs is skipped and says so. The ceilings are
+`GATE_RATIOS` in `scripts/memory-lab.mjs`; lowering them follows a lasting
+gain, never a single good run.
+
 ## Watching memory over time
 
 C09: a manual run (Actions › Memory lab › Run workflow) with `settle_at`

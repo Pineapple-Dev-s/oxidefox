@@ -560,6 +560,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+      # T06: the memory gate. A shipped row against Brave fails the run when
+      # the median of its three jobs passes its ceiling (GATE_RATIOS in
+      # scripts/memory-lab.mjs); a row short of three jobs is skipped.
+      - name: Memory gate (median of three jobs)
+        run: |
+          rows=$(ls ./*.json 2>/dev/null | grep -v lab-summary.json || true)
+          [ -n "$rows" ] || { echo "no row summaries"; exit 0; }
+          node scripts/memory-lab.mjs --gate $rows
+
       # GitHub keeps 10 annotations per step: the rows above come first, the
       # engine's memory reports (only useful when digging) in their own step.
       - name: Memory reports (about:memory tops)

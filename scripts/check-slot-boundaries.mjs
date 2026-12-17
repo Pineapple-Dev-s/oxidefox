@@ -10,7 +10,7 @@
  * Exit code 0 = all boundaries intact. Exit code 1 = a violation was found.
  */
 
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

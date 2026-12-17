@@ -1,0 +1,554 @@
+name: Memory lab
+
+# One memory lever per row, measured against Brave on the same runner: the
+# OxideFox/Brave ratio is far steadier than the raw figure across runners.
+# Windows only for now (Linux and macOS are paused; Linux rows return with
+# them). Every job stays under two minutes (issue #2): the browser is
+# packaged once, Brave fetched once, each row's two profiles
+# used once (the "used profile": uBlock's lists compiled, caches filled) in
+# its own job, then each row runs three times, as three jobs in parallel;
+# each job measures one pair: the packaged browser (saver, uBlock Origin)
+# and Brave, started together on the same machine, every tab opened at
+# once in both, the settled figure 45 s after each browser started (150 s
+# until round 16). The summary job puts the three pairs of each row
+# together (medians, ratio, idle CPU) as annotations. What each round found:
+# docs/MEMORY-LAB.md.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/memory-lab.yml
+      - crates/oxidefox-cli/src/personalize.rs
+      - crates/oxidefox-cli/src/personalize/**
+      - crates/oxidefox-cli/src/autoconfig.rs
+      - scripts/browser-e2e.mjs
+      - scripts/memory-lab.mjs
+      - crates/oxidefox-cli/src/working_set.rs
+  workflow_dispatch:
+    inputs:
+      settle_at:
+        # C09: e.g. 660 leaves every row's tabs alone ten minutes before the
+        # settled figure, both browsers, to see whether memory comes back
+        # down or the sites keep growing. Manual runs only: the usual lab
+        # stays within five minutes (issue #2).
+        description: "Seconds after start for the settled figure (default 45; 660 = ten minutes after the loads)"
+        required: false
+        default: ""
+
+concurrency:
+  group: memory-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Seconds after each browser's start for the settled figure.
+  SETTLE_AT: ${{ inputs.settle_at || '45' }}
+
+jobs:
+  package:
+    name: Package · ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows only for now (docs/PLATFORMS.md: Linux paused; its steps
+        # below stay, for the day it comes back).
+        os: [windows]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      # The same caches as CI's package job: usually nothing to rebuild.
+      - name: Cache the Rust build
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-${{ matrix.os }}-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.os }}-x64-
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: This week (the prepared engine is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the prepared engine
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: engine-cache
+          key: engine-${{ matrix.os }}-x64-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
+
+      - name: Build and package
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = windows ]; then exe=.exe; else exe=; fi
+          cargo build --profile ci --offline -p oxidefox-cli
+          python scripts/package-browser.py --target "${{ matrix.os }}-x64" --version ci --engine-cache engine-cache --no-archive \
+            --cli "target/ci/oxidefox$exe" --browser "target/ci/oxidefox-browser$exe" --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+          tar -cf - "dist/OxideFox-ci-${{ matrix.os }}-x64" | gzip -1 > lab-package.tgz
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lab-package-${{ matrix.os }}
+          path: lab-package.tgz
+          compression-level: 0
+          retention-days: 1
+
+  # Brave for Windows, installed once: its Application folder runs from
+  # anywhere (Linux jobs install the package, about 20 s).
+  brave-windows:
+    name: Brave · windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: This week (Brave is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # Chocolatey takes about a minute: the packed folder is kept a week.
+      - name: Cache Brave
+        id: brave-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: lab-brave.tgz
+          key: brave-windows-packed-${{ steps.week.outputs.week }}
+
+      - name: Install Brave, keep its Application folder
+        if: steps.brave-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          choco install brave -y --no-progress > brave-install.log 2>&1 || { tail -30 brave-install.log; exit 1; }
+          for dir in "/c/Program Files/BraveSoftware/Brave-Browser/Application" "/c/Program Files (x86)/BraveSoftware/Brave-Browser/Application" "$(cygpath -u "$LOCALAPPDATA")/BraveSoftware/Brave-Browser/Application"; do
+            [ -f "$dir/brave.exe" ] && { app=$dir; break; }
+          done
+          [ -n "${app:-}" ] || { echo "brave not found after install"; exit 1; }
+          # Without its installer copy and the other languages' resources:
+          # less to move to each job.
+          mkdir -p brave-app && cp -r "$app"/. brave-app/
+          rm -rf brave-app/*/Installer
+          find brave-app -path '*/Locales/*.pak' ! -name 'en-US.pak' -delete
+          du -sh brave-app
+          tar -C brave-app -cf - . | gzip -1 > lab-brave.tgz
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lab-brave-windows
+          path: lab-brave.tgz
+          compression-level: 0
+          retention-days: 1
+
+  # Each row's two profiles, used once (not measured) and kept for its pairs.
+  warm:
+    name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · used profiles
+    needs: [package, brave-windows]
+    runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        # A row: id (artifact name), os (linux or windows), name, workload
+        # (six, mixed20 or browse), args (the lever: browser-e2e options,
+        # first one wins), admin (an administrator's policies JSON, e.g.
+        # another blocker).
+        row:
+          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          # Does the trimmer cost idle CPU at twenty sites? Two runs disagree
+          # (MEMORY-LAB rounds 31 and 32): resting processes only halved it in
+          # 32e1dc3, but as the default in f03bf99 the extension process then
+          # used 16-21 % of one core. Kept as levers until runs agree.
+          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
+          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
+          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
+          # so a figure is the median of three jobs (rounds 25-26).
+          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
+          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
+          # less at twenty sites and no main-process idle CPU; row removed.
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # The scripts and the HUD sources they import, nothing else.
+          sparse-checkout: |
+            scripts
+            browser-ui
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: lab-{package-${{ matrix.row.os }},brave-${{ matrix.row.os }}}
+          merge-multiple: true
+
+      - name: This week (Brave's Linux package is fetched again every week)
+        if: matrix.row.os == 'linux'
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Brave's Linux package
+        if: matrix.row.os == 'linux'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: brave-deb
+          key: brave-linux-debs-${{ steps.week.outputs.week }}
+
+      - name: Unpack, Brave
+        shell: bash
+        run: |
+          tar -xzf lab-package.tgz
+          if [ "${{ matrix.row.os }}" = windows ]; then
+            app=$(cygpath -u "$RUNNER_TEMP")/brave-app
+            mkdir -p "$app" && tar -xzf lab-brave.tgz -C "$app"
+            cygpath -w "$app/brave.exe" > brave-path
+          else
+            # Brave's package, fetched from its signed apt repository once a
+            # week (cached), then installed from the file.
+            if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
+              curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+              sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+              echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+              sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
+              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser brave-keyring)
+            fi
+            # apt waits for the dpkg lock a fresh runner may still hold.
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/*.deb > /tmp/brave-install.log 2>&1; then
+              tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
+            fi
+            command -v brave-browser > brave-path
+          fi
+          [ -s brave-path ] || { echo "brave not found"; exit 1; }
+
+
+      - name: Use both profiles once
+        shell: bash
+        env:
+          WORKLOAD: ${{ matrix.row.workload }}
+          LEVER: ${{ matrix.row.args }}
+          ADMIN_POLICIES: ${{ matrix.row.admin || '' }}
+        run: |
+          started=$(date +%s)
+          if [ "${{ matrix.row.os }}" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
+          stage="dist/OxideFox-ci-$target"
+          if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
+          BRAVE=$(cat brave-path)
+          # shellcheck disable=SC2086 # the lever's options are words
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --workload "$WORKLOAD" --memory saver \
+            --profile-dir "$RUNNER_TEMP/ox/p" --quick --run-label "warm-up" > ox-warm.log 2>&1 &
+          oxpid=$!
+          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/brave" --quick --run-label "warm-up" > brave-warm.log 2>&1 || true
+          wait "$oxpid" || true
+          grep -E "memory-bench|uBlock" ox-warm.log brave-warm.log | cut -c1-300 || true
+          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          # Both browsers' HTTP and compiled-script caches stay behind (Gecko
+          # keeps its script cache in the HTTP cache; Brave in Code Cache):
+          # about 270 MB to download in every pair job otherwise. Cookies,
+          # site storage and uBlock Origin's compiled lists travel.
+          before=$(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}')
+          find "$tmp/ox" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} +
+          rm -rf "$tmp/brave/Default/Cache" "$tmp/brave/Default/Code Cache" "$tmp/brave/Default/GPUCache" "$tmp/brave/GrShaderCache" "$tmp/brave/GraphiteDawnCache" "$tmp/brave/ShaderCache" "$tmp/brave/component_crx_cache"
+          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}') MB without the caches"
+          tar -C "$tmp" -cf - ox brave | gzip -1 > lab-profile.tgz
+          echo "profiles used once in $(( $(date +%s) - started )) s"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lab-profile-${{ matrix.row.id }}
+          path: lab-profile.tgz
+          compression-level: 0
+          retention-days: 1
+
+  measure:
+    name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · pair ${{ matrix.run }}
+    needs: warm
+    runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.settle_at && 16 || 6 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+        row:
+          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
+          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
+          # Does the trimmer cost idle CPU at twenty sites? Two runs disagree
+          # (MEMORY-LAB rounds 31 and 32): resting processes only halved it in
+          # 32e1dc3, but as the default in f03bf99 the extension process then
+          # used 16-21 % of one core. Kept as levers until runs agree.
+          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
+          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
+          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
+          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
+          # so a figure is the median of three jobs (rounds 25-26).
+          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
+          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
+          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
+          # less at twenty sites and no main-process idle CPU; row removed.
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # The scripts and the HUD sources they import, nothing else.
+          sparse-checkout: |
+            scripts
+            browser-ui
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: lab-{package-${{ matrix.row.os }},brave-${{ matrix.row.os }},profile-${{ matrix.row.id }}}
+          merge-multiple: true
+
+      - name: This week (Brave's Linux package is fetched again every week)
+        if: matrix.row.os == 'linux'
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Brave's Linux package
+        if: matrix.row.os == 'linux'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: brave-deb
+          key: brave-linux-debs-${{ steps.week.outputs.week }}
+
+      - name: Unpack, Brave
+        shell: bash
+        run: |
+          # The package and the used profiles unpack while Brave installs.
+          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          (tar -xzf lab-package.tgz && tar -xzf lab-profile.tgz -C "$tmp") &
+          unpack=$!
+          if [ "${{ matrix.row.os }}" = windows ]; then
+            app=$(cygpath -u "$RUNNER_TEMP")/brave-app
+            mkdir -p "$app" && tar -xzf lab-brave.tgz -C "$app"
+            cygpath -w "$app/brave.exe" > brave-path
+          else
+            # Brave's package, fetched from its signed apt repository once a
+            # week (cached), then installed from the file.
+            if ! ls brave-deb/brave-browser_*.deb brave-deb/brave-keyring_*.deb > /dev/null 2>&1; then
+              curl -fsSLo /tmp/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+              sudo install -m 644 /tmp/brave.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
+              echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" | sudo tee /etc/apt/sources.list.d/brave.list > /dev/null
+              sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/brave.list -o Dir::Etc::sourceparts=- > /dev/null 2>&1
+              mkdir -p brave-deb && (cd brave-deb && apt-get download -qq brave-browser brave-keyring)
+            fi
+            # apt waits for the dpkg lock a fresh runner may still hold.
+            if ! sudo apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=90 ./brave-deb/*.deb > /tmp/brave-install.log 2>&1; then
+              tail -8 /tmp/brave-install.log | sed 's/^/::warning title=Brave install::/'
+            fi
+            command -v brave-browser > brave-path
+          fi
+          wait "$unpack"
+          [ -s brave-path ] || { echo "brave not found"; exit 1; }
+
+
+      - name: Measure one pair
+        shell: bash
+        env:
+          ROW_NAME: ${{ matrix.row.name }}
+          ROW_OS: ${{ matrix.row.os }}
+          WORKLOAD: ${{ matrix.row.workload }}
+          LEVER: ${{ matrix.row.args }}
+          ADMIN_POLICIES: ${{ matrix.row.admin || '' }}
+          RUN: ${{ matrix.run }}
+        run: |
+          started=$(date +%s)
+          mkdir -p out
+          if [ "$ROW_OS" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
+          stage="dist/OxideFox-ci-$target"
+          if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
+          BRAVE=$(cat brave-path)
+          # The pair, started together: a slow minute on the runner hits both.
+          report=(); [ "$RUN" = 1 ] && report=(--memory-report)
+          # shellcheck disable=SC2086 # the lever's options are words
+          node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --settle-at "$SETTLE_AT" \
+            --workload "$WORKLOAD" --memory saver --profile-dir "$RUNNER_TEMP/ox/p" "${report[@]}" --run-label "run $RUN" > out/ox.log 2>&1 &
+          oxpid=$!
+          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
+            --profile-dir "$RUNNER_TEMP/brave" --run-label "run $RUN" > out/brave.log 2>&1 || true
+          wait "$oxpid" || true
+          cat out/ox.log out/brave.log > out/lab.log
+          # How the tabs loaded (and, browsing, whether each chain reached its
+          # last page), readable from the checks API.
+          grep -h "opened together" out/ox.log | sed 's/^/::notice title=OxideFox tabs::/' || true
+          grep -h -E "sites \(.* tabs\)|did not start|Error|error:" out/brave.log | cut -c1-300 | sed 's/^/::notice title=Brave::/' || true
+          grep -E "memory-(bench|report)|working set" out/lab.log | cut -c1-400 || true
+          printf '%s\n' "$ROW_NAME" > out/row-name
+          printf '%s\n' "$ROW_OS" > out/row-os
+          printf '%s\n' "$WORKLOAD" > out/row-workload
+          # A lever row (options or policies) is judged against the shipped
+          # rows of the same workload (docs/MEMORY-LAB.md, the rule).
+          if [ -n "$LEVER$ADMIN_POLICIES" ]; then echo 1; else echo 0; fi > out/row-lever
+          echo "$(( $(date +%s) - started ))" > out/seconds
+          echo "pair measured in $(cat out/seconds) s"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: pair-${{ matrix.row.id }}-${{ matrix.run }}
+          path: |
+            out/lab.log
+            out/row-name
+            out/row-os
+            out/row-workload
+            out/row-lever
+            out/seconds
+          retention-days: 7
+
+  summary:
+    name: Summary (medians and ratios)
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: pair-*
+          path: logs
+
+      - name: One annotation per row
+        run: |
+          failed=0
+          for id in $(ls logs | sed -E 's/^pair-(.*)-[0-9]+$/\1/' | sort -u); do
+            # -[0-9]*: "linux-saver-6" must not take "linux-saver-6-lever" pairs.
+            dirs=$(ls -d logs/pair-"$id"-[0-9]* | sort)
+            name=$(cat $(echo "$dirs" | head -1)/row-name)
+            os=$(cat $(echo "$dirs" | head -1)/row-os)
+            label="$name"; [ "$os" = windows ] && label="Windows, $name"
+            # The row id, not its name: a comma ends an annotation title, and
+            # rows sharing "saver" were shown as one.
+            title="lab $id"
+            for d in $dirs; do cat "$d/lab.log"; done > "$id.log"
+            seconds=$(for d in $dirs; do cat "$d/seconds" 2>/dev/null; done | sort -n | tail -1)
+            node scripts/memory-lab.mjs "$id.log" --name "$label" > "$id.txt"
+            echo "slowest pair job: ${seconds:-?} s" >> "$id.txt"
+            # A08: the same figures as numbers, for readers that should not
+            # parse the text (lab-summary.json, uploaded below).
+            node scripts/memory-lab.mjs "$id.log" --name "$name" --json "$id" > "$id.json"
+            cat "$id.txt"
+            echo "::notice title=$title::$(sed -e 's/%/%25/g' "$id.txt" | awk '{printf "%s%%0A", $0}')"
+            # Nothing measured is a failure, not a silent "n/a".
+            grep -q "OxideFox/Brave [0-9]" "$id.txt" || failed=1
+          done
+          # The rule (docs/MEMORY-LAB.md): a lever is a gain only with three
+          # jobs a side and settled ranges that do not overlap.
+          for id in $(ls logs | sed -E 's/^pair-(.*)-[0-9]+$/\1/' | sort -u); do
+            first=$(ls -d logs/pair-"$id"-[0-9]* | sort | head -1)
+            [ "$(cat "$first/row-lever" 2>/dev/null)" = 1 ] || continue
+            workload=$(cat "$first/row-workload")
+            : > "shipped-$workload.log"
+            for d in logs/pair-*; do
+              if [ "$(cat "$d/row-lever" 2>/dev/null)" = 0 ] && [ "$(cat "$d/row-workload" 2>/dev/null)" = "$workload" ]; then
+                cat "$d/lab.log" >> "shipped-$workload.log"
+              fi
+            done
+            verdict=$(node scripts/memory-lab.mjs --compare "$id.log" "shipped-$workload.log")
+            echo "$id against the shipped $workload rows: $verdict"
+            echo "::notice title=lab verdict $id::$(cat "$first/row-name"): $verdict"
+          done
+          exit "$failed"
+
+      # A08: every row's figures in one JSON file (an artifact) and one
+      # compact annotation, so nobody has to parse the text above.
+      - name: Machine-readable summary (lab-summary.json)
+        if: always()
+        run: |
+          ls ./*.json > /dev/null 2>&1 || { echo "no row summaries"; exit 0; }
+          node -e '
+            const fs = require("node:fs");
+            const rows = fs.readdirSync(".").filter((f) => f.endsWith(".json") && f !== "lab-summary.json")
+              .map((f) => JSON.parse(fs.readFileSync(f, "utf8"))).sort((a, b) => a.id.localeCompare(b.id));
+            fs.writeFileSync("lab-summary.json", JSON.stringify({ sha: process.env.GITHUB_SHA, run: Number(process.env.GITHUB_RUN_ID), rows }, null, 1));
+            const compact = rows.map((r) => [r.id, r.jobs, r.oxidefox.median, r.oxidefox.min, r.oxidefox.max, r.brave.median, r.ratio, r.oxidefox.cpu, r.brave.cpu]);
+            console.log("::notice title=lab json::" + JSON.stringify({ columns: ["id", "jobs", "ox", "oxMin", "oxMax", "brave", "ratio", "oxCpu", "braveCpu"], rows: compact }));
+          '
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: lab-summary
+          path: lab-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # GitHub keeps 10 annotations per step: the rows above come first, the
+      # engine's memory reports (only useful when digging) in their own step.
+      - name: Memory reports (about:memory tops)
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "memory-report" "$log" | grep -E "settled|with 6 sites|with 20 sites" | grep -E "processes|addons|top 1-12|idle CPU by|prefs" | head -6 | cut -c1-1500 > "${log%.log}.report"
+            [ -s "${log%.log}.report" ] && echo "::notice title=report ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.report" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
+      # Once settled, per row: the system modules loaded, the ones OxideFox
+      # may not need named (R04), and the session's size (R08).
+      - name: System modules and session
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "settled: (system modules|session) " "$log" | sed -e 's/.*memory-report //' | head -2 | cut -c1-1500 > "${log%.log}.modules"
+            [ -s "${log%.log}.modules" ] && echo "::notice title=modules ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.modules" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
+      # Once settled, per row (cut off at the end of the reports above):
+      # where idle CPU goes by process and thread (E01), every run.
+      - name: Idle CPU by process and thread
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "settled: idle CPU by (process|thread)" "$log" | sed -e 's/.*memory-report //' | head -6 | cut -c1-600 > "${log%.log}.cpu"
+            [ -s "${log%.log}.cpu" ] && echo "::notice title=idle CPU ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.cpu" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
+      # E02: what the main threads run while idle (Gecko profiler, 12 s after
+      # the CPU figure; Gecko's labels and JS functions, no symbols).
+      - name: Main thread profile
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            grep -E "settled: profile " "$log" | sed -e 's/.*memory-report //' -e 's/ settled: profile / /' | head -6 | cut -c1-700 > "${log%.log}.prof"
+            [ -s "${log%.log}.prof" ] && echo "::notice title=profile ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.prof" | awk '{printf "%s%%0A", $0}')"
+          done
+          true
+
+      # Every run's web processes by site (C02: which tab is the large one),
+      # uBlock Origin's memory after a full GC (U01: garbage or kept), and
+      # the Remote Settings collections the profile synced, once (R02).
+      - name: Largest tabs, uBlock after GC, Remote Settings
+        if: always()
+        run: |
+          for log in *.log; do
+            [ -f "$log" ] || continue
+            {
+              grep -E "settled: tabs \(resident|settled, after GC: addons" "$log" | sed -e 's/.*memory-report //' | head -6 | cut -c1-330
+              grep -E "settled: remote settings synced" "$log" | head -1 | sed -e 's/.*remote settings synced (age) /remote settings: /' -e 's/ -\?[0-9]*s,/,/g' -e 's/ -\?[0-9]*s$//' | cut -c1-1500
+            } > "${log%.log}.tabs"
+            [ -s "${log%.log}.tabs" ] && echo "::notice title=tabs ${log%.log}::$(sed -e 's/%/%25/g' "${log%.log}.tabs" | awk '{printf "%s%%0A", $0}')"
+          done
+          true

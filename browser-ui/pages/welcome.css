@@ -1,0 +1,198 @@
+/* OxideFox welcome page (builds on start.css): the space's gradient, a big
+   serif welcome, then one soft card per choice. */
+
+.welcome {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--ox-space-12) var(--ox-space-4);
+  gap: var(--ox-space-4);
+  text-align: center;
+}
+
+.welcome h1 {
+  display: block;
+  font-family: var(--ox-font-display);
+  font-size: clamp(40px, 6vw, 56px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  margin: var(--ox-space-2) 0 0;
+}
+
+.subtitle {
+  color: var(--ox-muted);
+  font-size: var(--ox-text-md);
+  margin: 0 auto var(--ox-space-4);
+  max-width: 52ch;
+}
+
+.card {
+  align-self: stretch;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-glass);
+  backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: var(--ox-shadow);
+  padding: var(--ox-space-6);
+  margin: 0;
+}
+
+.card h2 {
+  margin: 0 0 var(--ox-space-4);
+  padding: 0;
+  font-size: var(--ox-text-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ox-titanium);
+}
+
+.card h3 {
+  font-size: var(--ox-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ox-faint);
+  margin: var(--ox-space-6) 0 var(--ox-space-2);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.choice {
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  font-weight: 500;
+  padding: 12px 14px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  cursor: pointer;
+  transition: border-color var(--ox-fast) var(--ox-ease), box-shadow var(--ox-fast) var(--ox-ease), transform var(--ox-fast) var(--ox-ease);
+}
+
+.choice:hover:not(:disabled),
+.accent:hover {
+  border-color: color-mix(in srgb, var(--ox-accent) 60%, var(--ox-hairline));
+}
+
+.choice[aria-checked="true"],
+.accent[aria-checked="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px var(--ox-accent-soft);
+}
+
+.choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.themes .choice {
+  min-height: 72px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.theme-dark {
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ox-accent) 30%, transparent), transparent 70%), #141318 !important;
+  color: #f5f4f8 !important;
+}
+
+.theme-light {
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ox-accent) 22%, transparent), transparent 70%), #f6f4f0 !important;
+  color: #1c1a21 !important;
+}
+
+.theme-system {
+  background: linear-gradient(90deg, #141318 50%, #f6f4f0 50%) !important;
+  color: #f5f4f8 !important;
+}
+
+.theme-system span {
+  background: rgb(0 0 0 / 0.55);
+  border-radius: var(--ox-radius-sm);
+  padding: 2px 6px;
+}
+
+.accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.accent {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ox-carbon);
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--ox-hairline);
+  transition: transform var(--ox-fast) var(--ox-ease), box-shadow var(--ox-fast) var(--ox-ease);
+}
+
+.accent:hover {
+  transform: scale(1.08);
+}
+
+.accent[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--ox-accent), 0 0 0 6px var(--ox-accent-soft);
+}
+
+.swatches.wide {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.welcome .notice {
+  margin: 0 auto var(--ox-space-3);
+}
+
+.welcome-actions {
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--ox-space-4);
+}
+
+.welcome-actions .link {
+  border: 0;
+  background: none;
+  color: var(--ox-muted);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.welcome-actions .primary {
+  font: inherit;
+  font-size: var(--ox-text-md);
+  font-weight: 600;
+  padding: 12px 28px;
+  border-radius: var(--ox-radius-pill);
+  border: 0;
+  background: var(--ox-grad);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 8px 24px -8px color-mix(in oklch, var(--ox-accent) 70%, transparent);
+}
+
+.welcome-actions .primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.welcome-actions .primary:disabled {
+  opacity: 0.6;
+}
+
+.choices.privacy {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}

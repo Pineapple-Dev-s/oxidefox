@@ -1,0 +1,78 @@
+name: Regression or broken site
+description: Something worked in an earlier OxideFox (or works in Firefox) and no longer does — a site, a sign-in, memory use, a setting.
+labels: ["bug", "regression"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A regression is the most useful report there is: it narrows the cause to
+        one release. Two quick checks first make it much faster to fix:
+        1. Does the page work in a **private window**? (rules out cookies and
+           site data)
+        2. Does it work with **uBlock Origin paused on that site**? (the shield
+           icon → the big power button)
+  - type: input
+    id: what
+    attributes:
+      label: What broke
+      description: One sentence, with the site address when it is a site.
+      placeholder: "Google sign-in loops back to the password page on accounts.google.com"
+    validations:
+      required: true
+  - type: input
+    id: good
+    attributes:
+      label: Last version where it worked
+      description: An OxideFox version, or "works in Firefox <version>", or "never worked".
+      placeholder: "0.10.0 · or · works in Firefox 147"
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Output of `oxidefox version --json`
+      description: The version, the engine and the platform at once (paste it as is; it contains no personal data except the data folder path).
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: privacy
+    attributes:
+      label: Protection level
+      options:
+        - Balanced (default)
+        - Strict
+        - Paranoid
+        - I don't know
+    validations:
+      required: true
+  - type: dropdown
+    id: memory
+    attributes:
+      label: Memory level
+      options:
+        - Saver (default)
+        - Ultra-light (extreme)
+        - Standard (Firefox's defaults)
+        - I don't know
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: What you tried
+      options:
+        - label: It also happens in a private window
+        - label: It also happens with uBlock Origin paused on the site
+        - label: "`oxidefox doctor` reports nothing unusual (or I pasted what it says below)"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, and what you expected
+      description: For memory, the output of `oxidefox memory` with the number of tabs open.
+      placeholder: |
+        1. Open https://…
+        2. Click …
+        Expected: … · Got: …
+    validations:
+      required: true

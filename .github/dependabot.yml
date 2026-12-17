@@ -1,0 +1,28 @@
+# The workflows pin every action to a commit; Dependabot proposes the update
+# when a new version is tagged (the Rust and JS code has no dependency;
+# only the CI linters below have a lock file).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # The CI linters' lock files (scripts/lint-tools): never shipped, but run
+  # in CI with the repository checked out.
+  - package-ecosystem: npm
+    directory: /scripts/lint-tools
+    schedule:
+      interval: weekly
+    groups:
+      lint-npm:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /scripts/lint-tools
+    schedule:
+      interval: weekly
+    groups:
+      lint-pip:
+        patterns: ["*"]

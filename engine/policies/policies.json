@@ -1,59 +1,61 @@
 {
   "policies": {
-    "DisableAppUpdate": {
-      "Value": true,
-      "Status": "enabled"
+    "DisableAppUpdate": true,
+    "DisableDefaultBrowserAgent": true,
+    "DisableFeedbackCommands": true,
+    "DisableFirefoxStudies": true,
+    "DisableRemoteImprovements": true,
+    "DisableFirefoxAccounts": true,
+    "DisableTelemetry": true,
+    "DontCheckDefaultBrowser": true,
+    "SkipTermsOfUse": true,
+    "VisualSearchEnabled": false,
+    "AIControls": {
+      "Default": { "Value": "blocked", "Locked": false },
+      "Translations": { "Value": "available", "Locked": false }
     },
-    "DisableDefaultBrowserAgent": {
-      "Value": true,
-      "Status": "enabled"
+    "NetworkPrediction": false,
+    "CaptivePortal": false,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DNSOverHTTPS": {
+      "Enabled": false
     },
-    "DisableFeedbackCommands": {
-      "Value": true,
-      "Status": "enabled"
+    "EncryptedMediaExtensions": {
+      "Enabled": false
     },
-    "DisableTelemetry": {
-      "Value": true,
-      "Status": "enabled"
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "SponsoredPocket": false,
+      "Locked": false
     },
-    "DisableDataReporting": {
-      "Value": true,
-      "Status": "enabled"
+    "FirefoxSuggest": {
+      "WebSuggestions": false,
+      "SponsoredSuggestions": false,
+      "ImproveSuggest": false,
+      "Locked": false
     },
-    "DisableStudies": {
-      "Value": true,
-      "Status": "enabled"
+    "UserMessaging": {
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false,
+      "FirefoxLabs": false,
+      "Locked": false
     },
-    "DisablePocket": {
-      "Value": true,
-      "Status": "enabled"
-    },
-    "DisableAds": {
-      "Value": true,
-      "Status": "enabled"
-    },
-    "DisableSupportButton": {
-      "Value": true,
-      "Status": "enabled"
-    },
-    "Certificates": {
-      "InvalidCertificateAction": "block",
-      "IgnoreUnknownCA": false
-    },
-    "DontCheckDefaultBrowser": {
-      "Value": true,
-      "Status": "enabled"
-    },
-    "EncryptedClientHello": {
-      "Value": true,
-      "Status": "enabled"
-    },
-    "NetworkPrediction": {
-      "Value": false,
-      "Status": "enabled"
-    },
-    "WebsiteFilter": {
-      "Exceptions": ["127.0.0.1", "localhost", "*.localhost"]
+    "ExtensionSettings": {
+      "*": {
+        "install_sources": ["https://addons.mozilla.org/*"]
+      },
+      "oxidefox@oxidefox.dev": {
+        "installation_mode": "allowed",
+        "private_browsing": true
+      }
     }
   }
 }

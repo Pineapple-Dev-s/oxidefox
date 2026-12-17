@@ -1,0 +1,8 @@
+{
+  "data": [
+    { "id": 1, "name": "Ada Lovelace", "email": "ada@example.test", "role": "admin", "active": true, "tags": ["math", "engines"] },
+    { "id": 2, "name": "Grace Hopper", "email": "grace@example.test", "role": "member", "active": true, "tags": ["cobol"] }
+  ],
+  "page": { "next": null, "total": 2 },
+  "token": "sk_live_should_be_redacted"
+}

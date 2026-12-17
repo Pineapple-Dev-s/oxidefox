@@ -1,0 +1,139 @@
+name: Engine build (Gecko from source)
+
+# OxideFox's own Gecko: Mozilla's release source, compiled with OxideFox's
+# branding and without Mozilla's updater, crash reporter and telemetry
+# agents (engine/build/mozconfig, scripts/engine-build.py). Long (60–77 min
+# on a 4-core runner). The archive is an artifact for 30 days; the releases
+# keep Mozilla's PGO-optimised build until this one has proven as fast and
+# as light in the memory lab (docs/ENGINE.md).
+#
+# Paused: this builds the Linux engine, and OxideFox ships for Windows
+# only for now (docs/PLATFORMS.md). By hand only; the push and weekly
+# triggers come back with Linux, or with a Windows build of the engine.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Firefox release to build (empty = the engine floor's latest patch)
+        required: false
+      smoke_from_run:
+        description: Only test the engine built by this earlier run (its run id), without building again
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+# A two-hour build is never cancelled by a later push.
+concurrency:
+  group: engine-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Gecko from source · linux-x64
+    if: github.event.inputs.smoke_from_run == '' || github.event.inputs.smoke_from_run == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      # The runner's preinstalled SDKs take ~30 GB the build needs.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h /
+
+      # What mach needs from the system besides the toolchains it fetches.
+      - name: Build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends build-essential unzip zip m4 libdbus-glib-1-dev libgtk-3-dev libpulse-dev libx11-xcb-dev libxt-dev libasound2-dev > /dev/null
+
+      - name: Which Firefox release
+        id: version
+        env:
+          WANTED: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$WANTED" ]; then v="$WANTED"; else
+            floor=$(cat packaging/engine-floor.txt)
+            v=$(curl -fsSL https://product-details.mozilla.org/1.0/firefox_versions.json | python3 -c "import json,sys; print(json.load(sys.stdin)['LATEST_FIREFOX_VERSION'])")
+            echo "engine floor $floor, latest Firefox $v"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Source, verified and branded
+        run: python3 scripts/engine-build.py --version "${{ steps.version.outputs.version }}" --work "$RUNNER_TEMP/src" --prepare-only
+
+      - name: Build (mach build, package)
+        id: build
+        run: |
+          start=$(date +%s)
+          python3 scripts/engine-build.py --version "${{ steps.version.outputs.version }}" --work "$RUNNER_TEMP/src" --out dist
+          echo "::notice title=engine build::Gecko ${{ steps.version.outputs.version }} built from source in $(( ($(date +%s) - start) / 60 )) min: $(ls dist | tr '\n' ' ')"
+          df -h /
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: oxidefox-gecko-linux-x64
+          path: |
+            dist/firefox-*
+            dist/ENGINE-BUILD.txt
+          retention-days: 30
+          if-no-files-found: error
+
+  # Its own short job, on the uploaded archive: the build (an hour) is kept
+  # whatever the test says, and the test can run again on an earlier
+  # build (workflow_dispatch, smoke_from_run).
+  smoke:
+    name: Smoke test (the built engine draws a page)
+    needs: linux
+    if: always() && (needs.linux.result == 'success' || needs.linux.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: oxidefox-gecko-linux-x64
+          path: dist
+          run-id: ${{ github.event.inputs.smoke_from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Smoke test
+        run: |
+          trap 'echo "::error title=engine smoke::line $LINENO failed: $BASH_COMMAND"' ERR
+          # The archive at the artifact's root or under dist/ (older runs).
+          archive=$(find dist -name 'firefox-*.tar.*' | head -1)
+          echo "archive: $archive"
+          mkdir -p smoke && tar -xf "$archive" -C smoke
+          app=$(dirname "$(find smoke -maxdepth 2 -name application.ini | head -1)")
+          echo "::notice title=engine package::$app: $(grep -E "^(Name|Version|Vendor|BuildID)=" "$app/application.ini" | tr '\n' ' ')"
+          # omni.ja is Mozilla's optimised jar (index first): unzip reads it
+          # where Python's zipfile may not. The brand name in its branding.
+          brand=$(unzip -l "$app/browser/omni.ja" 2>/dev/null | awk '/branding/ {print $4}' | head -20 | tr '\n' ' ')
+          hits=$(unzip -p "$app/browser/omni.ja" '*branding*' 2>/dev/null | grep -c OxideFox || true)
+          echo "::notice title=engine branding::$hits lines naming OxideFox in: $brand"
+          [ "$hits" -gt 0 ] || { echo "::error title=engine smoke::the OxideFox branding is not in omni.ja"; exit 1; }
+          printf '<!doctype html><title>t</title><h1 style="font:48px sans-serif">OxideFox engine</h1>' > page.html
+          if ! timeout 120 "$app/firefox" --headless --no-remote --profile "$(mktemp -d)" --screenshot "$PWD/shot.png" "file://$PWD/page.html" > smoke.log 2>&1; then
+            tail -15 smoke.log | sed 's/^/::warning title=engine output::/'
+          fi
+          test -s shot.png || { echo "::error title=engine smoke::no screenshot"; tail -30 smoke.log; exit 1; }
+          echo "::notice title=engine smoke::the source-built engine started and drew a page ($(stat -c %s shot.png) bytes)"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: engine-smoke-shot
+          path: |
+            shot.png
+            smoke.log
+          if-no-files-found: ignore

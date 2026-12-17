@@ -1,0 +1,10 @@
+{
+  "name": "oxidefox-lint-tools",
+  "private": true,
+  "description": "Linters used by CI only (npm ci against the lock file); never shipped in the browser.",
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "15.15.0"
+  }
+}

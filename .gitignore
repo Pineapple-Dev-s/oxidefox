@@ -18,3 +18,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+_site/
+__pycache__/
+.arena/

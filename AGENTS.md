@@ -43,9 +43,9 @@ Actions, a system `cargo` is already present and is used directly.
 
 ```
 crates/oxidefox-protocol/   zero-dep JSON / JSON-RPC + typed structs
-crates/oxidefox-daemon/     std::net TCP daemon + 15 capability slots
-crates/oxidefox-cli/        status / capabilities / profile-build / serve
-browser-ui/                 Gecko WebExtension + workbench + 15 UI modules
+crates/oxidefox-daemon/     std::net daemon (line TCP, WebSocket, HTTP) + 15 slots
+crates/oxidefox-cli/        status / capabilities / profile-build / serve / call / install-addon / exec
+browser-ui/                 Gecko WebExtension (HUD: src/hud/, sidebar/, devtools/) + workbench + 15 UI modules
 engine/                     hardened Gecko prefs, policies, chrome CSS
 docs/specs/                 m01.md … m15.md technical specifications
 scripts/                    verify.sh, check-slot-boundaries.mjs, launch-gecko.sh
@@ -78,4 +78,12 @@ bash scripts/verify.sh
 ```
 
 This runs the slot-boundary check, the JS/UI tests, the Rust workspace tests,
-and a CLI `profile-build` smoke test — the exact same gate CI enforces.
+a CLI `profile-build` smoke test, Rust ↔ UI parity, the HUD ↔ daemon
+WebSocket end-to-end check, a launcher dry run, the workbench build, and
+`cargo fmt --check` — the exact same gate CI enforces.
+
+## Running the browser
+
+`scripts/launch-gecko.sh` runs the whole stack (profile, daemon, Gecko, HUD).
+In a sandbox without Firefox, use `--dry-run`; `node scripts/hud-e2e.mjs`
+exercises the HUD's daemon client against a real `oxidefox serve`.

@@ -1,92 +1,464 @@
-/* OxideFox chrome theme — Obsidian + Rust Oxide industrial skin.
-   Industrial palette: no gradients, hairline borders, tabular numbers. */
+/* OxideFox chrome theme — "Spaces" (Arc, Zen).
+
+   The window is a soft gradient frame generated from the user's accent;
+   the page floats on it as a rounded card with a gentle shadow, so the
+   chrome recedes and the page is the figure. Tabs live in the vertical
+   rail (a 48px strip of icons that expands on hover — the compact mode);
+   the current tab is a raised card, the others are quiet until hovered.
+   The palette block appended at launch (personalize::palette_css) sets
+   these variables for the chosen theme and accent. */
 
 :root {
-  --ox-obsidian: #09090b;
-  --ox-carbon: #121216;
-  --ox-hairline: #27272a;
-  --ox-titanium: #f4f4f6;
-  --ox-muted: #a1a1aa;
+  --ox-obsidian: #141318;
+  --ox-carbon: #1e1d24;
+  --ox-raised: #26252e;
+  --ox-hairline: #2f2d38;
+  --ox-titanium: #f5f4f8;
+  --ox-muted: #bcb9c8;
+  --ox-hover: rgb(255 255 255 / 0.06);
   --ox-rust: #ff4f00;
-  --ox-amber: #ffb000;
-  --ox-green: #10b981;
+  --ox-amber: #f5c451;
+  --ox-green: #5ad19a;
+  --ox-glow-alpha: 30%;
+
+  /* The accent's neighbours (true ±40° OKLCH hues where supported). */
+  --ox-accent-2: color-mix(in oklch, var(--ox-accent, var(--ox-rust)) 55%, #8b5cf6);
+  --ox-accent-soft: color-mix(in oklch, var(--ox-accent, var(--ox-rust)) 18%, transparent);
+
+  /* The gap around the floating page and its corner. */
+  --ox-frame-gap: 8px;
+  --ox-page-radius: 12px;
+  --ox-ui-font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Firefox's own theme variables, so every native part follows. */
+  --toolbar-bgcolor: transparent !important;
+  --toolbar-color: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill: var(--ox-titanium) !important;
+  --toolbarbutton-icon-fill-attention: var(--ox-accent, var(--ox-rust)) !important;
+  --toolbarbutton-border-radius: 8px !important;
+  --toolbarbutton-hover-background: var(--ox-hover) !important;
+  --toolbarbutton-active-background: rgb(127 127 127 / 0.18) !important;
+  --toolbar-field-background-color: color-mix(in srgb, var(--ox-carbon) 72%, transparent) !important;
+  --toolbar-field-color: var(--ox-titanium) !important;
+  --toolbar-field-border-color: transparent !important;
+  --toolbar-field-focus-background-color: var(--ox-carbon) !important;
+  --toolbar-field-focus-color: var(--ox-titanium) !important;
+  --toolbar-field-focus-border-color: var(--ox-accent, var(--ox-rust)) !important;
+  --tab-selected-bgcolor: var(--ox-carbon) !important;
+  --tab-selected-textcolor: var(--ox-titanium) !important;
+  --tab-border-radius: 10px !important;
+  --tab-hover-background-color: var(--ox-hover) !important;
+  --chrome-content-separator-color: transparent !important;
+  --urlbar-box-bgcolor: var(--ox-carbon) !important;
+  --arrowpanel-background: var(--ox-carbon) !important;
+  --arrowpanel-color: var(--ox-titanium) !important;
+  --arrowpanel-border-color: var(--ox-hairline) !important;
+  --arrowpanel-border-radius: 14px !important;
+  --panel-separator-color: var(--ox-hairline) !important;
+  --button-primary-bgcolor: var(--ox-accent, var(--ox-rust)) !important;
+  --button-primary-color: var(--ox-on-accent, #000000) !important;
+  --focus-outline-color: var(--ox-accent, var(--ox-rust)) !important;
+  --sidebar-background-color: transparent !important;
+  --sidebar-text-color: var(--ox-titanium) !important;
 }
 
-/* ---- Base shell ---- */
-#browser,
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --ox-accent-2: oklch(from var(--ox-accent, var(--ox-rust)) calc(l - 0.04) c calc(h - 40));
+  }
+}
+
+/* ---- The frame: one gradient behind the toolbar, the rail and the page ----
+   `fixed` attachment keeps it continuous across the separate boxes. */
+:root {
+  --ox-frame-bg:
+    radial-gradient(60vw 70vh at 0% 0%, color-mix(in oklch, var(--ox-accent, var(--ox-rust)) var(--ox-glow-alpha), transparent), transparent 70%),
+    radial-gradient(60vw 70vh at 100% 100%, color-mix(in oklch, var(--ox-accent-2) calc(var(--ox-glow-alpha) * 0.8), transparent), transparent 70%),
+    linear-gradient(var(--ox-obsidian), var(--ox-obsidian));
+}
+
 #navigator-toolbox,
-#tabbrowser-tabs,
-#tabs-toolbox {
-  background-color: var(--ox-obsidian) !important;
+#browser {
+  background: var(--ox-frame-bg) !important;
+  background-attachment: fixed !important;
   color: var(--ox-titanium) !important;
 }
 
+:root,
+#navigator-toolbox,
+#titlebar,
 #TabsToolbar,
-#tabbrowser-tabs,
-#tabs-toolbox {
+#sidebar-main {
+  font-family: var(--ox-ui-font);
+}
+
+#navigator-toolbox,
+#TabsToolbar {
   border: none !important;
-  border-bottom: 1px solid var(--ox-hairline) !important;
 }
 
 #navigator-toolbox {
   border-bottom: none !important;
 }
 
-/* ---- Tabs ---- */
-.tabbrowser-tab {
-  background: var(--ox-carbon) !important;
-  color: var(--ox-titanium) !important;
-  border-color: var(--ox-hairline) !important;
-  border-top-left-radius: 8px !important;
-  border-top-right-radius: 8px !important;
+/* With Windows 11's Mica (`mica: true`, the System theme), the frame is
+   left transparent so the real Mica material shows through. */
+@media (-moz-windows-mica) {
+  :root:not([lwtheme]) #navigator-toolbox,
+  :root:not([lwtheme]) #TabsToolbar,
+  :root:not([lwtheme]) #titlebar {
+    background: transparent !important;
+  }
 }
 
-.tabbrowser-tab:hover {
-  background: var(--ox-hairline) !important;
+/* ---- The page: a floating rounded card ---- */
+#tabbrowser-tabbox {
+  margin: 0 var(--ox-frame-gap) var(--ox-frame-gap) !important;
+  border-radius: var(--ox-page-radius) !important;
+  overflow: clip !important;
+  outline: 1px solid color-mix(in srgb, var(--ox-titanium) 8%, transparent) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 28px -10px rgb(0 0 0 / 0.5) !important;
+  background: var(--ox-obsidian) !important;
+}
+
+/* Full screen and kiosk: the page takes the whole screen. */
+:root[inFullscreen] #tabbrowser-tabbox,
+:root[inDOMFullscreen] #tabbrowser-tabbox {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* ---- Vertical tabs: the rail ---- */
+#sidebar-main,
+#sidebar-box,
+#vertical-tabs {
+  background: transparent !important;
+  color: var(--ox-titanium) !important;
+  border: none !important;
+}
+
+#sidebar-box {
+  margin-block-end: var(--ox-frame-gap) !important;
+  margin-inline-end: var(--ox-frame-gap) !important;
+  border-radius: var(--ox-page-radius) !important;
+  background: color-mix(in srgb, var(--ox-carbon) 82%, transparent) !important;
+  overflow: clip !important;
+}
+
+#sidebar-splitter {
+  border: none !important;
+  background: transparent !important;
+  width: var(--ox-frame-gap) !important;
+  margin-inline-start: calc(-1 * var(--ox-frame-gap)) !important;
+}
+
+/* Expanded on hover, the rail floats over the page as a glass panel. */
+#sidebar-main[sidebar-launcher-expanded][sidebar-ongoing-animations],
+:root[sidebar-expand-on-hover] #sidebar-main[sidebar-launcher-expanded] {
+  background: color-mix(in srgb, var(--ox-obsidian) 88%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(1.3);
+  border-radius: 0 14px 14px 0 !important;
+  box-shadow: 8px 0 32px -12px rgb(0 0 0 / 0.5) !important;
+}
+
+/* ---- Tabs ---- */
+.tabbrowser-tab {
+  color: var(--ox-muted) !important;
+}
+
+.tabbrowser-tab .tab-background {
+  border-radius: var(--tab-border-radius) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: background-color 120ms ease, box-shadow 120ms ease !important;
+}
+
+.tabbrowser-tab:hover .tab-background:not([selected]) {
+  background-color: var(--ox-hover) !important;
 }
 
 .tabbrowser-tab[selected="true"] {
-  background: var(--ox-rust) !important;
-  color: var(--ox-obsidian) !important;
+  color: var(--ox-titanium) !important;
+}
+
+/* The current tab: a raised card, like the page it opens. */
+.tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--ox-carbon) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.22), 0 0 0 1px color-mix(in srgb, var(--ox-titanium) 7%, transparent) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-label {
+  font-weight: 600;
+}
+
+/* Pinned tabs ("essentials"): tiles with a soft tint. */
+#vertical-pinned-tabs-container .tabbrowser-tab .tab-background,
+.tabbrowser-tab[pinned] .tab-background {
+  background-color: color-mix(in srgb, var(--ox-titanium) 5%, transparent);
 }
 
 .tab-close-button {
+  border-radius: 6px !important;
   fill: var(--ox-muted) !important;
 }
 
-/* ---- Toolbars ---- */
-#urlbar,
-#searchbar {
-  background: var(--ox-carbon) !important;
-  color: var(--ox-titanium) !important;
-  border: 1px solid var(--ox-hairline) !important;
-  border-radius: 8px !important;
+.tab-close-button:hover {
+  background-color: var(--ox-hover) !important;
 }
 
-#urlbar input {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+#tabs-newtab-button,
+#vertical-tabs-newtab-button {
+  color: var(--ox-muted) !important;
+  border-radius: var(--tab-border-radius) !important;
+}
+
+/* ---- Toolbar ---- */
+#nav-bar,
+#PersonalToolbar {
+  background: transparent !important;
+  color: var(--ox-titanium) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#nav-bar {
+  padding-block: 4px !important;
+}
+
+/* ---- Address bar ----
+   A soft pill on the frame; focused, it becomes a raised card with the
+   accent's halo; the open results list is a floating panel. */
+#urlbar-background,
+#searchbar {
+  background-color: color-mix(in srgb, var(--ox-carbon) 72%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--ox-titanium) 6%, transparent) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused] > #urlbar-background {
+  background-color: var(--ox-carbon) !important;
+  border-color: color-mix(in oklch, var(--ox-accent, var(--ox-rust)) 55%, transparent) !important;
+  box-shadow: 0 0 0 3px var(--ox-accent-soft) !important;
+}
+
+#urlbar[open] > #urlbar-background {
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -8px rgb(0 0 0 / 0.55) !important;
+}
+
+#urlbar-input {
   font-variant-numeric: tabular-nums;
 }
 
+.urlbarView-row[selected] > .urlbarView-row-inner,
+.urlbarView-row:hover > .urlbarView-row-inner {
+  border-radius: 8px !important;
+}
+
+.urlbarView-row[selected] > .urlbarView-row-inner {
+  background-color: var(--ox-accent-soft) !important;
+  color: var(--ox-titanium) !important;
+}
+
+/* ---- Toolbar buttons and icons ----
+   One icon colour, a quiet hover fill; the accent only for attention (a
+   download in progress, a blocked pop-up…). */
 toolbarbutton {
   color: var(--ox-titanium) !important;
 }
 
-toolbarbutton:hover {
-  color: var(--ox-rust) !important;
+toolbarbutton .toolbarbutton-icon {
+  fill: var(--ox-titanium) !important;
+}
+
+#downloads-button[progress] .toolbarbutton-icon,
+#downloads-button[attention] .toolbarbutton-icon {
+  fill: var(--ox-accent, var(--ox-rust)) !important;
 }
 
 /* ---- Status bar ---- */
 #status-bar {
-  background: var(--ox-carbon) !important;
+  background: transparent !important;
   color: var(--ox-muted) !important;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
   font-variant-numeric: tabular-nums;
-  border-top: 1px solid var(--ox-hairline) !important;
+  border-top: none !important;
 }
 
 /* ---- Zen mode affordance ---- */
 #zen-space-state {
-  background: var(--ox-rust) !important;
-  color: var(--ox-obsidian) !important;
+  background: var(--ox-carbon) !important;
+  color: var(--ox-titanium) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 3px 0 0 var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Sleeping tabs ---- */
+/* A tab put to sleep (unloaded to save memory) is dimmed with an italic
+   title until it is clicked and reloads. */
+.tabbrowser-tab[pending] .tab-label,
+.tabbrowser-tab[pending] .tab-icon-image {
+  opacity: 0.55;
+}
+
+.tabbrowser-tab[pending] .tab-label {
+  font-style: italic;
+}
+
+/* ---- Loading ---- */
+/* A loading tab gets a soft accent glow and an accent spinner, so a slow
+   page is visible at a glance, even among many tabs. */
+.tabbrowser-tab[busy] .tab-background {
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ox-accent, var(--ox-rust)) 45%, transparent) !important;
+}
+
+.tab-throbber[busy] {
+  -moz-context-properties: fill;
+  fill: var(--ox-accent, var(--ox-rust)) !important;
+}
+
+/* ---- Keyboard focus ---- */
+/* A visible focus ring on every toolbar control for keyboard users. */
+toolbarbutton:focus-visible,
+.tabbrowser-tab:focus-visible {
+  outline: 2px solid var(--ox-accent, var(--ox-rust)) !important;
+  outline-offset: -2px;
+}
+
+/* ---- Reduced motion ---- */
+/* Honour the system "reduce animations" setting in the browser chrome. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+/* ---- High contrast ---- */
+/* Windows high-contrast themes keep their own colours: no gradient, no
+   floating card. */
+@media (forced-colors: active) {
+  #navigator-toolbox,
+  #browser,
+  #TabsToolbar,
+  #nav-bar,
+  .tabbrowser-tab,
+  #urlbar-background,
+  #searchbar {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+  }
+
+  #tabbrowser-tabbox {
+    outline: 1px solid CanvasText !important;
+    box-shadow: none !important;
+  }
+
+  .tabbrowser-tab[selected="true"] .tab-background {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+}
+
+/* ---- Private windows ----
+   A distinct accent so a private window is never mistaken for a normal one
+   (the attribute selector outranks the palette block appended at launch):
+   the whole frame turns violet. */
+:root[privatebrowsingmode="temporary"] {
+  --ox-rust: #a855f7;
+  --ox-accent: #a855f7;
+  --ox-zen-accent: #a855f7;
+  --ox-on-accent: #ffffff;
+  --ox-glow-alpha: 42%;
+}
+
+:root[privatebrowsingmode="temporary"] #navigator-toolbox {
+  border-top: 2px solid #a855f7 !important;
+}
+
+/* ---- Menus and panels ----
+   Popups (main menu, downloads, bookmarks, extensions) are floating
+   surfaces: the layer colour, a soft stroke, 14px corners. */
+menupopup,
+panel {
+  --panel-background: var(--ox-carbon) !important;
+  --panel-color: var(--ox-titanium) !important;
+  --panel-border-color: var(--ox-hairline) !important;
+  --panel-border-radius: 14px !important;
+}
+
+menupopup menuitem,
+menupopup menu {
+  border-radius: 6px !important;
+}
+
+/* ---- Downloads panel ----
+   The progress bar in the accent, a finished download in green, a failed
+   one in amber; file names stay readable on both themes. */
+#downloadsPanel {
+  --panel-background: var(--ox-carbon) !important;
+}
+
+#downloadsListBox richlistitem {
+  border-radius: 8px !important;
+}
+
+#downloadsListBox richlistitem[selected] {
+  background: var(--ox-hover) !important;
+}
+
+.downloadProgress::-moz-progress-bar {
+  background-color: var(--ox-accent, var(--ox-rust)) !important;
+  border-radius: 999px !important;
+}
+
+.downloadProgress {
+  background-color: var(--ox-hairline) !important;
+  border: none !important;
+  border-radius: 999px !important;
+}
+
+richlistitem[state="1"] .downloadDetails {
+  color: var(--ox-green) !important;
+}
+
+richlistitem[state="2"] .downloadDetails,
+richlistitem[state="3"] .downloadDetails {
+  color: var(--ox-amber) !important;
+}
+
+/* ---- Bookmarks toolbar ----
+   Flat items with a quiet hover fill; folders in semibold so they stand out
+   from links. */
+#PlacesToolbarItems > .bookmark-item {
+  border-radius: 8px !important;
+  padding-inline: 8px !important;
+  color: var(--ox-titanium) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item:hover {
+  background: var(--ox-hover) !important;
+}
+
+#PlacesToolbarItems > .bookmark-item[container] .toolbarbutton-text {
+  font-weight: 600;
+}
+
+/* ---- Compact density ----
+   density: compact (browser.uidensity 1) also tightens OxideFox's own
+   additions: shorter tabs, a slimmer address bar, a thinner frame. */
+:root[uidensity="compact"] {
+  --tab-min-height: 28px !important;
+  --toolbarbutton-inner-padding: 6px !important;
+  --urlbar-min-height: 28px !important;
+  --tab-border-radius: 8px !important;
+  --ox-frame-gap: 6px;
+  --ox-page-radius: 10px;
+}
+
+:root[uidensity="compact"] #PlacesToolbarItems > .bookmark-item {
+  padding-block: 1px !important;
 }

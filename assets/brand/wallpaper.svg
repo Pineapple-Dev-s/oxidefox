@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160" role="img" aria-label="OxideFox wallpaper">
+  <!-- Written by scripts/brand.py: the logo's fox, large and faded, on the
+       brand's near-black, with a rust glow. -->
+  <defs>
+    <radialGradient id="oxw-glow" cx="0.72" cy="0.42" r="0.7">
+      <stop offset="0" stop-color="#ff4f00" stop-opacity="0.2"/>
+      <stop offset="0.45" stop-color="#ff4f00" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="oxw-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#09090b"/>
+      <stop offset="1" stop-color="#121216"/>
+    </linearGradient>
+    <linearGradient id="oxw-rust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4f00"/><stop offset="1" stop-color="#ff6d1a"/></linearGradient><linearGradient id="oxw-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb000"/><stop offset="1" stop-color="#ff9a1f"/></linearGradient><linearGradient id="oxw-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4f00"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient><linearGradient id="oxw-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18181b"/><stop offset="1" stop-color="#09090b"/></linearGradient>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#oxw-bg)"/>
+  <rect width="3840" height="2160" fill="url(#oxw-glow)"/>
+  <g transform="translate(2010 160)" opacity="0.88">
+    <path d="M174.9 29.54L524.02 376.12L242.19 628.76L174.9 397.71Z" fill="url(#oxw-rust)"/>
+    <path d="M1325.1 29.54L975.98 376.12L1257.81 628.76L1325.1 397.71Z" fill="url(#oxw-rust)"/>
+    <path d="M247.27 249.17L426.27 533.54L301.86 597.02L257.42 508.15Z" fill="url(#oxw-amber)"/>
+    <path d="M1252.73 249.17L1073.73 533.54L1198.14 597.02L1242.58 508.15Z" fill="url(#oxw-amber)"/>
+    <path d="M242.19 628.76L555.76 918.21L374.22 988.04L105.08 839.5Z" fill="url(#oxw-rust)"/>
+    <path d="M1257.81 628.76L944.24 918.21L1125.78 988.04L1394.92 839.5Z" fill="url(#oxw-rust)"/>
+    <path d="M105.08 839.5L374.22 988.04L584.96 1349.85Q289.16 1140.38 105.08 839.5Z" fill="url(#oxw-amber)"/>
+    <path d="M1394.92 839.5L1125.78 988.04L915.04 1349.85Q1210.84 1140.38 1394.92 839.5Z" fill="url(#oxw-amber)"/>
+    <path d="M530.37 376.12Q750 358.35 969.63 376.12L750 810.3Z" fill="url(#oxw-brow)"/>
+    <path d="M374.22 988.04L555.76 918.21L647.17 981.69L678.91 1155.62L635.74 1210.21L750 1295.26L864.26 1210.21L821.09 1155.62L852.83 981.69L944.24 918.21L1125.78 988.04L915.04 1349.85L750 1470.46L584.96 1349.85Z" fill="#f4f4f6"/>
+    <path d="M479.59 704.93L623.05 788.72L524.02 788.72Z" fill="#10b981"/>
+    <path d="M1020.41 704.93L876.95 788.72L975.98 788.72Z" fill="#10b981"/>
+  </g>
+  <text x="320" y="1880" fill="#fafafa" fill-opacity="0.85" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="120" font-weight="700" letter-spacing="4">OxideFox</text>
+  <text x="324" y="1960" fill="#a1a1aa" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="48">Gecko · Rust · no tab ever unloaded</text>
+</svg>

@@ -1,0 +1,41 @@
+{
+  "extDescription": {
+    "message": "Le HUD du navigateur OxideFox : 15 outils pensés pour l'IA, une barre de commandes à la Raycast et un lien direct avec le démon Rust sans dépendance."
+  },
+  "noteTitle": {
+    "message": "Votre note sur cette page (OxideFox)"
+  },
+  "actionTitle": {
+    "message": "HUD OxideFox"
+  },
+  "cmdSidebar": {
+    "message": "Afficher ou masquer le panneau latéral OxideFox"
+  },
+  "cmdCommandBar": {
+    "message": "m11 — ouvrir la barre de commandes sur la page (Ctrl/Cmd+K marche aussi sur localhost)"
+  },
+  "cmdSteal": {
+    "message": "m01 — cliquer sur un élément pour le voler (Alt+clic marche toujours)"
+  },
+  "cmdSkill": {
+    "message": "m02 — extraire le style de conception de la page"
+  },
+  "cmdXray": {
+    "message": "m12 — passer la page aux rayons X (accessibilité, contenu bâclé par une IA)"
+  },
+  "cmdFill": {
+    "message": "m14 — remplir le formulaire actif avec des données de test reproductibles"
+  },
+  "cmdZen": {
+    "message": "m15 — activer ou couper le mode zen sans bordures"
+  },
+  "cmdSettings": {
+    "message": "Ouvrir les réglages OxideFox"
+  },
+  "cmdHelp": {
+    "message": "Ouvrir l'aide OxideFox"
+  },
+  "cmdDuplicate": {
+    "message": "Dupliquer l'onglet actuel"
+  }
+}

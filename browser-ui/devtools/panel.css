@@ -1,0 +1,27 @@
+/* DevTools panel layout on top of the sidebar styles. */
+main.grid {
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.requests {
+  max-height: 32vh;
+  overflow: auto;
+}
+
+.requests li {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  font: 11.5px var(--ox-font-mono);
+}
+
+.requests li.active {
+  border-color: var(--ox-rust);
+}
+
+.requests li .url {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

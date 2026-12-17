@@ -1,0 +1,1370 @@
+/* OxideFox start page — a "space" (Arc, Zen): the accent's soft gradient,
+   a big serif greeting, one glass command field, and the user's sites as
+   app-like tiles. Everything else stays quiet until hovered. The accent and
+   the light palette are applied by start.mjs from the profile's settings. */
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--ox-space-bg), var(--ox-obsidian);
+  background-attachment: fixed;
+}
+
+/* ---- Top bar: status, profile, update ---- */
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ox-space-2);
+  padding: var(--ox-space-3) var(--ox-space-4);
+  min-height: 52px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ox-text-xs);
+  font-weight: 500;
+  color: var(--ox-muted);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-pill);
+  padding: 4px 12px;
+  background: var(--ox-glass);
+  backdrop-filter: blur(12px);
+  text-decoration: none;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ox-amber);
+}
+
+#daemon-help {
+  color: inherit;
+  font-weight: 600;
+}
+
+.pill[data-up="true"] .dot {
+  background: var(--ox-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ox-green) 22%, transparent);
+}
+
+/* Offline is a hollow ring, online a filled dot: the state does not rely on
+   colour alone (colour-blind users). */
+.pill[data-up="false"] .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ox-amber);
+}
+
+/* All is well: the daemon pill shrinks to its dot (the text stays as a
+   tooltip); it speaks up only when the daemon is unreachable. */
+.pill[data-up="true"] #daemon-text {
+  display: none;
+}
+
+.pill[data-up="true"] {
+  padding: 6px;
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+/* Next to the daemon pill; the update pill stays on the right. */
+.profile-wrap {
+  position: relative;
+  margin-right: auto;
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  box-shadow: var(--ox-flyout-shadow);
+}
+
+.profile-menu[hidden] {
+  display: none;
+}
+
+.profile-menu button,
+.profile-menu a {
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ox-radius-sm);
+  background: none;
+  color: var(--ox-titanium);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.profile-menu a {
+  color: var(--ox-muted);
+  margin-top: 4px;
+  border-top: 1px solid var(--ox-hairline);
+  border-radius: 0 0 var(--ox-radius-sm) var(--ox-radius-sm);
+}
+
+.profile-menu button:hover,
+.profile-menu button:focus-visible,
+.profile-menu a:hover,
+.profile-menu a:focus-visible {
+  background: var(--ox-hover);
+  color: var(--ox-text);
+}
+
+.profile {
+  color: var(--ox-text);
+  font-weight: 600;
+}
+
+.profile::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ox-grad);
+}
+
+.update {
+  color: var(--ox-on-accent);
+  background: var(--ox-accent);
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 4px 14px -4px color-mix(in oklch, var(--ox-accent) 70%, transparent);
+}
+
+/* ---- The space ---- */
+
+main {
+  width: min(760px, 92vw);
+  margin: clamp(24px, 9vh, 112px) auto var(--ox-space-12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ox-space-8);
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  margin-bottom: calc(-1 * var(--ox-space-4));
+  filter: drop-shadow(0 6px 18px color-mix(in oklch, var(--ox-accent) 45%, transparent));
+}
+
+/* Page titles on the pages that build on this sheet. */
+h1 {
+  margin: 0;
+  font-size: var(--ox-text-2xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* The greeting in the display serif, the time as a small label above. */
+#hello {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: var(--ox-space-2);
+  text-align: center;
+}
+
+#greeting {
+  font-family: var(--ox-font-display);
+  font-size: clamp(40px, 6vw, 60px);
+  line-height: 1.05;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.clock {
+  font-family: var(--ox-font-sans);
+  font-size: var(--ox-text-sm);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ox-muted);
+}
+
+.clock:empty {
+  display: none;
+}
+
+/* One glass command field: search, an address, or a !shortcut. */
+#search-form {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-2);
+  padding: 6px 6px 6px 20px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-xl);
+  background: var(--ox-glass);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--ox-shadow-float);
+  transition: border-color var(--ox-fast) var(--ox-ease), box-shadow var(--ox-slow) var(--ox-ease);
+}
+
+#search-form::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: var(--ox-faint);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#search-form:focus-within {
+  border-color: var(--ox-accent-line);
+  box-shadow: var(--ox-shadow-float), 0 0 0 4px var(--ox-accent-soft);
+}
+
+#search-form input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--ox-text-lg);
+  padding: 12px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ox-titanium);
+  box-shadow: none;
+}
+
+#search-form input::-moz-search-clear-button {
+  display: none;
+}
+
+#search-form button {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--ox-text-md);
+  background: transparent;
+  color: var(--ox-muted);
+  cursor: pointer;
+}
+
+#search-form button:hover {
+  color: var(--ox-titanium);
+}
+
+#search-form button[type="submit"] {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  background: var(--ox-grad);
+  color: var(--ox-on-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 6px 16px -6px color-mix(in oklch, var(--ox-accent) 70%, transparent);
+}
+
+#search-form button[type="submit"]:hover {
+  filter: brightness(1.08);
+}
+
+section {
+  width: 100%;
+}
+
+h2 {
+  font-size: var(--ox-text-md);
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ox-titanium);
+  margin: 0 0 var(--ox-space-2);
+}
+
+/* The start page's section titles are labels, not headlines: small,
+   faint, spaced. */
+:is(#sites-section, #recent-section, #downloads-section, #notes-section, #tools-section) > h2 {
+  font-size: var(--ox-text-xs);
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ox-faint);
+  margin: 0 0 var(--ox-space-3);
+  padding-inline: 4px;
+}
+
+/* ---- Sites: app-like tiles (Zen's "essentials") ---- */
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--ox-space-2);
+}
+
+.tiles li {
+  position: relative;
+  min-width: 0;
+}
+
+.tiles a,
+.tiles .add button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ox-space-2);
+  padding: 14px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ox-radius-lg);
+  background: transparent;
+  color: var(--ox-muted);
+  text-decoration: none;
+  font: inherit;
+  font-size: var(--ox-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color var(--ox-fast) var(--ox-ease), transform var(--ox-fast) var(--ox-ease), color var(--ox-fast) var(--ox-ease);
+}
+
+.tiles img,
+.tiles .letter {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--ox-glass);
+  border: 1px solid var(--ox-hairline);
+  box-shadow: var(--ox-shadow);
+  backdrop-filter: blur(12px);
+  transition: transform var(--ox-fast) var(--ox-ease), box-shadow var(--ox-fast) var(--ox-ease);
+}
+
+.tiles .letter {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ox-titanium);
+  font-weight: 650;
+  font-size: var(--ox-text-lg);
+}
+
+.tiles a:hover,
+.tiles .add button:hover {
+  color: var(--ox-titanium);
+  background: var(--ox-hover);
+}
+
+.tiles a:hover img,
+.tiles a:hover .letter,
+.tiles a:focus-visible img,
+.tiles a:focus-visible .letter {
+  transform: translateY(-2px);
+  box-shadow: var(--ox-shadow-float);
+}
+
+.tiles a:active {
+  transform: scale(0.97);
+}
+
+.tiles span.title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A pinned site: its icon has an accent rim. */
+.tiles li.pinned a img,
+.tiles li.pinned a .letter {
+  border-color: var(--ox-accent-line);
+}
+
+.tiles .add button {
+  width: 100%;
+  height: 100%;
+  color: var(--ox-faint);
+}
+
+.tiles .add .letter {
+  background: transparent;
+  color: var(--ox-faint);
+  border: 1.5px dashed var(--ox-hairline);
+  box-shadow: none;
+  font-weight: 400;
+  font-size: var(--ox-text-2xl);
+}
+
+/* The inline "add a site" form takes the whole row. */
+.tiles .add:has(.add-form) {
+  grid-column: 1 / -1;
+}
+
+.tiles .add-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--ox-space-2);
+  padding: var(--ox-space-3);
+  border: 1px solid var(--ox-accent-line);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-glass);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--ox-shadow-float), 0 0 0 4px var(--ox-accent-soft);
+}
+
+.tiles .add-form input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+}
+
+.tiles .add-error:empty {
+  display: none;
+}
+
+.tiles .add-error {
+  grid-column: 1 / -1;
+  color: var(--ox-red);
+  font-size: var(--ox-text-xs);
+}
+
+.tiles .add-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ox-space-2);
+}
+
+.tiles .add-actions button {
+  padding: 7px 14px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: transparent;
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  cursor: pointer;
+}
+
+.tiles .add-actions button[type="submit"] {
+  order: 2;
+  background: var(--ox-accent);
+  border-color: transparent;
+  color: var(--ox-on-accent);
+  font-weight: 600;
+}
+
+/* Hover actions: small round badges on the icon's corner. */
+.tile-action {
+  position: absolute;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-carbon);
+  color: var(--ox-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity var(--ox-fast) var(--ox-ease), transform var(--ox-fast) var(--ox-ease);
+  padding: 0;
+  box-shadow: var(--ox-shadow);
+}
+
+.tile-action:hover {
+  color: var(--ox-titanium);
+}
+
+.tile-action.remove {
+  right: 4px;
+}
+
+.tile-action.pin,
+.tile-action.folder {
+  left: 4px;
+}
+
+.tiles li:hover .tile-action,
+.tiles li:focus-within .tile-action,
+.tile-action:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Folders of pinned sites ---- */
+
+.tiles .folder-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ox-space-2);
+  width: 100%;
+  padding: 14px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ox-radius-lg);
+  background: transparent;
+  color: var(--ox-muted);
+  font: inherit;
+  font-size: var(--ox-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tiles .folder-tile .letter {
+  background: linear-gradient(135deg, color-mix(in oklch, var(--ox-accent) 30%, var(--ox-carbon)), color-mix(in oklch, var(--ox-accent-2) 30%, var(--ox-carbon)));
+  border-color: var(--ox-accent-line);
+}
+
+.tiles .folder-tile:hover,
+.tiles .folder-tile:focus-visible {
+  background: var(--ox-hover);
+  color: var(--ox-titanium);
+}
+
+.tiles .folder-tile[aria-expanded="true"] {
+  background: var(--ox-accent-soft);
+  color: var(--ox-titanium);
+}
+
+.tiles .folder-tile .count {
+  color: var(--ox-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tiles li.in-folder > a {
+  background: color-mix(in oklch, var(--ox-accent) 7%, transparent);
+}
+
+.tiles .folder-field {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ox-accent);
+  border-radius: var(--ox-radius);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+}
+
+/* ---- Reordering pinned tiles ---- */
+
+.tiles li.pinned[draggable="true"] {
+  cursor: grab;
+}
+
+.tiles li.dragging {
+  opacity: 0.4;
+}
+
+.tiles li.drop-target > a {
+  border-color: var(--ox-accent);
+  background: var(--ox-accent-soft);
+}
+
+/* ---- Site tile sizes (Customize > Site size) ---- */
+
+:root.tiles-small .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--ox-space-1);
+}
+
+:root.tiles-small .tiles img,
+:root.tiles-small .tiles .letter {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 12px;
+}
+
+:root.tiles-small .tiles .letter {
+  padding: 0;
+  font-size: var(--ox-text-base);
+}
+
+:root.tiles-large .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: var(--ox-space-3);
+}
+
+:root.tiles-large .tiles a,
+:root.tiles-large .tiles .add button {
+  font-size: var(--ox-text-sm);
+}
+
+:root.tiles-large .tiles img,
+:root.tiles-large .tiles .letter {
+  width: 68px;
+  height: 68px;
+  padding: 16px;
+  border-radius: 20px;
+}
+
+:root.tiles-large .tiles .letter {
+  padding: 0;
+  font-size: var(--ox-text-2xl);
+}
+
+/* A plain list: one row per site. */
+:root.tiles-list .tiles {
+  grid-template-columns: 1fr;
+  gap: 2px;
+  padding: var(--ox-space-2);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-glass);
+  backdrop-filter: blur(16px);
+}
+
+:root.tiles-list .tiles a,
+:root.tiles-list .tiles .add button,
+:root.tiles-list .tiles .folder-tile {
+  flex-direction: row;
+  padding: 6px 10px;
+  border-radius: var(--ox-radius-sm);
+  font-size: var(--ox-text-sm);
+  color: var(--ox-titanium);
+}
+
+:root.tiles-list .tiles img,
+:root.tiles-list .tiles .letter {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+:root.tiles-list .tiles .letter {
+  padding: 0;
+  font-size: var(--ox-text-xs);
+}
+
+:root.tiles-list .tiles .folder-tile .count {
+  margin-inline-start: auto;
+}
+
+:root.tiles-list .tile-action {
+  top: 50%;
+  margin-top: -11px;
+}
+
+:root.tiles-list .tile-action.pin,
+:root.tiles-list .tile-action.folder {
+  left: auto;
+  right: 32px;
+}
+
+/* ---- Recently closed, downloads ---- */
+
+:root.no-recent #recent-section,
+:root.no-recent #downloads-section {
+  display: none;
+}
+
+.recent {
+  list-style: none;
+  margin: 0;
+  padding: var(--ox-space-1);
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-glass);
+  backdrop-filter: blur(16px);
+}
+
+.recent button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: var(--ox-space-3);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--ox-radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--ox-titanium);
+  cursor: pointer;
+}
+
+#downloads li {
+  display: flex;
+  gap: 2px;
+}
+
+#downloads li > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+#downloads .folder {
+  width: auto;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--ox-muted);
+}
+
+.recent button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.recent button:hover,
+.recent button:focus-visible {
+  background: var(--ox-hover);
+}
+
+.recent .icon {
+  color: var(--ox-accent);
+  text-align: center;
+}
+
+.recent .title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.recent small {
+  color: var(--ox-faint);
+  font-size: var(--ox-text-xs);
+}
+
+/* ---- Notepad ---- */
+
+.notes {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--ox-text-base);
+  line-height: 1.6;
+  padding: 14px 16px;
+  border-radius: var(--ox-radius-lg);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-glass);
+  backdrop-filter: blur(16px);
+  color: var(--ox-titanium);
+}
+
+.notes:focus {
+  outline: none;
+  border-color: var(--ox-accent-line);
+  box-shadow: 0 0 0 4px var(--ox-accent-soft);
+}
+
+.notes::placeholder {
+  color: var(--ox-faint);
+}
+
+/* ---- Tools: quiet chips ---- */
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ox-space-2);
+}
+
+.tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-pill);
+  background: var(--ox-glass);
+  backdrop-filter: blur(12px);
+  color: var(--ox-muted);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tools button:hover {
+  color: var(--ox-titanium);
+  border-color: var(--ox-accent-line);
+}
+
+.tools button:active {
+  transform: translateY(1px);
+}
+
+#tools-section h2 {
+  text-align: center;
+}
+
+#tools-section .hint {
+  text-align: center;
+}
+
+.hint {
+  color: var(--ox-faint);
+  font-size: var(--ox-text-xs);
+  margin: var(--ox-space-3) 0 0;
+}
+
+.tip {
+  max-width: 60ch;
+  margin-inline: auto;
+}
+
+.hint .link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.hint .link:hover {
+  color: var(--ox-titanium);
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--ox-accent-line);
+  border-radius: var(--ox-radius-pill);
+  background: var(--ox-glass);
+  backdrop-filter: blur(12px);
+  font-size: var(--ox-text-sm);
+  max-width: 640px;
+  text-align: center;
+}
+
+/* ---- Quick-search chip ("!w" → Wikipédia) ---- */
+
+.bang-hint {
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: var(--ox-radius-pill);
+  background: var(--ox-accent-soft);
+  color: var(--ox-titanium);
+  font-size: var(--ox-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- Personal background (the Customize panel) ---- */
+
+:root.custom-bg body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--start-bg);
+  pointer-events: none;
+}
+
+:root.custom-bg body {
+  background: var(--ox-obsidian);
+}
+
+:root.blurred body::before {
+  inset: -90px;
+  filter: blur(18px) saturate(1.1);
+}
+
+/* Photos and the dark presets keep light text in every theme. */
+html:root.on-photo {
+  --ox-obsidian: #0b0a0f;
+  --ox-carbon: rgb(22 21 28 / 0.66);
+  --ox-glass: rgb(22 21 28 / 0.5);
+  --ox-hairline: rgb(255 255 255 / 0.14);
+  --ox-titanium: #fafafa;
+  --ox-muted: #dedce6;
+  --ox-faint: #c4c1cf;
+  --ox-dialog: #1a1920;
+  color-scheme: dark;
+}
+
+:root.on-photo #hello {
+  text-shadow: 0 2px 24px rgb(0 0 0 / 0.5);
+}
+
+/* ---- Customize button and panel ---- */
+
+.customize {
+  position: fixed;
+  right: var(--ox-space-4);
+  bottom: var(--ox-space-4);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-glass);
+  backdrop-filter: blur(12px);
+  color: var(--ox-muted);
+  cursor: pointer;
+  box-shadow: var(--ox-shadow);
+}
+
+.customize svg {
+  width: 18px;
+  height: 18px;
+}
+
+.customize:hover {
+  color: var(--ox-titanium);
+  border-color: var(--ox-accent-line);
+}
+
+.look {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-xl);
+  background: var(--ox-dialog, var(--ox-carbon));
+  backdrop-filter: blur(28px) saturate(1.3);
+  color: var(--ox-titanium);
+  padding: var(--ox-space-6);
+  box-shadow: var(--ox-flyout-shadow);
+}
+
+.look[open] {
+  animation: ox-rise var(--ox-slow) var(--ox-ease);
+}
+
+@keyframes ox-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.look::backdrop {
+  background: rgb(10 9 14 / 0.4);
+  backdrop-filter: blur(6px);
+}
+
+.look h2 {
+  margin: 0 0 var(--ox-space-4);
+  padding: 0;
+  font-size: var(--ox-text-xl);
+  font-weight: 650;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  color: var(--ox-titanium);
+}
+
+.look h3 {
+  margin: var(--ox-space-6) 0 var(--ox-space-2);
+  font-size: var(--ox-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ox-faint);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--ox-space-2);
+}
+
+.swatch {
+  position: relative;
+  height: 60px;
+  border-radius: var(--ox-radius);
+  border: 1px solid var(--ox-hairline);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: var(--ox-obsidian);
+  transition: transform var(--ox-fast) var(--ox-ease);
+}
+
+.swatch:hover {
+  transform: translateY(-1px);
+}
+
+.swatch span {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  text-align: left;
+  color: #fafafa;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
+}
+
+.swatch-accent {
+  background: var(--ox-space-bg), var(--ox-obsidian);
+}
+
+.swatch-none span,
+.swatch-accent span,
+.swatch-image.empty span {
+  color: var(--ox-titanium);
+  background: none;
+}
+
+.swatch-image.empty::before {
+  content: "+";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: var(--ox-faint);
+}
+
+.swatch[aria-checked="true"] {
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px var(--ox-accent-soft);
+}
+
+/* The chosen background carries a check, so it is never confused with the
+   keyboard focus ring (the same accent). */
+.swatch[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2309090b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat,
+    var(--ox-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+.look-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-3);
+  margin-top: var(--ox-space-3);
+}
+
+.look .file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.look .file span {
+  display: inline-block;
+  font-size: var(--ox-text-sm);
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-obsidian);
+  cursor: pointer;
+}
+
+.look .file:focus-within span,
+.look .file span:hover {
+  border-color: var(--ox-accent);
+}
+
+.look .check {
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-3);
+  font-size: var(--ox-text-base);
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.look .size-row {
+  justify-content: space-between;
+  cursor: default;
+}
+
+.look .look-order {
+  list-style: none;
+  margin: 0;
+  padding: var(--ox-space-1);
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius);
+}
+
+.look .look-order li {
+  display: flex;
+  align-items: center;
+  gap: var(--ox-space-1);
+  padding: 2px 4px 2px 10px;
+  font-size: var(--ox-text-sm);
+}
+
+.look .look-order span {
+  flex: 1;
+}
+
+.look .look-order button {
+  font: inherit;
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: var(--ox-radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--ox-muted);
+  cursor: pointer;
+}
+
+.look .look-order button:hover:not(:disabled) {
+  background: var(--ox-hover);
+  color: var(--ox-titanium);
+}
+
+.look .look-order button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.look .look-order button:focus-visible {
+  outline: 2px solid var(--ox-accent);
+  outline-offset: 1px;
+}
+
+.look .size-row select {
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  padding: 5px 8px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid var(--ox-hairline);
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+}
+
+.look .check input {
+  flex: none;
+  accent-color: var(--ox-accent);
+  width: 16px;
+  height: 16px;
+}
+
+.look .link {
+  border: 0;
+  background: none;
+  color: var(--ox-muted);
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  padding: 0;
+}
+
+.look .error {
+  color: var(--ox-red);
+}
+
+.look footer {
+  position: sticky;
+  bottom: calc(-1 * var(--ox-space-6));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: var(--ox-space-6) calc(-1 * var(--ox-space-6)) calc(-1 * var(--ox-space-6));
+  padding: var(--ox-space-4) var(--ox-space-6);
+  border-top: 1px solid var(--ox-hairline);
+  background: var(--ox-dialog, var(--ox-carbon));
+}
+
+.look .primary {
+  font: inherit;
+  font-size: var(--ox-text-sm);
+  font-weight: 600;
+  padding: 8px 18px;
+  border-radius: var(--ox-radius-sm);
+  border: 1px solid transparent;
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  cursor: pointer;
+}
+
+.look .layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ox-space-2) var(--ox-space-4);
+}
+
+.look .layout-row .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* ---- Keyboard shortcuts sheet ---- */
+
+.keys-sheet {
+  width: min(840px, calc(100vw - 32px));
+}
+
+.key-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--ox-space-3) var(--ox-space-6);
+}
+
+.key-groups dl {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: var(--ox-text-sm);
+}
+
+.key-groups dt {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.key-groups dd {
+  margin: 0;
+  color: var(--ox-muted);
+  align-self: center;
+}
+
+.key-groups kbd {
+  font-family: var(--ox-font-mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  border: 1px solid var(--ox-hairline);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--ox-obsidian);
+  color: var(--ox-titanium);
+}
+
+/* ---- Tool pages built on this sheet (help, API, snippets, notes, diff,
+   reader, what's new) ----
+   The same language as the start page: the space's gradient fades out
+   under the header, content sits on soft cards, one primary action. */
+
+body:not(:has(#hello)) {
+  background: var(--ox-obsidian);
+}
+
+body:not(:has(#hello))::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 360px;
+  z-index: -1;
+  background: var(--ox-space-bg);
+  opacity: 0.6;
+  mask: linear-gradient(black, transparent);
+  pointer-events: none;
+}
+
+:is(.api, .help, .snippets, .annotate, .json-diff) > header img,
+:is(.api, .help, .snippets, .annotate, .json-diff) header > img {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px -6px color-mix(in oklch, var(--ox-accent) 55%, transparent);
+}
+
+:is(.api, .help, .snippets, .annotate, .json-diff) h1 {
+  font-size: var(--ox-text-3xl);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.subtitle {
+  color: var(--ox-muted);
+  max-width: 68ch;
+}
+
+.card {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-carbon);
+  box-shadow: var(--ox-shadow);
+  padding: var(--ox-space-6);
+}
+
+.card h2 {
+  font-size: var(--ox-text-md);
+  font-weight: 650;
+}
+
+button.primary,
+.primary:is(button, a) {
+  background: var(--ox-accent);
+  color: var(--ox-on-accent);
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.2) inset, 0 4px 14px -4px color-mix(in oklch, var(--ox-accent) 60%, transparent);
+}
+
+button.primary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--ox-accent), white 8%);
+}
+
+#toc a {
+  border-radius: var(--ox-radius-pill) !important;
+  padding: 5px 14px !important;
+  background: var(--ox-glass);
+  color: var(--ox-muted) !important;
+}
+
+#toc a:hover,
+#toc a:focus-visible {
+  color: var(--ox-titanium) !important;
+}
+
+/* Welcome and what's new keep the whole space behind them. */
+body:has(main.welcome):not(:has(#hello)) {
+  background: var(--ox-space-bg), var(--ox-obsidian);
+  background-attachment: fixed;
+}
+
+body:has(main.welcome):not(:has(#hello))::after {
+  display: none;
+}

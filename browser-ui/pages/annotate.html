@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="api.css" />
+    <link rel="stylesheet" href="annotate.css" />
+    <script type="module" src="annotate.mjs"></script>
+  </head>
+  <body>
+    <main class="api annotate">
+      <header>
+        <img src="../icons/icon.svg" alt="" width="40" height="40" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="subtitle"></p>
+        </div>
+      </header>
+      <section class="card">
+        <div class="line toolbar" role="toolbar" id="toolbar">
+          <div class="tools" id="tools"></div>
+          <div class="colors" id="colors"></div>
+          <span class="spacer"></span>
+          <button id="undo" type="button" disabled></button>
+          <button id="redo" type="button" disabled></button>
+          <button id="copy" type="button"></button>
+          <button id="save" type="button" class="primary"></button>
+        </div>
+        <div class="line text-line" id="text-line" hidden>
+          <label for="text" id="text-label"></label>
+          <input id="text" type="text" maxlength="200" autocomplete="off" />
+        </div>
+        <p id="hint" class="subtitle"></p>
+        <div class="stage">
+          <canvas id="canvas" width="16" height="16"></canvas>
+        </div>
+        <p id="status" class="subtitle" role="status"></p>
+      </section>
+    </main>
+  </body>
+</html>

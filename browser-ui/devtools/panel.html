@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>OxideFox</title>
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="../sidebar/sidebar.css" />
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <img src="../icons/icon.svg" alt="" width="20" height="20" />
+      <h1>OxideFox · DevTools</h1>
+      <span id="daemon" class="pill">…</span>
+    </header>
+    <main class="grid">
+      <section aria-labelledby="h-m08">
+        <h2 id="h-m08">m08 · Network to code <span class="muted" id="m08-count"></span></h2>
+        <p class="hint">Every finished request of the inspected tab. Pick a JSON response to generate TypeScript interfaces, Zod schemas, a typed client, and a Rust mock route. Secrets in headers and bodies are redacted.</p>
+        <div class="row">
+          <input id="m08-filter" type="search" placeholder="filter by URL" aria-label="Filter requests" />
+          <button id="m08-clear" type="button">Clear</button>
+        </div>
+        <ul id="m08-requests" class="list requests"></ul>
+        <div id="m08-files" class="row"></div>
+        <pre id="m08-code" class="out">Select a request.</pre>
+      </section>
+      <section aria-labelledby="h-m03">
+        <h2 id="h-m03">m03 · Console error pipe <span class="muted" id="m03-count"></span></h2>
+        <p class="hint">Hooks <code>console.error</code>/<code>console.warn</code>, uncaught errors, and unhandled rejections in the inspected page. Repeats collapse to one entry with a count; tokens and passwords are redacted before anything reaches an AI.</p>
+        <div class="row">
+          <button id="m03-arm" type="button" class="primary">Attach to page</button>
+          <button id="m03-copy" type="button">Copy feed for an AI</button>
+        </div>
+        <ul id="m03-traps" class="list"></ul>
+      </section>
+      <section aria-labelledby="h-rpc">
+        <h2 id="h-rpc">Daemon console</h2>
+        <p class="hint">Raw JSON-RPC to the OxideFox daemon (falls back in-process when it is offline).</p>
+        <div class="row">
+          <input id="rpc-method" type="text" value="health.status" aria-label="Method" />
+          <input id="rpc-params" type="text" value="" placeholder='params JSON, e.g. {"id":"m12"}' aria-label="Params" />
+          <button id="rpc-send" type="button" class="primary">Send</button>
+        </div>
+        <pre id="rpc-out" class="out"></pre>
+      </section>
+    </main>
+  </body>
+</html>

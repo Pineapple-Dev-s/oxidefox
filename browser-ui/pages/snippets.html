@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="api.css" />
+    <link rel="stylesheet" href="snippets.css" />
+    <script type="module" src="snippets.mjs"></script>
+  </head>
+  <body>
+    <main class="api snippets">
+      <header>
+        <img src="../icons/icon.svg" alt="" width="40" height="40" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="subtitle"></p>
+        </div>
+      </header>
+      <form id="form" class="card" autocomplete="off">
+        <div class="line">
+          <h2 id="editor-title"></h2>
+          <span class="spacer"></span>
+          <button id="fresh" type="button"></button>
+        </div>
+        <label for="name" id="name-label"></label>
+        <input id="name" type="text" maxlength="80" />
+        <label for="site" id="site-label"></label>
+        <input id="site" type="text" spellcheck="false" placeholder="example.com" />
+        <div class="line">
+          <label for="kind" id="kind-label"></label>
+          <select id="kind">
+            <option value="css">CSS</option>
+            <option value="js">JavaScript</option>
+          </select>
+          <label class="check"><input id="auto" type="checkbox" /> <span id="auto-label"></span></label>
+        </div>
+        <label for="code" id="code-label"></label>
+        <textarea id="code" rows="12" spellcheck="false" placeholder="body { font-size: 18px; }"></textarea>
+        <p id="warning" class="subtitle"></p>
+        <div class="line">
+          <button id="save" type="submit" class="primary"></button>
+          <span id="saved" class="subtitle" role="status"></span>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+      </form>
+      <section class="card" aria-labelledby="list-title">
+        <h2 id="list-title"></h2>
+        <ul id="list"></ul>
+        <p id="none" class="subtitle"></p>
+      </section>
+    </main>
+  </body>
+</html>

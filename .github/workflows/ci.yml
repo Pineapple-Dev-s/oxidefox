@@ -4,26 +4,900 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The engine watch starts it on its pull request (a pull request opened
+  # with the workflow token does not start CI by itself).
+  workflow_dispatch:
+    inputs:
+      inventory_seconds:
+        description: "Network inventory: seconds at rest before it is taken (60 to 600)"
+        required: false
+        default: "60"
+      publish_screenshots:
+        description: "Commit the screenshot tour's images to assets/screenshots/ on the dispatched branch (the README's pictures)"
+        required: false
+        type: boolean
+        default: false
+  # Weekly: the network inventory with ten minutes at rest instead of one.
+  schedule:
+    - cron: "17 4 * * 1"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only token by default; the one job that writes check annotations asks
+# for it itself.
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Verify (slots · JS · Rust · CLI)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Set up Rust (stable, no network crates needed)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache the Rust build
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-verify-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-verify-
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Verify
-        run: bash scripts/verify.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify.sh 2>&1 | tee "$RUNNER_TEMP/verify.log"
+        env:
+          OXIDEFOX_REQUIRE_FMT: "1"
+
+      - name: Summary (counts at a glance)
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/verify.log"
+          [ -f "$log" ] || exit 0
+          set +e +o pipefail
+          js=$(grep -E '^# (pass|fail) ' "$log" | tr '\n' ' ')
+          rust=$(grep -E '^test result: ' "$log" | awk '{p+=$4; f+=$6} END {print p+0" passed, "f+0" failed"}')
+          {
+            echo "### Verify"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| JS / UI tests | ${js:-?} |"
+            echo "| Rust tests | ${rust:-?} |"
+            grep -E '^(PARITY|hud-e2e|VERIFY):' "$log" | sed -E 's/^([^:]+): (.*)$/| \1 | \2 |/'  || true
+            grep -E '^\s+✗' "$log" | sed -E 's/^\s+✗ (.*)$/| failed | \1 |/' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          # The summary only reports (a grep that finds nothing is fine): the
+          # verdict is the Verify step's.
+          exit 0
+
+      - name: Spelling of the English documentation (codespell, see .codespellrc)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spell"
+          "$RUNNER_TEMP/spell/bin/pip" install --quiet --only-binary=:all: --require-hashes -r scripts/lint-tools/requirements.txt
+          "$RUNNER_TEMP/spell/bin/codespell" README.md ARCHITECTURE.md AGENTS.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs engine
+
+      - name: Clippy (zero warnings)
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          # Blocking: compiler warnings and every default clippy lint
+          # (correctness, suspicious, style, complexity, performance).
+          lint() { cargo clippy --workspace --all-targets --offline --message-format=short "$@" > "$RUNNER_TEMP/clippy.log" 2>&1; }
+          report() {
+            grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: (warning|error)' "$RUNNER_TEMP/clippy.log" | sort -u > "$RUNNER_TEMP/clippy.short" || true
+            head -9 "$RUNNER_TEMP/clippy.short" | while IFS= read -r line; do
+              file=${line%%:*}; rest=${line#*:}; lineno=${rest%%:*}
+              echo "::$1 file=${file},line=${lineno},title=Clippy::${line#*: }"
+            done
+            counts=$(sed -E 's/^[^ ]+ (warning|error): //; s/`[^`]*`/_/g' "$RUNNER_TEMP/clippy.short" | sort | uniq -c | sort -rn | head -40 | tr '\n' ';')
+            echo "::$1 title=Clippy $2::$(wc -l < "$RUNNER_TEMP/clippy.short") findings. ${counts}"
+            # Every finding (file:line: message) in notices of 3,500
+            # characters (GitHub cuts longer ones), as a step shows only its
+            # first ten warnings.
+            sed -e 's/%/%25/g' "$RUNNER_TEMP/clippy.short" | tr '\n' '|' | fold -w 3500 | head -20 | while IFS= read -r chunk; do
+              echo "::notice title=Clippy $2 list::$chunk"
+            done
+          }
+          if ! lint -- -D warnings; then
+            cat "$RUNNER_TEMP/clippy.log"
+            report error blocking
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/clippy.log"
+
+  gecko-prefs:
+    # Gecko ignores a pref it does not know, without any error: this checks
+    # every pref OxideFox sets against the source of the engine it bundles
+    # (Mozilla's release branch), so a renamed or removed pref fails here
+    # instead of silently doing nothing.
+    name: Gecko prefs and policies still exist (release source)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Release branch commit
+        id: gecko
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(gh api repos/mozilla-firefox/firefox/commits/release --jq .sha)" >> "$GITHUB_OUTPUT"
+
+      # The source tarball takes about 100 s to fetch: kept until Mozilla's
+      # release branch moves.
+      - name: Cache the Gecko source
+        id: gecko-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: /tmp/gecko
+          key: gecko-release-src-${{ steps.gecko.outputs.sha }}
+
+      - name: Gecko source (release branch, code files only)
+        if: steps.gecko-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/gecko
+          curl -sSfL --retry 3 "https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}" \
+            | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
+                --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
+                '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
+
+      - name: Check the prefs
+        run: OXIDEFOX_PREFS_REPORT=1 python3 scripts/gecko-prefs.py /tmp/gecko
+
+  lint:
+    # Generic linters on top of scripts/lint-js.mjs (project conventions):
+    # installed in a temporary folder, the repository keeps no dependency.
+    name: Lint (ESLint · pyflakes · ShellCheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: ESLint (recommended rules)
+        run: |
+          # Exact versions from the lock file (integrity hashes), then audited.
+          mkdir -p "$RUNNER_TEMP/eslint" && cp scripts/lint-tools/package.json scripts/lint-tools/package-lock.json "$RUNNER_TEMP/eslint/"
+          npm ci --silent --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/eslint"
+          npm audit --prefix "$RUNNER_TEMP/eslint" --audit-level=high
+          ESLINT_HOME="$RUNNER_TEMP/eslint" "$RUNNER_TEMP/eslint/node_modules/.bin/eslint" -c scripts/eslint.config.mjs browser-ui scripts
+
+      - name: pyflakes and ShellCheck
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --only-binary=:all: --require-hashes -r scripts/lint-tools/requirements.txt
+          "$RUNNER_TEMP/lint/bin/pyflakes" $(git ls-files '*.py')
+          "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
+
+  msrv:
+    name: Oldest supported Rust (1.70, from Cargo.toml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust 1.70
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: "1.70"
+
+      # The version announced in Cargo.toml (rust-version) must still build
+      # and pass the tests: newer library calls fail here first.
+      - name: Build and test with Rust 1.70
+        run: |
+          grep -q '^rust-version = "1.70"' Cargo.toml
+          cargo +1.70 --version
+          # Each compiler error also becomes an annotation (logs are long).
+          report() {
+            grep -E '(error|FAILED|panicked|warning: unused manifest key)' "$1" | head -25 | while IFS= read -r line; do echo "::error title=Rust 1.70::$line"; done
+          }
+          cargo +1.70 build --workspace --locked --all-targets --message-format=short > msrv.log 2>&1 || { cat msrv.log; report msrv.log; exit 1; }
+          cargo +1.70 test --workspace --locked > msrv-test.log 2>&1 || { tail -60 msrv-test.log; report msrv-test.log; exit 1; }
+          tail -5 msrv-test.log
+
+  # Reproducible build on Windows: the two builds on two runners, side by
+  # side (one LTO build takes about a minute there), then compared.
+  repro-windows:
+    name: Reproducible build on Windows · copy ${{ matrix.copy }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        copy: [a, b]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # The runner's own stable Rust (no toolchain download: 6 to 19 s);
+      # both copies run on the same image, and the version is printed.
+      - name: Build copy ${{ matrix.copy }} (its own folder)
+        shell: bash
+        run: |
+          rustc --version
+          bash scripts/repro-check.sh --copy ${{ matrix.copy }} repro-${{ matrix.copy }}
+          rustc --version > repro-${{ matrix.copy }}/rustc.txt
+          # The linker writes its own version in the exe (the Rich header).
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath | tr -d '\r')
+          cat "$(cygpath -u "$vs")/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt" | tr -d '\r' >> repro-${{ matrix.copy }}/rustc.txt || echo "msvc unknown" >> repro-${{ matrix.copy }}/rustc.txt
+          # The newest Windows SDK (its import libraries are linked in).
+          echo "sdk $(ls "/c/Program Files (x86)/Windows Kits/10/Lib/" 2>/dev/null | sort -V | tail -1)" >> repro-${{ matrix.copy }}/rustc.txt
+          cat repro-${{ matrix.copy }}/rustc.txt
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: repro-windows-${{ matrix.copy }}
+          path: repro-${{ matrix.copy }}/
+          retention-days: 3
+
+  repro-windows-compare:
+    name: Reproducible build on Windows (two folders, two runners, identical bytes)
+    needs: repro-windows
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: repro-windows-*
+
+      - name: Compare
+        shell: bash
+        run: |
+          # Two runner images during a rollout can carry two Rust or MSVC
+          # linker versions (the linker signs the exe with its version).
+          if ! cmp -s repro-windows-a/rustc.txt repro-windows-b/rustc.txt; then
+            echo "::warning title=Reproducible build::two toolchains: $(tr '\n' ' ' < repro-windows-a/rustc.txt) / $(tr '\n' ' ' < repro-windows-b/rustc.txt); run the job again"
+            exit 1
+          fi
+          bash scripts/repro-check.sh --compare repro-windows-a repro-windows-b
+
+  # Supply chain, in four jobs side by side (every CI job under two minutes).
+  fuzz:
+    name: Fuzz the daemon's inputs (JSON, JSON-RPC, WebSocket, HTTP heads)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Fuzz the daemon's inputs (JSON, JSON-RPC, WebSocket, HTTP heads; 200 000 cases each)
+        env:
+          OXIDEFOX_FUZZ_ITERS: "200000"
+        run: cargo test --release --offline -p oxidefox-daemon --test fuzz
+
+  mutation:
+    name: Mutation testing (HUD models, one tree copy per module, side by side)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      # Every operator of the guard modules is flipped in turn; the tests
+      # must notice each one (a surviving mutant is a line nothing checks).
+      - name: Mutation testing (guard, containers, notes, API sandbox, macros, AI assistant, forms, snap, snippets, JSON diff, data export, annotator, offline copies, agent pictures, reading memory, battery, downloads, connections)
+        run: bash scripts/mutate-all.sh
+
+  supply-chain:
+    name: Supply chain (SBOM · advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: SBOM (CycloneDX)
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node scripts/sbom.mjs --out "$RUNNER_TEMP/oxidefox.cdx.json"
+          node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(b.bomFormat!=="CycloneDX"||!b.components.length) process.exit(1); console.log(b.components.map(c=>c.purl||c.name).join("\n"))' "$RUNNER_TEMP/oxidefox.cdx.json"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-audit
+
+      - name: RustSec advisories (vulnerable, unmaintained or yanked crates)
+        run: cargo audit --deny warnings
+
+  windows-packages:
+    name: Windows package hashes are the published archive's (Scoop, winget, Chocolatey)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Windows package hashes are the published archive's (Scoop, winget, Chocolatey)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(jq -r '.architecture."64bit".url' packaging/scoop/oxidefox.json)
+          tag=$(echo "$url" | sed -E 's#.*/download/([^/]+)/.*#\1#')
+          name=${url##*/}
+          # The release commit names its tag before the tag exists.
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
+            echo "::notice title=Windows package hash::$tag is not published yet; checked once it is"
+            exit 0
+          fi
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .digest" | sed 's/^sha256://')
+          hash=$(jq -r '.architecture."64bit".hash' packaging/scoop/oxidefox.json)
+          echo "$name: published $published, manifests $hash"
+          if [ -z "$published" ] || [ "$published" != "$hash" ]; then
+            echo "::error title=Windows package hash::$name is $published on the release page, the manifests say $hash"
+            exit 1
+          fi
+
+  coverage:
+    name: Code coverage (Rust and JS, with floors)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust (with llvm-tools for coverage)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: JS coverage (node's built-in, no dependency)
+        shell: bash
+        run: |
+          node --test --experimental-test-coverage browser-ui/tests/*.test.mjs > js-coverage.txt 2>&1 || true
+          line=$(grep -E "all files" js-coverage.txt | tail -1 | tr -s ' ')
+          echo "::notice title=JS coverage (line % | branch % | function %)::${line}"
+
+      - name: Rust coverage (rustc instrument-coverage, llvm-cov)
+        shell: bash
+        env:
+          RUSTFLAGS: -C instrument-coverage
+          LLVM_PROFILE_FILE: ${{ github.workspace }}/target/cov/%p-%m.profraw
+        run: |
+          cargo test --workspace --offline -q > rust-tests.log 2>&1 || { tail -40 rust-tests.log; exit 1; }
+          bin=$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin
+          "$bin/llvm-profdata" merge -sparse target/cov/*.profraw -o target/cov/merged.profdata
+          mapfile -t exes < <(cargo test --workspace --offline --no-run --message-format=json 2>/dev/null | jq -r 'select(.profile.test == true) | .executable')
+          args=("${exes[0]}")
+          for exe in "${exes[@]:1}"; do args+=(-object "$exe"); done
+          "$bin/llvm-cov" report "${args[@]}" --instr-profile target/cov/merged.profdata --summary-only \
+            --ignore-filename-regex '(\.cargo/registry|/rustc/|/tests/)' > rust-coverage.txt
+          cat rust-coverage.txt
+          total=$(grep -E '^TOTAL' rust-coverage.txt | tr -s ' ')
+          echo "::notice title=Rust coverage (regions, functions, lines: total missed cover)::${total}"
+
+      - name: Coverage floor (fails under it or without a report, see scripts/coverage-gate.mjs)
+        shell: bash
+        run: node scripts/coverage-gate.mjs js-coverage.txt rust-coverage.txt --summary "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Windows (Rust tests · smoke test · launcher dry run)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      # Restored every time, saved only from main (saving takes about 20 s
+      # on Windows, and this job stays under two minutes). Node 22 is on
+      # the runner.
+      - name: Restore the Rust build
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-windows-
+
+      - name: Rust tests
+        shell: bash
+        run: |
+          # Failures are also raised as one annotation, readable from the
+          # checks API without downloading the job log.
+          if ! cargo test --workspace --offline --no-fail-fast > "$RUNNER_TEMP/rust-tests.log" 2>&1; then
+            cat "$RUNNER_TEMP/rust-tests.log"
+            summary=$(grep -E -A6 "^---- |panicked at|^error(\[|:)" "$RUNNER_TEMP/rust-tests.log" | head -80 | sed -e 's/%/%25/g' -e 's/\r//' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Rust tests failed on Windows::${summary}"
+            exit 1
+          fi
+          tail -n 3 "$RUNNER_TEMP/rust-tests.log"
+
+      # The Windows-only code (Win32 calls, DPAPI, toasts, the working-set
+      # trimmer) is compiled out on the Linux clippy run: lint it here.
+      - name: Clippy on Windows (zero warnings)
+        shell: bash
+        run: |
+          if ! cargo clippy --workspace --all-targets --offline --message-format=short -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; then
+            cat "$RUNNER_TEMP/clippy.log"
+            summary=$(grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: (warning|error)' "$RUNNER_TEMP/clippy.log" | sort -u | head -20 | sed -e 's/%/%25/g' -e 's/\r//' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Clippy on Windows::${summary}"
+            exit 1
+          fi
+
+      # The owner's measurement script (docs/MEASURE-WINDOWS.md) must parse
+      # in Windows PowerShell 5.1 (what Windows 11 ships) and PowerShell 7,
+      # with no error from the script analyzer.
+      - name: Measurement script parses (PowerShell 5.1 and 7)
+        shell: pwsh
+        run: |
+          $check = '$e = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/measure-windows.ps1), [ref]$null, [ref]$e); if ($e) { $e | ForEach-Object { Write-Host "::error file=scripts/measure-windows.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)" }; exit 1 }'
+          powershell.exe -NoProfile -Command $check
+          if ($LASTEXITCODE) { exit 1 }
+          pwsh -NoProfile -Command $check
+          if ($LASTEXITCODE) { exit 1 }
+          if (Get-Module -ListAvailable PSScriptAnalyzer) {
+            $found = @(Invoke-ScriptAnalyzer -Path scripts/measure-windows.ps1 -Severity Error)
+            $found | ForEach-Object { Write-Host "::error file=scripts/measure-windows.ps1,line=$($_.Line)::$($_.RuleName): $($_.Message)" }
+            if ($found.Count) { exit 1 }
+          }
+          Get-Help ./scripts/measure-windows.ps1 | Out-Null
+
+      - name: JS / UI tests
+        shell: bash
+        run: node --test browser-ui/tests/*.test.mjs
+
+      # The release build itself: the reproducible-build job (twice) and
+      # the package job (without LTO); here the tests' debug build.
+      - name: Smoke test
+        shell: bash
+        run: |
+          cargo build --offline -p oxidefox-cli
+          ./target/debug/oxidefox.exe capabilities
+          ./target/debug/oxidefox.exe profile-build "$RUNNER_TEMP/profile"
+          test -f "$RUNNER_TEMP/profile/distribution/policies.json"
+          node scripts/hud-e2e.mjs target/debug/oxidefox.exe
+
+      - name: Stage and dry-run the Windows launcher
+        shell: powershell
+        run: |
+          node scripts/stage-release.mjs --version ci --target windows-x64 --bin target/debug/oxidefox.exe --out dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\dist\OxideFox-ci-windows-x64\OxideFox.ps1 -DryRun -Firefox 'C:\Program Files\Mozilla Firefox\firefox.exe'
+
+      # A folder Windows refuses to write to (an antivirus, a protected
+      # place): the launcher must say so and stop cleanly, never panic.
+      - name: A read-only data folder is a clear error, not a crash
+        shell: powershell
+        run: |
+          $ro = Join-Path $env:RUNNER_TEMP 'ro-data'
+          New-Item -ItemType Directory -Path $ro | Out-Null
+          icacls $ro /deny "$($env:USERNAME):(OI)(CI)(W,D,DC)" | Out-Null
+          $ErrorActionPreference = 'Continue'
+          $out = & .\target\debug\oxidefox.exe profile-build (Join-Path $ro 'profile') 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          icacls $ro /remove:d "$env:USERNAME" | Out-Null
+          if ($code -eq 0) { Write-Host '::error title=Read-only folder::profile-build succeeded in a folder it may not write to'; exit 1 }
+          if ($out -match 'panicked') { Write-Host '::error title=Read-only folder::the launcher panicked'; exit 1 }
+          if ($out -notmatch 'denied|refus') { Write-Host '::error title=Read-only folder::the error does not say access was denied'; exit 1 }
+          Write-Host "clean refusal (exit $code)"
+
+      - name: Save the Rust build (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-windows-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+
+  # The standalone browser is built and packaged once per system; the real
+  # browser checks then run side by side on that
+  # package, each in its own job (every CI job under two minutes, issue #2).
+  package:
+    name: Package · ${{ matrix.target }} (release build + Mozilla unbranded Gecko)
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows only for now (docs/PLATFORMS.md: Linux and macOS paused).
+        include:
+          - os: windows-latest
+            target: windows-x64
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache the Rust build
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-${{ matrix.target }}-
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: This week (the prepared engine is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The engine archive, language packs and uBlock Origin, prepared once
+      # (the packager keys its cache on the same week and on itself).
+      - name: Cache the prepared engine
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: engine-cache
+          key: engine-${{ matrix.target }}-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
+
+      - name: Build
+        run: cargo build --profile ci --offline -p oxidefox-cli
+
+      - name: Package the standalone browser (Mozilla unbranded Gecko)
+        shell: bash
+        run: |
+          ./target/ci/oxidefox${{ matrix.exe }} launch --dry-run
+          python scripts/package-browser.py --target ${{ matrix.target }} --version ci \
+            --cli target/ci/oxidefox${{ matrix.exe }} \
+            --browser target/ci/oxidefox-browser${{ matrix.exe }} --out dist --engine-cache engine-cache --no-archive 2>&1 | tee package.log
+          test "${PIPESTATUS[0]}" = 0
+          echo "::notice title=language packs ${{ matrix.target }}::$(grep -E "language pack|languages:" package.log | tr -d '\r' | cut -c1-300 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          cat dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json
+          echo "::notice title=engine ${{ matrix.target }}::$(tr -d '\r\n' < dist/OxideFox-ci-${{ matrix.target }}/gecko/oxidefox-engine.json | cut -c1-3500)"
+          # What the engine folder is made of (what trimming could still
+          # take): the system add-ons kept and the 25 largest files.
+          g=dist/OxideFox-ci-${{ matrix.target }}/gecko
+          echo "::notice title=engine files ${{ matrix.target }}::$(grep -E "trim: " package.log | tr -d '\r' | cut -c1-600 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')$(du -sk "$g" | cut -f1) kB in all%0A$(find "$g" -type f -printf '%s %P\n' | sort -rn | head -25 | awk '{printf "%.1f MB %s%%0A", $1/1e6, $2}')"
+          # One file for the jobs below (an artifact keeps no executable bit):
+          # the package, and the bare launcher for the system-Firefox run.
+          tar -cf - dist/OxideFox-ci-${{ matrix.target }} target/ci/oxidefox${{ matrix.exe }} target/ci/oxidefox-browser${{ matrix.exe }} | gzip -1 > OxideFox-ci-${{ matrix.target }}.tgz
+          ls -l OxideFox-ci-${{ matrix.target }}.tgz
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+          path: OxideFox-ci-${{ matrix.target }}.tgz
+          compression-level: 0
+          retention-days: 14
+
+  browser:
+    needs: package
+    permissions:
+      contents: read
+      checks: write
+    name: Real browser · ${{ matrix.target }} · ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows only for now (docs/PLATFORMS.md: Linux and macOS paused).
+        target: [windows-x64]
+        # system-firefox: the HUD in the runner's Firefox; tour-a to -e:
+        # the five parts of the screenshot tour; engine: the engine checks;
+        # desktop: the double-click entry point (and Windows integration);
+        # memory: OxideFox as shipped on six real sites (the release notes'
+        # figures).
+        check: [system-firefox, tour-a, tour-b, tour-c, tour-d, tour-e, engine, desktop, memory]
+        include:
+          - target: windows-x64
+            os: windows-latest
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    # 8: the double-click run leaves the browser a minute at rest for the
+    # network inventory (docs/PRIVACY.md); 20 when it is left ten minutes.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.inventory_seconds > 60) && 20 || 8 }}
+    env:
+      STAGE: dist/OxideFox-ci-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: OxideFox-standalone-${{ matrix.target }}
+
+      - name: Unpack the package
+        shell: bash
+        run: tar -xzf OxideFox-ci-${{ matrix.target }}.tgz
+
+      - name: HUD inside the runner's Firefox (installed over RDP)
+        if: matrix.check == 'system-firefox'
+        shell: bash
+        run: |
+          ./target/ci/oxidefox${{ matrix.exe }} launch --dry-run
+          set +e
+          node scripts/browser-e2e.mjs --launcher target/ci/oxidefox${{ matrix.exe }} 2>&1 | tee rdp-e2e.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            summary=$(grep -vE "^\s*$" rdp-e2e.log | tail -40 | cut -c1-400 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=rdp-e2e ${{ matrix.target }}::$summary"
+          fi
+          exit $status
+
+      - name: HUD inside the bundled engine, screenshot tour (no system Firefox involved)
+        if: startsWith(matrix.check, 'tour')
+        shell: bash
+        env:
+          PART: ${{ matrix.check == 'tour-a' && 'a' || matrix.check == 'tour-b' && 'b' || matrix.check == 'tour-c' && 'c' || matrix.check == 'tour-d' && 'd' || 'e' }}
+        run: |
+          "$STAGE/oxidefox-cli${{ matrix.exe }}" launch --dry-run 2>&1 | tee launch-plan.txt
+          grep -q "bundled OxideFox engine" launch-plan.txt
+          set +e
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --tour-part "$PART" \
+            --screenshots screenshots-${{ matrix.target }}-${{ matrix.check }} --expect-start-page 2>&1 | tee e2e.log
+          status=${PIPESTATUS[0]}
+          # Surface the summary as an annotation (readable without the logs).
+          summary=$(grep -E "browser-e2e|warning|error" e2e.log | tail -30 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=browser-e2e ${{ matrix.target }} ${{ matrix.check }}::$summary"
+          exit $status
+
+      - name: Engine checks (HTTPS exceptions, sandbox, rendering, uBlock lists, HTTP/3, crashed tab)
+        if: matrix.check == 'engine'
+        shell: bash
+        run: |
+          set +e
+          # Port 9487 (a second profile's): the HUD reaches it only through
+          # the CSP the launcher rewrites in the profile's copy (X02).
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --engine-checks --daemon-port 9487 --timeout 180 2>&1 | tee engine.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E "browser-e2e" engine.log | tail -20 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=engine-checks ${{ matrix.target }}::$summary"
+          # Key results each in their own notice (a long notice is cut at ~4 kB).
+          grep -E "browser-e2e: (clipboard guard|error pages|language packs)" engine.log | cut -c1-3500 | while IFS= read -r line; do
+            echo "::notice title=engine-key ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
+          done
+          exit $status
+
+      - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
+        if: matrix.check == 'desktop'
+        shell: bash
+        env:
+          OXIDEFOX_INVENTORY_SECONDS: ${{ github.event_name == 'schedule' && '600' || inputs.inventory_seconds || '60' }}
+        run: |
+          # The package must hold two distinct programs: the GUI entry point
+          # and the CLI (Windows names ignore case; they once collided).
+          test -f "$STAGE/OxideFox${{ matrix.exe }}" && test -f "$STAGE/oxidefox-cli${{ matrix.exe }}"
+          if cmp -s "$STAGE/OxideFox${{ matrix.exe }}" "$STAGE/oxidefox-cli${{ matrix.exe }}"; then echo "::error::OxideFox and the CLI are the same file"; exit 1; fi
+          # The notices below must be written even when the run fails.
+          set +e
+          node scripts/browser-e2e.mjs --launcher "$STAGE/OxideFox${{ matrix.exe }}" --gui 2>&1 | tee gui.log
+          status=${PIPESTATUS[0]}
+          summary=$(grep -E "browser-e2e" gui.log | tail -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=double-click ${{ matrix.target }}::$summary"
+          grep -h "network inventory" gui.log | cut -c1-3500 | sed 's/^/::notice title=network inventory::/'
+          grep -h "does not list" gui.log | cut -c1-3500 | sed 's/^/::error title=Undocumented connection::/'
+          grep -h "browser-e2e: .*\(error\|failed\|FAIL\|did not\)" gui.log | head -5 | cut -c1-1000 | sed 's/^/::error title=double-click failure::/'
+          exit $status
+
+      # The release notes publish these figures (memory-bench artifact) with
+      # a before/after table: Saver with uBlock Origin, a fresh profile, six
+      # sites opened together, settled 45 s after the start, as in the lab.
+      - name: Memory as shipped (six real sites, private working set)
+        if: matrix.check == 'memory'
+        shell: bash
+        run: |
+          started=$(date +%s)
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
+            --lab --parallel-load --settle-at 45 --workload six 2>&1 | tee bench.log
+          status=${PIPESTATUS[0]}
+          # Idle CPU stays in the log, not in the release notes: on this fresh
+          # profile uBlock Origin is still compiling its lists 45 s in (the
+          # lab measures it on used profiles).
+          grep -E "memory-bench" bench.log | grep -v "idle CPU" | cut -c1-400 > memory-bench.txt || true
+          echo "::notice title=memory ${{ matrix.target }}::$(sed -e 's/%/%25/g' memory-bench.txt | head -12 | awk '{printf "%s%%0A", $0}')measured in $(( $(date +%s) - started )) s"
+          grep -q "memory-bench saver+ublock 6 sites {" memory-bench.txt || { echo "::error title=memory::no figure for six sites"; exit 1; }
+          exit $status
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: matrix.check == 'memory'
+        with:
+          name: memory-bench
+          path: memory-bench.txt
+          retention-days: 90
+
+      - name: Windows desktop integration (profile shortcut, default browser, per-user install and uninstall)
+        if: matrix.check == 'desktop' && matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Resolve-Path 'dist\OxideFox-ci-windows-x64'
+          $cli = Join-Path $stage 'oxidefox-cli.exe'
+          $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+          $failures = @()
+          $script:checks = 0
+          function Check($ok, $what) { $script:checks++; if ($ok) { "ok: $what" } else { "FAIL: $what"; $script:failures += $what } }
+          # A second profile gets its own Start-menu shortcut, pointing at OxideFox.exe --user.
+          & $cli users new CiTest | Out-Host
+          $lnk = Join-Path $menu 'OxideFox (CiTest).lnk'
+          Check (Test-Path $lnk) 'users new: Start-menu shortcut OxideFox (CiTest).lnk'
+          if (Test-Path $lnk) {
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+            Check ($target.TargetPath -like '*OxideFox.exe' -and $target.Arguments -like '*--user*CiTest*') "shortcut target: $($target.TargetPath) $($target.Arguments)"
+            Check ($target.WorkingDirectory -and (Test-Path $target.WorkingDirectory)) "shortcut working folder: $($target.WorkingDirectory)"
+            Check ($target.Description -like '*CiTest*') "shortcut name (written without PowerShell): $($target.Description)"
+          }
+          $list = (& $cli users list) -join "`n"
+          Check ($list -match 'CiTest') 'users list shows the new profile'
+          & $cli users remove CiTest --delete-data | Out-Host
+          Check (-not (Test-Path $lnk)) 'users remove deletes the shortcut'
+          # Default browser: per-user registration under HKCU, then removal.
+          & $cli default-browser | Out-Host
+          Check (Test-Path 'HKCU:\Software\Clients\StartMenuInternet\OxideFox') 'default-browser registers StartMenuInternet\OxideFox'
+          Check (Test-Path 'HKCU:\Software\Classes\OxideFoxHTML\shell\open\command') 'default-browser registers the OxideFoxHTML ProgID'
+          $reg = (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).OxideFox
+          Check ($null -ne $reg) 'default-browser lists OxideFox in RegisteredApplications'
+          # The file types and links Windows offers OxideFox for (Settings >
+          # Default apps): web pages and links to OxideFoxHTML, PDFs to
+          # OxideFoxPDF, whose open command starts OxideFox.
+          $caps = 'HKCU:\Software\Clients\StartMenuInternet\OxideFox\Capabilities'
+          $files = Get-ItemProperty "$caps\FileAssociations" -ErrorAction SilentlyContinue
+          $urls = Get-ItemProperty "$caps\URLAssociations" -ErrorAction SilentlyContinue
+          Check ($files.'.html' -eq 'OxideFoxHTML' -and $files.'.htm' -eq 'OxideFoxHTML') "file associations .html/.htm: $($files.'.html') $($files.'.htm')"
+          Check ($files.'.pdf' -eq 'OxideFoxPDF') "file association .pdf: $($files.'.pdf')"
+          Check ($urls.https -eq 'OxideFoxHTML' -and $urls.http -eq 'OxideFoxHTML') "link associations http/https: $($urls.http) $($urls.https)"
+          $pdfOpen = (Get-ItemProperty 'HKCU:\Software\Classes\OxideFoxPDF\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+          Check ($pdfOpen -like '*OxideFox*.exe*') "PDF open command: $pdfOpen"
+          & $cli default-browser --remove | Out-Host
+          Check (-not (Test-Path 'HKCU:\Software\Clients\StartMenuInternet\OxideFox')) 'default-browser --remove cleans HKCU'
+          # Group Policy: a value under HKCU\Software\Policies\OxideFox wins and is locked.
+          New-Item -Path 'HKCU:\Software\Policies\OxideFox' -Force | Out-Null
+          Set-ItemProperty -Path 'HKCU:\Software\Policies\OxideFox' -Name privacy -Value paranoid
+          New-ItemProperty -Path 'HKCU:\Software\Policies\OxideFox' -Name check_updates -Value 0 -PropertyType DWord -Force | Out-Null
+          $policies = (& $cli policies) -join ' '
+          Check ($policies -match 'privacy = paranoid' -and $policies -match 'check_updates = 0') "policies read from the registry: $policies"
+          Check ((& $cli config get privacy) -match 'paranoid') 'config get shows the imposed value'
+          Remove-Item -Path 'HKCU:\Software\Policies\OxideFox' -Recurse -Force
+          Check (Test-Path (Join-Path $stage 'policies\OxideFox.admx')) 'the archive carries the Group Policy template'
+          # Per-user install (no admin rights) and its uninstaller entry.
+          & $cli install | Out-Host
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\OxideFox'
+          Check (Test-Path (Join-Path $installed 'OxideFox.exe')) 'install copies OxideFox.exe to %LOCALAPPDATA%\Programs\OxideFox'
+          Check (Test-Path (Join-Path $menu 'OxideFox.lnk')) 'install creates the Start-menu shortcut'
+          Check (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OxideFox') 'install adds the Installed apps entry'
+          & (Join-Path $installed 'oxidefox-cli.exe') uninstall --yes | Out-Host
+          Start-Sleep -Seconds 3
+          Check (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OxideFox')) 'uninstall removes the Installed apps entry'
+          Check (-not (Test-Path (Join-Path $menu 'OxideFox.lnk'))) 'uninstall removes the Start-menu shortcut'
+          $summary = "$($script:checks - $failures.Count) of $($script:checks) checks passed. " + ($failures -join '; ')
+          if ($failures.Count) { "::error title=windows-integration::$summary"; exit 1 }
+          "::notice title=windows-integration::$summary"
+
+      - name: Screenshots of the real browser (start page, settings, web page, window)
+        if: always() && startsWith(matrix.check, 'tour')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: OxideFox-screenshots-${{ matrix.target }}-${{ matrix.check }}
+          path: screenshots-${{ matrix.target }}-${{ matrix.check }}/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Windows installer (.exe) the release publishes, built from the
+  # package, installed silently for the current user, started dry, removed.
+  # Opt-in (dispatch only): the README's pictures straight from the real
+  # browser's tour, committed to the dispatched branch. A push by the
+  # workflow token starts no other workflow.
+  publish-screenshots:
+    name: Publish the README screenshots
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.publish_screenshots
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: OxideFox-screenshots-windows-x64-tour-*
+          path: shots
+          merge-multiple: true
+
+      - name: Commit them under the README's names
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la shots
+          # Only the six the README shows.
+          declare -A names=(
+            [01-start-page]=start [02-settings]=settings
+            [04-browser-window]=browser-window [05-customize]=customize
+            [07-welcome]=welcome [09-search]=search
+          )
+          for shot in "${!names[@]}"; do
+            [ -f "shots/$shot.png" ] && cp "shots/$shot.png" "assets/screenshots/${names[$shot]}.png"
+          done
+          git add assets/screenshots
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "README screenshots from CI run ${{ github.run_id }} (Windows, packaged browser) [skip ci]"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"
+
+  installer:
+    name: Windows installer (Inno Setup, install and uninstall)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: OxideFox-standalone-windows-x64
+
+      - name: Build the installer, install it, start it dry, remove it
+        shell: pwsh
+        run: |
+          tar -xzf OxideFox-ci-windows-x64.tgz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $built = Get-Date
+          & ./packaging/windows/build-installer.ps1 -Version ci -Source dist\OxideFox-ci-windows-x64 -Out out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem out\*-setup.exe | Select-Object -First 1
+          "::notice title=installer::$([math]::Round($setup.Length / 1MB, 1)) MB, built in $([math]::Round(((Get-Date) - $built).TotalSeconds)) s"
+          & ./packaging/windows/test-installer.ps1 -Setup (Get-ChildItem out\*-setup.exe | Select-Object -First 1).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

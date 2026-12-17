@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>OxideFox · Responsive sync wall</title>
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="../sidebar/sidebar.css" />
+    <style>
+      body { display: block; }
+      .bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--ox-hairline); background: var(--ox-carbon); position: sticky; top: 0; z-index: 1; }
+      .bar input[type="url"] { flex: 1; }
+      .bar select { background: var(--ox-carbon); color: var(--ox-titanium); border: 1px solid var(--ox-hairline); border-radius: 6px; padding: 5px; }
+      #wall { padding: 12px; overflow: auto; }
+      #notes { padding: 0 12px; }
+    </style>
+    <script type="module" src="sync-wall.mjs"></script>
+  </head>
+  <body>
+    <div class="bar">
+      <img src="../icons/icon.svg" alt="" width="20" height="20" />
+      <b>m06 · Sync wall</b>
+      <input id="url" type="url" placeholder="http://localhost:3000/" aria-label="URL" />
+      <select id="preset" aria-label="Viewport preset"></select>
+      <button id="go" type="button" class="primary">Load</button>
+    </div>
+    <p id="notes" class="hint"></p>
+    <div id="wall"></div>
+  </body>
+</html>

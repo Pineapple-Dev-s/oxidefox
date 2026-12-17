@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OxideFox</title>
+    <link rel="icon" href="../icons/icon.svg" />
+    <link rel="stylesheet" href="../src/design/tokens.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="api.css" />
+    <link rel="stylesheet" href="json-diff.css" />
+    <script type="module" src="json-diff.mjs"></script>
+  </head>
+  <body>
+    <main class="api json-diff">
+      <header>
+        <img src="../icons/icon.svg" alt="" width="40" height="40" />
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="subtitle"></p>
+        </div>
+      </header>
+      <section class="card sides">
+        <div class="side">
+          <div class="line">
+            <label for="left" id="left-label"></label>
+            <span class="spacer"></span>
+            <label class="file"><input id="left-file" type="file" accept=".json,application/json,text/plain" /> <span id="left-open"></span></label>
+          </div>
+          <textarea id="left" rows="14" spellcheck="false"></textarea>
+          <p id="left-error" class="error" role="alert" hidden></p>
+        </div>
+        <div class="side">
+          <div class="line">
+            <label for="right" id="right-label"></label>
+            <span class="spacer"></span>
+            <label class="file"><input id="right-file" type="file" accept=".json,application/json,text/plain" /> <span id="right-open"></span></label>
+          </div>
+          <textarea id="right" rows="14" spellcheck="false"></textarea>
+          <p id="right-error" class="error" role="alert" hidden></p>
+        </div>
+        <div class="line actions">
+          <button id="compare" type="button" class="primary"></button>
+          <button id="swap" type="button"></button>
+          <span class="spacer"></span>
+          <button id="copy" type="button" disabled></button>
+        </div>
+        <p id="ids" class="subtitle"></p>
+      </section>
+      <section class="card" aria-labelledby="summary">
+        <h2 id="summary" role="status"></h2>
+        <ul id="changes"></ul>
+        <p id="more" class="subtitle" hidden></p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,25 +1,110 @@
-/* OxideFox design system — industrial Obsidian + Rust Oxide tokens.
-   tabular-nums, hairline borders, zero slop. */
+/* OxideFox design system — "Spaces".
+
+   The browser is a calm frame around the page (Arc, Zen): an ink or paper
+   base, surfaces one step up, soft hairlines, generous radii, and one
+   personal colour. Everything colourful is generated from that accent in
+   OKLCH (two neighbours on the colour wheel for the gradients), so any
+   accent the user picks gives a coherent space, never a clash.
+
+   Rules (Refactoring UI, Rams):
+   - hierarchy by weight and colour (text / muted / faint), not by size;
+   - spacing on the 4·8·12·16·24·32·48·64 scale, type on 12·14·16·18·20·24·30·36;
+   - one primary (accent-filled) action per screen; the rest is quiet;
+   - every state is designed: hover, pressed, focus, disabled, empty.
+
+   Variable names are historical and kept for compatibility: `obsidian` is
+   the base, `carbon` a surface, `hairline` a stroke, `titanium` the text. */
+
+/* Inter (interface) and Instrument Serif (display titles), bundled — never
+   fetched from the network. SIL Open Font License, see fonts/OFL-*.txt. */
+@font-face {
+  font-family: "Inter OxideFox";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/inter-latin.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter OxideFox";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/inter-latin-ext.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Instrument Serif OxideFox";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("fonts/instrument-serif-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Serif OxideFox";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url("fonts/instrument-serif-latin-italic.woff2") format("woff2");
+}
 
 :root {
-  /* Palette */
-  --ox-obsidian: #09090b;
-  --ox-carbon: #121216;
-  --ox-hairline: #27272a;
-  --ox-titanium: #f4f4f6;
-  --ox-muted: #a1a1aa;
+  /* Palette — dark ("Nocturne": ink with a violet undertone) */
+  --ox-obsidian: #141318;
+  --ox-carbon: #1e1d24;
+  --ox-raised: #26252e;
+  --ox-hairline: #2f2d38;
+  --ox-titanium: #f5f4f8;
+  --ox-muted: #bcb9c8;
+  --ox-faint: #9792a6;
+  --ox-hover: rgb(255 255 255 / 0.06);
+  --ox-pressed: rgb(255 255 255 / 0.03);
   --ox-rust: #ff4f00;
-  --ox-amber: #ffb000;
-  --ox-green: #10b981;
+  --ox-amber: #f5c451;
+  --ox-green: #5ad19a;
+  --ox-red: #ff8f8f;
+  --ox-text: var(--ox-titanium);
+  --ox-glass: rgb(30 29 36 / 0.72);
+  --ox-glow-alpha: 34%;
+  --ox-flyout-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -8px rgb(0 0 0 / 0.55);
+  color-scheme: dark;
 
-  /* Typography */
-  --ox-font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
-  --ox-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* The personal colour and its generated neighbours. Pages (and the
+     chrome) set --ox-accent from the user's settings. */
+  --ox-accent: var(--ox-rust);
+  --ox-on-accent: #09090b;
+  --ox-accent-2: color-mix(in oklch, var(--ox-accent) 55%, #8b5cf6);
+  --ox-accent-3: color-mix(in oklch, var(--ox-accent) 55%, #ec4899);
+  --ox-accent-soft: color-mix(in oklch, var(--ox-accent) 16%, transparent);
+  --ox-accent-line: color-mix(in oklch, var(--ox-accent) 45%, transparent);
 
-  /* Radii & elevation */
-  --ox-radius: 8px;
-  --ox-radius-sm: 6px;
-  --ox-shadow: 0 1px 0 var(--ox-hairline);
+  /* Typography: Inter for the interface, Instrument Serif for the few big
+     display titles (greeting, welcome). */
+  --ox-font-sans: "Inter OxideFox", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Ubuntu, Cantarell, sans-serif;
+  --ox-font-heading: var(--ox-font-sans);
+  --ox-font-display: "Instrument Serif OxideFox", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --ox-font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ox-text-xs: 12px;
+  --ox-text-sm: 13px;
+  --ox-text-base: 14px;
+  --ox-text-md: 16px;
+  --ox-text-lg: 18px;
+  --ox-text-xl: 20px;
+  --ox-text-2xl: 24px;
+  --ox-text-3xl: 30px;
+  --ox-text-4xl: 36px;
+
+  /* Corners & elevation: soft, product-like. */
+  --ox-radius-sm: 8px;
+  --ox-radius: 12px;
+  --ox-radius-lg: 16px;
+  --ox-radius-xl: 22px;
+  --ox-radius-pill: 999px;
+  --ox-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px rgb(0 0 0 / 0.25);
+  --ox-shadow-float: 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 24px -6px rgb(0 0 0 / 0.4);
 
   /* Spacing scale */
   --ox-space-1: 4px;
@@ -27,10 +112,90 @@
   --ox-space-3: 12px;
   --ox-space-4: 16px;
   --ox-space-6: 24px;
+  --ox-space-8: 32px;
+  --ox-space-12: 48px;
+  --ox-space-16: 64px;
+
+  /* Motion: short and soft. */
+  --ox-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ox-fast: 120ms;
+  --ox-slow: 240ms;
 }
 
-* {
+/* Palette — light ("Paper": warm off-white). `data-theme` comes from the
+   settings; `system` follows the operating system. */
+:root[data-theme="light"] {
+  --ox-obsidian: #f6f4f0;
+  --ox-carbon: #ffffff;
+  --ox-raised: #ffffff;
+  --ox-hairline: #e6e1d9;
+  --ox-titanium: #1c1a21;
+  --ox-muted: #55515c;
+  --ox-faint: #686370;
+  --ox-hover: rgb(28 26 33 / 0.05);
+  --ox-pressed: rgb(28 26 33 / 0.03);
+  --ox-amber: #8a5a00;
+  --ox-green: #17754a;
+  --ox-red: #b42318;
+  --ox-glass: rgb(255 255 255 / 0.74);
+  --ox-glow-alpha: 26%;
+  --ox-flyout-shadow: 0 1px 2px rgb(28 26 33 / 0.08), 0 16px 40px -8px rgb(28 26 33 / 0.18);
+  --ox-shadow: 0 1px 2px rgb(28 26 33 / 0.06);
+  --ox-shadow-float: 0 1px 2px rgb(28 26 33 / 0.06), 0 8px 24px -6px rgb(28 26 33 / 0.14);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --ox-obsidian: #f6f4f0;
+    --ox-carbon: #ffffff;
+    --ox-raised: #ffffff;
+    --ox-hairline: #e6e1d9;
+    --ox-titanium: #1c1a21;
+    --ox-muted: #55515c;
+    --ox-faint: #686370;
+    --ox-hover: rgb(28 26 33 / 0.05);
+    --ox-pressed: rgb(28 26 33 / 0.03);
+    --ox-amber: #8a5a00;
+    --ox-green: #17754a;
+    --ox-red: #b42318;
+    --ox-glass: rgb(255 255 255 / 0.74);
+    --ox-glow-alpha: 26%;
+    --ox-flyout-shadow: 0 1px 2px rgb(28 26 33 / 0.08), 0 16px 40px -8px rgb(28 26 33 / 0.18);
+    --ox-shadow: 0 1px 2px rgb(28 26 33 / 0.06);
+    --ox-shadow-float: 0 1px 2px rgb(28 26 33 / 0.06), 0 8px 24px -6px rgb(28 26 33 / 0.14);
+    color-scheme: light;
+  }
+}
+
+/* Where OKLCH relative colours exist (Gecko 128+), the neighbours are true
+   analogous hues of the accent (±40°), as Zen's gradient generator does. */
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --ox-accent-2: oklch(from var(--ox-accent) calc(l - 0.04) c calc(h - 40));
+    --ox-accent-3: oklch(from var(--ox-accent) calc(l + 0.02) calc(c * 0.9) calc(h + 40));
+  }
+}
+
+/* The "space": the accent's soft gradient behind the base colour. */
+:root {
+  --ox-space-bg:
+    radial-gradient(70vw 55vh at 8% -10%, color-mix(in oklch, var(--ox-accent) var(--ox-glow-alpha), transparent), transparent 70%),
+    radial-gradient(60vw 60vh at 100% 10%, color-mix(in oklch, var(--ox-accent-2) var(--ox-glow-alpha), transparent), transparent 70%),
+    radial-gradient(70vw 50vh at 50% 115%, color-mix(in oklch, var(--ox-accent-3) calc(var(--ox-glow-alpha) * 0.7), transparent), transparent 70%);
+  --ox-grad: linear-gradient(135deg, var(--ox-accent), var(--ox-accent-2));
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: color-mix(in srgb, var(--ox-muted) 35%, transparent) transparent;
+  scrollbar-width: thin;
+  -moz-text-size-adjust: none;
 }
 
 body {
@@ -38,11 +203,153 @@ body {
   background: var(--ox-obsidian);
   color: var(--ox-titanium);
   font-family: var(--ox-font-sans);
+  font-size: var(--ox-text-base);
+  line-height: 1.5;
+  font-feature-settings: "cv11", "ss01", "ss03";
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  accent-color: var(--ox-accent);
 }
 
-/* Hairline utility */
+/* Default shapes for elements a page leaves unstyled. `:where()` keeps
+   them at zero specificity, so any page rule wins. */
+:where(h1, h2, h3, h4) {
+  font-family: var(--ox-font-heading);
+  letter-spacing: -0.011em;
+  text-wrap: balance;
+}
+
+:where(p) {
+  text-wrap: pretty;
+}
+
+:where(a) {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+:where(a:hover) {
+  text-decoration-color: currentColor;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  padding: 7px 10px;
+  transition: border-color var(--ox-fast) var(--ox-ease), box-shadow var(--ox-fast) var(--ox-ease);
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--ox-accent);
+  box-shadow: 0 0 0 3px var(--ox-accent-soft);
+}
+
+:where(input, textarea)::placeholder {
+  color: var(--ox-faint);
+  opacity: 1;
+}
+
+:where(button) {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-sm);
+  background: var(--ox-carbon);
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background-color var(--ox-fast) var(--ox-ease), border-color var(--ox-fast) var(--ox-ease), color var(--ox-fast) var(--ox-ease), transform var(--ox-fast) var(--ox-ease);
+}
+
+:where(button:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--ox-carbon), var(--ox-titanium) 6%);
+}
+
+:where(button:active:not(:disabled)) {
+  transform: translateY(1px);
+}
+
+:where(button:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:where(kbd) {
+  font-family: var(--ox-font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--ox-hairline);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--ox-carbon);
+}
+
+:where(code) {
+  font-family: var(--ox-font-mono);
+  font-size: 0.92em;
+}
+
+:where(hr) {
+  border: 0;
+  border-top: 1px solid var(--ox-hairline);
+}
+
+:where(dialog) {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-carbon);
+  color: var(--ox-titanium);
+  box-shadow: var(--ox-flyout-shadow);
+}
+
+:where(dialog)::backdrop {
+  background: rgb(10 9 14 / 0.45);
+  backdrop-filter: blur(6px);
+}
+
+::selection {
+  background: color-mix(in oklch, var(--ox-accent) 40%, transparent);
+  color: inherit;
+}
+
+/* Keyboard focus is always visible (pages may restyle it, never hide it
+   without a replacement). The accent follows the user's colour. */
+:focus-visible {
+  outline: 2px solid var(--ox-accent, var(--ox-rust));
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+
+  /* Windows' contrast themes drop box shadows and replace border and
+     background colours, which is how pages mark the selected tab, lens,
+     swatch or choice: draw the selection with the system colour instead. */
+  [aria-selected="true"],
+  [aria-pressed="true"],
+  [aria-checked="true"],
+  [aria-current="page"],
+  [aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  :disabled {
+    color: GrayText;
+  }
+}
+
+/* ---- Shared components ---- */
+
 .ox-hairline {
   border: 1px solid var(--ox-hairline);
 }
@@ -52,7 +359,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Accent buttons */
+/* A surface: the card every page builds on. */
+.ox-card {
+  border: 1px solid var(--ox-hairline);
+  border-radius: var(--ox-radius-lg);
+  background: var(--ox-carbon);
+  box-shadow: var(--ox-shadow);
+}
+
+/* Buttons: quiet by default, one primary per screen. */
 .ox-btn {
   border: 1px solid var(--ox-hairline);
   background: var(--ox-carbon);
@@ -60,18 +375,23 @@ body {
   border-radius: var(--ox-radius-sm);
   padding: var(--ox-space-2) var(--ox-space-3);
   cursor: pointer;
-  transition: border-color 80ms ease, color 80ms ease;
+  transition: background-color var(--ox-fast) var(--ox-ease), border-color var(--ox-fast) var(--ox-ease);
 }
 
 .ox-btn:hover {
-  border-color: var(--ox-rust);
-  color: var(--ox-rust);
+  background: var(--ox-hover);
 }
 
 .ox-btn--primary {
-  background: var(--ox-rust);
-  border-color: var(--ox-rust);
-  color: var(--ox-obsidian);
+  background: var(--ox-accent);
+  border-color: transparent;
+  color: var(--ox-on-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.2) inset, 0 4px 14px -4px color-mix(in oklch, var(--ox-accent) 60%, transparent);
+}
+
+.ox-btn--primary:hover {
+  background: color-mix(in oklch, var(--ox-accent), white 8%);
 }
 
 /* Status pills */
@@ -81,12 +401,29 @@ body {
   gap: var(--ox-space-1);
   padding: 2px var(--ox-space-2);
   border: 1px solid var(--ox-hairline);
-  border-radius: 999px;
-  font-family: var(--ox-font-mono);
-  font-size: 11px;
+  border-radius: var(--ox-radius-pill);
+  font-size: var(--ox-text-xs);
   color: var(--ox-muted);
 }
 
-.ox-pill--ok { color: var(--ox-green); border-color: var(--ox-green); }
-.ox-pill--warn { color: var(--ox-amber); border-color: var(--ox-amber); }
-.ox-pill--err { color: var(--ox-rust); border-color: var(--ox-rust); }
+.ox-pill--ok { color: var(--ox-green); border-color: color-mix(in srgb, var(--ox-green) 45%, transparent); }
+.ox-pill--warn { color: var(--ox-amber); border-color: color-mix(in srgb, var(--ox-amber) 45%, transparent); }
+.ox-pill--err { color: var(--ox-red); border-color: color-mix(in srgb, var(--ox-red) 45%, transparent); }
+
+/* `hidden` always wins over component display rules (`.pill`, `.row`…). */
+[hidden] {
+  display: none !important;
+}
+
+/* Reduced motion (or Ultra-light, which sets the same preference in the
+   engine): nothing moves, on every page. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

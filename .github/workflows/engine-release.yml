@@ -1,0 +1,72 @@
+name: Engine release
+
+# K01 (SECURITY.md › Engine updates, 48-hour target): when the engine
+# watch's pull request (packaging/engine-floor.txt raised, its CHANGELOG
+# line) is merged and CI passes on main, tag the next version and start
+# the release workflow. Only when nothing but those two files changed since
+# the last release: anything else is cut by hand. Turn it off with the
+# repository variable ENGINE_AUTO_RELEASE = off.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Engine-only release
+    if: >-
+      vars.ENGINE_AUTO_RELEASE != 'off' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Creating the tag, then starting release.yml on it (a tag pushed with
+      # this token does not start workflows by itself; a dispatch does).
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Only the engine changed since the last release?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          last=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName --jq '.[0].tagName')
+          git fetch --quiet --tags origin "+refs/tags/$last:refs/tags/$last" 2>/dev/null || true
+          if ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then
+            echo "::notice title=engine release::no release: tag ${last:-none} not found"
+            exit 0
+          fi
+          verdict=$(git diff --name-only "$last" "$sha" | node scripts/engine-bump.mjs --release "$last")
+          echo "$verdict"
+          echo "::notice title=engine release::$verdict (commit $sha, last release $last)"
+          case "$verdict" in
+            "release "*) echo "tag=${verdict#release }" >> "$GITHUB_OUTPUT"; echo "sha=$sha" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Tag and start the release
+        if: steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --jq .ref
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "::notice title=engine release::tagged $TAG on $SHA and started the release workflow"

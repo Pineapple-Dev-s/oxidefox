@@ -1,0 +1,35 @@
+name: Issue triage
+
+# Labels a new issue from its title and text (English and French): a type
+# (bug, enhancement, question) when the template did not set one, and the
+# areas it is about (search, memory, security, HUD, Windows, Linux, sites).
+# A bug report without a version gets one comment asking for
+# `oxidefox doctor`. The issue text is untrusted: scripts/triage.mjs reads it
+# from the event file, nothing is interpolated into a shell. Nothing is
+# closed, assigned or edited.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    name: Label the new issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/triage.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/triage.mjs "$GITHUB_EVENT_PATH"

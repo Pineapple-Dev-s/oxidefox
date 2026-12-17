@@ -37,10 +37,7 @@ impl RpcRequest {
             jsonrpc: "2.0",
             id: as_u64(v, "id")?,
             method: as_string(v, "method")?,
-            params: v
-                .get("params")
-                .cloned()
-                .unwrap_or(Json::Null),
+            params: v.get("params").cloned().unwrap_or(Json::Null),
         })
     }
 }
@@ -323,7 +320,10 @@ impl CapabilityInfo {
             ("id", Json::String(self.id.clone())),
             ("name", Json::String(self.name.clone())),
             ("summary", Json::String(self.summary.clone())),
-            ("keyboard_shortcut", Json::String(self.keyboard_shortcut.clone())),
+            (
+                "keyboard_shortcut",
+                Json::String(self.keyboard_shortcut.clone()),
+            ),
             ("target_files", strings_to_json(&self.target_files)),
         ])
     }
@@ -354,7 +354,10 @@ impl HealthReport {
         Json::obj(vec![
             ("daemon_up", Json::Bool(self.daemon_up)),
             ("port", Json::Number(self.port as f64)),
-            ("capability_count", Json::Number(self.capability_count as f64)),
+            (
+                "capability_count",
+                Json::Number(self.capability_count as f64),
+            ),
             ("memory_mb", Json::Number(self.memory_mb)),
             ("uptime_secs", Json::Number(self.uptime_secs as f64)),
         ])
@@ -436,7 +439,12 @@ fn pairs_to_json(pairs: &[(String, String)]) -> Json {
     Json::Array(
         pairs
             .iter()
-            .map(|(k, val)| Json::obj(vec![("k", Json::String(k.clone())), ("v", Json::String(val.clone()))]))
+            .map(|(k, val)| {
+                Json::obj(vec![
+                    ("k", Json::String(k.clone())),
+                    ("v", Json::String(val.clone())),
+                ])
+            })
             .collect(),
     )
 }
@@ -488,6 +496,31 @@ impl Json {
             _ => None,
         }
     }
+
+    /// Borrow the elements of a JSON array.
+    pub fn as_array(&self) -> Option<&Vec<Json>> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// Borrow the entries of a JSON object.
+    pub fn as_object(&self) -> Option<&std::collections::BTreeMap<String, Json>> {
+        match self {
+            Json::Object(map) => Some(map),
+            _ => None,
+        }
+    }
+
+    /// Build a JSON array of strings.
+    pub fn strings<I, S>(items: I) -> Json
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Json::Array(items.into_iter().map(|s| Json::String(s.into())).collect())
+    }
 }
 
 #[cfg(test)]
@@ -496,7 +529,11 @@ mod tests {
 
     #[test]
     fn rpc_request_roundtrips() {
-        let req = RpcRequest::new(7, "capability.describe", Json::obj(vec![("id", Json::String("m01".into()))]));
+        let req = RpcRequest::new(
+            7,
+            "capability.describe",
+            Json::obj(vec![("id", Json::String("m01".into()))]),
+        );
         let text = req.to_json().to_string();
         let back = RpcRequest::from_json(&Json::parse(&text).unwrap()).unwrap();
         assert_eq!(req, back);

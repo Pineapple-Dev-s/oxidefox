@@ -7,11 +7,14 @@
 //! Everything here compiles against the Rust standard library alone, so the
 //! workspace builds offline in well under a second.
 
+// Parses untrusted input (JSON from pages and agents): no unsafe code at all.
+#![forbid(unsafe_code)]
+
 pub mod json;
 pub mod types;
 
 pub use json::Json;
 pub use types::{
-    AuditIssue, CapabilityInfo, CssRuleSlice, ConsoleTrap, DomNodeCapture, HealthReport,
+    AuditIssue, CapabilityInfo, ConsoleTrap, CssRuleSlice, DomNodeCapture, HealthReport,
     NetworkRecord, RpcRequest, RpcResponse, SkillBlueprint,
 };

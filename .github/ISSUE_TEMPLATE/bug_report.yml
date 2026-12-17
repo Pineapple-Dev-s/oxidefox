@@ -62,6 +62,11 @@ body:
     id: logs
     attributes:
       label: Logs / output
-      description: Paste the relevant output from `bash scripts/verify.sh` or the CLI.
+      description: >-
+        After a crash or a failed start, paste the output of
+        `oxidefox-cli logs --report` (versions, crash counter and the end of
+        the launch log, with your folders, account name, e-mail addresses,
+        page addresses and secrets already taken out; read it first).
+        Otherwise the relevant output from `bash scripts/verify.sh` or the CLI.
     validations:
       required: false

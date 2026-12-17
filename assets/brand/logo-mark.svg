@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="OxideFox">
+<defs><linearGradient id="oxf-rust" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4f00"/><stop offset="1" stop-color="#ff6d1a"/></linearGradient><linearGradient id="oxf-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb000"/><stop offset="1" stop-color="#ff9a1f"/></linearGradient><linearGradient id="oxf-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4f00"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient><linearGradient id="oxf-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18181b"/><stop offset="1" stop-color="#09090b"/></linearGradient></defs>
+<path d="M29.85 5.04L89.43 64.19L166.57 64.19L226.15 5.04L226.15 67.88L214.67 107.31L238.07 143.28Q206.65 194.62 156.17 230.38L128 250.96L99.83 230.38Q49.35 194.62 17.93 143.28L41.33 107.31L29.85 67.88Z" fill="#09090b" stroke="#09090b" stroke-width="4" stroke-linejoin="round"/>
+<path d="M29.85 5.04L89.43 64.19L41.33 107.31L29.85 67.88Z" fill="url(#oxf-rust)"/>
+<path d="M226.15 5.04L166.57 64.19L214.67 107.31L226.15 67.88Z" fill="url(#oxf-rust)"/>
+<path d="M42.2 42.52L72.75 91.06L51.52 101.89L43.93 86.72Z" fill="url(#oxf-amber)"/>
+<path d="M213.8 42.52L183.25 91.06L204.48 101.89L212.07 86.72Z" fill="url(#oxf-amber)"/>
+<path d="M41.33 107.31L94.85 156.71L63.87 168.62L17.93 143.28Z" fill="url(#oxf-rust)"/>
+<path d="M214.67 107.31L161.15 156.71L192.13 168.62L238.07 143.28Z" fill="url(#oxf-rust)"/>
+<path d="M17.93 143.28L63.87 168.62L99.83 230.38Q49.35 194.62 17.93 143.28Z" fill="url(#oxf-amber)"/>
+<path d="M238.07 143.28L192.13 168.62L156.17 230.38Q206.65 194.62 238.07 143.28Z" fill="url(#oxf-amber)"/>
+<path d="M90.52 64.19Q128 61.16 165.48 64.19L128 138.29Z" fill="url(#oxf-brow)"/>
+<path d="M63.87 168.62L94.85 156.71L110.45 167.54L115.87 197.23L108.5 206.54L128 221.06L147.5 206.54L140.13 197.23L145.55 167.54L161.15 156.71L192.13 168.62L156.17 230.38L128 250.96L99.83 230.38Z" fill="#f4f4f6"/>
+<path d="M81.85 120.31L106.33 134.61L89.43 134.61Z" fill="#10b981"/>
+<path d="M174.15 120.31L149.67 134.61L166.57 134.61Z" fill="#10b981"/>
+</svg>

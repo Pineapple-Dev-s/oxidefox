@@ -11,6 +11,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
 
+- The HUD's background page is split: tab sleep, the Connections panel, local search with the reading memory, and outside agents are now modules of their own (2,590 → 2,062 lines), with no change in behaviour.
+
 - Type checking from JSDoc in CI (TypeScript, no build step): every HUD model and most HUD modules, 48 files. It found and fixed out-of-date documentation of the per-tab connections, the federated search thumbnails and the pin folders.
 
 - **Readable accent text in both themes (WCAG AA):** links and labels written in the accent colour fell under 4.5:1 for most of the eight offered accents (orange on the light theme 3.0:1, amber 2.0:1, blue on the dark one 3.6:1). They now use the accent mixed toward the text colour just enough to reach 4.5:1; text on an accent fill takes whichever of dark or white contrasts more (violet: 4.2 → 4.7:1). Tested for every offered accent and a wheel of 108 hues.

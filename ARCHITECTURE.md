@@ -87,6 +87,12 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
     commands to the tab (injecting the content script on demand), stores
     m01 captures and settings in `storage.local`, groups real tabs for m13,
     and installs the context menus.
+    Four parts with state of their own live beside it, each built by a
+    factory the hub calls once: `tab-sleep.mjs` (tab sleep, awake-tab
+    budget, battery mode), `connections-watch.mjs` (the Connections
+    panel's recording), `local-recall.mjs` (the command bar's local search
+    and the reading memory) and `agent-hub.mjs` (outside agents: their
+    loop, tabs, confirmation window and sites).
   - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
     root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
     into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05

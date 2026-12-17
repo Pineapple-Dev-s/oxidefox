@@ -993,6 +993,7 @@ async function measureHudCost(run, pid, report = null) {
     return Promise.resolve(ui.show(id)).then(() => (ui.isOpen ? ui.currentID ?? "open" : "not open"), (e) => "error: " + e);`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
   await settle();
   const withSidebar = mb();
+  if (report) await report("hud-cost sidebar open");
   await run("const ui = window.SidebarController ?? window.SidebarUI; ui?.hide?.(); return true;").catch(() => false);
   const per = (a, b, n = 1) => (a === null || b === null ? null : Math.round((a - b) / n));
   const loaded = typeof opened === "object" && opened ? opened.done : 0;

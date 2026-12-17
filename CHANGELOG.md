@@ -13,7 +13,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`). First figures: about 17 MB per open start page and 23 to 67 MB for the open sidebar. The first runs opened Firefox's own `about:newtab` instead of the start page, which the harness no longer does.
 
-- Start page: the frosted panes (`backdrop-filter`, one per tile) now appear only over a photo background. Over the default gradient the blur is invisible, yet it cost the compositor an offscreen copy per pane (Gecko's memory report: most of the 17 MB per start page with software rendering).
+- Start page: the frosted panes (`backdrop-filter`, one per tile) now appear only over a photo background. Over the default gradient the blur is invisible, yet it cost the compositor an offscreen copy per pane The render targets went from 184 to 152 MB, but the cost per start page did not move measurably: the blur was not the main cost.
 
 - HUD: the page tools (screenshots, checks, CSV, forget this site, download hash, editor and clone) and the download watching left `background.mjs` for `page-tools.mjs` and `download-watch.mjs`, with tests of their own (1,893 lines left, no change in behaviour).
 

@@ -950,8 +950,10 @@ const SPEEDOMETER_URL = "https://browserbench.org/Speedometer3.1/";
  * 8 s after the change, then the change is undone.
  * @param {(script: string) => Promise<any>} run runs a script in the browser's chrome
  * @param {number} pid the launcher's process (its tree is measured)
+ * @param {((when: string) => Promise<void>) | null} [report] Gecko's memory
+ *   report (--memory-report): where the megabytes of the start pages go
  */
-async function measureHudCost(run, pid) {
+async function measureHudCost(run, pid, report = null) {
   const settle = () => new Promise((r) => setTimeout(r, 8000));
   const mb = () => treeMemory(pid)?.privateMb ?? null;
   // Start-up work (uBlock's lists, the first collections) settles first:
@@ -959,6 +961,7 @@ async function measureHudCost(run, pid) {
   // five more pages).
   await new Promise((r) => setTimeout(r, 30000));
   const idle = mb();
+  if (report) await report("hud-cost idle");
   const opened = await run(`
     window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab("about:newtab", { inBackground: false }));
     return new Promise((resolve) => {
@@ -974,6 +977,7 @@ async function measureHudCost(run, pid) {
     });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
   await settle();
   const withStarts = mb();
+  if (report) await report("hud-cost with 5 start pages");
   await run("for (const t of window.oxideFoxStarts ?? []) gBrowser.removeTab(t); return true;").catch(() => false);
   await settle();
   const before = mb();
@@ -2946,7 +2950,7 @@ try {
           console.log(`browser-e2e: speedometer ${label} ${JSON.stringify(result)}`);
           if (result.score === null) ok = false;
         } else if (hudCost) {
-          console.log(`browser-e2e: hud-cost ${JSON.stringify(await measureHudCost(chromeScript, child.pid))}`);
+          console.log(`browser-e2e: hud-cost ${JSON.stringify(await measureHudCost(chromeScript, child.pid, memoryReport ? (when) => printMemoryReport(when) : null))}`);
         } else if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
           if (counts.ok === 0) ok = false;

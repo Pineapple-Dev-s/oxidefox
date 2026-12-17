@@ -761,9 +761,12 @@ jobs:
         shell: bash
         run: |
           node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
-            --lab --hud-cost 2>&1 | tee hud-cost.log || true
+            --lab --hud-cost --memory-report 2>&1 | tee hud-cost.log || true
           line=$(grep -h "browser-e2e: hud-cost " hud-cost.log | head -1 | cut -c1-400)
           echo "::notice title=HUD pages ${{ matrix.target }}::${line:-no figure}"
+          # Where the start pages' megabytes go: processes and largest items.
+          where=$(grep -h -E "memory-report hud-cost .*: (processes|top 1-12)" hud-cost.log | cut -c1-700)
+          [ -z "$where" ] || echo "::notice title=HUD pages, memory report ${{ matrix.target }}::$(printf '%s' "$where" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           echo "$line" >> memory-bench.txt
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

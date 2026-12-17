@@ -11,7 +11,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
 
-- CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`). The first figure: the open sidebar adds 23 MB.
+- CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`). First figures: about 25 MB per open start page, and 23 to 67 MB for the open sidebar. The step now prints Gecko's memory report before and after the start pages, to find where those megabytes go.
 
 - HUD: the page tools (screenshots, checks, CSV, forget this site, download hash, editor and clone) and the download watching left `background.mjs` for `page-tools.mjs` and `download-watch.mjs`, with tests of their own (1,893 lines left, no change in behaviour).
 

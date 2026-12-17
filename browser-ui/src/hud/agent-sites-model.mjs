@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * agent-sites-model.mjs — the "only the sites I list" switch for agents
  * (I07), over the launcher's per-site `agent_permissions` (`pattern → mode`,

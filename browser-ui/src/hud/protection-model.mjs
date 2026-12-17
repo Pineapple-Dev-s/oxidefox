@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * protection-model.mjs
  *

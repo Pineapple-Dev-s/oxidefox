@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * ai-model.mjs
  *
@@ -186,7 +187,7 @@ const TASKS = {
  * setting); the active tab first, then the most recently used, at most
  * {@link TABS_MAX}. `skipped` counts banks and webmail left out.
  * @param {{ id: number, url?: string, title?: string, incognito?: boolean, discarded?: boolean, active?: boolean, lastAccessed?: number }[]} tabs
- * @returns {{ read: typeof tabs, skipped: number, asleep: number }}
+ * @returns {{ read: { id: number, url?: string, title?: string, incognito?: boolean, discarded?: boolean, active?: boolean, lastAccessed?: number }[], skipped: number, asleep: number }}
  */
 export function tabsToRead(tabs) {
   let skipped = 0;

@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox help page content (`pages/help.html`, opened with F1). Plain data
 // so it is testable without a DOM: sections of titled paragraphs and lists.
 

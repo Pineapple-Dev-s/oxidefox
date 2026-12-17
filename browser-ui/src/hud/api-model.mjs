@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * api-model.mjs
  *

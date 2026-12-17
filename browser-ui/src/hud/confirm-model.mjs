@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * confirm-model.mjs — the confirmation an outside program's request needs
  * (S03). A script or an agent holding the daemon's token that asks the

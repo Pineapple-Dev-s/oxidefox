@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * instant-model.mjs — answers OxideFox Search gives at once, without
  * sending the query anywhere: arithmetic, unit conversions and the time

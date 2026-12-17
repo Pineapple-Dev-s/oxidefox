@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * snap-model.mjs
  *

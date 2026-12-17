@@ -187,6 +187,11 @@ jobs:
           npm audit --prefix "$RUNNER_TEMP/eslint" --audit-level=high
           ESLINT_HOME="$RUNNER_TEMP/eslint" "$RUNNER_TEMP/eslint/node_modules/.bin/eslint" -c scripts/eslint.config.mjs browser-ui scripts
 
+      - name: Types from JSDoc (TypeScript, no build step)
+        # JS02: every file that starts with // @ts-check (all the HUD models,
+        # see browser-ui/jsconfig.json); same lock file as ESLint.
+        run: '"$RUNNER_TEMP/eslint/node_modules/.bin/tsc" -p browser-ui/jsconfig.json'
+
       - name: pyflakes and ShellCheck
         run: |
           python3 -m venv "$RUNNER_TEMP/lint"

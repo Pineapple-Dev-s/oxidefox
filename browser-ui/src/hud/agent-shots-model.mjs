@@ -1,3 +1,4 @@
+// @ts-check
 // Pictures for the agent log (opt-in): after an AI agent's request ran in a
 // tab, a small JPEG of that tab is kept in the extension's storage, next to
 // the log the launcher writes. Off by default; never for a private window;

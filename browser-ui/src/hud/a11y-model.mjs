@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * a11y-model.mjs — an accessibility audit of a page, shared by CI (every
  * OxideFox page in the real engine, scripts/browser-e2e.mjs) and the
@@ -79,6 +80,7 @@ const RULES = Object.freeze({
 export function a11ySummary(problems, lang = "en") {
   const fr = String(lang).startsWith("fr");
   const words = fr ? RULES.fr : RULES.en;
+  /** @type {Record<string, number>} */
   const counts = {};
   for (const p of problems ?? []) {
     const rule = String(p).split(/[\s(]/)[0];

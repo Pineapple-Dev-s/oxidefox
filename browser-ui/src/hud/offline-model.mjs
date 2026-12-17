@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * offline-model.mjs — offline copies for the reading list: when a page goes
  * to *Read Later*, its main text (the Markdown that *Copy Page as Markdown*
@@ -30,6 +31,7 @@ export function addCopy(copies, page, now) {
   const url = String(page?.url ?? "");
   const rest = Object.entries(copies ?? {}).filter(([key]) => key !== url);
   if (!markdown.trim() || !/^(https?|file):\/\//i.test(url)) return Object.fromEntries(rest);
+  /** @type {[string, { title: string, markdown: string, saved: number }][]} */
   const all = [[url, { title: String(page.title || url).slice(0, 300), markdown, saved: now }], ...rest.sort(([, a], [, b]) => b.saved - a.saved)];
   const kept = [];
   let total = 0;
@@ -67,7 +69,7 @@ const SAFE_LINK = /^(https?:|mailto:)/i;
  * Inline Markdown as segments: `code`, [links](https://…), ![images](…)
  * (named, not shown), **bold**, _italic_ / *italic*, plain text.
  * @param {string} text
- * @returns {{ text: string, href?: string, code?: true, strong?: true, em?: true, image?: true }[]}
+ * @returns {{ text: string, href?: string, code?: boolean, strong?: boolean, em?: boolean, image?: boolean }[]}
  */
 export function parseInline(text) {
   const out = [];

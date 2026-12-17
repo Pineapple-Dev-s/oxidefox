@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * json-diff-model.mjs
  *
@@ -47,7 +48,7 @@ export function pathString(parts) {
   for (const p of parts) {
     if (typeof p === "number") out += `[${p}]`;
     else if (p && typeof p === "object") out += `[id=${JSON.stringify(p.id)}]`;
-    else if (/^[A-Za-z_$][\w$]*$/.test(p)) out += `.${p}`;
+    else if (/^[A-Za-z_$][\w$]*$/.test(String(p))) out += `.${p}`;
     else out += `[${JSON.stringify(p)}]`;
   }
   return out;

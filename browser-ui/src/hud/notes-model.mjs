@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * notes-model.mjs — a note of your own on an address.
  *

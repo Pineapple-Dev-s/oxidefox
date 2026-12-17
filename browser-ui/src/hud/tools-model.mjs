@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * tools-model.mjs — pure rules behind the HUD's everyday tools (command
  * bar, Alt+K): forget a site, a page table as CSV, the page's speed
@@ -131,6 +132,7 @@ export const VITALS_LIMITS = Object.freeze({ lcp: [2500, 4000], cls: [0.1, 0.25]
  */
 export function vitalsVerdict(v, lang = "en") {
   const fr = /^fr\b/i.test(String(lang));
+  /** @type {Record<string, string | null>} */
   const ratings = {};
   const parts = [];
   const words = fr ? { good: "bon", "needs-work": "à améliorer", poor: "mauvais" } : { good: "good", "needs-work": "needs work", poor: "poor" };

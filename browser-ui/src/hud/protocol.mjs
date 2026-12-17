@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * protocol.mjs
  *
@@ -268,8 +269,9 @@ export function isHudMessage(message) {
   return Boolean(
     message &&
       typeof message === "object" &&
+      "type" in message &&
       typeof message.type === "string" &&
-      Object.values(MSG).includes(message.type),
+      /** @type {readonly string[]} */ (Object.values(MSG)).includes(message.type),
   );
 }
 

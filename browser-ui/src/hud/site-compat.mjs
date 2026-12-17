@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * site-compat.mjs
  *

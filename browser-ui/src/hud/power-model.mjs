@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * power-model.mjs — battery mode: what changes while the computer runs on
  * battery (or with Windows' Battery saver on), when the user turned it on.

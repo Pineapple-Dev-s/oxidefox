@@ -1,0 +1,15 @@
+{
+  "//": "JS02: type checking from JSDoc, no build step. Only files that start with // @ts-check are checked (checkJs stays off for the rest); scripts/typecheck-js.mjs runs it in CI and a test keeps new models checked.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "skipLibCheck": true,
+    "strict": false
+  },
+  "include": ["src/**/*.mjs", "pages/**/*.mjs"]
+}

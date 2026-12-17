@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * data-export-model.mjs — "Export my OxideFox data": everything OxideFox's
  * own interface keeps in the extension's storage (start-page pins, folders
@@ -95,6 +96,7 @@ export function isOxideFoxKey(key) {
  * @returns {{ format: string, version: number, exported: string, oxidefox: string, items: Record<string, unknown>, left: string[] }}
  */
 export function buildExport(all, options = {}) {
+  /** @type {Record<string, unknown>} */
   const items = {};
   const left = [];
   for (const [key, value] of Object.entries(all ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
@@ -158,6 +160,7 @@ export function parseImport(text) {
   if (!data || typeof data !== "object" || data.format !== EXPORT_FORMAT) return { ok: false, error: "This is not an OxideFox data file." };
   if (!Number.isInteger(data.version) || data.version > EXPORT_VERSION) return { ok: false, error: "This file comes from a newer OxideFox: update first." };
   if (!data.items || typeof data.items !== "object" || Array.isArray(data.items)) return { ok: false, error: "The file has no data." };
+  /** @type {Record<string, unknown>} */
   const items = {};
   let dropped = 0;
   for (const [key, value] of Object.entries(data.items)) {

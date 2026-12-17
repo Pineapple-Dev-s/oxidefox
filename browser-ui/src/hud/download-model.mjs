@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * download-model.mjs — downloads that survive a dropped connection, and a
  * check that a downloaded file is the one the site published.

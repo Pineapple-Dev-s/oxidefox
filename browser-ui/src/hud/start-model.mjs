@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * start-model.mjs — the pure logic behind the OxideFox start page
  * (`pages/start.html`): settings normalisation, omnibox resolution, greetings,
@@ -7,7 +8,14 @@
  * by `browser-ui/tests/start.test.mjs`.
  */
 
-/** Settings used when the profile carries no `storage.managed` block. */
+/**
+ * @typedef {{ theme: string, accent: string, homepage: string, searchName: string, searchUrl: string, language: string, checkUpdates: boolean, updateChannel: "preview" | "stable", federated: readonly string[], releasesApi: string, version: string }} StartSettings
+ */
+
+/**
+ * Settings used when the profile carries no `storage.managed` block.
+ * @type {Readonly<StartSettings>}
+ */
 export const START_DEFAULTS = Object.freeze({
   theme: "dark",
   accent: "#ff4f00",
@@ -278,6 +286,7 @@ let customBangs = Object.freeze({});
  * @returns {{ bangs: Record<string, { name: string, url: string }>, errors: string[] }}
  */
 export function parseCustomBangs(text) {
+  /** @type {Record<string, { name: string, url: string }>} */
   const bangs = {};
   const errors = [];
   const tokens = String(text ?? "").split(/\s+/).filter(Boolean);
@@ -869,7 +878,7 @@ export function accentProperties(accent) {
 
 /**
  * Top-sites tiles: http(s) only, de-duplicated by host, at most `limit`.
- * @param {Array<{ url?: string, title?: string, favicon?: string }>} sites
+ * @param {Array<{ url?: string, title?: string, favicon?: string, folder?: string }>} sites
  * @param {number} [limit]
  * @returns {Array<{ url: string, title: string, host: string, favicon: string | null }>}
  */
@@ -1050,7 +1059,7 @@ export function shortcutKeys(combo, mac = false) {
 export function opensKeySheet(event, target) {
   if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return false;
   const tag = target?.tagName ?? "";
-  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable);
+  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || /** @type {HTMLElement} */ (target)?.isContentEditable);
 }
 
 /** `storage.local` keys of the start page. */
@@ -1216,6 +1225,10 @@ export function readLayout(text) {
   return readLayoutObject(raw);
 }
 
+/**
+ * @param {any} raw the parsed file
+ * @returns {{ ok: true, layout: { pins: Array<{url: string, title: string, folder?: string}>, hidden: string[], look: ReturnType<typeof normalizeLook> } } | { ok: false, reason: string }}
+ */
 function readLayoutObject(raw) {
   if (!raw || typeof raw !== "object" || raw.format !== LAYOUT_FORMAT) return { ok: false, reason: "not an OxideFox start-page layout" };
   if (raw.version !== 1) return { ok: false, reason: `layout version ${raw.version} is not supported` };
@@ -1272,8 +1285,8 @@ export function mergeTiles(pins, top, hidden = [], limit = 8) {
 
 /**
  * Add `pin` (replacing a pin for the same host), newest last, bounded.
- * @param {Array<{url: string, title: string}>} pins
- * @param {{url: string, title: string}} pin
+ * @param {Array<{url: string, title: string, folder?: string}>} pins
+ * @param {{url: string, title: string, folder?: string}} pin
  */
 export function addPin(pins, pin) {
   const host = (u) => {
@@ -1381,7 +1394,14 @@ export function moveSection(order, id, delta) {
   return list;
 }
 
-/** Defaults of the start-page look. */
+/**
+ * @typedef {{ background: string, image: string, blur: boolean, dim: boolean, showClock: boolean, showSites: boolean, showTools: boolean, showRecent: boolean, showNotes: boolean, searchHistory: boolean, tileSize: string, siteList: boolean, themeByHour: boolean, order: readonly string[] }} StartLook
+ */
+
+/**
+ * Defaults of the start-page look.
+ * @type {Readonly<StartLook>}
+ */
 export const LOOK_DEFAULTS = Object.freeze({
   background: "accent",
   image: "",
@@ -1422,6 +1442,7 @@ export const MAX_IMAGE_CHARS = 4_000_000;
  * @returns {typeof LOOK_DEFAULTS}
  */
 export function normalizeLook(raw) {
+  /** @type {Record<string, any>} */
   const r = raw && typeof raw === "object" ? raw : {};
   const bool = (key) => (typeof r[key] === "boolean" ? r[key] : LOOK_DEFAULTS[key]);
   const image =
@@ -1569,6 +1590,7 @@ export function recentClosed(sessions, limit = 5) {
       return null;
     }
   };
+  /** @type {{ sessionId: string, kind: "tab" | "window", title: string, host: string, count: number }[]} */
   const out = [];
   for (const entry of sessions) {
     if (out.length >= limit) break;

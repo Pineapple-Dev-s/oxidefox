@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * guard-model.mjs — lookalike sites: an address that imitates a site you
  * use (or a brand phishing kits copy), such as `paypa1.com`,

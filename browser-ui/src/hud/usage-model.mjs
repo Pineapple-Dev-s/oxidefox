@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * usage-model.mjs — how often each OxideFox tool (m01–m15) was used,
  * counted on this PC only. Nothing is sent: Settings shows the counts, and
@@ -49,6 +50,7 @@ export function dayOf(ms) {
  * @returns {Record<string, { uses: number, first: string, last: string }>}
  */
 export function cleanUsage(stored) {
+  /** @type {Record<string, { uses: number, first: string, last: string }>} */
   const out = {};
   const source = stored && typeof stored === "object" ? stored : {};
   const day = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");

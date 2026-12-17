@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * container-model.mjs — banks and webmail in containers of their own.
  *

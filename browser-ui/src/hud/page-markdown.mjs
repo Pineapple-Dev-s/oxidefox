@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The current page as Markdown, for an AI agent or a note: headings,
  * paragraphs, lists, links, code, quotes and tables of the main content.

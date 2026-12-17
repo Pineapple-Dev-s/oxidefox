@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * devtools-bridge.mjs
  *
@@ -19,6 +20,7 @@ export const MAX_BODY_CHARS = 262144;
  * @returns {Record<string, string>}
  */
 export function headerObject(list) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const { name, value } of list ?? []) {
     if (typeof name === "string") out[name.toLowerCase()] = String(value ?? "");

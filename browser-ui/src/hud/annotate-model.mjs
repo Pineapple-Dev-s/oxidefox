@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * annotate-model.mjs — the screenshot annotator (`pages/annotate.html`):
  * arrows, frames, free drawing, text and opaque masks over a capture of the

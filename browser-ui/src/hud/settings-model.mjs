@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * settings-model.mjs — pure logic for the OxideFox settings page
  * (`pages/settings.html`): field descriptions from the daemon's
@@ -1228,6 +1229,7 @@ export const LITE_COST = Object.freeze({
  * @returns {Record<string, unknown>}
  */
 export function changes(before, after) {
+  /** @type {Record<string, unknown>} */
   const out = {};
   for (const [key, value] of Object.entries(after ?? {})) {
     if (JSON.stringify(canonical(value)) !== JSON.stringify(canonical(before?.[key]))) out[key] = value;
@@ -1262,7 +1264,7 @@ export function humanSize(bytes, lang) {
 
 /**
  * Rows for the backups list, newest first as the launcher returns them.
- * @param {unknown} list `browser.backup.list` result
+ * @param {any} list `browser.backup.list` result (unchecked)
  * @param {"fr" | "en"} lang
  * @returns {{ name: string, title: string, detail: string, pending: boolean }[]}
  */
@@ -1315,6 +1317,7 @@ export function exportConfig(config) {
 export function importValues(text, knownKeys) {
   const doc = JSON.parse(String(text ?? "").replace(/^\uFEFF/, ""));
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("not an object");
+  /** @type {Record<string, unknown>} */
   const values = {};
   const ignored = [];
   for (const [key, value] of Object.entries(doc)) {

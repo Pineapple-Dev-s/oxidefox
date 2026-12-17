@@ -45,6 +45,9 @@ boundary fails verification.
 4. Run `bash scripts/verify.sh`. It must be green. It includes
    `node scripts/lint-js.mjs` (JSDoc on every export, no `eval`, no
    `innerHTML` in the browser UI, no `console.log`, no trailing spaces).
+   CI also type-checks, from the JSDoc, every file that starts with
+   `// @ts-check` (all HUD models must): locally,
+   `npx -y typescript@5.9.3 tsc -p browser-ui/jsconfig.json`.
 5. Open a PR referencing your issue with `Closes #<number>`.
 
 ## Coexisting with AI agents

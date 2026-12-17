@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * local-search.mjs
  *

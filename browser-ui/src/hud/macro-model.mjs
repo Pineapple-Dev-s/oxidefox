@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * macro-model.mjs
  *

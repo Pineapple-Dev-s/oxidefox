@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * connections-model.mjs — the sidebar's live list of the hosts a page
  * talks to: requests, bytes, whether a host belongs to another site, and
@@ -112,11 +113,16 @@ function keepTop(list, item, max, better) {
   if (list.length > max) list.length = max;
 }
 
+/** @typedef {{ requests: number, bytes: number, blocked: number, tracker: string | null }} HostRow */
+/** @typedef {{ path: string, type: string, status: number, bytes: number, error?: string }} RequestRow */
+/** @typedef {{ page: string, hosts: Map<string, HostRow>, more: number, heavy: RequestRow[], failed: RequestRow[] }} TabConnections */
+
 /**
  * Record one finished (or failed) request in `state`, a Map of tab id →
- * `{ page, hosts: Map, more }`. A top-level page load starts the tab again.
- * @param {Map<number, { page: string, hosts: Map<string, { requests: number, bytes: number, blocked: number, tracker: string | null }>, more: number }>} state
- * @param {{ tabId?: number, url?: string, type?: string, responseSize?: number, error?: string, urlClassification?: { firstParty?: string[], thirdParty?: string[] } }} details
+ * `{ page, hosts: Map, more, heavy, failed }`. A top-level page load starts
+ * the tab again.
+ * @param {Map<number, TabConnections>} state
+ * @param {{ tabId?: number, url?: string, type?: string, statusCode?: number, responseSize?: number, error?: string, urlClassification?: { firstParty?: string[], thirdParty?: string[] } }} details
  * @returns {boolean} whether it was recorded
  */
 export function recordConnection(state, details) {
@@ -158,8 +164,8 @@ export function recordConnection(state, details) {
 /**
  * What the panel shows for one tab: its hosts, the page's own site first,
  * then by number of requests.
- * @param {{ page: string, hosts: Map<string, { requests: number, bytes: number, blocked: number, tracker: string | null }>, more: number } | undefined} entry
- * @returns {{ page: string, more: number, sites: number, trackers: number, rows: { host: string, thirdParty: boolean, requests: number, bytes: number, blocked: number, tracker: string | null }[] }}
+ * @param {TabConnections | undefined} entry
+ * @returns {{ page: string, more: number, sites: number, trackers: number, rows: ({ host: string, thirdParty: boolean } & HostRow)[], heavy: RequestRow[], failed: RequestRow[] }}
  */
 export function connectionRows(entry) {
   const page = entry?.page ?? "";

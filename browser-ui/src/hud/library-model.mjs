@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * library-model.mjs
  *
@@ -209,7 +210,7 @@ export function extensionRisks(addon) {
  * Each extension with what to tell the user: `stale` (no update on AMO for
  * `days`), `unlisted` (not on addons.mozilla.org: installed by hand or by
  * a program) or `ok`. Themes and OxideFox's own extension are left out.
- * @param {{ id: string, name: string, type?: string, enabled?: boolean, installType?: string }[]} addons from management.getAll()
+ * @param {{ id: string, name: string, type?: string, enabled?: boolean, installType?: string, permissions?: string[], hostPermissions?: string[] }[]} addons from management.getAll()
  * @param {{ id: string, listed: boolean, lastUpdated: string | null }[]} info from browser.extensions.info
  * @param {number} now
  * @param {number} [days]
@@ -221,6 +222,7 @@ export function extensionReport(addons, info, now, days = STALE_DAYS) {
     .filter((a) => a?.type === "extension" && a.id !== "oxidefox@oxidefox.dev")
     .map((a) => {
       const found = byId.get(a.id);
+      /** @type {"stale" | "unlisted" | "ok" | "unknown"} */
       let state = "unknown";
       if (found && !found.listed) state = "unlisted";
       else if (found?.lastUpdated) {

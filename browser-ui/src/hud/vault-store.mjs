@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * vault-store.mjs
  *
@@ -13,7 +14,7 @@ export const VAULT_KEY = "oxidefox:m09:vault";
 
 /**
  * Build a Storage shim from a snapshot; writes go through to `area`.
- * @param {{ set: (items: object) => Promise<void> }} area  e.g. `browser.storage.local`
+ * @param {{ set: (items: object) => Promise<void>, remove?: (key: string) => Promise<void> }} area  e.g. `browser.storage.local`
  * @param {Record<string, string>} snapshot
  * @returns {{ getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void }}
  */
@@ -38,7 +39,8 @@ export function storageShim(area, snapshot = {}) {
  */
 export async function openVault(storage) {
   const snapshot = (await storage.local.get(VAULT_KEY)) ?? {};
-  return createVault({ storage: storageShim(storage.local, snapshot), storageKey: VAULT_KEY });
+  // The shim is the part of Storage the vault uses.
+  return createVault({ storage: /** @type {Storage} */ (/** @type {unknown} */ (storageShim(storage.local, snapshot))), storageKey: VAULT_KEY });
 }
 
 /**

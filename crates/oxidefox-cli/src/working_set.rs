@@ -53,29 +53,29 @@ pub const QUIET_PER_MILLE: u64 = 20;
 /// How the trimmer chooses (the memory lab compares them; the launcher
 /// reads `OXIDEFOX_TRIM`, a lab switch, and otherwise uses the default).
 ///
-/// Quiet is the default since the lab of 32e1dc3: at twenty sites, emptying
-/// every background tab cost 18.1 % of one core at rest (Brave 12.3 %), as
-/// tabs still working read their pages straight back; resting ones only,
-/// 9.1 % (Brave 8.6 %), memory within the noise.
+/// Always stays the default: Quiet halved idle CPU at twenty sites in the
+/// lab of 32e1dc3 (9.1 % against 18.1 %), but as the default in f03bf99 the
+/// extension process then used 16-21 % of one core in all three runs (39.1 %
+/// in all). Two runs that disagree: lab levers until they agree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrimMode {
     /// Every process kept in the background for [`IDLE_SECS`].
+    #[default]
     Always,
     /// Only those that also stayed under [`QUIET_PER_MILLE`] of one core.
-    #[default]
     Quiet,
     /// Never.
     Off,
 }
 
 impl TrimMode {
-    /// `OXIDEFOX_TRIM`'s value: `off`, `always`, anything else the
-    /// default ([`TrimMode::Quiet`]).
+    /// `OXIDEFOX_TRIM`'s value: `off`, `quiet`, anything else the default
+    /// ([`TrimMode::Always`]).
     pub fn from_env(value: Option<&str>) -> Self {
         match value.map(str::trim) {
             Some("off") => Self::Off,
-            Some("always") => Self::Always,
-            _ => Self::Quiet,
+            Some("quiet") => Self::Quiet,
+            _ => Self::Always,
         }
     }
 }
@@ -575,11 +575,11 @@ mod tests {
             assert!(p.due(at(t0, step * 15), &[bg]).is_empty());
         }
         assert_eq!(TrimMode::from_env(Some("off")), TrimMode::Off);
-        assert_eq!(TrimMode::from_env(Some(" always ")), TrimMode::Always);
-        assert_eq!(TrimMode::from_env(Some("quiet")), TrimMode::Quiet);
-        assert_eq!(TrimMode::from_env(Some("")), TrimMode::Quiet);
-        assert_eq!(TrimMode::from_env(None), TrimMode::Quiet);
-        assert_eq!(TrimMode::default(), TrimMode::Quiet);
+        assert_eq!(TrimMode::from_env(Some(" quiet ")), TrimMode::Quiet);
+        assert_eq!(TrimMode::from_env(Some("always")), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(Some("")), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(None), TrimMode::Always);
+        assert_eq!(TrimMode::default(), TrimMode::Always);
     }
 
     #[test]

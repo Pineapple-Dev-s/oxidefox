@@ -14,13 +14,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   and the workspaces' server radar are read by the launcher through the new
   `browser.dev.probe` method; without the launcher they say so instead of
   scanning.
-- **Less CPU at rest with many tabs (Windows):** the launcher's memory
-  trimmer no longer empties background tabs that are still working (over 2 %
-  of one core since its previous look): they read their pages straight back,
-  for nothing. In one memory-lab run at twenty sites, idle CPU once settled
-  fell from 18.1 % to 9.1 % of one core (Brave 12.3 and 8.6 % in the same
-  rows), memory within the noise. One run only: a lab row keeps measuring
-  the old behaviour (`OXIDEFOX_TRIM=always`, a lab switch, not a setting).
+- **Lab:** does the Windows memory trimmer cost idle CPU at twenty sites?
+  Two lever rows (trimmer off; only the processes that rest, under 2 % of one
+  core) through `OXIDEFOX_TRIM`, a lab switch. The first run halved idle CPU
+  with either; the second, with "resting only" as the default, saw uBlock's
+  process busy and idle CPU much higher. Nothing changes for users until
+  several runs agree.
 
 - **Firefox's hidden new-tab feeds stay off** in the Saver (default) and
   Extreme memory levels: the memory lab found Activity Stream's 60 modules

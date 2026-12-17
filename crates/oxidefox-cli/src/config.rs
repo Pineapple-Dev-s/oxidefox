@@ -1447,9 +1447,9 @@ mod tests {
             assert!(seen.insert(doc.key), "{} documented twice", doc.key);
         }
         assert!(
-            KEYS.len() <= KEY_BUDGET,
+            seen.len() <= KEY_BUDGET,
             "{} settings, budget {KEY_BUDGET}: remove one or raise the budget with a reason",
-            KEYS.len()
+            seen.len()
         );
     }
 

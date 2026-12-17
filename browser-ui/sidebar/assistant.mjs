@@ -278,6 +278,10 @@ export function mountAssistant(root, { send, lang = "en", clipboard = globalThis
         status.textContent = String(allowed.error ?? "");
         return;
       }
+    } else if (page && !needsKey && !isLocalEndpoint(state.endpoint) && !(await confirm(L.sendPage(state.host, built.pageChars)))) {
+      // A provider elsewhere that needs no key (X06): no session consent
+      // covers it, so the page leaving the PC is asked every time.
+      return;
     }
     const shown = task === "ask" ? typed : task === "summarize" ? L.summarize : L.explain;
     addTurn("user", page ? `${shown} — ${page.title || page.url}` : shown);

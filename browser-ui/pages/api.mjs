@@ -2,7 +2,7 @@
 // (curl, outside the browser: no cookies, no session), read the answer.
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import {
   API_HISTORY_KEY,
   API_METHODS,
@@ -160,8 +160,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = API_STRINGS[lang] ?? API_STRINGS.en;
   root.lang = lang;

@@ -2,7 +2,7 @@
 // shown from the extension's storage without the network. The saved text is
 // turned into DOM nodes, never parsed as HTML.
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { OFFLINE_KEY, READER_STRINGS, parseMarkdown, removeCopy, splitHeader } from "../src/hud/offline-model.mjs";
 
 const api = globalThis.browser;
@@ -73,8 +73,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = READER_STRINGS[lang] ?? READER_STRINGS.en;
   root.lang = lang;

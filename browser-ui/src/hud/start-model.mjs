@@ -785,18 +785,86 @@ export function downloadText(base, progress) {
 }
 
 /**
- * Readable text colour (`#09090b` or `#ffffff`) on top of a `#rrggbb` accent,
- * matching the Rust side (`personalize::on_accent`).
+ * WCAG 2 relative luminance of a `#rrggbb` colour.
+ * @param {string} hex
+ * @returns {number}
+ */
+export function luminance(hex) {
+  const lin = (i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+}
+
+/**
+ * WCAG 2 contrast ratio between two `#rrggbb` colours (1 to 21).
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function contrastRatio(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Readable text colour (`#09090b` or `#ffffff`) on top of a `#rrggbb` accent:
+ * whichever contrasts more (dark text above a luminance of 0.185), matching
+ * the Rust side (`personalize::on_accent`). Violet #8b5cf6 had white text
+ * at 4.2:1; it now gets dark text at 4.7:1 (Y05).
  * @param {string} hex
  */
 export function onAccent(hex) {
   const c = HEX.test(hex) ? hex : START_DEFAULTS.accent;
-  const lin = (i) => {
-    const v = parseInt(c.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  return luminance(c) > 0.185 ? "#09090b" : "#ffffff";
+}
+
+/**
+ * The text colour and the surfaces of each theme (tokens.css; a test keeps
+ * them equal), for {@link accentText}.
+ */
+export const THEME_INK = Object.freeze({
+  dark: Object.freeze({ text: "#f5f4f8", surfaces: Object.freeze(["#141318", "#1e1d24", "#26252e"]) }),
+  light: Object.freeze({ text: "#1c1a21", surfaces: Object.freeze(["#f6f4f0", "#ffffff"]) }),
+});
+
+/**
+ * The accent as a text colour that reads at 4.5:1 (WCAG AA) on every
+ * surface of a theme: the accent itself when it does, else mixed with the
+ * theme's text colour in 5 % steps until it does. A pale accent on Paper
+ * or a deep blue on Nocturne no longer gives unreadable links (Y05).
+ * @param {string} hex the accent, `#rrggbb`
+ * @param {"dark" | "light"} theme
+ * @returns {string} `#rrggbb`
+ */
+export function accentText(hex, theme) {
+  const accent = HEX.test(hex) ? hex.toLowerCase() : START_DEFAULTS.accent;
+  const ink = THEME_INK[theme] ?? THEME_INK.dark;
+  const channel = (c, i) => parseInt(c.slice(i, i + 2), 16);
+  for (let keep = 100; keep >= 0; keep -= 5) {
+    const mixed = `#${[1, 3, 5]
+      .map((i) => Math.round((channel(accent, i) * keep + channel(ink.text, i) * (100 - keep)) / 100).toString(16).padStart(2, "0"))
+      .join("")}`;
+    if (ink.surfaces.every((s) => contrastRatio(mixed, s) >= 4.5)) return mixed;
+  }
+  return ink.text;
+}
+
+/**
+ * The CSS custom properties a page sets for an accent: the accent, the
+ * text on it, and the accent as text in each theme (tokens.css picks the
+ * one of the current theme).
+ * @param {string} accent `#rrggbb`
+ * @returns {Record<string, string>}
+ */
+export function accentProperties(accent) {
+  return {
+    "--ox-accent": accent,
+    "--ox-on-accent": onAccent(accent),
+    "--ox-accent-text-dark": accentText(accent, "dark"),
+    "--ox-accent-text-light": accentText(accent, "light"),
   };
-  const lum = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
-  return lum > 0.22 ? "#09090b" : "#ffffff";
 }
 
 /**

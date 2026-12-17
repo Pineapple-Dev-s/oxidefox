@@ -20,7 +20,9 @@ pub fn luminance(hex: &str) -> f64 {
 
 /// Readable text colour on top of `accent`.
 pub fn on_accent(accent: &str) -> &'static str {
-    if luminance(accent) > 0.22 {
+    // Whichever of the two contrasts more: dark text above 0.185 (the
+    // crossing point against #09090b), as `onAccent` in start-model.mjs.
+    if luminance(accent) > 0.185 {
         "#09090b"
     } else {
         "#ffffff"

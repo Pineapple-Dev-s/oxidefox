@@ -8,7 +8,7 @@
  */
 
 import { MSG } from "../src/hud/protocol.mjs";
-import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, onAccent, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
+import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, accentProperties, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
 import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer, resultsMarkdown, historyStep } from "../src/hud/search-model.mjs";
 import { instantAnswer } from "../src/hud/instant-model.mjs";
 
@@ -297,8 +297,7 @@ async function main() {
   const root = document.documentElement;
   root.lang = lang;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
 
   const saved = (await api?.storage?.local?.get(SOURCES_KEY).catch(() => null))?.[SOURCES_KEY];
   let enabled = enabledSources(saved);

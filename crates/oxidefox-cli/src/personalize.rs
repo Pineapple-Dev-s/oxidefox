@@ -1693,6 +1693,8 @@ mod tests {
     fn palette_follows_theme_and_contrast() {
         assert_eq!(on_accent("#ff4f00"), "#09090b");
         assert_eq!(on_accent("#1e3a8a"), "#ffffff");
+        // Violet: dark text reads at 4.7:1 where white gave 4.2:1 (Y05).
+        assert_eq!(on_accent("#8b5cf6"), "#09090b");
         let mut c = Config::default();
         c.theme = Theme::System;
         c.accent = "#1e3a8a".into();

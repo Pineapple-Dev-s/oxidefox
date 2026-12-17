@@ -1,7 +1,7 @@
 // OxideFox help page (F1): offline help in French or English, searchable.
 
 import { HELP, filterHelp, osFamily, reportUrl } from "../src/hud/help-model.mjs";
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -54,8 +54,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   const help = HELP[lang] ?? HELP.en;
   root.lang = lang;

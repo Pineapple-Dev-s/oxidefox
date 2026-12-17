@@ -199,7 +199,7 @@
 .api .history .verb {
   display: inline-block;
   min-width: 5.5em;
-  color: var(--ox-accent);
+  color: var(--ox-accent-text);
   font-weight: 600;
 }
 

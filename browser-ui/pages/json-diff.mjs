@@ -1,7 +1,7 @@
 // OxideFox Compare JSON: two documents, their differences (json-diff-model.mjs).
 // Everything happens in this page; nothing is sent.
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { JSON_DIFF_STRINGS, countKinds, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
 
 const api = globalThis.browser;
@@ -76,8 +76,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = JSON_DIFF_STRINGS[lang] ?? JSON_DIFF_STRINGS.en;
   root.lang = lang;

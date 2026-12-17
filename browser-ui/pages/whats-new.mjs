@@ -2,7 +2,7 @@
 // new feature release (`?from=<previous version>`).
 
 import { RELEASE_NOTES, WHATS_NEW_STRINGS, notesSince } from "../src/hud/whats-new-model.mjs";
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -18,8 +18,7 @@ async function main() {
   const settings = normalizeSettings(managed, current);
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   const w = WHATS_NEW_STRINGS[lang];
   root.lang = lang;

@@ -11,6 +11,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
 
+- **Readable accent text in both themes (WCAG AA):** links and labels written in the accent colour fell under 4.5:1 for most of the eight offered accents (orange on the light theme 3.0:1, amber 2.0:1, blue on the dark one 3.6:1). They now use the accent mixed toward the text colour just enough to reach 4.5:1; text on an accent fill takes whichever of dark or white contrasts more (violet: 4.2 → 4.7:1). Tested for every offered accent and a wheel of 108 hues.
+
 - Fewer wake-ups from pages left open: the start page's clock repaints once a minute and not while hidden (it woke every 10 s), the DevTools panel's console drain slows to 8 s on a quiet page, and the note icon no longer reads storage on every navigation.
 
 - The HUD's reconnection to a daemon that stays away now backs off to one attempt every 30 s instead of every 5 s for ever; any HUD action tries again at once.

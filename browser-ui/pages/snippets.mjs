@@ -1,7 +1,7 @@
 // OxideFox snippets: CSS or JavaScript you write for a site, kept in the
 // extension's storage; the background page runs them (snippet-model.mjs).
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { SNIPPETS_KEY, SNIPPET_STRINGS, makeSnippet, removeSnippet, saveSnippet, snippetList } from "../src/hud/snippet-model.mjs";
 
 const api = globalThis.browser;
@@ -111,8 +111,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = SNIPPET_STRINGS[lang] ?? SNIPPET_STRINGS.en;
   root.lang = lang;

@@ -152,7 +152,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [x] **H09** [P1] Le panneau Connexions garde un historique des requêtes. Il faut un tampon borné, vidé à la fermeture du panneau. **Fait (déjà là, vérifié)** : `connections-model.mjs` borne chaque onglet à 300 hôtes, aux 10 requêtes les plus lourdes et aux 20 dernières en échec, avec des chemins coupés à 120 caractères. Le fond n'écoute `webRequest` que tant que le panneau le demande. 10 s sans demande (panneau fermé), il retire ses écouteurs et vide tout (`stopConnections`).
 - [ ] **H10** [P2] `vault-store.mjs`, les notes et les macros : tout est-il chargé au démarrage, ou à la demande ?
 - [ ] **H11** [P2] La page de démarrage (`start.html`) est une extension : mesurer son coût par nouvel onglet (fond animé, fond d'écran, flux).
-- [ ] **H12** [P2] La barre latérale du HUD : mesurer sa mémoire ouverte contre fermée.
+- [ ] **H12** [P2] La barre latérale du HUD : mesurer sa mémoire ouverte contre fermée. *En partie : ouverte, elle faisait tourner une boucle d'images (compteur d'i/s, barre d'état reconstruite 4 fois par seconde) et un aller-retour vers le démon chaque seconde, même sans personne devant ; les deux s'arrêtent maintenant 10 s après la dernière action (m15 `activeMs`, testé). La mémoire reste à mesurer.*
 - [ ] **H13** [P2] Le HUD se connecte au démon par WebSocket : vérifier la reconnexion exponentielle (pas de boucle serrée si le démon est absent).
 - [ ] **H14** [P2] La DevTools page (`devtools_page`) se charge à chaque ouverture des DevTools : la garder légère.
 - [ ] **H15** [P3] Réécrire le HUD en MV3 à terme (Firefox garde MV2, mais MV3 impose une page d'événements et des permissions plus fines).

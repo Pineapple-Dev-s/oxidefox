@@ -133,3 +133,56 @@ test("m15 live chrome applies attributes and handles shortcuts", () => {
   assert.equal(live.result().rail.tabCount, 12);
   live.destroy();
 });
+
+test("m15 with activeMs: the frame loop sleeps when nobody uses the sidebar, and wakes on input", () => {
+  const winListeners = {};
+  const rafs = [];
+  let now = 0;
+  let woken = 0;
+  const element = () => ({ setAttribute() {}, append() {}, addEventListener() {}, removeEventListener() {}, set textContent(_) {} });
+  const win = {
+    innerWidth: 400,
+    innerHeight: 900,
+    performance: { now: () => now },
+    requestAnimationFrame: (fn) => rafs.push(fn),
+    cancelAnimationFrame() {},
+    addEventListener: (t, fn) => (winListeners[t] = fn),
+    removeEventListener: (t) => delete winListeners[t],
+  };
+  const doc = {
+    defaultView: win,
+    body: element(),
+    documentElement: { style: { setProperty() {} } },
+    querySelector: () => element(),
+    querySelectorAll: () => ({ length: 3 }),
+    createElement: () => ({}),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const live = createZenChrome(doc, { activeMs: 1000, onWake: () => (woken += 1) });
+  assert.equal(live.active(), true);
+  for (let i = 0; i < 200 && rafs.length; i += 1) {
+    now += 16;
+    rafs.shift()(now);
+  }
+  assert.equal(rafs.length, 0, "no frame callback is left waiting");
+  assert.equal(live.active(), false);
+  assert.ok(now < 1100, `asleep about activeMs after the start (${now} ms)`);
+  winListeners.pointermove();
+  assert.equal(live.active(), true);
+  assert.equal(rafs.length, 1);
+  assert.equal(woken, 1);
+  winListeners.wheel();
+  assert.equal(woken, 1, "already awake: no second wake");
+  live.destroy();
+  assert.equal(winListeners.pointermove, undefined);
+  // Without activeMs (the workbench), the loop never sleeps.
+  const always = createZenChrome(doc, {});
+  for (let i = 0; i < 300; i += 1) {
+    now += 16;
+    rafs.shift()(now);
+  }
+  assert.equal(always.active(), true);
+  assert.equal(rafs.length, 1);
+  always.destroy();
+});

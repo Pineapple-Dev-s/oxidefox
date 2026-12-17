@@ -181,11 +181,12 @@ async function paintProtection() {
 
 /**
  * Feed m15's telemetry bar with a real round trip every second: sidebar →
- * background hub → daemon (WebSocket) → back. Paused while hidden, so the
- * bar honestly turns "stale" if the hub stops answering.
+ * background hub → daemon (WebSocket) → back. Paused while hidden or while
+ * nobody uses the sidebar (m15 asleep), so the bar honestly turns "stale"
+ * if the hub stops answering while it is in use.
  */
 async function pulse() {
-  if (document.hidden || !zen) return;
+  if (document.hidden || !zen?.active()) return;
   const started = performance.now();
   const reply = await send({ type: MSG.RPC, method: "ping" }).catch(() => null);
   if (!reply?.ok) return;
@@ -579,7 +580,9 @@ async function boot() {
   const settings = await send({ type: MSG.SETTINGS });
   if (settings?.ok) $("#port").value = String(settings.settings.daemonPort);
   await paintTabs();
-  zen = createZenChrome(document, { zen: false, collapsed: false, fps: 120 });
+  // The frame loop and the round trips run while the sidebar is used (10 s
+  // after the last input), not every second of a sidebar left open.
+  zen = createZenChrome(document, { zen: false, collapsed: false, fps: 120, activeMs: 10_000, onWake: () => pulse() });
   await pulse();
   setInterval(pulse, 1000);
   paintStatus(await send({ type: MSG.STATUS }));

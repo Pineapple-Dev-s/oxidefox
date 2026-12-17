@@ -406,12 +406,18 @@ export function chrome(params = {}) {
  * refreshes the status bar every `statusEveryFrames` frames (4 Hz at
  * 120 Hz). Telemetry that stops updating is flagged stale.
  *
+ * With `activeMs`, the loop runs only that long after the last pointer,
+ * wheel, key or focus event and sleeps in between (`onWake` is called when
+ * it starts again): a sidebar left open costs no frame callback, no
+ * status-bar rebuild and no repaint while nobody touches it.
+ *
  * @param {Document} doc
  * @param {{ fps?: number, zen?: boolean, collapsed?: boolean, tabs?: number,
+ *   activeMs?: number, staleAfterMs?: number, onWake?: () => void,
  *   onChange?: (result: object) => void }} [options]
  * @returns {{ toggleZen: () => void, toggleRail: () => void,
  *   setTelemetry: (t: { ipcMs?: number, slots?: { ready: number, total: number } }) => void,
- *   result: () => object, destroy: () => void }}
+ *   active: () => boolean, result: () => object, destroy: () => void }}
  */
 export function createZenChrome(doc, options = {}) {
   const win = doc.defaultView;
@@ -443,6 +449,7 @@ export function createZenChrome(doc, options = {}) {
         slots: extra.slots,
         now: win.performance?.now() ?? 0,
         updatedAt: extra.updatedAt,
+        ...(options.staleAfterMs ? { staleAfterMs: options.staleAfterMs } : {}),
       },
     });
 
@@ -466,13 +473,35 @@ export function createZenChrome(doc, options = {}) {
     options.onChange?.(current);
   };
 
+  const activeMs = options.activeMs ?? 0;
+  let lastInput = win.performance?.now() ?? 0;
+  let running = false;
   const tick = (t) => {
+    if (activeMs && (win.performance?.now() ?? t) - lastInput > activeMs) {
+      // Asleep until the next input: the last figures stay on the bar.
+      running = false;
+      last = null;
+      paint();
+      return;
+    }
     if (last !== null && t > last) samples.push(1000 / (t - last));
     last = t;
     frame += 1;
     if (frame % Math.max(1, Math.round((options.fps ?? 120) / 4)) === 0) paint();
     rafId = win.requestAnimationFrame(tick);
   };
+  const start = () => {
+    if (running) return;
+    running = true;
+    rafId = win.requestAnimationFrame(tick);
+  };
+  const wake = () => {
+    lastInput = win.performance?.now() ?? 0;
+    if (running) return;
+    start();
+    options.onWake?.();
+  };
+  const inputs = activeMs ? ["pointermove", "pointerdown", "wheel", "keydown", "focus"] : [];
 
   const onKey = (e) => {
     const key = shortcutFromEvent(e);
@@ -499,8 +528,9 @@ export function createZenChrome(doc, options = {}) {
   rail?.addEventListener("mouseenter", onEnter);
   rail?.addEventListener("mouseleave", onLeave);
   win.addEventListener("resize", onResize);
+  for (const type of inputs) win.addEventListener(type, wake, { passive: true });
   paint();
-  rafId = win.requestAnimationFrame(tick);
+  start();
 
   return {
     toggleZen() {
@@ -516,9 +546,12 @@ export function createZenChrome(doc, options = {}) {
       if (t.slots) extra.slots = t.slots;
       extra.updatedAt = win.performance?.now() ?? 0;
     },
+    active: () => running,
     result: () => current,
     destroy() {
+      running = false;
       win.cancelAnimationFrame(rafId);
+      for (const type of inputs) win.removeEventListener(type, wake);
       doc.removeEventListener("keydown", onKey);
       rail?.removeEventListener("mouseenter", onEnter);
       rail?.removeEventListener("mouseleave", onLeave);

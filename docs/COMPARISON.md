@@ -40,13 +40,14 @@ each browser as it ships, a used profile, three jobs per row), OxideFox
 
 | Scenario | OxideFox | Chrome | Edge | Firefox 161 |
 |---|---|---|---|---|
-| Six sites | 739–828 MB | 894 MB (0.84 ×) | 977 MB (0.85 ×) | 1,113–1,156 MB (0.66 ×) |
-| Twenty sites | 1,540–2,003 MB | 1,406 MB (**1.41 ×**) | 1,735 MB (0.89 ×) | 2,265–2,268 MB (0.85–0.88 ×) |
+| Six sites | 739–828 MB | 894 MB (0.84 ×) | 977 MB (0.85 ×) | 1,111–1,156 MB (0.66–0.68 ×) |
+| Twenty sites | 1,540–2,003 MB | 1,406 MB (**1.41 ×**) | 1,735 MB (0.89 ×) | 2,098–2,268 MB (0.85–0.88 ×) |
 
 Lighter than Edge and Firefox with six tabs in every job; lighter than
 Chrome in the six-site median, not a claim (one Chrome job settled at
-419 MB). With twenty, Chrome's median is lighter, and no twenty-site ratio
-is a claim (one OxideFox job of three fell to about 1,000 MB in each row). Brave is lighter than OxideFox in both
+419 MB). With twenty, Chrome's median is lighter, stock Firefox stays
+heavier (no overlap in two runs of three), and the Edge ratio is not a
+claim (one OxideFox job of three fell to about 1,000 MB in each row). Brave is lighter than OxideFox in both
 (below). The older figures (December 2026, Linux runner, the same sites for
 both browsers, one run) were:
 

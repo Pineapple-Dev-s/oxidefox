@@ -5,7 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
-- **Measured against Chrome, Edge and stock Firefox on Windows** (memory lab, round 33; three jobs per row, each browser as it ships): with six sites OxideFox uses 0.85 × Edge's memory and 0.66 × stock Firefox's in every job (0.84 × Chrome's in the median, one Chrome job too low to claim it); with twenty sites Chrome's median is 1.41 × lighter, and no twenty-site ratio is a claim. Brave stays lighter than OxideFox. The README and COMPARISON.md drop the old Linux single runs for these.
+- **Measured against Chrome, Edge and stock Firefox on Windows** (memory lab, round 33; three jobs per row, each browser as it ships): with six sites OxideFox uses 0.85 × Edge's memory and 0.66 × stock Firefox's in every job (0.84 × Chrome's in the median, one Chrome job too low to claim it); with twenty sites Chrome's median is 1.41 × lighter, stock Firefox stays heavier (0.85 to 0.88 ×), and the Edge ratio is not a claim. Brave stays lighter than OxideFox. The README and COMPARISON.md drop the old Linux single runs for these.
 
 - The engine no longer ships `kit.gif` (0.8 MB), the animated fox Gecko draws over the Windows settings when Firefox asks to be the default browser: OxideFox opens those settings itself.
 

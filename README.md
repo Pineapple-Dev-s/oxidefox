@@ -245,18 +245,19 @@ runner's own Chrome, Edge and Firefox 161.0.1):
 
 | Workload | OxideFox | Chrome | Edge | Firefox |
 |---|---|---|---|---|
-| 6 sites open | 739–828 MB | 894 MB | 977 MB | 1,113–1,156 MB |
-| OxideFox / that browser, 6 sites | — | 0.84 × | 0.85 × | 0.66 × |
-| 20 sites open | 1,540–2,003 MB | 1,406 MB | 1,735 MB | 2,265–2,268 MB |
+| 6 sites open | 739–828 MB | 894 MB | 977 MB | 1,111–1,156 MB |
+| OxideFox / that browser, 6 sites | — | 0.84 × | 0.85 × | 0.66–0.68 × |
+| 20 sites open | 1,540–2,003 MB | 1,406 MB | 1,735 MB | 2,098–2,268 MB |
 | OxideFox / that browser, 20 sites | — | **1.41 ×** | 0.89 × | 0.85–0.88 × |
 
-**With six tabs OxideFox uses less memory than Edge and stock Firefox**, in
-every job (ranges 616–841 MB against Edge's 913–1,046, 737–776 against
-Firefox's 1,106–1,243). Against Chrome the six-site median is lower too,
-but one Chrome job settled at 419 MB, so that one is not a claim. **With
-twenty tabs Chrome's median is lighter by 1.4 ×**; the twenty-site ratios
-are not claims either way: in each of those rows one OxideFox job of three
-fell to about 1,000 MB. Brave stays the lightest of all (table above). Part
+**With six tabs OxideFox uses less memory than Edge and stock Firefox** in
+every job (ranges 616–841 MB against Edge's 913–1,046; against Firefox,
+three runs, never an overlap). Against Chrome the six-site median is lower
+too, but one Chrome job settled at 419 MB, so that one is not a claim.
+**With twenty tabs Chrome's median is lighter by 1.4 ×**, stock Firefox
+stays heavier than OxideFox (no overlap in two runs of three), and the Edge
+ratio is not a claim: in each twenty-site row one OxideFox job of three
+fell to about 1,000 MB, which widens its range. Brave stays the lightest of all (table above). Part
 of OxideFox's lead with six sites is uBlock Origin, which keeps ads out of
 the pages; the others ran without a blocker, as they ship.
 

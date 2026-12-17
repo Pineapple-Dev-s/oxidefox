@@ -109,6 +109,20 @@ turns: one warm-up each, then three runs each, uBlock Origin on as shipped.
 than 5 % slower, which is above Speedometer's usual spread on a shared
 runner. It runs by hand, or when `memory.rs` or the lab itself changes.
 
+A third column, `saver-gc`, is saver with Gecko's own garbage collector
+values (`GECKO_GC` in `scripts/speed-lab.mjs`, taken from Gecko's
+`all.js`). The summary line gives its ratio as well, so a gap can be split
+between the collector (nursery, heap growth) and everything else. A test
+fails if saver changes a collector pref that `GECKO_GC` does not set back.
+
+First result (December 2026, Windows runner with software rendering,
+5 iterations): saver 14.2 against standard 15.7, ratio 0.904, so **saver
+is about 10 % slower** and the gate failed. This is the first time
+OxideFox has a speed figure, and it is a cost, not a win. The `saver-gc`
+column will tell whether the 8 MB nursery and the slower heap growth (worth
+about 100 MB at six sites) are the cause. Nothing in saver changes before
+that figure is in.
+
 ## Watching memory over time
 
 C09: a manual run (Actions › Memory lab › Run workflow) with `settle_at`

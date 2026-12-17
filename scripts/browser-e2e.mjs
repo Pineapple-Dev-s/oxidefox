@@ -50,7 +50,8 @@
  * `--workload frozen` measures the six sites from the frozen copy served by
  * scripts/frozen-pages.mjs, every other address cut off (T04).
  * `--speedometer N` (with `--memory-bench`) runs Speedometer 3.1, N
- * iterations, instead of the sites and prints its score (T05).
+ * iterations, instead of the sites and prints its score (T05), named after
+ * the memory level or `--speed-label <name>`.
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
  * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
  * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
@@ -2874,7 +2875,7 @@ try {
           if (memoryReport) await printMemoryReport(`${benchLabel} before the sites`);
         }
         if (speedometer) {
-          const label = `${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""}`;
+          const label = `${opt("speed-label", memoryLevel ?? "saver")}${runLabel ? ` [${runLabel}]` : ""}`;
           const result = await runSpeedometer(m, speedometer);
           console.log(`browser-e2e: speedometer ${label} ${JSON.stringify(result)}`);
           if (result.score === null) ok = false;

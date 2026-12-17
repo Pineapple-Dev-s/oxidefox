@@ -19,6 +19,22 @@ import { fileURLToPath } from "node:url";
 export const SLOWER_BELOW = 0.95;
 
 /**
+ * Gecko's own values (modules/libpref/init/all.js) of every garbage
+ * collector pref the saver level changes: the \`saver-gc\` runs set them
+ * back, so the lab tells the collector's share of saver's cost from the
+ * rest (caches, frame rate, feeds).
+ */
+export const GECKO_GC = {
+  "javascript.options.mem.nursery.max_kb": 65536,
+  "javascript.options.mem.gc_balanced_heap_limits": false,
+  "javascript.options.mem.gc_heap_growth_factor": 50,
+  "javascript.options.mem.gc_min_empty_chunk_count": 1,
+  "javascript.options.mem.gc_low_frequency_heap_growth": 150,
+  "javascript.options.mem.gc_high_frequency_large_heap_growth": 150,
+  "javascript.options.mem.gc_high_frequency_small_heap_growth": 300,
+};
+
+/**
  * The median of a list of numbers, or null when it is empty.
  * @param {number[]} values
  * @returns {number | null}
@@ -39,7 +55,7 @@ export function median(values) {
 export function parseSpeed(text) {
   /** @type {Record<string, { scores: number[], failed: string[] }>} */
   const levels = {};
-  for (const [, level, label, json] of String(text).matchAll(/^browser-e2e: speedometer (\w+)(?: \[([^\]]*)\])? (\{.*\})$/gm)) {
+  for (const [, level, label, json] of String(text).matchAll(/^browser-e2e: speedometer ([\w-]+)(?: \[([^\]]*)\])? (\{.*\})$/gm)) {
     if (label === "warm-up") continue;
     let result;
     try {
@@ -55,9 +71,12 @@ export function parseSpeed(text) {
 }
 
 /**
- * Medians, ratio and verdict: saver against standard.
+ * Medians, ratio and verdict: saver against standard. When the log also
+ * has \`saver-gc\` runs (saver with Gecko's own garbage collector settings,
+ * GECKO_GC), the line says how much of the gap the collector explains;
+ * the verdict stays saver against standard.
  * @param {Record<string, { scores: number[], failed: string[] }>} levels
- * @returns {{ saver: number | null, standard: number | null, ratio: number | null, runs: { saver: number, standard: number }, verdict: "same" | "slower" | "faster" | "unmeasured", line: string }}
+ * @returns {{ saver: number | null, standard: number | null, ratio: number | null, gc: number | null, runs: { saver: number, standard: number }, verdict: "same" | "slower" | "faster" | "unmeasured", line: string }}
  */
 export function speedVerdict(levels) {
   const saver = median(levels.saver?.scores ?? []);
@@ -65,15 +84,23 @@ export function speedVerdict(levels) {
   const runs = { saver: levels.saver?.scores.length ?? 0, standard: levels.standard?.scores.length ?? 0 };
   if (saver === null || standard === null || runs.saver < 2 || runs.standard < 2) {
     const failed = [...(levels.saver?.failed ?? []), ...(levels.standard?.failed ?? [])];
-    return { saver, standard, ratio: null, runs, verdict: "unmeasured", line: `not enough runs (saver ${runs.saver}, standard ${runs.standard})${failed.length ? `: ${failed[0]}` : ""}` };
+    return { saver, standard, ratio: null, gc: null, runs, verdict: "unmeasured", line: `not enough runs (saver ${runs.saver}, standard ${runs.standard})${failed.length ? `: ${failed[0]}` : ""}` };
   }
   const ratio = Math.round((saver / standard) * 1000) / 1000;
   const verdict = ratio < SLOWER_BELOW ? "slower" : ratio > 1 / SLOWER_BELOW ? "faster" : "same";
   const words = { same: "no measurable difference", slower: "saver is slower", faster: "saver is faster" };
-  return { saver, standard, ratio, runs, verdict, line: `Speedometer 3.1: saver ${saver.toFixed(1)}, standard ${standard.toFixed(1)} (medians of ${runs.saver} and ${runs.standard} runs), ratio ${ratio.toFixed(3)}: ${words[verdict]}` };
+  const gcScores = levels["saver-gc"]?.scores ?? [];
+  const gc = gcScores.length >= 2 ? Math.round(((median(gcScores) ?? 0) / standard) * 1000) / 1000 : null;
+  const gcLine = gc === null ? "" : `; saver with Gecko's own garbage collector settings ${(median(gcScores) ?? 0).toFixed(1)}, ratio ${gc.toFixed(3)}`;
+  return { saver, standard, ratio, gc, runs, verdict, line: `Speedometer 3.1: saver ${saver.toFixed(1)}, standard ${standard.toFixed(1)} (medians of ${runs.saver} and ${runs.standard} runs), ratio ${ratio.toFixed(3)}: ${words[verdict]}${gcLine}` };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === "gc-args") {
+    // The browser-e2e arguments of a saver-gc run.
+    console.log(Object.entries(GECKO_GC).map(([name, value]) => `--pref ${name}=${value}`).join(" "));
+    process.exit(0);
+  }
   const file = process.argv[2];
   if (!file) {
     console.error("usage: speed-lab.mjs speed.log");

@@ -36,12 +36,26 @@ test("saver against standard: a few per cent is noise, more is a verdict", () =>
 test("the workflow alternates the two levels on one runner and gates on the summary", async () => {
   const yml = await readFile(new URL("../../.github/workflows/speed-lab.yml", import.meta.url), "utf8");
   assert.match(yml, /workflow_dispatch:/);
-  assert.doesNotMatch(yml, /^\s+(push|schedule):/m, "about 25 minutes of runner: never on every push");
+  assert.doesNotMatch(yml, /^\s+(push|schedule):/m, "about 10 minutes of runner: never on every push");
   assert.match(yml, /pull_request:\n {4}paths:\n( {6}- .+\n)* {6}- crates\/oxidefox-cli\/src\/personalize\/memory\.rs\n/, "when the memory levels change");
-  assert.match(yml, /for level in saver standard/);
+  assert.match(yml, /for level in saver standard saver-gc/);
+  assert.match(yml, /--speed-label "\$level"/);
   assert.match(yml, /--speedometer "\$its"/);
   assert.match(yml, /node scripts\/speed-lab\.mjs speed\.log/);
   const e2e = await readFile(new URL("../../scripts/browser-e2e.mjs", import.meta.url), "utf8");
   assert.match(e2e, /const SPEEDOMETER_URL = "https:\/\/browserbench\.org\/Speedometer3\.1\/";/);
   assert.match(e2e, /console\.log\(`browser-e2e: speedometer \$\{label\} \$\{JSON\.stringify\(result\)\}`\)/, "the line parseSpeed reads");
+});
+
+test("saver-gc sets back every garbage collector pref saver changes, and the line tells its share", async () => {
+  const { GECKO_GC, speedVerdict } = await import("../../scripts/speed-lab.mjs");
+  const rust = await readFile(new URL("../../crates/oxidefox-cli/src/personalize/memory.rs", import.meta.url), "utf8");
+  const saverGc = [...rust.matchAll(/"(javascript\.options\.mem\.[\w.]+)"/g)].map((m) => m[1]);
+  assert.ok(saverGc.length >= 7);
+  assert.deepEqual([...new Set(saverGc)].sort(), Object.keys(GECKO_GC).sort(), "a new collector pref in saver needs its Gecko value here");
+  const v = speedVerdict({ saver: { scores: [14, 14.2, 14.5], failed: [] }, standard: { scores: [15.7, 15.5, 16], failed: [] }, "saver-gc": { scores: [15.6, 15.4, 15.9], failed: [] } });
+  assert.equal(v.verdict, "slower");
+  assert.equal(v.gc, 0.994);
+  assert.match(v.line, /; saver with Gecko's own garbage collector settings 15\.6, ratio 0\.994$/);
+  assert.equal(speedVerdict({ saver: { scores: [15, 15], failed: [] }, standard: { scores: [15, 15], failed: [] } }).gc, null);
 });

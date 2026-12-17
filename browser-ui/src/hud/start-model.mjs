@@ -26,7 +26,7 @@ export const START_DEFAULTS = Object.freeze({
   checkUpdates: true,
   updateChannel: "preview",
   federated: Object.freeze(["w", "gh", "so", "mdn", "yt"]),
-  releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5",
+  releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=10",
   version: "0.0.0",
 });
 

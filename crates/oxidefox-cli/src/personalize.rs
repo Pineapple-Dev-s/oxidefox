@@ -24,9 +24,11 @@ pub use theme::*;
 
 /// Marks the HUD as a distribution add-on (see [`prefs`]).
 pub const DISTRO_PREF: &str = "extensions.installedDistroAddon.oxidefox@oxidefox.dev";
-/// Release feed the start page checks for updates.
+/// Release feed the start page checks for updates. Ten entries: the lab's
+/// frozen-page copies are pre-releases too (`lab-pages-*`, skipped as not
+/// versions), and a few of them must not push the latest real one out.
 pub const RELEASES_API: &str =
-    "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5";
+    "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=10";
 
 /// The release this binary belongs to: the tag the release workflow builds
 /// (`OXIDEFOX_RELEASE`, e.g. `v0.4.0-preview.1`), else the crate version.

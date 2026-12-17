@@ -289,16 +289,28 @@ jobs:
           node scripts/browser-e2e.mjs --compare "$OTHER" --compare-name "$AGAINST" --lab --parallel-load --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/other" --quick --run-label "warm-up" > other-warm.log 2>&1 || true
           wait "$oxpid" || true
           grep -E "memory-bench|uBlock" ox-warm.log other-warm.log | cut -c1-300 || true
+          grep -h -E "did not start|Error|error:" other-warm.log | cut -c1-300 | sed "s/^/::warning title=$AGAINST warm-up::/" || true
+          # Stock Firefox leaves background tasks behind (cache removal,
+          # pings) that hold or delete profile files for a while: without
+          # them gone, du, rm and tar below fail on a moving profile.
+          if [ "$exe" = .exe ] && [ "$AGAINST" = Firefox ]; then
+            taskkill //F //T //IM firefox.exe > /dev/null 2>&1 || true
+            taskkill //F //IM pingsender.exe > /dev/null 2>&1 || true
+            sleep 5
+          fi
           tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
           # Both browsers' HTTP and compiled-script caches stay behind (Gecko
           # keeps its script cache in the HTTP cache; Brave in Code Cache):
           # about 270 MB to download in every pair job otherwise. Cookies,
           # site storage and uBlock Origin's compiled lists travel.
-          before=$(du -sm "$tmp/ox" "$tmp/other" | awk '{s+=$1} END {print s}')
-          find "$tmp/ox" "$tmp/other" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} +
+          [ -d "$tmp/other" ] || { echo "::error title=$AGAINST warm-up::no profile was made in $tmp/other"; tail -20 other-warm.log; exit 1; }
+          before=$(du -sm "$tmp/ox" "$tmp/other" 2> /dev/null | awk '{s+=$1} END {print s}')
+          find "$tmp/ox" "$tmp/other" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} + || echo "::warning title=Used profiles::a cache folder could not be removed"
           rm -rf "$tmp/other/Default/Cache" "$tmp/other/Default/Code Cache" "$tmp/other/Default/GPUCache" "$tmp/other/GrShaderCache" "$tmp/other/GraphiteDawnCache" "$tmp/other/ShaderCache" "$tmp/other/component_crx_cache"
-          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/other" | awk '{s+=$1} END {print s}') MB without the caches ($AGAINST beside OxideFox)"
-          tar -C "$tmp" -cf - ox other | gzip -1 > lab-profile.tgz
+          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/other" 2> /dev/null | awk '{s+=$1} END {print s}') MB without the caches ($AGAINST beside OxideFox)"
+          # tar's exit 1 is "a file changed while read" (a lock file): kept.
+          tar --warning=no-file-changed -C "$tmp" -cf lab-profile.tar ox other || [ $? -eq 1 ]
+          gzip -1 -c lab-profile.tar > lab-profile.tgz && rm lab-profile.tar
           echo "profiles used once in $(( $(date +%s) - started )) s"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -311,6 +323,9 @@ jobs:
   measure:
     name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · pair ${{ matrix.run }}
     needs: [rows, warm]
+    # One row whose warm-up failed (a browser missing from the runner) fails
+    # its own pairs only, not every row of the run.
+    if: ${{ !cancelled() && needs.rows.result == 'success' }}
     runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.settle_at && 16 || 6 }}
     strategy:

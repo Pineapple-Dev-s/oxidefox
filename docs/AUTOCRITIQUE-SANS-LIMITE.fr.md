@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 80 faits (cochés), 243 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 81 faits (cochés), 242 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -461,7 +461,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## Projet, gouvernance et communauté
 
 - [x] **PR01** [P1] La PR #1 contient des mois de travail sur une seule branche : la fusion devient risquée. Il faut fusionner tôt, puis travailler par petites PR. **Fait : la PR #1 est fusionnée dans main le 17/12 ; la suite part en petites PR depuis main (PR #6 pour le premier lot).**
-- [ ] **PR02** [P1] Une politique de version (SemVer, préversions) et un calendrier qui suit celui de Firefox (toutes les 4 semaines).
+- [x] **PR02** [P1] Une politique de version (SemVer, préversions) et un calendrier qui suit celui de Firefox (toutes les 4 semaines). **Fait : « Versions (PR02) » et « Calendar » dans CONTRIBUTING (et CONTRIBUER.fr) : SemVer avec -preview.N, ce qui fait monter chaque partie, le moteur sur le calendrier de 4 semaines de Mozilla, des versions de fonctions sans date ; un test les garde alignées sur engine-bump.mjs**
 - [ ] **PR03** [P2] Un code de conduite et un modèle d'issue (bug, perf, sécurité) qui demande la version, Windows, le GPU et les extensions.
 - [ ] **PR04** [P2] Les licences : vérifier MPL 2.0 pour ce qui vient de Mozilla, GPLv3 pour uBlock (redistribution dans l'installateur : texte de licence et lien vers la source à inclure).
 - [ ] **PR05** [P2] La marque : « OxideFox » et le renard. Vérifier qu'il n'y a pas de confusion avec Firefox (règles de marque de Mozilla : ne pas utiliser « Firefox » dans le nom du produit, pas le logo).

@@ -120,6 +120,26 @@ Aucun chiffre n'entre dans le README ou une note de version sans verdict
   jour affiche ; un correctif de sécurité se signale par « Correctif de
   sécurité : », un identifiant MFSA ou CVE.
 
+## Versions et calendrier
+
+Les étiquettes suivent SemVer, `vMAJEUR.MINEUR.CORRECTIF-preview.N` :
+
+- `MINEUR` monte pour une version de fonctions : nouveautés, défauts
+  changés (avec la puce « Rétablir » des notes), une clé de `config.json`
+  renommée ou retirée (annoncée une version mineure avant, comme l'API).
+- `CORRECTIF`, ou `N` tant que c'est une préversion, monte pour les
+  correctifs seuls et les versions « moteur seul » (un nouveau Gecko et
+  rien d'autre : `engine-release.yml` l'étiquette tout seul).
+- `MAJEUR` passe à 1 à la fin de la préversion : quand les binaires Windows
+  sont signés et qu'une version a été vérifiée sur un vrai PC Windows 11.
+
+Le moteur suit le calendrier de Mozilla (une version de Firefox toutes les
+quatre semaines, des correctifs de sécurité entre deux) : la veille
+quotidienne ouvre la PR le jour de la sortie, et la version « moteur seul »
+part dès que ses tests sur le vrai navigateur sont verts, visée sous trois
+jours pour un correctif de sécurité. Les versions de fonctions n'ont pas de
+date : elles partent quand le changelog le vaut et que la CI est verte.
+
 ## Code de conduite
 
 En participant, vous acceptez le [Code de conduite](../CODE_OF_CONDUCT.md).

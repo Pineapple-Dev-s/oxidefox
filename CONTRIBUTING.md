@@ -212,6 +212,27 @@ engine watch opens an issue and a pull request `Engine: Gecko <version>`
 that raises the floor and adds the CHANGELOG line, and starts CI on it:
 merge it when the real-browser jobs are green, then release.
 
+**Versions (PR02).** Tags are SemVer, `vMAJOR.MINOR.PATCH-preview.N`:
+
+| Part | Goes up for | Example |
+|---|---|---|
+| `MINOR` | a feature release: new features, changed defaults (with the *Rétablir* bullet below), a key of `config.json` renamed or removed (announced one minor release before, like the API) | `v0.14.0-preview.1` → `v0.15.0-preview.1` |
+| `PATCH`, or `N` while in preview | fixes only, and engine-only releases (a new Gecko, nothing else: `engine-release.yml` tags it by itself, `scripts/engine-bump.mjs`) | `v0.14.0-preview.1` → `v0.14.0-preview.2` |
+| `MAJOR` | 1.0: the end of the preview | `v1.0.0` |
+
+`-preview` stays until the Windows builds are signed and a release has been
+checked on a real Windows 11 PC (docs/KNOWN_ISSUES.md). Within a version, an
+unknown or old key of `config.json` never stops the browser (it is reported
+and ignored), and the daemon API keeps `api_version` 1.x
+(docs/API.md › Stability promise).
+
+**Calendar.** Mozilla ships a Firefox release every four weeks, with
+security dot releases between. The engine follows that calendar, not ours:
+the daily engine watch opens the pull request the day Mozilla publishes, and
+an engine-only release goes out once its real-browser jobs are green, aimed
+at within three days for a security fix. Feature releases have no date: they
+go out when the changelog is worth it and CI is green, not to fill a slot.
+
 **Releasing, step by step:**
 
 1. Bump the version (`Cargo.toml`, `Cargo.lock`, `browser-ui/manifest.json`,

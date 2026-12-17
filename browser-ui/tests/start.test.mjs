@@ -592,3 +592,19 @@ test("H11: the start page's clock wakes once a minute, on the minute, and sleeps
   assert.match(clock, /if \(document\.hidden\) return;/);
   assert.match(clock, /addEventListener\("visibilitychange", tick\)/);
 });
+test("H11: frosted panes only over a photo, where the blur shows", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { backgroundCss, BACKGROUNDS, LOOK_DEFAULTS } = await import("../src/hud/start-model.mjs");
+  const photo = (background) => /url\(/.test(backgroundCss({ ...LOOK_DEFAULTS, background, image: "data:image/png;base64,AA==" }));
+  assert.equal(photo(LOOK_DEFAULTS.background), false, "the default gradient: no blur passes");
+  for (const id of ["oxide", "bloom", "dune", "image"]) assert.equal(photo(id), true, id);
+  for (const id of ["accent", "none", "aurora", "sunset", "ocean", "forest", "ember"]) assert.equal(photo(id), false, id);
+  assert.ok(Object.keys(BACKGROUNDS).length >= 11);
+  const page = readFileSync(new URL("../pages/start.mjs", import.meta.url), "utf8");
+  assert.match(page, /root\.classList\.toggle\("photo-bg", \/url\\\(\/\.test\(css\)\);/);
+  const css = readFileSync(new URL("../pages/start.css", import.meta.url), "utf8");
+  const rule = /:root:not\(\.photo-bg\) :is\(([^)]*)\) \{\n {2}backdrop-filter: none;\n\}/.exec(css);
+  assert.ok(rule, "the rule that drops them");
+  assert.ok(rule[1].includes(".tiles .letter"), "one pane per tile was the costliest");
+  assert.ok(!rule[1].includes(".customize") && !rule[1].includes(".notice"), "what can sit over other content keeps its blur");
+});

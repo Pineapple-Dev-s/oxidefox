@@ -1368,3 +1368,14 @@ body:has(main.welcome):not(:has(#hello)) {
 body:has(main.welcome):not(:has(#hello))::after {
   display: none;
 }
+
+/* H11: a frosted pane blurs what lies behind it. Over the default gradient
+   or a plain colour, that changes nothing anyone can see, yet every pane
+   costs the compositor an offscreen copy of the page behind it: five start
+   pages took about 70 MB more in the main process with software rendering
+   (CI, `--hud-cost`), one pane per tile. Only a photo keeps them; the
+   fixed Customize button and the notices, which can sit over other
+   content, keep theirs. */
+:root:not(.photo-bg) :is(.pill, #search-form, .tiles .letter, .tiles .add-form, .tiles, .recent, .notes, .tools button) {
+  backdrop-filter: none;
+}

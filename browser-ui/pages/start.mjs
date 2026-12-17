@@ -595,6 +595,8 @@ function paintLook(look) {
   const root = document.documentElement;
   root.style.setProperty("--start-bg", css || "none");
   root.classList.toggle("custom-bg", css !== "");
+  // Frosted panes only over a photo (start.css, H11).
+  root.classList.toggle("photo-bg", /url\(/.test(css));
   // Photos and dark presets need light text, whatever the theme.
   root.classList.toggle("on-photo", css !== "" && look.background !== "none" && !LIGHT_BACKGROUNDS.includes(look.background));
   currentBackground = look.background;

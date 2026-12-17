@@ -38,7 +38,7 @@ export function resumeDelay(item, attempts) {
 
 /**
  * The newest finished download whose file is still there.
- * @param {{ id: number, state?: string, exists?: boolean, filename?: string, endTime?: string }[] | null | undefined} items
+ * @param {{ id: number, state?: string, exists?: boolean, filename?: string, endTime?: string, referrer?: string }[] | null | undefined} items
  */
 export function latestFinished(items) {
   const done = (items ?? []).filter((d) => d?.state === "complete" && d.exists !== false && d.filename);

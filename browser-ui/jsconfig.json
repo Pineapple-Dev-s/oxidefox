@@ -1,5 +1,5 @@
 {
-  "//": "JS02: type checking from JSDoc, no build step. Only files that start with // @ts-check are checked (checkJs stays off for the rest); scripts/typecheck-js.mjs runs it in CI and a test keeps new models checked.",
+  "//": "JS02: type checking from JSDoc, no build step. Only files that start with // @ts-check are checked (checkJs stays off for the rest); the Lint job of the CI runs tsc on it and a test requires it on every new HUD module.",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": false,

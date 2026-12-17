@@ -93,6 +93,13 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
     panel's recording), `local-recall.mjs` (the command bar's local search
     and the reading memory) and `agent-hub.mjs` (outside agents: their
     loop, tabs, confirmation window and sites).
+    `page-tools.mjs` answers the palette's tools that read or save the
+    page in a tab (screenshots, the accessibility, fingerprint and Web
+    Vitals checks, table to CSV, forget this site, a download's SHA-256,
+    the repository in an editor or a local clone) before the hub's own
+    switch. `download-watch.mjs` resumes downloads cut by the network
+    and notifies finished ones (programs always, the rest when OxideFox is
+    in the background).
   - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
     root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
     into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05

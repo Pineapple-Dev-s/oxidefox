@@ -26,10 +26,10 @@ import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fit
 import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
 import { AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
-import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
-import { resumeDelay, latestFinished, baseName, downloadVerdict, HASH_LINES_PROBE } from "./download-model.mjs";
+import { tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS } from "./tools-model.mjs";
 import { createConnectionWatch } from "./connections-watch.mjs";
+import { createPageTools } from "./page-tools.mjs";
+import { watchDownloads } from "./download-watch.mjs";
 import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
 import { TAB_TEXT_PROBE, buildMessages, isLocalEndpoint, looksInjected, tabsToRead } from "./ai-model.mjs";
 import { snapArea, snapRects, tabsToSnap } from "./snap-model.mjs";
@@ -90,21 +90,8 @@ export function toggleHudSite(list, host) {
   return { list: [...hosts, h].sort(), off: true };
 }
 
-/** File types that run code when opened (Windows, macOS, Linux). */
-export const EXECUTABLE_TYPES = Object.freeze([
-  "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "pif", "cpl", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "lnk", "reg", "jar", "dmg", "pkg", "app", "sh", "run", "appimage", "deb", "rpm",
-]);
-
-/**
- * Whether a downloaded file runs code when opened (warned about once done).
- * @param {string} name file name or path
- * @returns {boolean}
- */
-export function isExecutableName(name) {
-  const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
-  const dot = base.lastIndexOf(".");
-  return dot > 0 && EXECUTABLE_TYPES.includes(base.slice(dot + 1).toLowerCase());
-}
+// Re-exported: the hub's tests and older callers import it from here.
+export { EXECUTABLE_TYPES, isExecutableName } from "./download-watch.mjs";
 
 /** How long after a settings restart the extra windows are reopened. */
 export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
@@ -538,19 +525,14 @@ export function createBackground(browser, deps = {}) {
     return ok({ snapped: true, tabs: ids.length, layout: rects });
   }
 
-  /** Decode a `data:` URL into a blob URL (the CSP keeps `fetch(data:)` off). */
-  function blobUrlOf(dataUrl) {
-    const [head, payload = ""] = String(dataUrl).split(",", 2);
-    const type = /^data:([^;,]+)/.exec(head)?.[1] ?? "application/octet-stream";
-    const binary = head.includes(";base64") ? atob(payload) : decodeURIComponent(payload);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return URL.createObjectURL(new Blob([bytes], { type }));
-  }
 
   /** Commands that need privileged APIs. */
   async function runBackground(id, tab, params) {
     const { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } = await loadM11();
     const { fingerprint } = await loadM13();
+    // The tools that read or save the page in a tab (page-tools.mjs).
+    const fromPage = await pageTools.run(id, tab);
+    if (fromPage) return fromPage;
     const command = COMMANDS.find((c) => c.id === id);
     switch (id) {
       case "nuke-origin": {
@@ -613,14 +595,6 @@ export function createBackground(browser, deps = {}) {
         if (!tab) return fail("no active tab");
         await browser.tabs.reload(tab.id, { bypassCache: true });
         return ok({ command: id, tabId: tab.id });
-      case "screenshot": {
-        const dataUrl = await browser.tabs.captureVisibleTab(tab?.windowId, { format: "png" });
-        const url = blobUrlOf(dataUrl);
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const downloadId = await browser.downloads.download({ url, filename: `oxidefox-${stamp}.png`, saveAs: false });
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, downloadId });
-      }
       case "open-settings":
         await browser.runtime.openOptionsPage();
         return ok({ command: id });
@@ -677,60 +651,6 @@ export function createBackground(browser, deps = {}) {
         }
         return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
       }
-      case "a11y-check": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to check it.");
-        const [problems] = (await browser.tabs.executeScript(tab.id, { code: A11Y_PROBE }).catch(() => [null])) ?? [null];
-        if (!Array.isArray(problems)) return fail("This page could not be checked.");
-        const summary = a11ySummary(problems, browser.i18n?.getUILanguage?.() ?? "en");
-        return ok({ command: id, problems, counts: summary.counts, hint: summary.line });
-      }
-      case "open-in-editor": {
-        const target = editorUrl(tab?.url ?? "");
-        if (!target) return fail("Open a GitHub or GitLab repository, file or pull request.");
-        await browser.tabs.create({ url: target, index: (tab?.index ?? 0) + 1 });
-        return ok({ command: id, url: target, hint: `Opened in ${new URL(target).hostname}.` });
-      }
-      case "open-local-clone": {
-        const target = cloneTarget(tab?.url ?? "");
-        if (!target) return fail("Open a GitHub, GitLab or Codeberg repository or file.");
-        const answer = await daemon.call("browser.dev.clone", { host: target.host, owner: target.owner, repo: target.repo }).catch(() => null);
-        if (!answer?.result) return fail("Start OxideFox with its launcher to find your clones.");
-        const url = answer.result.found ? vscodeUrl(answer.result.path, target.file, target.line) : null;
-        if (!url) return fail(`No clone of ${target.owner}/${target.repo} in your code folders (src, code, Projects, source/repos…). Open in Editor uses github.dev instead.`);
-        // VS Code's URL handler: Gecko asks once before opening an app.
-        await browser.tabs.update(tab.id, { url });
-        return ok({ command: id, url, path: answer.result.path, hint: `Opening ${answer.result.path} in VS Code.` });
-      }
-      case "fingerprint-check": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to see what it can read.");
-        const [report] = (await browser.tabs.executeScript(tab.id, { code: FINGERPRINT_PROBE }).catch(() => [null])) ?? [null];
-        const verdict = fingerprintVerdict(report, browser.i18n?.getUILanguage?.() ?? "en");
-        return report ? ok({ command: id, report, hint: verdict.line }) : fail(verdict.line);
-      }
-      case "verify-download": {
-        const recent = (await browser.downloads.search({ state: "complete", orderBy: ["-endTime"], limit: 10 }).catch(() => [])) ?? [];
-        const item = latestFinished(recent);
-        if (!item) return fail("No finished download to check.");
-        const answer = await daemon.call("browser.download.hash", { path: item.filename }).catch(() => null);
-        const sha256 = answer?.result?.sha256;
-        if (!sha256) return fail("The launcher could not read the file: start OxideFox with its launcher to check downloads.");
-        // The page the file came from when it is still open, else this tab:
-        // the lines holding a SHA-256 in what the user selected there, or in its text.
-        const open = (await browser.tabs.query({}).catch(() => [])) ?? [];
-        const source = open.find((t) => item.referrer && t.url === item.referrer) ?? tab;
-        let text = "";
-        if (source && isScriptableUrl(source.url)) {
-          const [found] = (await browser.tabs.executeScript(source.id, { code: HASH_LINES_PROBE }).catch(() => [""])) ?? [""];
-          text = String(found ?? "");
-        }
-        const file = baseName(item.filename);
-        const verdict = downloadVerdict(sha256, text, file, browser.i18n?.getUILanguage?.() ?? "en");
-        if (verdict.state === "other" || verdict.state === "absent") {
-          await Promise.resolve((deps.clipboard ?? globalThis.navigator?.clipboard)?.writeText?.(sha256)).catch(() => {});
-        }
-        const fields = { command: id, file, sha256, bytes: answer.result.bytes ?? null, state: verdict.state };
-        return verdict.state === "mismatch" ? fail(verdict.line, fields) : ok({ ...fields, hint: verdict.line });
-      }
       case "page-note": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to leave a note on it.");
         const text = await editNote(tab);
@@ -745,44 +665,6 @@ export function createBackground(browser, deps = {}) {
         const web = all.filter((t) => /^(https?|file):/.test(String(t.url ?? "")));
         const awake = web.filter((t) => !t.discarded).length - ids.length;
         return ok({ command: id, slept: ids.length, awake, hint: `${ids.length} ${ids.length === 1 ? "tab" : "tabs"} put to sleep; ${awake} still loaded. Firefox's about:processes shows the memory of each one.` });
-      }
-      case "forget-site": {
-        const target = forgetTargets(tab?.url ?? "");
-        if (!target) return fail("Forget this site works on web pages (http or https).");
-        await browser.browsingData.remove({ hostnames: target.hostnames, since: 0 }, { cookies: true, localStorage: true, indexedDB: true, serviceWorkers: true, cache: true });
-        const visits = (await browser.history?.search?.({ text: target.host, startTime: 0, maxResults: 10000 })?.catch?.(() => [])) ?? [];
-        const gone = visits.filter((v) => onHosts(v.url, target.hostnames));
-        for (const v of gone) await browser.history.deleteUrl({ url: v.url }).catch(() => {});
-        if (tab?.id != null) await browser.tabs.reload(tab.id).catch(() => {});
-        return ok({ command: id, host: target.host, history: gone.length, hint: `${target.host} forgotten: cookies, site storage, cache and ${gone.length} history ${gone.length === 1 ? "entry" : "entries"}.` });
-      }
-      case "page-to-csv": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page with a table.");
-        const [found] = (await browser.tabs.executeScript(tab.id, { code: TABLE_PROBE }).catch(() => [null])) ?? [null];
-        if (!found?.rows?.length) return fail("This page has no table.");
-        // A byte-order mark so that Excel reads the accents right.
-        const url = URL.createObjectURL(new Blob(["\ufeff", tableToCsv(found.rows)], { type: "text/csv;charset=utf-8" }));
-        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(found.caption || tab.title, "csv"), saveAs: false });
-        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, rows: found.rows.length, tables: found.tables, downloadId, hint: `${found.rows.length} rows saved as CSV.` });
-      }
-      case "page-vitals": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to measure it.");
-        const [vitals] = (await browser.tabs.executeScript(tab.id, { code: VITALS_PROBE }).catch(() => [null])) ?? [null];
-        if (!vitals) return fail("This page could not be measured.");
-        const verdict = vitalsVerdict(vitals, browser.i18n?.getUILanguage?.() ?? "en");
-        return ok({ command: id, vitals, ratings: verdict.ratings, hint: verdict.line });
-      }
-      case "screenshot-full": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to capture it whole.");
-        const [size] = (await browser.tabs.executeScript(tab.id, { code: PAGE_SIZE_PROBE }).catch(() => [null])) ?? [null];
-        const plan = fullPagePlan(size, (await browser.tabs.executeScript(tab.id, { code: "devicePixelRatio" }).catch(() => [1]))?.[0] ?? 1);
-        if (!plan) return fail("This page could not be measured.");
-        const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png", rect: plan.rect, scale: plan.scale });
-        const url = blobUrlOf(dataUrl);
-        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(`${tab.title || "page"} full`, "png"), saveAs: false });
-        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, downloadId, width: plan.rect.width, height: plan.rect.height, scale: plan.scale });
       }
       case "annotate-screenshot": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to annotate a screenshot of it.");
@@ -937,6 +819,7 @@ export function createBackground(browser, deps = {}) {
    */
   // --- live connections (the sidebar's Connections panel, connections-watch.mjs)
   const connectionWatch = createConnectionWatch(browser, deps);
+  const pageTools = createPageTools(browser, daemon, deps);
   /** Screenshots waiting for the annotator page, by one-time key. */
   const shots = new Map();
 
@@ -1585,62 +1468,9 @@ export function createBackground(browser, deps = {}) {
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
-    // A download cut by the network resumes by itself, a few times, later
-    // each time (download-model.mjs); one resume waits at a time.
-    const resumeAttempts = new Map();
-    const resumeWaiting = new Set();
-    browser.downloads?.onChanged?.addListener((delta) => {
-      if (delta?.state?.current === "complete") resumeAttempts.delete(delta.id);
-      if (delta?.state?.current !== "interrupted" || resumeWaiting.has(delta.id)) return;
-      browser.downloads
-        .search({ id: delta.id })
-        .then(([item]) => {
-          const attempts = resumeAttempts.get(delta.id) ?? 0;
-          const wait = resumeDelay(item, attempts);
-          if (wait === null || resumeWaiting.has(delta.id)) return;
-          resumeAttempts.set(delta.id, attempts + 1);
-          resumeWaiting.add(delta.id);
-          (deps.timers ?? globalThis).setTimeout(() => {
-            resumeWaiting.delete(delta.id);
-            browser.downloads.resume(delta.id).catch(() => {});
-          }, wait);
-        })
-        .catch(() => {});
-    });
-    // A download that finishes while OxideFox is in the background gets a
-    // system notification; clicking it shows the file in its folder.
-    browser.downloads?.onChanged?.addListener((delta) => {
-      if (delta?.state?.current !== "complete" || !browser.notifications) return;
-      focused()
-        .then(async (yes) => {
-          const [item] = await browser.downloads.search({ id: delta.id });
-          const name = String(item?.filename ?? "").split(/[\\/]/).pop() || "file";
-          // Programs and scripts: a warning even while OxideFox has the focus.
-          if (isExecutableName(name)) {
-            let site = "";
-            try {
-              site = new URL(String(item?.referrer || item?.url || "")).hostname;
-            } catch {
-              site = "";
-            }
-            const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-            const from = site ? (fr ? ` (venant de ${site})` : ` (from ${site})`) : "";
-            await browser.notifications.create(`download:${delta.id}`, {
-              type: "basic",
-              title: fr ? "OxideFox : programme téléchargé" : "OxideFox: program downloaded",
-              message: fr
-                ? `${name}${from} peut modifier votre ordinateur. Ne l'ouvrez que si vous faites confiance à sa source.`
-                : `${name}${from} can change your computer. Open it only if you trust where it comes from.`,
-              iconUrl: browser.runtime.getURL("icons/icon.svg"),
-            });
-            return;
-          }
-          if (yes) return;
-          const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: fr ? `Téléchargement terminé : ${name}` : `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
-        })
-        .catch(() => {});
-    });
+    // Downloads: cut ones resume by themselves, finished ones notify
+    // (download-watch.mjs).
+    watchDownloads(browser, deps, focused);
     browser.notifications?.onClicked?.addListener((id) => {
       if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
       if (String(id).startsWith("agent:")) browser.sidebarAction?.open?.()?.catch?.(() => {});

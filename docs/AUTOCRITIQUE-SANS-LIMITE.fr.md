@@ -391,7 +391,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Réglages et configuration
 
-- [ ] **O01** [P1] Le nombre de réglages : compter les clés de `config.json`. Chaque réglage est du code, des tests et de la doc. Il faut supprimer ceux que personne ne change.
+- [ ] **O01** [P1] Le nombre de réglages : compter les clés de `config.json`. Chaque réglage est du code, des tests et de la doc. Il faut supprimer ceux que personne ne change. *En partie : compté, 69 clés, et aucune morte (chacune est lue par le lanceur, les préférences ou le HUD). Un test Rust fixe maintenant ce budget : une nouvelle clé en remplace une ancienne, ou relève le budget avec sa raison écrite. Savoir lesquelles « personne ne change » demanderait une télémétrie qu'OxideFox refuse ; il faudra le demander aux utilisateurs (sondage, issues).*
 - [ ] **O02** [P1] Les réglages « au redémarrage » contre « tout de suite » : en appliquer davantage à chaud (préférences Gecko modifiables à l'exécution).
 - [x] **O03** [P1] `prefs = {…}` permet d'écraser n'importe quelle préférence, y compris celles de sécurité. Il faut avertir quand une préférence de la liste « ne jamais affaiblir » est écrasée. **Fait : `PROTECTION_PREFS` (19 familles : bac à sable, isolation des sites, TLS, certificats, Safe Browsing, DNS chiffré, cookies, pistage, signatures d'extensions, débogage distant…) ; `config set` avertit pour chaque nouvelle préférence de ce genre et `doctor` les nomme une par une (test `custom_prefs_that_touch_a_protection_are_named`).**
 - [ ] **O04** [P2] Les profils de réglages (préréglages) : vérifier qu'ils restent cohérents avec `memory_prefs` à chaque changement.

@@ -1434,6 +1434,25 @@ pub fn broken_copy(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// O01: every setting is code, tests and documentation. 69 keys when
+    /// they were first counted, none unused (each is read by the launcher,
+    /// the prefs or the HUD). A new one replaces an old one, or raises
+    /// this budget with the reason written here.
+    const KEY_BUDGET: usize = 69;
+
+    #[test]
+    fn settings_stay_within_their_budget() {
+        let mut seen = std::collections::HashSet::new();
+        for doc in KEYS {
+            assert!(seen.insert(doc.key), "{} documented twice", doc.key);
+        }
+        assert!(
+            KEYS.len() <= KEY_BUDGET,
+            "{} settings, budget {KEY_BUDGET}: remove one or raise the budget with a reason",
+            KEYS.len()
+        );
+    }
+
     #[test]
     fn custom_prefs_that_touch_a_protection_are_named() {
         let mut c = Config::default();

@@ -869,12 +869,11 @@ impl BrowserHost {
             .spawn(move || {
                 let current = crate::personalize::release_version();
                 let found = if previous {
-                    crate::update::previous_release(current).map(|r| {
-                        if let Some(r) = &r {
+                    crate::update::previous_release(current).inspect(|r| {
+                        if let Some(r) = r {
                             crate::update::skip(&data, current);
                             crate::update::record(&data, &format!("going back to {}", r.tag));
                         }
-                        r
                     })
                 } else {
                     crate::update::check(current, stable_only).map(|r| {

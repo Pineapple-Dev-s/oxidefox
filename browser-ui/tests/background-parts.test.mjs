@@ -117,3 +117,60 @@ test("downloads: a cut one resumes once at a time, a finished program is always 
   assert.equal(notes[0][0], "download:2");
   assert.match(notes[0][1].message, /setup\.exe \(from tools\.example\) can change your computer/);
 });
+
+test("tab sleep: no timer while nothing may sleep a tab, and never a tab holding unsent text", async () => {
+  const { createTabSleep } = await import("../src/hud/tab-sleep.mjs");
+  let intervals = 0;
+  const discarded = [];
+  const browser = {
+    storage: { managed: { get: async () => { throw new Error("no policy"); } } },
+    tabs: {
+      discard: async (ids) => discarded.push(...ids),
+      // Tab 2 holds text not sent yet.
+      executeScript: async (id) => [id === 2],
+    },
+  };
+  const sleep = createTabSleep(browser, daemonDown, { timers: { setInterval: () => ++intervals } });
+  assert.deepEqual(await sleep.memorySettings(), { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 0 }, "the defaults when the policy cannot be read");
+  sleep.configure({ tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 0 });
+  assert.equal(intervals, 0, "tab sleep off (the default): the background page never wakes for it");
+  assert.deepEqual(await sleep.sleepTabs(), []);
+  sleep.configure({ tabSleepMinutes: 30, sleepExceptions: ["mail.example"], awakeTabs: 0 });
+  assert.equal(intervals, 1);
+  sleep.configure({ tabSleepMinutes: 30, sleepExceptions: [], awakeTabs: 0 });
+  assert.equal(intervals, 1, "armed once");
+  assert.deepEqual(await sleep.sleepNow([1, 2, 3]), [1, 3]);
+  assert.deepEqual(discarded, [1, 3]);
+});
+
+test("tab sleep: the page loader follows the memory level, the previous registration dropped", async () => {
+  const { createTabSleep } = await import("../src/hud/tab-sleep.mjs");
+  const registered = [];
+  let dropped = 0;
+  const browser = { contentScripts: { register: async (opts) => (registered.push(opts.matches), { unregister: async () => dropped++ }) } };
+  const sleep = createTabSleep(browser, daemonDown);
+  assert.deepEqual(await sleep.registerPageScript("saver"), ["<all_urls>"]);
+  const local = await sleep.registerPageScript("extreme");
+  assert.ok(local.length > 0 && !local.includes("<all_urls>"), "extreme: local dev servers only");
+  assert.equal(dropped, 1);
+  assert.equal(registered.length, 2);
+});
+
+test("local recall: an empty query asks nothing; reading memory off keeps nothing on disk", async () => {
+  const { createLocalRecall } = await import("../src/hud/local-recall.mjs");
+  const asked = [];
+  const removed = [];
+  const browser = {
+    tabs: { query: async () => (asked.push("tabs"), []) },
+    bookmarks: { search: async () => (asked.push("bookmarks"), []) },
+    history: { search: async () => (asked.push("history"), []) },
+    storage: { local: { get: async () => ({}), set: async () => {}, remove: async (key) => removed.push(key) }, onChanged: { addListener: () => {} } },
+  };
+  const recall = createLocalRecall(browser, { now: () => 0 });
+  assert.deepEqual(await recall.localSearch("  #  "), []);
+  assert.deepEqual(asked, [], "nothing read for an empty query");
+  assert.equal(await recall.loadReadingMemory(), 0, "off by default");
+  assert.equal(removed.length, 1, "and nothing remembered stays stored");
+  assert.ok(Array.isArray(await recall.localSearch("rust")));
+  assert.deepEqual(asked.sort(), ["bookmarks", "bookmarks", "history", "tabs"], "a typo-tolerant second look at the bookmarks when nothing matched");
+});

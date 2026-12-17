@@ -24,7 +24,7 @@ export function createLocalRecall(browser, deps = {}) {
    * @param {string} query
    */
   async function localSearch(query) {
-    const text = query.replace(/^#/, "").trim().slice(0, 200);
+    const text = String(query ?? "").trim().replace(/^#/, "").trim().slice(0, 200);
     if (!text) return [];
     const [tabs, bookmarks, history] = await Promise.all([
       browser.tabs?.query?.({})?.catch?.(() => []) ?? [],

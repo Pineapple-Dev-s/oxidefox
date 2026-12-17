@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **A new look for the start page and the HUD.** Start page: a bigger greeting whose ink fades into the accent, the time in a small pill, a drawn arrow on the search button (no longer a font glyph), sites as larger app icons in centred rows (a short last row sits in the middle), sites without an icon shown as an initial on the accent's tint, section titles with a fading rule, and the OxideFox tools as a row of icon cards instead of a cloud of pills; the tip closes the page in a quiet box. Sidebar: every block on its own card, labels in small caps, controls in the page's font (they were in the monospace face), check boxes aligned with their labels, quiet buttons with one primary action per card, the selected tab marked with the accent instead of a solid orange bar, a scrolling vault, and the profile's theme and accent instead of the default orange. The header loses its frosted blur, like the start page's panes (H11). The command bar, panels and toasts over web pages use the same palette, rounder corners, a search glass in the field and round status marks.
+
 - The oldest supported Rust goes from 1.70 to 1.82 (OxideFox ships binaries; Debian stable has 1.85): the code drops its work-arounds for `div_ceil`, `Option::is_none_or`, `io::Error::other`, `iter::repeat_n` and trimming with a char array.
 
 - **The HUD's background page parses 494 KB of JavaScript at start instead of 932 KB:** the fifteen tool modules (needed only when the daemon is away) and the release notes (needed only after an update) load when first used. A test holds each always-on page to a budget.

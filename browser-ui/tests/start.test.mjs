@@ -608,3 +608,16 @@ test("H11: frosted panes only over a photo, where the blur shows", async () => {
   assert.ok(rule[1].includes(".tiles .letter"), "one pane per tile was the costliest");
   assert.ok(!rule[1].includes(".customize") && !rule[1].includes(".notice"), "what can sit over other content keeps its blur");
 });
+
+test("the redesigned HUD: sidebar in the profile's accent, no blur, controls in the page's font", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const sidebarCss = read("sidebar/sidebar.css");
+  assert.ok(!/backdrop-filter/.test(sidebarCss), "the sidebar header is solid (H11, H12)");
+  assert.match(sidebarCss, /input,\nselect,\ntextarea \{[^}]*font: inherit;/, "fields use the page's font");
+  assert.match(sidebarCss, /input:is\(\[type="checkbox"\], \[type="radio"\]\) \{[^}]*width: 15px;/, "check boxes keep their own size");
+  assert.match(read("sidebar/sidebar.mjs"), /accentProperties\(settings\.accent\)/, "the sidebar wears the accent");
+  const startCss = read("pages/start.css");
+  assert.match(startCss, /\.tiles \{[^}]*justify-content: center;/, "tiles sit in centred rows");
+  assert.match(startCss, /#search-form button\[type="submit"\]::before \{[^}]*mask:/, "the arrow is drawn, not a font glyph");
+});

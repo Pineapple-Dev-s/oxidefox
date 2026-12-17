@@ -22,6 +22,7 @@ import { mountLibrary } from "./library.mjs";
 import { mountConnections } from "./connections.mjs";
 import { mountVault } from "./vault.mjs";
 import { translateTree } from "../src/hud/sidebar-i18n.mjs";
+import { normalizeSettings, accentProperties } from "../src/hud/start-model.mjs";
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -33,6 +34,22 @@ let lastOutput = null;
 /** The browser's interface language (the assistant, the protection pill
  * and the French pass follow it). */
 const uiLanguage = browser?.i18n?.getUILanguage?.() ?? navigator.language;
+
+// --- theme and accent -----------------------------------------------------------
+// The sidebar wears the profile's theme and accent, like every other page
+// (it used to keep the default rust whatever the user had chosen).
+(async () => {
+  let managed = {};
+  try {
+    managed = (await browser?.storage?.managed?.get(null)) ?? {};
+  } catch {
+    // No policy (an installed Firefox): defaults.
+  }
+  const settings = normalizeSettings(managed, browser?.runtime?.getManifest?.().version ?? "");
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
+})();
 
 // --- AI assistant -------------------------------------------------------------
 const assistant = mountAssistant($("#panel-ai"), { send, lang: uiLanguage });

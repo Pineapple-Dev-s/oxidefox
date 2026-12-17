@@ -65,7 +65,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request, createServer as createHttpServer } from "node:http";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -2304,7 +2304,10 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     version = "";
   }
   const otherStartedAt = Date.now();
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
+  // Its error output goes to a file read back if it does not start.
+  const errFile = join(tmpdir(), `oxidefox-compare-${process.pid}.err`);
+  const errFd = openSync(errFile, "w");
+  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
   let code = 1;
   const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
   if (m) {
@@ -2357,7 +2360,27 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     code = 0;
   } else {
     console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
+    // Why: its version, whether it exited, what it printed, and which
+    // other Gecko processes were running (OxideFox's engine is a
+    // firefox.exe too).
+    const printed = (() => {
+      try {
+        return readFileSync(errFile, "utf8").trim().split(/\r?\n/).slice(-6).join(" | ").slice(0, 600);
+      } catch {
+        return "";
+      }
+    })();
+    console.error(`browser-e2e: memory-bench ${name} diagnosis: version "${version}", exit ${other.exitCode ?? "none (still running)"}, printed: ${printed || "nothing"}`);
+    if (process.platform === "win32") {
+      try {
+        const procs = execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"name='firefox.exe'\" | ForEach-Object { \"$($_.ProcessId) <- $($_.ParentProcessId): $($_.CommandLine)\" }"], { encoding: "utf8", timeout: 20000 });
+        for (const line of procs.trim().split(/\r?\n/).filter((l) => !/-contentproc|-isForBrowser/.test(l)).slice(0, 6)) console.error(`browser-e2e: memory-bench ${name} diagnosis: running ${line.trim().slice(0, 300)}`);
+      } catch {
+        /* no process list */
+      }
+    }
   }
+  closeSync(errFd);
   try {
     if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
     else process.kill(-other.pid, "SIGTERM");

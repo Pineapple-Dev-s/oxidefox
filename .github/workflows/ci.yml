@@ -12,6 +12,11 @@ on:
         description: "Network inventory: seconds at rest before it is taken (60 to 600)"
         required: false
         default: "60"
+      publish_screenshots:
+        description: "Commit the screenshot tour's images to assets/screenshots/ on the dispatched branch (the README's pictures)"
+        required: false
+        type: boolean
+        default: false
   # Weekly: the network inventory with ten minutes at rest instead of one.
   schedule:
     - cron: "17 4 * * 1"
@@ -828,6 +833,48 @@ jobs:
 
   # The Windows installer (.exe) the release publishes, built from the
   # package, installed silently for the current user, started dry, removed.
+  # Opt-in (dispatch only): the README's pictures straight from the real
+  # browser's tour, committed to the dispatched branch. A push by the
+  # workflow token starts no other workflow.
+  publish-screenshots:
+    name: Publish the README screenshots
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.publish_screenshots
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: OxideFox-screenshots-windows-x64-tour-*
+          path: shots
+          merge-multiple: true
+
+      - name: Commit them under the README's names
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la shots
+          declare -A names=(
+            [01-start-page]=start [02-settings]=settings [03-web-page]=web-page
+            [04-browser-window]=browser-window [05-customize]=customize
+            [06-settings-system]=settings-system [07-welcome]=welcome
+            [08-whats-new]=whats-new [09-search]=search [10-api-sandbox]=api-sandbox
+          )
+          for shot in "${!names[@]}"; do
+            [ -f "shots/$shot.png" ] && cp "shots/$shot.png" "assets/screenshots/${names[$shot]}.png"
+          done
+          git add assets/screenshots
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "README screenshots from CI run ${{ github.run_id }} (Windows, packaged browser) [skip ci]"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"
+
   installer:
     name: Windows installer (Inno Setup, install and uninstall)
     needs: package

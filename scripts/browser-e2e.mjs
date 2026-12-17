@@ -70,6 +70,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
+import { missingLocales, promisedLocales } from "./langpacks.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
@@ -1720,6 +1721,9 @@ async function runEngineChecks(port, daemon, pid) {
     // English alone fails too: it once passed unnoticed when
     // Mozilla had not published the language packs of a dot release.
     if (Array.isArray(l10n?.available)) {
+      // Q01: every language the settings offer (the bundled packs and English).
+      const missing = missingLocales(l10n.available, promisedLocales(readFileSync(new URL("./package-browser.py", import.meta.url), "utf8")));
+      if (missing.length) failures.push(`languages promised but missing from the engine: ${missing.join(", ")} (it has ${l10n.available.join(", ")})`);
       if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
       else if (typeof l10n.devtoolsEn === "string" && l10n.devtoolsEn && !String(l10n.devtoolsEn).startsWith("error") && l10n.devtoolsFr === l10n.devtoolsEn) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
     }

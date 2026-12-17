@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- The real-browser check fails when any interface language the settings offer is missing from the engine, not only French (the list is read from the packager, and a test keeps the settings list equal to it).
+
 - **Memory lab against Edge, Chrome and Firefox too** (T03): the rows
   moved to `scripts/lab-rows.json` (the warm and measure jobs read the same
   list) and each names the browser measured beside OxideFox. A manual run

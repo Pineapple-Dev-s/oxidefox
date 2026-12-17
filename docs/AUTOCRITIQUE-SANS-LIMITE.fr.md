@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 75 faits (cochés), 248 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 77 faits (cochés), 246 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **A04** [P1] Arrêter de « tester des préférences au hasard ». Les postes lourds sont connus (WebRender logiciel, RemoteSettings, uBlock, HUD) : il faut les attaquer à la source.
 - [ ] **A05** [P1] Ne plus empiler les commits de labo sur la branche de la PR. Il faut un mode de répartition propre et des commits regroupés par sujet.
 - [x] **A06** [P1] La PR #1 fait plus de 50 000 caractères : illisible. Il faut la découper en PR thématiques ou en résumé + liens. **Fait** : la description de la PR #1 passe de 55 000 à environ 5 400 caractères. Elle donne un résumé, un tableau « où lire quoi », les mesures avec leur source, le dernier travail et ce qui attend le mainteneur. L'historique complet reste dans le CHANGELOG. Il n'y a pas de découpe en PR thématiques : cette session travaille sur une seule branche.
-- [ ] **A07** [P1] Le CHANGELOG `Unreleased` grossit sans release. Il faut publier plus souvent (v0.14.0-preview.1 Windows-only).
+- [x] **A07** [P1] Le CHANGELOG `Unreleased` grossit sans release. Il faut publier plus souvent (v0.14.0-preview.1 Windows-only). **Fait : la v0.14.0-preview.1 (Windows seulement) est publiée le 17/12 avec tout le `Unreleased` accumulé depuis la 0.13 (run 49944585200) ; CONTRIBUTING garde la liste de publication, et la suite ira par versions plus petites.**
 - [x] **A08** [P1] Je me fie aux annotations de CI parce que les logs sont bloqués. Il faut ajouter un résumé structuré (JSON en artefact plus une annotation compacte) pour ne plus parser du texte. *En cours : un premier défaut corrigé. Les titres d'annotation du labo prenaient le nom de la ligne, et une virgule coupe un titre : les lignes « saver, … » ne s'affichaient qu'en une seule. Elles prennent maintenant l'identifiant de la ligne (vu sur 92086a9 : les 7 lignes et le verdict apparaissent). Autre leçon : l'API des annotations pagine à 30, il faut `per_page=100`. Le résumé JSON existe : `memory-lab.mjs --json` (testé), un artefact `lab-summary.json` et une annotation compacte « lab json ».* **Fait : vu sur 3885fad, l'annotation « lab json » donne les 5 lignes en nombres (id, jobs, médiane, min, max, Brave, ratio, CPU) et l'artefact `lab-summary.json` est publié.**
 - [ ] **A09** [P2] Beaucoup de nombres sont recopiés à la main dans la doc (README, ARCHITECTURE, release-notes). Il faut une source unique générée par la CI.
 - [ ] **A10** [P2] Les tests de docs épinglent des chiffres (docs-fr). Ils empêchent la doc de mentir, mais ils freinent la mise à jour : il faut les générer.
@@ -460,7 +460,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Projet, gouvernance et communauté
 
-- [ ] **PR01** [P1] La PR #1 contient des mois de travail sur une seule branche : la fusion devient risquée. Il faut fusionner tôt, puis travailler par petites PR.
+- [x] **PR01** [P1] La PR #1 contient des mois de travail sur une seule branche : la fusion devient risquée. Il faut fusionner tôt, puis travailler par petites PR. **Fait : la PR #1 est fusionnée dans main le 17/12 ; la suite part en petites PR depuis main (PR #6 pour le premier lot).**
 - [ ] **PR02** [P1] Une politique de version (SemVer, préversions) et un calendrier qui suit celui de Firefox (toutes les 4 semaines).
 - [ ] **PR03** [P2] Un code de conduite et un modèle d'issue (bug, perf, sécurité) qui demande la version, Windows, le GPU et les extensions.
 - [ ] **PR04** [P2] Les licences : vérifier MPL 2.0 pour ce qui vient de Mozilla, GPLv3 pour uBlock (redistribution dans l'installateur : texte de licence et lien vers la source à inclure).

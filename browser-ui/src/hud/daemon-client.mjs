@@ -9,8 +9,12 @@
 
 import { getCapability, describeAll, slotIds } from "../core/slot-registry.mjs";
 
-/** Reconnect delays in milliseconds; the last value repeats. */
-export const BACKOFF_MS = Object.freeze([250, 500, 1000, 2000, 5000]);
+/**
+ * Reconnect delays in milliseconds; the last value repeats. A daemon that
+ * stays away costs one failed connection every 30 s, not every 5 s (H13);
+ * a call made meanwhile tries again at once (`call`).
+ */
+export const BACKOFF_MS = Object.freeze([250, 500, 1000, 2000, 5000, 10000, 30000]);
 
 /** Per-call timeout in milliseconds. */
 export const CALL_TIMEOUT_MS = 10000;
@@ -115,7 +119,21 @@ export class HudDaemon {
   start() {
     if (!this._stopped) return;
     this._stopped = false;
+    this._attempt = 0;
     this._connect();
+  }
+
+  /**
+   * Waiting a long back-off: connect now instead (a call needs the daemon).
+   * @returns {boolean} whether a new attempt started
+   */
+  poke() {
+    if (this._stopped || this._retryTimer === null || this._attempt < 5) return false;
+    this._timers.clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._setStatus({ reconnects: this.status.reconnects + 1 });
+    this._connect();
+    return true;
   }
 
   /** Close the socket and stop reconnecting. */
@@ -255,6 +273,10 @@ export class HudDaemon {
       } catch (err) {
         if (typeof err?.code === "number") throw err;
       }
+    } else {
+      // This call goes in-process; the next one finds the daemon if it is
+      // back, without waiting out a 10 or 30 s back-off.
+      this.poke();
     }
     return { result: await this._fallback(method, params), via: "in-process" };
   }

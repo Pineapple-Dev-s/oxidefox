@@ -199,7 +199,7 @@ In the browser:
 | <kbd>Alt</kbd>+<kbd>X</kbd> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | anti-slop X-ray · Zen. Steal (pick mode), extract SKILL.md and fill the form have no default key (Alt+T and Alt+Shift+S/C belong to Gecko and to pages): run them from <kbd>Alt</kbd>+<kbd>K</kbd>, or give them a key in Settings › Keyboard shortcuts |
 | DevTools → **OxideFox** | m08 code generation from real traffic, the m03 console pipe, a raw daemon console |
 
-The HUD talks to the daemon over WebSocket; if the daemon is down, every slot keeps running in-process and the HUD reconnects with back-off. On release Firefox the HUD is a temporary add-on (re-installed by each launch); Developer Edition, Nightly and ESR also load it from the profile directly.
+The HUD talks to the daemon over WebSocket; if the daemon is down, every slot keeps running in-process and the HUD reconnects with back-off (250 ms doubling up to one try every 30 s; any HUD action tries again at once). On release Firefox the HUD is a temporary add-on (re-installed by each launch); Developer Edition, Nightly and ESR also load it from the profile directly.
 
 ## Quickstart (pieces)
 

@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 84 faits (cochés), 239 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 87 faits (cochés), 236 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -142,9 +142,9 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 ## RAM et CPU : notre propre HUD
 
 - [x] **H01** [P0] La page de fond du HUD est persistante (MV2) : 2 369 lignes, une vingtaine d'appels de minuteurs et jusqu'à six `setInterval` (batterie, santé et rappels toutes les 10 min toujours armés ; connexions, sommeil des onglets et nettoyage de l'historique selon l'usage et les réglages). Il faut la passer en page d'événements (non persistante) ou regrouper tous les minuteurs en un seul réveil adaptatif. **Fait (sans page d'événements, que les écouteurs `webRequest` bloquants interdisent en MV2) : plus aucun minuteur armé pour rien. Batterie seulement si le mode batterie est activé ; santé seulement quand une fenêtre OxideFox a le focus ; rappels et veilles seulement s'il en existe. Connexions, sommeil des onglets et historique l'étaient déjà. Réglages par défaut, OxideFox en arrière-plan : la page de fond ne se réveille plus. Testé (armement unique, arrêt, appel réel).**
-- [ ] **H02** [P2] Le panneau Connexions n'écoute `<all_urls>` que tant qu'il est ouvert (vérifié dans `watchConnections` : arrêt automatique après inactivité). Il manque un test qui empêche une régression.
+- [x] **H02** [P2] Le panneau Connexions n'écoute `<all_urls>` que tant qu'il est ouvert (vérifié dans `watchConnections` : arrêt automatique après inactivité). Il manque un test qui empêche une régression. **Fait : déjà là, vérifié : le test « connections: recorded only while the panel asks » couvre l'arrêt après inactivité, la fermeture du panneau et l'oubli des données**
 - [x] **H03** [P0] `onBeforeRequest` bloquant sur chaque navigation principale (`focusGuard`) : une attente synchrone vers le processus d'extension à chaque clic. Il faut mesurer la latence ajoutée et ne l'enregistrer que si le mode concentration est actif. **Fait : `focusGuard` n'est enregistré que pendant une session de concentration, et seulement pour les sites distrayants ; l'écouteur des conteneurs ne se réveille que pour les banques et les messageries. Un test (`hud.test.mjs`) échoue si un écouteur bloquant vise toutes les adresses.**
-- [ ] **H04** [P2] La compatibilité d'agent utilisateur n'est bloquante que sur les hôtes listés (vérifié : `uaCompatPatterns`, rien si la liste est vide). Il manque un test anti-régression.
+- [x] **H04** [P2] La compatibilité d'agent utilisateur n'est bloquante que sur les hôtes listés (vérifié : `uaCompatPatterns`, rien si la liste est vide). Il manque un test anti-régression. **Fait : déjà là, vérifié : le test « the user-agent listener and page script are registered for the listed sites » vérifie qu'aucun écouteur n'est posé sans site listé**
 - [ ] **H05** [P1] Le script de page HUD est enregistré pour tous les sites. Il faut le charger à la demande (barre de commande, outils m01–m15) plutôt que partout, ou au moins garder un chargeur minimal et charger le reste à l'usage.
 - [x] **H06** [P1] `TAB_TEXT_PROBE` lit `document.body.innerText` jusqu'à 2 000 000 caractères. C'est coûteux sur les grosses pages : il faut plafonner bien plus bas, et seulement à la demande. **Fait** : le constat était à moitié faux. `TAB_TEXT_PROBE` coupe déjà à 30 000 caractères et ne tourne qu'à la demande (« demander à mes onglets »). Les 2 000 000 caractères venaient de la vérification d'un téléchargement, qui renvoyait au fond tout le texte de la page. Son script de page (`HASH_LINES_PROBE`) ne renvoie plus que les lignes qui portent une SHA-256 : au plus 500, et 2 000 caractères de part et d'autre du hachage pour une ligne longue. Un hachage au-delà de l'ancienne coupe est maintenant trouvé (test sur une page de 3,6 millions de caractères). Mutation : 26 sur 26 tués.
 - [ ] **H07** [P1] La recherche locale (`local-search.mjs`) : mesurer l'index en mémoire (historique, notes, signets) et son coût de reconstruction.
@@ -153,7 +153,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **H10** [P2] `vault-store.mjs`, les notes et les macros : tout est-il chargé au démarrage, ou à la demande ?
 - [ ] **H11** [P2] La page de démarrage (`start.html`) est une extension : mesurer son coût par nouvel onglet (fond animé, fond d'écran, flux).
 - [ ] **H12** [P2] La barre latérale du HUD : mesurer sa mémoire ouverte contre fermée. *En partie : ouverte, elle faisait tourner une boucle d'images (compteur d'i/s, barre d'état reconstruite 4 fois par seconde) et un aller-retour vers le démon chaque seconde, même sans personne devant ; les deux s'arrêtent maintenant 10 s après la dernière action (m15 `activeMs`, testé). La mémoire reste à mesurer.*
-- [ ] **H13** [P2] Le HUD se connecte au démon par WebSocket : vérifier la reconnexion exponentielle (pas de boucle serrée si le démon est absent).
+- [x] **H13** [P2] Le HUD se connecte au démon par WebSocket : vérifier la reconnexion exponentielle (pas de boucle serrée si le démon est absent). **Fait : le recul s'arrêtait à une tentative toutes les 5 s pour toujours ; il monte maintenant jusqu'à 30 s, repart de zéro à chaque démarrage, et un appel pendant une longue attente retente tout de suite (test H13)**
 - [ ] **H14** [P2] La DevTools page (`devtools_page`) se charge à chaque ouverture des DevTools : la garder légère.
 - [ ] **H15** [P3] Réécrire le HUD en MV3 à terme (Firefox garde MV2, mais MV3 impose une page d'événements et des permissions plus fines).
 

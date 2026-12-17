@@ -257,6 +257,47 @@ test("HudDaemon falls back in-process and retries with back-off", async () => {
   d.stop();
 });
 
+test("H13: a daemon that stays away is tried every 30 s at most, and a call tries again at once", async () => {
+  const scheduled = [];
+  const cleared = [];
+  const timers = { setTimeout: (f, ms) => (scheduled.push({ f, ms }), scheduled.length), clearTimeout: (id) => cleared.push(id) };
+  let sockets = 0;
+  const Refused = fakeSocketClass({ refuse: true });
+  const Counting = class extends Refused {
+    constructor(url) {
+      super(url);
+      sockets += 1;
+    }
+  };
+  const d = new HudDaemon({ url: "ws://127.0.0.1:1/", WebSocketImpl: Counting, timers });
+  d.start();
+  await settle();
+  for (let i = 0; i < 9; i += 1) {
+    scheduled.at(-1).f();
+    await settle();
+  }
+  assert.deepEqual(scheduled.map((s) => s.ms), [250, 500, 1000, 2000, 5000, 10000, 30000, 30000, 30000, 30000]);
+  assert.ok(BACKOFF_MS.every((ms, i) => i === 0 || ms >= BACKOFF_MS[i - 1]), "never shorter");
+  // A call while waiting 30 s: answered in-process, and a connection is tried now.
+  const before = sockets;
+  const { via } = await d.call("capability.list");
+  assert.equal(via, "in-process");
+  await settle();
+  assert.equal(sockets, before + 1, "tried again at once");
+  assert.ok(cleared.length >= 1, "the long wait was cancelled");
+  // Early in the back-off, a call does not add attempts.
+  d.stop();
+  scheduled.length = 0;
+  d.start();
+  await settle();
+  assert.equal(scheduled[0].ms, 250, "start() begins the back-off again");
+  const early = sockets;
+  await d.call("capability.list");
+  await settle();
+  assert.equal(sockets, early);
+  d.stop();
+});
+
 test("localDispatch mirrors the daemon's method table", async () => {
   assert.equal(await localDispatch("ping"), "pong");
   assert.equal((await localDispatch("health.status")).capability_count, slotIds.length);

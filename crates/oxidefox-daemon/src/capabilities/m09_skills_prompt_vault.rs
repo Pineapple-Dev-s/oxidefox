@@ -817,7 +817,7 @@ pub fn search(vault: &Vault, query: &Query, mut warnings: Vec<String>) -> Json {
     let kind = prefix_kind.or_else(|| query.kind.clone());
     let limit = query.limit.clamp(1, MAX_LIMIT);
     let entries = &vault.entries;
-    let in_kind = |e: &Entry| kind.as_ref().map_or(true, |k| e.kind == *k);
+    let in_kind = |e: &Entry| kind.as_ref().is_none_or(|k| e.kind == *k);
     let mut visited = 0usize;
     let mut scanned = 0usize;
 
@@ -899,7 +899,7 @@ pub fn search(vault: &Vault, query: &Query, mut warnings: Vec<String>) -> Json {
             let mut best: Option<(usize, String)> = None;
             let mut consider = |cand: &str| {
                 let d = edit_distance(&q, cand);
-                if d <= 2 && d < qlen && best.as_ref().map_or(true, |(bd, _)| d < *bd) {
+                if d <= 2 && d < qlen && best.as_ref().is_none_or(|(bd, _)| d < *bd) {
                     best = Some((d, cand.to_string()));
                 }
             };

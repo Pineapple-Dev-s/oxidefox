@@ -145,13 +145,9 @@ pub fn parse_px(value: &str) -> Option<f64> {
 }
 
 /// The primary family of a `font-family` list, unquoted.
-// Clippy would suggest a char array, which needs Rust 1.74 here.
-#[allow(clippy::manual_pattern_char_comparison)]
 pub fn primary_family(value: &str) -> Option<String> {
     let first = value.split(',').next()?.trim();
-    // A closure, not a char array: trimming both ends with an array needs
-    // Rust 1.74, and the workspace supports 1.70.
-    let unquoted = first.trim_matches(|c| c == '"' || c == '\'').trim();
+    let unquoted = first.trim_matches(['"', '\'']).trim();
     (!unquoted.is_empty()).then(|| unquoted.to_string())
 }
 
@@ -283,7 +279,7 @@ fn pick_max<F: Fn(&Cluster) -> f64>(clusters: &[Cluster], key: F) -> Option<usiz
         if !c.role.is_empty() || key(c) <= 0.0 {
             continue;
         }
-        if best.map_or(true, |b| key(c) > key(&clusters[b])) {
+        if best.is_none_or(|b| key(c) > key(&clusters[b])) {
             best = Some(i);
         }
     }

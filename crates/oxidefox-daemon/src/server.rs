@@ -379,7 +379,7 @@ struct Subscriber {
 fn send_bytes(outbox: &Outbox, bytes: &[u8]) -> io::Result<()> {
     let mut stream = outbox
         .lock()
-        .map_err(|_| io::Error::new(io::ErrorKind::Other, "socket lock poisoned"))?;
+        .map_err(|_| io::Error::other("socket lock poisoned"))?;
     stream.write_all(bytes)?;
     stream.flush()
 }
@@ -852,9 +852,7 @@ impl Server {
         if self.config.allowed_origins.iter().any(|o| o == origin) {
             return true;
         }
-        self.extension_gate
-            .as_ref()
-            .map_or(true, |gate| gate(origin))
+        self.extension_gate.as_ref().is_none_or(|gate| gate(origin))
     }
 
     /// Add host-provided methods (see [`HostMethods`]).

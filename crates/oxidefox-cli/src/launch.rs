@@ -684,7 +684,7 @@ pub fn hud_gate(profile: PathBuf) -> oxidefox_daemon::server::ExtensionGate {
         }
         if known
             .1
-            .map_or(true, |at| at.elapsed() >= Duration::from_secs(2))
+            .is_none_or(|at| at.elapsed() >= Duration::from_secs(2))
         {
             known.0 = hud_uuid(&profile);
             known.1 = Some(Instant::now());

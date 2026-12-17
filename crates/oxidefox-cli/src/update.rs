@@ -220,7 +220,7 @@ fn pick(
     wanted: std::cmp::Ordering,
 ) -> Option<Release> {
     let allow_pre = wanted == std::cmp::Ordering::Equal
-        || (!stable_only && parse_version(current).map_or(true, |v| !v.pre.is_empty()));
+        || (!stable_only && parse_version(current).is_none_or(|v| !v.pre.is_empty()));
     let Json::Array(releases) = feed else {
         return None;
     };
@@ -395,10 +395,9 @@ pub fn download_limited(url: &str, dest: &Path, limit_kbs: u16) -> io::Result<()
             return if status.success() {
                 Ok(())
             } else {
-                Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    format!("download failed ({url}, curl exit {status}); try again to resume"),
-                ))
+                Err(io::Error::other(format!(
+                    "download failed ({url}, curl exit {status}); try again to resume"
+                )))
             };
         }
         if CANCEL.swap(false, Ordering::SeqCst) {
@@ -443,14 +442,11 @@ pub fn fetch(url: &str, dest: Option<&Path>) -> io::Result<String> {
         )
     })?;
     if !output.status.success() {
-        return Err(io::Error::new(
-            io::ErrorKind::Other,
-            format!(
-                "download failed ({}): {}",
-                url,
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
-        ));
+        return Err(io::Error::other(format!(
+            "download failed ({}): {}",
+            url,
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }

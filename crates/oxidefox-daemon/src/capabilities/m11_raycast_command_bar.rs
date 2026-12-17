@@ -234,7 +234,7 @@ fn score_folded(q: &[char], c: &[char]) -> Option<Scored> {
         for j in 0..n {
             if i > 0 && j >= 2 {
                 if let Some(s) = best[(i - 1) * n + j - 2] {
-                    if gap.map_or(true, |(g, _)| s > g) {
+                    if gap.is_none_or(|(g, _)| s > g) {
                         gap = Some((s, j - 2));
                     }
                 }
@@ -266,7 +266,7 @@ fn score_folded(q: &[char], c: &[char]) -> Option<Scored> {
     let mut end: Option<(u32, usize)> = None;
     for j in 0..n {
         if let Some(s) = best[last * n + j] {
-            if end.map_or(true, |(e, _)| s > e) {
+            if end.is_none_or(|(e, _)| s > e) {
                 end = Some((s, j));
             }
         }

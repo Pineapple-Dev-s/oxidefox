@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- The oldest supported Rust goes from 1.70 to 1.82 (OxideFox ships binaries; Debian stable has 1.85): the code drops its work-arounds for `div_ceil`, `Option::is_none_or`, `io::Error::other`, `iter::repeat_n` and trimming with a char array.
+
 - Fewer wake-ups from pages left open: the start page's clock repaints once a minute and not while hidden (it woke every 10 s), the DevTools panel's console drain slows to 8 s on a quiet page, and the note icon no longer reads storage on every navigation.
 
 - The HUD's reconnection to a daemon that stays away now backs off to one attempt every 30 s instead of every 5 s for ever; any HUD action tries again at once.

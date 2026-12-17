@@ -368,9 +368,7 @@ pub fn resolve_source_map(map: &Json, line: u32, column: u32) -> Option<(String,
                 src += fields[1];
                 oline += fields[2];
                 ocol += fields[3];
-                if gen_line == target_line
-                    && gcol <= target_col
-                    && best.map_or(true, |b| gcol >= b.0)
+                if gen_line == target_line && gcol <= target_col && best.is_none_or(|b| gcol >= b.0)
                 {
                     best = Some((gcol, src, oline, ocol));
                 }

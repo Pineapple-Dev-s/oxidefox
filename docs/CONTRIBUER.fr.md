@@ -43,6 +43,10 @@ La CI le vérifie avec `scripts/check-slot-boundaries.mjs`.
 
 - **Aucune dépendance externe** : Rust n'utilise que `std`, l'interface se
   teste avec `node --test`, sans `npm install`.
+- **Rust minimal** : le `rust-version` de `Cargo.toml` (1.82, vérifié en
+  CI). OxideFox livre des binaires : on le monte quand une fonction récente
+  de la bibliothèque standard en vaut la peine, jamais au-delà du Rust de
+  Debian stable.
 - `execute_sample` reste **déterministe et hors ligne**.
 - Le contrat JSON-RPC ne change pas de forme (on ajoute, on ne casse pas).
 - `cargo fmt`, documentation et commentaires du code **en anglais**, JSDoc

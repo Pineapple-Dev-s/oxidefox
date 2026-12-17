@@ -55,6 +55,9 @@ Agents work on the same slots using the same contracts. To avoid churn:
 - Keep `execute_sample` deterministic and offline.
 - Do not introduce external dependencies. Rust crates use `std` only; UI code
   uses `node --test` with no `npm install`.
+- The oldest supported Rust is the `rust-version` in `Cargo.toml` (1.82,
+  checked in CI). OxideFox ships binaries, so it is raised when a newer
+  standard-library call is worth it, never above the Rust of Debian stable.
 
 ## Development environment
 

@@ -37,7 +37,7 @@ impl Color {
 
 /// Whether colours may be decided from these facts (split out for tests).
 pub fn wanted(is_terminal: bool, no_color: Option<&str>, term: Option<&str>) -> bool {
-    is_terminal && no_color.map_or(true, str::is_empty) && term != Some("dumb")
+    is_terminal && no_color.is_none_or(str::is_empty) && term != Some("dumb")
 }
 
 /// Whether the CLI prints colours (decided once per run).

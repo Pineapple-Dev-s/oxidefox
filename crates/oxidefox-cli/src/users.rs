@@ -172,7 +172,7 @@ pub fn clean_stale_guests(temp: &Path, quiet: std::time::Duration) -> usize {
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
-            .map_or(true, |age| age < quiet);
+            .is_none_or(|age| age < quiet);
         if recent || crate::launch::profile_locked(&dir.join("profile")) {
             continue;
         }

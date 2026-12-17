@@ -519,9 +519,9 @@ mod tests {
         // Fragments that each fit but add up to more than the limit.
         let half = MAX_MESSAGE / 2 + 1;
         let mut stream = header(false, 0x2, half as u64);
-        stream.extend(std::iter::repeat(0u8).take(half));
+        stream.extend(std::iter::repeat_n(0u8, half));
         stream.extend(header(true, 0x0, half as u64));
-        stream.extend(std::iter::repeat(0u8).take(half));
+        stream.extend(std::iter::repeat_n(0u8, half));
         let err = read_message(&mut &stream[..]).unwrap_err();
         assert_eq!(err.to_string(), "message too large");
     }

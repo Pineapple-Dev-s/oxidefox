@@ -539,7 +539,7 @@ pub fn suggest_property(prop: &str) -> Option<&'static str> {
     let mut best: Option<(usize, &str)> = None;
     for p in ALLOWED_PROPERTIES {
         let d = edit_distance(prop, p);
-        if d <= 2 && best.map_or(true, |(bd, _)| d < bd) {
+        if d <= 2 && best.is_none_or(|(bd, _)| d < bd) {
             best = Some((d, p));
         }
     }

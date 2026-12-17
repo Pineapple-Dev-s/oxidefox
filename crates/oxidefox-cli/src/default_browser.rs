@@ -189,14 +189,11 @@ fn checked(program: &str, args: &[String]) -> io::Result<String> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        Err(io::Error::new(
-            io::ErrorKind::Other,
-            format!(
-                "{program} {}: {}",
-                args.first().map(String::as_str).unwrap_or(""),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
-        ))
+        Err(io::Error::other(format!(
+            "{program} {}: {}",
+            args.first().map(String::as_str).unwrap_or(""),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )))
     }
 }
 

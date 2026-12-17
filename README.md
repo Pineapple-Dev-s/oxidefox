@@ -393,7 +393,7 @@ runs the real modules against the same in-process daemon bridge.
 
 ## Build from source
 
-You need Rust 1.70 or newer and Node.js (CI uses 22); nothing is downloaded
+You need Rust 1.82 or newer and Node.js (CI uses 22); nothing is downloaded
 at build time.
 
 ```bash

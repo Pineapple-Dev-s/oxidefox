@@ -454,7 +454,7 @@ jobs:
           grep -h "opened together" out/ox.log | sed 's/^/::notice title=OxideFox tabs::/' || true
           # Why an OxideFox run gave no figure (T03: beside stock Firefox).
           grep -h -E "FAIL|did not|timed out|refused|Error:" out/ox.log | head -4 | cut -c1-300 | sed 's/^/::warning title=OxideFox run::/' || true
-          grep -h -E "sites \(.* tabs\)|opened together|one by one|did not start|diagnosis|Error|error:" out/other.log | cut -c1-300 | sed "s/^/::notice title=$AGAINST::/" || true
+          grep -h -E "sites \(.* tabs\)|opened together|one by one|starting it again|did not start|diagnosis|Error|error:" out/other.log | cut -c1-300 | sed "s/^/::notice title=$AGAINST::/" || true
           grep -E "memory-(bench|report)|working set" out/lab.log | cut -c1-400 || true
           printf '%s\n' "$ROW_NAME" > out/row-name
           printf '%s\n' "$ROW_OS" > out/row-os

@@ -2294,30 +2294,55 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
   const compareLabel = opt("run-label", "");
   const tag = `${name}${compareLabel ? ` [${compareLabel}]` : ""}`;
-  const port = await freePort();
   // A kept profile has been stopped by force (taskkill) before: without
-  // these two, stock Firefox may hold its start on the "safe mode?" question
-  // after a few such stops, which headless never answers (T03: "did not
-  // start", the process still running), or restore the last tabs. Both are
-  // what Mozilla's own test harness sets; neither changes memory.
-  const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ["toolkit.startup.max_resumed_crashes", -1], ["browser.sessionstore.resume_from_crash", false]];
-  writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+  // the first two, stock Firefox may hold its start on the "safe mode?"
+  // question after a few such stops, which headless never answers (T03:
+  // "did not start", the process still running), or restore the last tabs;
+  // the third keeps an update from being applied or downloaded during the
+  // measure. All three are what Mozilla's own test harness sets; none
+  // changes memory.
+  const harness = [["toolkit.startup.max_resumed_crashes", -1], ["browser.sessionstore.resume_from_crash", false], ["app.update.disabledForTesting", true]];
   let version = "";
   try {
     version = execFileSync(compareBinary, ["--version"], { encoding: "utf8", timeout: 20000 }).trim();
   } catch {
     version = "";
   }
-  const otherStartedAt = Date.now();
   // Its error output goes to a file read back if it does not start.
   const errFile = join(tmpdir(), `oxidefox-compare-${process.pid}.err`);
   const errFd = openSync(errFile, "w");
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
+  let other = null;
+  let otherStartedAt = 0;
+  const startOther = async () => {
+    const port = await freePort();
+    const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ...harness];
+    writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+    otherStartedAt = Date.now();
+    other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
+    return Marionette.open(port, Date.now() + 45000).catch(() => null);
+  };
+  const stopOther = () => {
+    try {
+      if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
+      else process.kill(-other.pid, "SIGTERM");
+    } catch {
+      /* already gone */
+    }
+  };
   let code = 1;
   // `--version` can time out on a busy runner while the browser itself
   // starts fine (T03): Marionette is tried either way, and the session
-  // gives the version then.
-  const m = await Marionette.open(port, Date.now() + 60000).catch(() => null);
+  // gives the version then. About one start in six never opened Marionette
+  // on the runner (the process alive, nothing printed): a second start,
+  // after stopping the first, is the measure then, and the log says so.
+  let m = await startOther();
+  if (!m) {
+    console.log(`browser-e2e: memory-bench ${tag}: no Marionette after 45 s (exit ${other.exitCode ?? "none, still running"}); starting it again`);
+    stopOther();
+    await new Promise((r) => setTimeout(r, 2000));
+    for (const file of ["parent.lock", "lock"]) rmSync(join(dir, file), { force: true });
+    m = await startOther();
+  }
   if (m) {
     const session = await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const caps = session?.capabilities ?? session?.value?.capabilities ?? {};
@@ -2391,12 +2416,7 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     }
   }
   closeSync(errFd);
-  try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
-    else process.kill(-other.pid, "SIGTERM");
-  } catch {
-    /* already gone */
-  }
+  stopOther();
   await new Promise((r) => setTimeout(r, 1500));
   if (!keptDir) rmSync(dir, { recursive: true, force: true });
   process.exit(code);

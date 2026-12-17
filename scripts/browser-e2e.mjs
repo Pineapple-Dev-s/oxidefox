@@ -1158,7 +1158,13 @@ async function tour(port, daemon = null) {
     }
     if (partA && startUrl.startsWith("moz-extension://")) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
-      await new Promise((r) => setTimeout(r, 2000));
+      // The page fills in as the launcher answers: wait (up to 12 s) for its
+      // last sections instead of a fixed 2 s, which a slow runner missed.
+      for (let waited = 0; waited < 12000; waited += 500) {
+        await new Promise((r) => setTimeout(r, 500));
+        const ready = await m.send("WebDriver:ExecuteScript", { script: 'return !!document.getElementById("backups") && document.querySelectorAll("#jump a").length > 3;', args: [] }).catch(() => null);
+        if (ready?.value === true && waited >= 1500) break;
+      }
       let rows = 0;
       try {
         rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;

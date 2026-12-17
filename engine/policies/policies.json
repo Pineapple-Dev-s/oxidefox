@@ -55,6 +55,27 @@
       "oxidefox@oxidefox.dev": {
         "installation_mode": "allowed",
         "private_browsing": true
+      },
+      "langpack-fr@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-es-ES@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-de@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-it@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-pt-BR@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-nl@firefox.mozilla.org": {
+        "updates_disabled": true
+      },
+      "langpack-pl@firefox.mozilla.org": {
+        "updates_disabled": true
       }
     }
   }

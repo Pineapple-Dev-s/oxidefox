@@ -713,6 +713,30 @@ mod tests {
         assert!(HARDENED_PREFS.contains("user_pref(\"extensions.enabledScopes\", 5);"));
     }
 
+    /// The bundled language packs carry OxideFox's name; AMO's update of one
+    /// (a new build for the same Firefox) would bring "Firefox" back on the
+    /// error pages, as it did on 2026-12-17. They update with OxideFox.
+    #[test]
+    fn bundled_language_packs_never_update_from_amo() {
+        let parsed = oxidefox_protocol::Json::parse(POLICIES).unwrap();
+        let settings = &parsed["policies"]["ExtensionSettings"];
+        let packaged = include_str!("../../../scripts/package-browser.py");
+        let line = packaged
+            .lines()
+            .find(|l| l.starts_with("LANGPACKS = ["))
+            .expect("LANGPACKS in package-browser.py");
+        let locales: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+        assert!(locales.contains(&"fr"));
+        for locale in locales {
+            let id = format!("langpack-{locale}@firefox.mozilla.org");
+            assert_eq!(
+                settings[id.as_str()]["updates_disabled"],
+                oxidefox_protocol::Json::Bool(true),
+                "{id}"
+            );
+        }
+    }
+
     #[test]
     fn user_chrome_inlines_the_m15_slot() {
         let css = user_chrome_css(&Config::default());

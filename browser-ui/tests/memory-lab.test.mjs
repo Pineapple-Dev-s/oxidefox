@@ -320,3 +320,10 @@ test("T03: stock Firefox lets the lab open its tabs together, or the log says th
   const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
   assert.match(lab, /opened together\|one by one/);
 });
+
+test("T03: the row names its browser even when that browser gave no figure", () => {
+  const lab = parseLab("lab: against Firefox\nbrowser-e2e: memory-bench Firefox did not start (firefox.exe)\n");
+  assert.equal(lab.against, "Firefox");
+  assert.deepEqual(lab.brave, []);
+  assert.equal(parseLab("lab: against Netscape\n").against, "Brave", "only a known browser");
+});

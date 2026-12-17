@@ -44,6 +44,13 @@ on:
         required: false
         type: boolean
         default: false
+      only:
+        # Some rows only, to measure one browser again without the others:
+        # a word of their ids (e.g. "firefox"). Manual rows are included
+        # when their id matches, more_browsers or not.
+        description: "Only the rows whose id contains this (e.g. firefox); empty = all"
+        required: false
+        default: ""
 
 concurrency:
   group: memory-lab-${{ github.ref }}
@@ -75,10 +82,18 @@ jobs:
         id: rows
         env:
           MORE: ${{ inputs.more_browsers && '1' || '' }}
+          ONLY: ${{ inputs.only || '' }}
         run: |
           node -e '
             const { rows } = JSON.parse(require("node:fs").readFileSync("scripts/lab-rows.json", "utf8"));
-            const picked = rows.filter((r) => !r.manual || process.env.MORE).map(({ _why, manual, ...r }) => r);
+            const only = process.env.ONLY.trim();
+            const picked = rows
+              .filter((r) => (only ? r.id.includes(only) : !r.manual || process.env.MORE))
+              .map(({ _why, manual, ...r }) => r);
+            if (!picked.length) {
+              console.error(`no row id contains "${only}"`);
+              process.exit(1);
+            }
             console.log(`rows=${JSON.stringify(picked)}`);
             console.error(picked.map((r) => `${r.id} (against ${r.against})`).join("\n"));
           ' >> "$GITHUB_OUTPUT"
@@ -433,7 +448,7 @@ jobs:
           node scripts/browser-e2e.mjs --compare "$OTHER" --compare-name "$AGAINST" --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
             --profile-dir "$RUNNER_TEMP/other" --run-label "run $RUN" > out/other.log 2>&1 || true
           wait "$oxpid" || true
-          cat out/ox.log out/other.log > out/lab.log
+          { echo "lab: against $AGAINST"; cat out/ox.log out/other.log; } > out/lab.log
           # How the tabs loaded (and, browsing, whether each chain reached its
           # last page), readable from the checks API.
           grep -h "opened together" out/ox.log | sed 's/^/::notice title=OxideFox tabs::/' || true

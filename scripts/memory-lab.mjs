@@ -53,6 +53,13 @@ export function parseLab(text) {
     return other(name);
   };
   for (const line of text.split(/\r?\n/)) {
+    // The row's browser, written by the workflow: named even when that
+    // browser gave no figure (it did not start, or its tabs failed).
+    const row = /^lab: against (\S+)\s*$/.exec(line);
+    if (row) {
+      saw(row[1]);
+      continue;
+    }
     if (/uBlock background diagnosis/.test(line)) {
       if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
       continue;

@@ -2314,10 +2314,15 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   const errFd = openSync(errFile, "w");
   const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
   let code = 1;
-  const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
+  // `--version` can time out on a busy runner while the browser itself
+  // starts fine (T03): Marionette is tried either way, and the session
+  // gives the version then.
+  const m = await Marionette.open(port, Date.now() + 60000).catch(() => null);
   if (m) {
+    const session = await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    const caps = session?.capabilities ?? session?.value?.capabilities ?? {};
+    version ||= caps.browserVersion ? `Mozilla Firefox ${caps.browserVersion} (from the session)` : "unknown version";
     console.log(`browser-e2e: memory-bench ${name} is ${version}`);
-    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     // Every tab opened at once, as OxideFox and the Chromium browsers are in
     // the memory lab (no chain of links to follow in these workloads). Stock
     // Firefox lets Marionette into its chrome only with

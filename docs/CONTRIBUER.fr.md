@@ -72,7 +72,9 @@ Les résultats de chaque tour sont dans `docs/MEMORY-LAB.md`.
 avec un nouvel `id`. `against` nomme le navigateur mesuré à côté
 d'OxideFox : `Brave` par défaut, ou `Edge`, `Chrome`, `Firefox` (déjà sur
 la machine Windows de GitHub). `"manual": true` réserve la ligne aux
-lancements à la main avec *more browsers* coché. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
+lancements à la main avec *more browsers* coché ; *only* ne lance que les
+lignes dont l'id contient un mot (`firefox`), pour remesurer un seul
+navigateur. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
 options de `scripts/browser-e2e.mjs` qui forment le levier ; `admin`
 contient des stratégies d'administrateur en JSON. Une ligne qui a l'un des
 deux est un **levier** ; sans aucun des deux, c'est une **référence** (ce

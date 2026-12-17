@@ -238,6 +238,28 @@ core, six sites 5 to 11.5 % against 1 to 1.6 %). The 0.14 changes that cut
 background work (uBlock's list checks, Firefox's hidden new-tab feeds) are
 **not claimed as a memory or CPU gain**: the runs disagree.
 
+**Against Chrome, Edge and stock Firefox, on Windows** (round 33, the same
+lab and runners; each browser as it ships, a used profile, no blocker
+added, OxideFox *saver* with uBlock Origin; three jobs per row; the
+runner's own Chrome, Edge and Firefox 161.0.1):
+
+| Workload | OxideFox | Chrome | Edge | Firefox |
+|---|---|---|---|---|
+| 6 sites open | 739–828 MB | 894 MB | 977 MB | 1,113–1,156 MB |
+| OxideFox / that browser, 6 sites | — | 0.84 × | 0.85 × | 0.66 × |
+| 20 sites open | 1,540–2,003 MB | 1,406 MB | 1,735 MB | 2,265–2,268 MB |
+| OxideFox / that browser, 20 sites | — | **1.41 ×** | 0.89 × | 0.85–0.88 × |
+
+**With six tabs OxideFox uses less memory than Edge and stock Firefox**, in
+every job (ranges 616–841 MB against Edge's 913–1,046, 737–776 against
+Firefox's 1,106–1,243). Against Chrome the six-site median is lower too,
+but one Chrome job settled at 419 MB, so that one is not a claim. **With
+twenty tabs Chrome's median is lighter by 1.4 ×**; the twenty-site ratios
+are not claims either way: in each of those rows one OxideFox job of three
+fell to about 1,000 MB. Brave stays the lightest of all (table above). Part
+of OxideFox's lead with six sites is uBlock Origin, which keeps ads out of
+the pages; the others ran without a blocker, as they ship.
+
 Failures are published as plainly as gains: [MEMORY-LAB.md › Every lever
 at a glance](docs/MEMORY-LAB.md#every-lever-at-a-glance) lists every lever
 tried, including the many that gained nothing.
@@ -285,7 +307,7 @@ before that work, so you can judge for yourself:
 
 With 20 sites (same bench, one run), Chrome used **1,662 MB** and OxideFox *saver* + uBlock
 **2,405 MB** (2,047 MB after its automatic trim): Chrome is lighter there,
-and we say so. Stock Firefox 162 on those 20 sites, opened the same way
+and we say so (round 33 on Windows, above, says the same: 1.41 ×). Stock Firefox 162 on those 20 sites, opened the same way
 (tab by tab over Marionette): **2,853 MB** in 62 processes, against
 OxideFox's **2,398 MB** in 28 in the same run; Edge 1,759 MB, Brave
 1,574 MB (CI 48434517734, OxideFox 0.12, one Linux runner, one run). uBlock blocked or neutralised 5 of 5 test ad servers. The

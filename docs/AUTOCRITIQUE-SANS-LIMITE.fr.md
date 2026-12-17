@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 82 faits (cochés), 241 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 84 faits (cochés), 239 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -382,7 +382,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 ## Langues
 
-- [ ] **Q01** [P1] Le français du moteur est revenu (repli des langpacks) : il faut un test qui échoue si une langue promise manque, ce qui est fait pour le français. Il faut le faire pour toutes les langues listées.
+- [x] **Q01** [P1] Le français du moteur est revenu (repli des langpacks) : il faut un test qui échoue si une langue promise manque, ce qui est fait pour le français. Il faut le faire pour toutes les langues listées. **Fait : browser-e2e lit LANGPACKS dans package-browser.py et échoue si une langue promise manque au moteur (plus seulement le français) ; un test garde la liste des Réglages égale à celle du packageur ; vert en CI sur le vrai navigateur (396c8ae)**
 - [ ] **Q02** [P1] Les textes du HUD en français : relecture humaine, avec une terminologie cohérente (Économe, Ultra-léger, bloqueur, onglet en sommeil).
 - [ ] **Q03** [P2] La droite-à-gauche (arabe, hébreu) : le HUD et les onglets verticaux en miroir.
 - [ ] **Q04** [P2] Les dates, les nombres et les tailles (Mo contre MB) localisés partout.
@@ -426,7 +426,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 
 - [x] **T01** [P0] Le labo à une mesure par ligne ne suffit pas (A03). Il faut 3 jobs par ligne, la médiane et l'écart, et une règle écrite : pas de gain annoncé si les intervalles se chevauchent. **Fait : trois jobs par ligne, médiane et fourchette dans le résumé, et la règle écrite et codée (fourchettes qui se chevauchent : aucun gain annoncé). Voir A01 et A03.**
 - [ ] **T02** [P0] Mesurer sur un vrai PC Windows 11 avec GPU, au moins une fois par version, en suivant un protocole écrit que le propriétaire peut lancer (un script PowerShell qui produit le même rapport que le labo). *En cours : le protocole et le script existent (`scripts/measure-windows.ps1`, docs/MEASURE-WINDOWS.md). Mêmes sites que le labo (un test y veille), profils neufs et temporaires, même mesure (working set privé), CPU au repos, Brave, Edge et Chrome à côté, rapport Markdown. La CI vérifie qu'il se lit sous PowerShell 5.1 et 7. Reste la mesure elle-même, sur le PC du propriétaire.*
-- [ ] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure.
+- [x] **T03** [P1] Comparer aussi avec Edge et Chrome sous Windows dans le labo, pas seulement Brave, avec les mêmes sites et le même moment de mesure. **Fait : tour 33 (runs 49950511072, 49953827713, 49954818151) : 6 sites 0,85 × Edge et 0,66 × Firefox dans chaque job, 0,84 × Chrome en médiane (non revendiqué) ; 20 sites Chrome 1,41 × plus léger en médiane, aucun ratio revendiqué ; README, COMPARISON et IDEAS corrigés ; trois défauts du chemin Firefox corrigés en route**
 - [ ] **T04** [P1] Les sites réels changent chaque jour : c'est le bruit principal. Il faut ajouter un jeu de pages figées (archivées localement, servies par la CI) pour mesurer le navigateur et non l'humeur des sites.
 - [ ] **T05** [P1] Ajouter Speedometer 3 et JetStream au labo : on optimise la mémoire, mais on ne mesure jamais la vitesse. Il faut vérifier que les réglages d'Économe ne la dégradent pas (taille du nursery, croissance du tas).
 - [ ] **T06** [P1] Le test de régression mémoire en CI (memory gate) : seuil sur la médiane de 3 runs, pas sur un run.

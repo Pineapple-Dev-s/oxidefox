@@ -120,7 +120,9 @@ that list) and give it a new `id`:
   `Edge`, `Chrome` or `Firefox` (already on GitHub's Windows runner, each
   with its own defaults). `"manual": true` keeps a row out of the usual
   run: it runs only from Actions › Memory lab › Run workflow with *more
-  browsers* ticked (the Edge, Chrome and Firefox rows, T03).
+  browsers* ticked (the Edge, Chrome and Firefox rows, T03). *only* runs
+  just the rows whose id contains a word (`firefox`), manual or not, to
+  measure one browser again without the rest.
 - Remove the row once its verdict is written in `docs/MEMORY-LAB.md`: rows
   cost runner time.
 

@@ -34,8 +34,21 @@ Origin) and has its own tracking prevention, *Balanced* by default.
 ## Memory
 
 OxideFox's goal is the least memory without unloading your tabs behind your
-back. The CI figures (December 2026, Linux runner, the same sites for both
-browsers) are:
+back. On Windows (round 33 of the memory lab, GitHub runners without GPU,
+each browser as it ships, a used profile, three jobs per row), OxideFox
+*saver* with uBlock Origin against the runner's own browsers:
+
+| Scenario | OxideFox | Chrome | Edge | Firefox 161 |
+|---|---|---|---|---|
+| Six sites | 739–828 MB | 894 MB (0.84 ×) | 977 MB (0.85 ×) | 1,113–1,156 MB (0.66 ×) |
+| Twenty sites | 1,540–2,003 MB | 1,406 MB (**1.41 ×**) | 1,735 MB (0.89 ×) | 2,265–2,268 MB (0.85–0.88 ×) |
+
+Lighter than Edge and Firefox with six tabs in every job; lighter than
+Chrome in the six-site median, not a claim (one Chrome job settled at
+419 MB). With twenty, Chrome's median is lighter, and no twenty-site ratio
+is a claim (one OxideFox job of three fell to about 1,000 MB in each row). Brave is lighter than OxideFox in both
+(below). The older figures (December 2026, Linux runner, the same sites for
+both browsers, one run) were:
 
 | Scenario | OxideFox `saver` + uBlock Origin | Chrome (headless, same sites) |
 |---|---|---|

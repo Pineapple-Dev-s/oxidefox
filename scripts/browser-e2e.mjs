@@ -2295,7 +2295,12 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   const compareLabel = opt("run-label", "");
   const tag = `${name}${compareLabel ? ` [${compareLabel}]` : ""}`;
   const port = await freePort();
-  const prefs = [...FIRST_RUN_OFF, ["marionette.port", port]];
+  // A kept profile has been stopped by force (taskkill) before: without
+  // these two, stock Firefox may hold its start on the "safe mode?" question
+  // after a few such stops, which headless never answers (T03: "did not
+  // start", the process still running), or restore the last tabs. Both are
+  // what Mozilla's own test harness sets; neither changes memory.
+  const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ["toolkit.startup.max_resumed_crashes", -1], ["browser.sessionstore.resume_from_crash", false]];
   writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
   let version = "";
   try {

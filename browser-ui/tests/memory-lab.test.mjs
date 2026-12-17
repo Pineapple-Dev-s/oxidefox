@@ -317,6 +317,7 @@ test("T03: stock Firefox lets the lab open its tabs together, or the log says th
   const gecko = e2e.slice(e2e.indexOf('opt("compare-kind"'), e2e.indexOf("if (compareBinary) {"));
   assert.match(gecko, /MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"/, "stock Firefox refuses chrome context without it");
   assert.match(gecko, /one by one instead/);
+  assert.match(gecko, /"toolkit\.startup\.max_resumed_crashes", -1/, "a profile stopped by force must not hold the start on the safe-mode question");
   const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
   assert.match(lab, /opened together\|one by one/);
 });

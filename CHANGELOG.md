@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- The engine no longer ships `kit.gif` (0.8 MB), the animated fox Gecko draws over the Windows settings when Firefox asks to be the default browser: OxideFox opens those settings itself.
+
 - **Assistant:** a provider elsewhere that needs no API key now asks before every page leaves the PC, like the tabs already did (it sent the page on the first press). PRIVACY has a new section, *What OxideFox itself reads in your pages*: who reads page text, where it goes, and how the API key is stored (DPAPI, `ai-key.bin`).
 
 - The real-browser check fails when any interface language the settings offer is missing from the engine, not only French (the list is read from the packager, and a test keeps the settings list equal to it).

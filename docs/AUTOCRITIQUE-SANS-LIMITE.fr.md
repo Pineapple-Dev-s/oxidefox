@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 79 faits (cochés), 244 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 80 faits (cochés), 243 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -179,7 +179,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **D01** [P0] Le démarrage à froid réel sur disque dur et PC modeste n'a jamais été mesuré. La CI (SSD rapide) donne 1,6 s après Gecko et 2 s après le launcher. Il faut le mesurer sur un vrai PC.
 - [ ] **D02** [P1] L'installateur fait 107,5 Mo. Il faut voir ce que pèsent `dxcompiler.dll` (24 Mo, WebGPU), `onnxruntime.dll` + `mozinference.dll` (15 Mo, IA locale de Firefox) et les DLL du Windows App SDK (~6 Mo), et décider honnêtement de chacun.
 - [ ] **D03** [P1] `uninstall/helper.exe` (1,5 Mo) : le garder seulement si « définir par défaut » en dépend. Le vérifier sur un vrai Windows.
-- [ ] **D04** [P1] `browser/components/shell/assets/kit.gif` (0,8 Mo, animation d'accueil de Firefox) : inutile si l'accueil d'OxideFox le remplace. C'est un petit gain, mais propre.
+- [x] **D04** [P1] `browser/components/shell/assets/kit.gif` (0,8 Mo, animation d'accueil de Firefox) : inutile si l'accueil d'OxideFox le remplace. C'est un petit gain, mais propre. **Fait : retiré par le packageur (UNUSED_ENGINE_FILES) : c'est le renard que Gecko dessine sur les paramètres Windows quand Firefox demande à être le navigateur par défaut ; OxideFox ouvre ces paramètres lui-même et Gecko se passe de l'image absente (test D04)**
 - [ ] **D05** [P1] Les add-ons système gardés dans `browser/features` : il faut les lister dans l'annotation (la ligne `trim:` n'apparaît pas quand le moteur vient du cache) et décider de chacun.
 - [ ] **D06** [P1] `omni.ja` (50 Mo) et `browser/omni.ja` (56 Mo) : lister ce qui ne sert pas (Pocket, newtab d'Activity Stream, about:welcome, Shopping, promos). Retirer du contenu des omni.ja est risqué, donc uniquement avec un test e2e complet.
 - [ ] **D07** [P1] Les langues : on embarque des langpacks. Il faut vérifier qu'on n'embarque pas toutes les langues quand une seule sert, et proposer les autres à la demande.

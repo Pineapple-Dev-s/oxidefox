@@ -187,3 +187,13 @@ test("the installer is named after the tag, like the zip", () => {
   assert.match(ps, /OxideFox-\$Version-windows-x64-setup\.exe/);
   assert.doesNotMatch(ps.replace(/^\s*#.*$/gm, ""), /\$version\b/);
 });
+
+test("D04: the engine ships without Gecko's default-browser fox, which OxideFox never shows", () => {
+  const packager = read("scripts/package-browser.py");
+  const start = packager.indexOf("UNUSED_ENGINE_FILES = (");
+  const list = packager.slice(start, packager.indexOf(")", start));
+  assert.match(list, /"browser\/components\/shell\/assets\/kit\.gif"/);
+  // Safe only while OxideFox opens the Windows settings itself, not
+  // through Gecko's shell service (which draws the fox).
+  assert.match(read("crates/oxidefox-cli/src/default_browser.rs"), /ms-settings:defaultapps/);
+});

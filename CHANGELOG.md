@@ -15,7 +15,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - HUD: the page tools (screenshots, checks, CSV, forget this site, download hash, editor and clone) and the download watching left `background.mjs` for `page-tools.mjs` and `download-watch.mjs`, with tests of their own (1,893 lines left, no change in behaviour).
 
-- Speed lab: a third column, saver with Gecko's own garbage collector values, splits saver's cost between the collector and the rest. The first run measured saver about 10 % slower than standard on Speedometer 3.1 (14.2 against 15.7). The release feed is now read 10 entries deep, so the lab's page copies (pre-releases that are not versions) cannot push the latest release out.
+- Speed lab: a third column, saver with Gecko's own garbage collector values, splits saver's cost between the collector and the rest. The first two runs disagree: saver against standard was 0.904 on one runner and 1.039 on another, so they prove neither a cost nor parity. The release feed is now read 10 entries deep, so the lab's page copies (pre-releases that are not versions) cannot push the latest release out.
 
 - Memory lab: a `frozen` workload measures the six sites from one pinned copy served locally, every other address cut off in both browsers, so figures stop following the day's news (docs/MEMORY-LAB.md).
 

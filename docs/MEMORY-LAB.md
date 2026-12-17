@@ -115,13 +115,21 @@ values (`GECKO_GC` in `scripts/speed-lab.mjs`, taken from Gecko's
 between the collector (nursery, heap growth) and everything else. A test
 fails if saver changes a collector pref that `GECKO_GC` does not set back.
 
-First result (December 2026, Windows runner with software rendering,
-5 iterations): saver 14.2 against standard 15.7, ratio 0.904, so **saver
-is about 10 % slower** and the gate failed. This is the first time
-OxideFox has a speed figure, and it is a cost, not a win. The `saver-gc`
-column will tell whether the 8 MB nursery and the slower heap growth (worth
-about 100 MB at six sites) are the cause. Nothing in saver changes before
-that figure is in.
+First results (December 2026, Windows runners with software rendering,
+5 iterations):
+
+| Run | saver | standard | saver-gc | Ratio |
+|---|---|---|---|---|
+| 1 | 14.2 | 15.7 | (not yet) | 0.904, gate failed |
+| 2 | 10.0 | 9.6 | 9.8 | 1.039 |
+
+The two runs disagree. One runner was a third slower than the other, and
+the gap between the levels flipped sign. Two runs prove neither a cost nor
+parity. The lab needs more runs before its 5 % gate means anything, and
+nothing in saver changes on these figures. If saver does turn out slower,
+the `saver-gc` column (the 8 MB nursery and the slower heap growth, worth
+about 100 MB at six sites) will show how much of it comes from the
+garbage collector.
 
 ## Watching memory over time
 

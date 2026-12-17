@@ -361,7 +361,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **W02** [P1] Le premier lancement : combien d'écrans avant de naviguer ? La cible est zéro (accueil non bloquant).
 - [ ] **W03** [P1] L'avertissement SmartScreen : la page d'aide existe. Il faut une capture et un texte au plus court sur la page de téléchargement.
 - [ ] **W04** [P1] Les onglets verticaux (style Zen) : tester avec 100 onglets (performance du défilement, mémoire du chrome).
-- [ ] **W05** [P1] Le thème clair et le contraste élevé de Windows : nos dégradés restent-ils lisibles ? Il faut des captures en CI avec `forced-colors`.
+- [ ] **W05** [P1] Le thème clair et le contraste élevé de Windows : nos dégradés restent-ils lisibles ? Il faut des captures en CI avec `forced-colors`. *En partie : la visite de la CI (partie A) prend maintenant la page des réglages en thème clair (`11-settings-light`) puis en thème de contraste (`12-settings-forced-colors`, par `ui.useAccessibilityTheme`, le commutateur de Gecko pour le contraste élevé de Windows), et note si `forced-colors` était bien actif. Le contraste des couleurs est vérifié par des tests (Y05). Reste à regarder les captures du prochain passage et à étendre à la barre latérale.*
 - [ ] **W06** [P2] Le multi-écran avec des DPI différents : déplacer la fenêtre entre deux écrans.
 - [ ] **W07** [P2] Le pavé tactile (gestes de retour) et l'écran tactile (tablette Surface) : à vérifier.
 - [ ] **W08** [P2] Le menu contextuel : ce que nous ajoutons doit être utile, sans encombrer celui de Firefox.

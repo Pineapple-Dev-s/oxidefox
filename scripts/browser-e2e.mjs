@@ -1033,6 +1033,27 @@ async function tour(port, daemon = null) {
         console.log(`browser-e2e: settings extras ${JSON.stringify(extras)}`);
         await shot("06-settings-system");
       }
+      // W05: the same page in the light theme, then in a contrast theme
+      // (what Windows' high contrast gives; ui.useAccessibilityTheme is
+      // Gecko's own switch for it), as screenshots in the tour's artifact.
+      await run('document.documentElement.dataset.theme = "light"; window.scrollTo(0, 0); return true;');
+      await shot("11-settings-light");
+      const accessibilityTheme = async (on) => {
+        try {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          await m.send("WebDriver:ExecuteScript", { script: on ? 'Services.prefs.setIntPref("ui.useAccessibilityTheme", 1); return true;' : 'Services.prefs.clearUserPref("ui.useAccessibilityTheme"); return true;', args: [] });
+        } catch (err) {
+          console.log(`browser-e2e: contrast theme switch refused (${err.message.trim()})`);
+        } finally {
+          await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+        }
+      };
+      await accessibilityTheme(true);
+      await new Promise((r) => setTimeout(r, 1000));
+      results.forcedColors = (await run('return matchMedia("(forced-colors: active)").matches;')) === true;
+      console.log(`browser-e2e: contrast theme (forced colours) ${results.forcedColors ? "active" : "not active"} on the settings page`);
+      if (results.forcedColors) await shot("12-settings-forced-colors");
+      await accessibilityTheme(false);
       // The first-run welcome page, with the launcher's choices.
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/welcome.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 2000));

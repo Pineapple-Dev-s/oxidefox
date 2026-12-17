@@ -69,6 +69,17 @@ three measured jobs is skipped and says so. The ceilings are
 `GATE_RATIOS` in `scripts/memory-lab.mjs`; lowering them follows a lasting
 gain, never a single good run.
 
+## Speed: saver must not cost it
+
+Memory levels change the garbage collector, caches and frame rate, so the
+[Speed lab](../.github/workflows/speed-lab.yml) checks speed too. It runs
+Speedometer 3.1 in the packaged browser at `saver` (the default) and at
+`standard` (Gecko's own settings). Both run on one Windows runner, taking
+turns: one warm-up each, then three runs each, uBlock Origin on as shipped.
+`scripts/speed-lab.mjs` compares the medians and fails when saver is more
+than 5 % slower, which is above Speedometer's usual spread on a shared
+runner. It runs by hand, or when `memory.rs` or the lab itself changes.
+
 ## Watching memory over time
 
 C09: a manual run (Actions › Memory lab › Run workflow) with `settle_at`

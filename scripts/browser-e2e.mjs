@@ -47,6 +47,8 @@
  * instead (the memory lab: the same moment for both browsers); `--quick`
  * only prepares a profile (sites loaded, then quit); `--lab` leaves out the
  * figures the lab does not read (heap-minimize, slept tabs);
+ * `--speedometer N` (with `--memory-bench`) runs Speedometer 3.1, N
+ * iterations, instead of the sites and prints its score (T05).
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
  * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
  * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
@@ -128,6 +130,10 @@ const extraPrefs = Object.fromEntries(
 // --memory-report: also print Gecko's memory reporters (about:memory),
 // summed by process kind and by subsystem, with uBlock and the HUD named.
 const memoryReport = args.includes("--memory-report");
+// --speedometer N: with --memory-bench, run Speedometer 3.1 (N iterations)
+// instead of the sites, and print its score (T05: the speed-lab workflow
+// compares the memory levels on the same engine).
+const speedometer = Number.parseInt(opt("speedometer", "0"), 10) || 0;
 // --settle <seconds>: measure once more that long after the first figure,
 // nothing touched in between (what memory looks like once things calm down).
 const settleSeconds = Number(opt("settle", "0")) || 0;
@@ -908,6 +914,54 @@ async function confirmProbe(m, daemon) {
   out.ok = out.window && out.method === "browser.folder.open" && out.code === -32018;
   const handle = typeof home === "string" ? home : home?.value;
   if (handle) await m.send("WebDriver:SwitchToWindow", { handle }).catch(() => {});
+  return out;
+}
+
+/** Speedometer 3.1, the version the lab measures (browserbench.org). */
+const SPEEDOMETER_URL = "https://browserbench.org/Speedometer3.1/";
+
+/**
+ * Run Speedometer in a tab of its own, in front, and read its score: the
+ * page's own summary (`#result-number`, `± #confidence-number`) once
+ * `benchmarkClient` has results. About 20 s an iteration on a CI runner.
+ * @param {Marionette} m
+ * @param {number} iterations
+ * @returns {Promise<{ score: number | null, delta: number | null, iterations: number, seconds: number, error?: string }>}
+ */
+async function runSpeedometer(m, iterations) {
+  const started = Date.now();
+  const out = { score: null, delta: null, iterations, seconds: 0 };
+  try {
+    await m.send("Marionette:SetContext", { value: "content" });
+    const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+    await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+    await m.send("WebDriver:Navigate", { url: `${SPEEDOMETER_URL}?startAutomatically&iterationCount=${iterations}` });
+    const deadline = Date.now() + Math.max(120, iterations * 60) * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 5000));
+      const state = (
+        await m
+          .send("WebDriver:ExecuteScript", {
+            script: 'const c = (window.wrappedJSObject || window).benchmarkClient; return { done: Boolean(c && c._hasResults), valid: document.getElementById("summary")?.className === "valid", score: document.getElementById("result-number")?.textContent ?? "", delta: document.getElementById("confidence-number")?.textContent ?? "" };',
+            args: [],
+          })
+          .catch((err) => ({ value: { error: err.message.trim().split("\n")[0] } }))
+      ).value;
+      if (state?.error) out.error = state.error;
+      if (!state?.done) continue;
+      if (state.valid) {
+        out.score = Number.parseFloat(state.score);
+        out.delta = Number.parseFloat(String(state.delta).replace(/[^\d.]/g, "")) || null;
+        if (!Number.isFinite(out.score)) out.score = null;
+        delete out.error;
+      } else out.error = `invalid run (${state.score})`;
+      break;
+    }
+    if (out.score === null && !out.error) out.error = "no result in time";
+  } catch (err) {
+    out.error = String(err?.message ?? err).split("\n")[0];
+  }
+  out.seconds = Math.round((Date.now() - started) / 1000);
   return out;
 }
 
@@ -2803,7 +2857,12 @@ try {
           await new Promise((r) => setTimeout(r, 3000));
           if (memoryReport) await printMemoryReport(`${benchLabel} before the sites`);
         }
-        if (siteCheck) {
+        if (speedometer) {
+          const label = `${memoryLevel ?? "saver"}${runLabel ? ` [${runLabel}]` : ""}`;
+          const result = await runSpeedometer(m, speedometer);
+          console.log(`browser-e2e: speedometer ${label} ${JSON.stringify(result)}`);
+          if (result.score === null) ok = false;
+        } else if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
           if (counts.ok === 0) ok = false;
         } else {

@@ -378,3 +378,15 @@ test("A05: a lever is tried from the run form, without a commit, and only option
   assert.equal(parse(rows({ LEVER: "--trim off" })).length, shipped.length + 1, "beside the shipped rows");
   for (const bad of ["--trim off; rm -rf ~", "--trim $(id)", "trim", "--trim `id`", "--a b c"]) assert.match(rows({ LEVER: bad }).error ?? "", /not a lever/, bad);
 });
+
+test("H11/H12: the CI's memory job reads the cost of five start pages and of the sidebar", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /- name: Cost of the start page and the sidebar\n {8}if: matrix\.check == 'memory'\n/);
+  assert.match(ci, /--lab --hud-cost 2>&1 \| tee hud-cost\.log \|\| true/, "a figure to read, never a failed CI");
+  const e2e = readFileSync(new URL("../../scripts/browser-e2e.mjs", import.meta.url), "utf8");
+  assert.match(e2e, /const hudCost = args\.includes\("--hud-cost"\);/);
+  assert.match(e2e, /"oxidefox_oxidefox_dev-sidebar-action"/, "Gecko's command for the HUD's sidebar (id oxidefox@oxidefox.dev)");
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.browser_specific_settings?.gecko?.id, "oxidefox@oxidefox.dev");
+});

@@ -753,6 +753,19 @@ jobs:
           grep -q "memory-bench saver+ublock 6 sites {" memory-bench.txt || { echo "::error title=memory::no figure for six sites"; exit 1; }
           exit $status
 
+      # H11/H12: what OxideFox's own pages cost, against the idle figure:
+      # five start pages, then the HUD sidebar open against closed. A
+      # figure to read, not a gate (one run on a shared runner).
+      - name: Cost of the start page and the sidebar
+        if: matrix.check == 'memory'
+        shell: bash
+        run: |
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
+            --lab --hud-cost 2>&1 | tee hud-cost.log || true
+          line=$(grep -h "browser-e2e: hud-cost " hud-cost.log | head -1 | cut -c1-400)
+          echo "::notice title=HUD pages ${{ matrix.target }}::${line:-no figure}"
+          echo "$line" >> memory-bench.txt
+
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: matrix.check == 'memory'
         with:

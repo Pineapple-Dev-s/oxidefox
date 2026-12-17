@@ -51,7 +51,8 @@
  * scripts/frozen-pages.mjs, every other address cut off (T04).
  * `--speedometer N` (with `--memory-bench`) runs Speedometer 3.1, N
  * iterations, instead of the sites and prints its score (T05), named after
- * the memory level or `--speed-label <name>`.
+ * the memory level or `--speed-label <name>`. `--hud-cost` (with
+ * `--memory-bench`) measures five start pages and the HUD sidebar instead.
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
  * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
  * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
@@ -138,6 +139,10 @@ const memoryReport = args.includes("--memory-report");
 // instead of the sites, and print its score (T05: the speed-lab workflow
 // compares the memory levels on the same engine).
 const speedometer = Number.parseInt(opt("speedometer", "0"), 10) || 0;
+// --hud-cost: with --memory-bench, measure what OxideFox's own pages cost
+// instead of the sites: five start pages opened (H11), then the HUD
+// sidebar open against closed (H12), each figure against the idle one.
+const hudCost = args.includes("--hud-cost");
 // --settle <seconds>: measure once more that long after the first figure,
 // nothing touched in between (what memory looks like once things calm down).
 const settleSeconds = Number(opt("settle", "0")) || 0;
@@ -935,6 +940,59 @@ async function confirmProbe(m, daemon) {
 
 /** Speedometer 3.1, the version the lab measures (browserbench.org). */
 const SPEEDOMETER_URL = "https://browserbench.org/Speedometer3.1/";
+
+/**
+ * H11/H12: what OxideFox's own pages cost, in private memory against the
+ * idle figure just before: five start pages (moz-extension, one shared
+ * process) and the HUD sidebar open against closed. Each figure is taken
+ * 8 s after the change, then the change is undone.
+ * @param {(script: string) => Promise<any>} run runs a script in the browser's chrome
+ * @param {number} pid the launcher's process (its tree is measured)
+ */
+async function measureHudCost(run, pid) {
+  const settle = () => new Promise((r) => setTimeout(r, 8000));
+  const mb = () => treeMemory(pid)?.privateMb ?? null;
+  await settle();
+  const idle = mb();
+  const opened = await run(`
+    window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab("about:newtab", { inBackground: false }));
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      const check = () => {
+        const done = window.oxideFoxStarts.filter((t) => !t.hasAttribute("busy") && String(t.linkedBrowser.currentURI?.spec).startsWith("moz-extension:")).length;
+        if (done === 5 || Date.now() - t0 > 15000) resolve(done);
+        else setTimeout(check, 50);
+      };
+      check();
+    });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+  await settle();
+  const withStarts = mb();
+  await run("for (const t of window.oxideFoxStarts ?? []) gBrowser.removeTab(t); return true;").catch(() => false);
+  await settle();
+  const before = mb();
+  // The HUD's sidebar (extension id oxidefox@oxidefox.dev): Gecko names its
+  // command after the id with every other character than letters and
+  // digits turned into "_".
+  const sidebar = await run(`
+    const id = "oxidefox_oxidefox_dev-sidebar-action";
+    const ui = window.SidebarController ?? window.SidebarUI;
+    if (!ui?.show) return "no sidebar API";
+    return Promise.resolve(ui.show(id)).then(() => (ui.isOpen ? ui.currentID ?? "open" : "not open"), (e) => "error: " + e);`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+  await settle();
+  const withSidebar = mb();
+  await run("const ui = window.SidebarController ?? window.SidebarUI; ui?.hide?.(); return true;").catch(() => false);
+  const per = (a, b, n = 1) => (a === null || b === null ? null : Math.round((a - b) / n));
+  return {
+    idleMb: idle,
+    startPages: opened,
+    startPagesMb: withStarts,
+    perStartPageMb: typeof opened === "number" && opened > 0 ? per(withStarts, idle, opened) : null,
+    sidebar,
+    sidebarClosedMb: before,
+    sidebarOpenMb: withSidebar,
+    sidebarMb: String(sidebar).startsWith("oxidefox") ? per(withSidebar, before) : null,
+  };
+}
 
 /**
  * Run Speedometer in a tab of its own, in front, and read its score: the
@@ -2879,6 +2937,8 @@ try {
           const result = await runSpeedometer(m, speedometer);
           console.log(`browser-e2e: speedometer ${label} ${JSON.stringify(result)}`);
           if (result.score === null) ok = false;
+        } else if (hudCost) {
+          console.log(`browser-e2e: hud-cost ${JSON.stringify(await measureHudCost(chromeScript, child.pid))}`);
         } else if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
           if (counts.ok === 0) ok = false;

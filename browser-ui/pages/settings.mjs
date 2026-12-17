@@ -883,7 +883,9 @@ function paintJump() {
     a.textContent = set.querySelector("legend")?.textContent ?? set.id;
     a.addEventListener("click", (event) => {
       event.preventDefault();
-      set.scrollIntoView({ behavior: "smooth", block: "start" });
+      // A script's "smooth" outranks the CSS reduced-motion rule: asked here.
+      const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      set.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
       history.replaceState(null, "", `#${set.id}`);
     });
     return a;

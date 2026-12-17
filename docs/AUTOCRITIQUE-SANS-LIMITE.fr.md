@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 81 faits (cochés), 242 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 82 faits (cochés), 241 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -374,7 +374,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **Y01** [P0] NVDA et Narrateur n'ont jamais été testés sur le chrome d'OxideFox (onglets verticaux, HUD, réglages). Il faut un test manuel sur un vrai PC et la liste des problèmes.
 - [x] **Y02** [P0] Ultra-léger coupe le moteur d'accessibilité. Il faut détecter un lecteur d'écran actif et refuser ou avertir clairement, ce qui est écrit mais doit être prouvé. **Fait (le code ; l'essai avec NVDA reste Y01) : Ultra-léger ne coupe plus le moteur d'accessibilité quand Windows signale un lecteur d'écran (`SPI_GETSCREENREADER`, `personalize::screen_reader_active`), le journal du launcher le dit, et un test vérifie que la préférence disparaît alors.**
 - [ ] **Y03** [P1] La navigation complète au clavier dans le HUD, les réglages et la page de démarrage, avec un ordre de tabulation logique et un focus visible.
-- [ ] **Y04** [P1] Les animations et dégradés : `prefers-reduced-motion` respecté partout dans le HUD (le chrome le fait).
+- [x] **Y04** [P1] Les animations et dégradés : `prefers-reduced-motion` respecté partout dans le HUD (le chrome le fait). **Fait : la règle CSS de tokens.css arrêtait déjà toute animation CSS sur toutes les pages (test existant) ; le seul défilement doux demandé par script (les puces des Réglages) suit maintenant la préférence, et un test refuse tout nouvel animate() ou défilement doux qui l'ignore**
 - [ ] **Y05** [P1] Le contraste des couleurs douces (style Arc et Zen) : audit WCAG AA automatisé sur toutes les pages du HUD, dans les deux thèmes.
 - [ ] **Y06** [P2] La taille de texte à 200 % sans casse dans le HUD.
 - [ ] **Y07** [P2] Les noms accessibles de toutes les icônes et de tous les boutons, imposés par un test.

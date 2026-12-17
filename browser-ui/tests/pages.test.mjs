@@ -60,6 +60,22 @@ test("buttons that hold only an icon carry a label", async () => {
   }
 });
 
+test("Y04: no script animates past the reduced-motion preference", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const offenders = [];
+  for (const dir of ["pages", "sidebar", "src/hud"]) {
+    for (const file of (await readdir(join(UI, dir))).filter((f) => f.endsWith(".mjs"))) {
+      const code = await readFile(join(UI, dir, file), "utf8");
+      // CSS cannot stop these: element.animate() and smooth scrolling
+      // asked by a script.
+      for (const [i, line] of code.split("\n").entries()) {
+        if (/\.animate\(|behavior: "smooth"/.test(line) && !/prefers-reduced-motion|still \?/.test(line + code.split("\n")[i - 1])) offenders.push(`${dir}/${file}:${i + 1}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test("reduced motion stops every animation on every page", async () => {
   const tokens = await readFile(join(UI, "src/design/tokens.css"), "utf8");
   const rule = /@media \(prefers-reduced-motion: reduce\) \{\s*\*,\s*\*::before,\s*\*::after \{[^}]*animation-duration: 0\.01ms !important;[^}]*transition-duration: 0\.01ms !important;/;

@@ -963,12 +963,14 @@ async function measureHudCost(run, pid, report = null) {
   const idle = mb();
   if (report) await report("hud-cost idle");
   const opened = await run(`
-    window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab("about:newtab", { inBackground: false }));
+    // BROWSER_NEW_TAB_URL: the start page a new tab opens. The first runs
+    // opened "about:newtab", which is Firefox's own new tab (Activity
+    // Stream, 72 MB in a privileged process), not OxideFox's.
+    window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab(window.BROWSER_NEW_TAB_URL ?? "about:newtab", { inBackground: false }));
     return new Promise((resolve) => {
       const t0 = Date.now();
       const check = () => {
-        // Loaded: no longer busy and past about:blank (the address of an
-        // extension's new tab may stay about:newtab).
+        // Loaded: no longer busy and past about:blank.
         const done = window.oxideFoxStarts.filter((t) => !t.hasAttribute("busy") && t.linkedBrowser.currentURI?.spec !== "about:blank").length;
         if (done === 5 || Date.now() - t0 > 15000) resolve({ done, spec: String(window.oxideFoxStarts[0]?.linkedBrowser.currentURI?.spec ?? "").slice(0, 60) });
         else setTimeout(check, 50);
@@ -2958,7 +2960,11 @@ try {
           // How long a new tab (the OxideFox start page) takes to open.
           const newTabMs = await chromeScript(`
             const t0 = performance.now();
-            const tab = gBrowser.addTrustedTab("about:newtab");
+            // The page a new tab opens (OxideFox's start page, an extension
+            // page): "about:newtab" itself would load Firefox's own new tab
+            // (Activity Stream, in a privileged process of its own), which
+            // OxideFox users never see.
+            const tab = gBrowser.addTrustedTab(window.BROWSER_NEW_TAB_URL ?? "about:newtab");
             return new Promise((resolve) => {
               // The page runs in another process: done when the tab stops
               // being busy with the start page loaded (10 s at most).

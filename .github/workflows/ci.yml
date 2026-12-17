@@ -711,6 +711,11 @@ jobs:
           grep -E "browser-e2e: (clipboard guard|error pages|language packs)" engine.log | cut -c1-3500 | while IFS= read -r line; do
             echo "::notice title=engine-key ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
           done
+          # Each failed check as its own error, readable without the log
+          # (the summary above is cut before the end on a long run).
+          grep -E "browser-e2e: (engine checks? failed|FAIL|.*timed out)" engine.log | cut -c1-1500 | while IFS= read -r line; do
+            echo "::error title=engine check ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
+          done
           exit $status
 
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)

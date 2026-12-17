@@ -52,24 +52,30 @@ pub const QUIET_PER_MILLE: u64 = 20;
 
 /// How the trimmer chooses (the memory lab compares them; the launcher
 /// reads `OXIDEFOX_TRIM`, a lab switch, and otherwise uses the default).
+///
+/// Quiet is the default since the lab of 32e1dc3: at twenty sites, emptying
+/// every background tab cost 18.1 % of one core at rest (Brave 12.3 %), as
+/// tabs still working read their pages straight back; resting ones only,
+/// 9.1 % (Brave 8.6 %), memory within the noise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrimMode {
     /// Every process kept in the background for [`IDLE_SECS`].
-    #[default]
     Always,
     /// Only those that also stayed under [`QUIET_PER_MILLE`] of one core.
+    #[default]
     Quiet,
     /// Never.
     Off,
 }
 
 impl TrimMode {
-    /// `OXIDEFOX_TRIM`'s value: `off`, `quiet`, anything else the default.
+    /// `OXIDEFOX_TRIM`'s value: `off`, `always`, anything else the
+    /// default ([`TrimMode::Quiet`]).
     pub fn from_env(value: Option<&str>) -> Self {
         match value.map(str::trim) {
             Some("off") => Self::Off,
-            Some("quiet") => Self::Quiet,
-            _ => Self::Always,
+            Some("always") => Self::Always,
+            _ => Self::Quiet,
         }
     }
 }
@@ -143,8 +149,8 @@ impl Policy {
             if let Some(cpu) = s.cpu_ms {
                 if let Some((then, before)) = self.last_cpu.get(&s.pid) {
                     let ms = now.duration_since(*then).as_millis() as u64;
-                    if ms > 0 {
-                        busy.insert(s.pid, cpu.saturating_sub(*before) * 1000 / ms);
+                    if let Some(per_mille) = (cpu.saturating_sub(*before) * 1000).checked_div(ms) {
+                        busy.insert(s.pid, per_mille);
                     }
                 }
             }
@@ -435,7 +441,10 @@ mod tests {
     #[test]
     fn a_process_is_trimmed_once_after_staying_in_the_background() {
         let t0 = Instant::now();
-        let mut p = Policy::default();
+        let mut p = Policy {
+            mode: TrimMode::Always,
+            ..Policy::default()
+        };
         let bg = |pid| Seen {
             pid,
             background: true,
@@ -461,7 +470,10 @@ mod tests {
     #[test]
     fn coming_back_to_the_foreground_starts_over() {
         let t0 = Instant::now();
-        let mut p = Policy::default();
+        let mut p = Policy {
+            mode: TrimMode::Always,
+            ..Policy::default()
+        };
         let bg = |pid| Seen {
             pid,
             background: true,
@@ -487,7 +499,10 @@ mod tests {
     #[test]
     fn a_quick_tab_switch_trims_nothing() {
         let t0 = Instant::now();
-        let mut p = Policy::default();
+        let mut p = Policy {
+            mode: TrimMode::Always,
+            ..Policy::default()
+        };
         let bg = |pid| Seen {
             pid,
             background: true,
@@ -560,10 +575,11 @@ mod tests {
             assert!(p.due(at(t0, step * 15), &[bg]).is_empty());
         }
         assert_eq!(TrimMode::from_env(Some("off")), TrimMode::Off);
-        assert_eq!(TrimMode::from_env(Some(" quiet ")), TrimMode::Quiet);
-        assert_eq!(TrimMode::from_env(Some("always")), TrimMode::Always);
-        assert_eq!(TrimMode::from_env(Some("")), TrimMode::Always);
-        assert_eq!(TrimMode::from_env(None), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(Some(" always ")), TrimMode::Always);
+        assert_eq!(TrimMode::from_env(Some("quiet")), TrimMode::Quiet);
+        assert_eq!(TrimMode::from_env(Some("")), TrimMode::Quiet);
+        assert_eq!(TrimMode::from_env(None), TrimMode::Quiet);
+        assert_eq!(TrimMode::default(), TrimMode::Quiet);
     }
 
     #[test]

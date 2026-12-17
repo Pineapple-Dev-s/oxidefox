@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 75 faits (cochés), 248 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 76 faits (cochés), 247 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -167,7 +167,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **E04** [P1] Les réveils du launcher Rust : compter les réveils par minute au repos (ETW), avec une cible proche de zéro.
 - [ ] **E05** [P1] Le minuteur de sauvegarde du sessionstore (`browser.sessionstore.interval`, déjà allongé) : mesurer les écritures disque par heure.
 - [ ] **E06** [P1] Le mode batterie du HUD : vérifier qu'il réduit vraiment la fréquence d'images et suspend les vidéos de fond, puis le mesurer sur un portable réel.
-- [ ] **E07** [P1] Les onglets en arrière-plan : le budget de minuteurs à un tiers n'a rien donné (tour 28). Il faut chercher les vrais coupables à vingt sites (YouTube 2–3 %, Wikipédia 1,3 %).
+- [x] **E07** [P1] Les onglets en arrière-plan : le budget de minuteurs à un tiers n'a rien donné (tour 28). Il faut chercher les vrais coupables à vingt sites (YouTube 2–3 %, Wikipédia 1,3 %). **Fait (tour 31, `docs/MEMORY-LAB.md`) :** le coupable principal était le nôtre. Dans la fenêtre mesurée (45–60 s), le trimmer Windows vidait les onglets passés 30 s en arrière-plan, y compris ceux qui travaillent encore, qui relisaient aussitôt leurs pages. Au repos à vingt sites : 18,1 % d'un cœur avec l'ancien trimmer (Brave 12,3 %), 8,0 % sans trimmer (Brave 11,1 %), 9,1 % en ne vidant que les processus au repos, sous 2 % d'un cœur entre deux passages (Brave 8,6 %) ; mémoire dans le bruit. Livré : le mode « au repos seulement » (`TrimMode::Quiet`, `GetProcessTimes`, tests). Un seul passage : la ligne `windows-saver-20-alwaystrim` remesure l'ancien comportement à chaque labo. YouTube (1–3 %) et Cloudflare (COOP+COEP, ~1 %) restent à creuser.
 - [ ] **E08** [P2] `layout.frame_rate=-1` (auto) : vérifier qu'un écran 144 Hz ne fait pas tourner les animations à 144 i/s en Économe.
 - [ ] **E09** [P2] Mesurer la consommation électrique réelle (Windows Energy Estimation Engine, `powercfg /srumutil`) contre Edge et Brave.
 - [ ] **E10** [P2] Vérifier l'« efficiency mode » de Windows 11 (EcoQoS) pour les processus de contenu en arrière-plan : Gecko le fait-il ? Sinon, le launcher pourrait le demander.

@@ -166,12 +166,13 @@ const parallelLoad = args.includes("--parallel-load");
 // automatic trim (140 s after the start) and print the figure after it
 // (left out of CI, where every job stays under two minutes).
 const trimWait = args.includes("--trim-wait");
-// --trim off|quiet: how the launcher's Windows trimmer chooses (a memory-lab
-// lever, passed as OXIDEFOX_TRIM): off, or only background processes that
-// also rest. Without it, the shipped behaviour.
+// --trim off|always: how the launcher's Windows trimmer chooses (a
+// memory-lab lever, passed as OXIDEFOX_TRIM): off, or every background
+// process, busy or not (before 0.14). Without it, the shipped behaviour
+// (background processes that also rest).
 const trimMode = opt("trim", null);
-if (trimMode && !["off", "quiet"].includes(trimMode)) {
-  console.error(`browser-e2e: --trim takes off or quiet, not ${trimMode}`);
+if (trimMode && !["off", "always", "quiet"].includes(trimMode)) {
+  console.error(`browser-e2e: --trim takes off, always or quiet, not ${trimMode}`);
   process.exit(2);
 }
 // Seconds since the script started, for the phase timings in the log.

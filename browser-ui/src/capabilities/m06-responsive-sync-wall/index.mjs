@@ -715,12 +715,15 @@ export function createSyncWall(container, options) {
 
   function mount(v) {
     const box = doc.createElement("div");
+    box.className = "oxf-pane";
     const label = doc.createElement("div");
+    label.className = "oxf-pane-label";
     label.style.cssText = "font:12px system-ui;height:20px;";
     const frame = doc.createElement("iframe");
     frame.title = `Viewport ${v.label}`;
     frame.src = options.url;
     const cursor = doc.createElement("div");
+    cursor.className = "oxf-pane-cursor";
     cursor.style.cssText =
       "position:absolute;left:0;top:20px;width:8px;height:8px;border-radius:50%;background:#c2410c;pointer-events:none;";
     box.append(label, frame, cursor);

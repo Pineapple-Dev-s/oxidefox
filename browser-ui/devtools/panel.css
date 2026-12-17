@@ -15,8 +15,13 @@ main.grid {
   font: 11.5px var(--ox-font-mono);
 }
 
+.requests li:hover {
+  border-color: color-mix(in srgb, var(--ox-titanium) 22%, transparent);
+}
+
 .requests li.active {
-  border-color: var(--ox-rust);
+  border-color: var(--ox-accent-line);
+  background: var(--ox-accent-soft);
 }
 
 .requests li .url {

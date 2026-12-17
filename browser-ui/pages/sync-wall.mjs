@@ -4,8 +4,12 @@
  */
 
 import { createSyncWall, PRESET_SETS } from "../src/capabilities/m06-responsive-sync-wall/index.mjs";
+import { applyProfileTheme } from "../src/hud/page-theme.mjs";
 
 const $ = (sel) => document.querySelector(sel);
+
+// The profile's theme and accent, like the other pages.
+applyProfileTheme(document, globalThis.browser).catch(() => {});
 const params = new URLSearchParams(location.search);
 let wall = null;
 

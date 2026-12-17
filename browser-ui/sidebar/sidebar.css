@@ -619,6 +619,10 @@ textarea::placeholder {
   overflow: hidden;
 }
 
+.out:empty {
+  display: none;
+}
+
 #ox-telemetry-status:empty {
   display: none;
 }

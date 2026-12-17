@@ -5,12 +5,14 @@
 
 import { h } from "../src/hud/overlay.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
+import { applyProfileTheme } from "../src/hud/page-theme.mjs";
 import { harToRecord, isJsonRecord, replayCommands, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE, DRAIN_MS, nextDrainDelay } from "../src/hud/devtools-bridge.mjs";
 import { generate, bundleGeneratedCode } from "../src/capabilities/m08-network-to-code/index.mjs";
 import { createPipe } from "../src/capabilities/m03-console-error-pipe/index.mjs";
 
 const browser = globalThis.browser;
 const devtools = browser.devtools;
+applyProfileTheme(document, browser).catch(() => {});
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, attrs, ...children) => h(document, tag, attrs, ...children);
 const send = (message) => browser.runtime.sendMessage(message);

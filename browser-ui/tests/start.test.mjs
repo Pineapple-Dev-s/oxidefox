@@ -616,8 +616,24 @@ test("the redesigned HUD: sidebar in the profile's accent, no blur, controls in 
   assert.ok(!/backdrop-filter/.test(sidebarCss), "the sidebar header is solid (H11, H12)");
   assert.match(sidebarCss, /input,\nselect,\ntextarea \{[^}]*font: inherit;/, "fields use the page's font");
   assert.match(sidebarCss, /input:is\(\[type="checkbox"\], \[type="radio"\]\) \{[^}]*width: 15px;/, "check boxes keep their own size");
-  assert.match(read("sidebar/sidebar.mjs"), /accentProperties\(settings\.accent\)/, "the sidebar wears the accent");
+  for (const page of ["sidebar/sidebar.mjs", "devtools/panel.mjs", "pages/sync-wall.mjs"]) assert.match(read(page), /applyProfileTheme\(document, /, `${page} wears the profile's theme and accent`);
   const startCss = read("pages/start.css");
   assert.match(startCss, /\.tiles \{[^}]*justify-content: center;/, "tiles sit in centred rows");
   assert.match(startCss, /#search-form button\[type="submit"\]::before \{[^}]*mask:/, "the arrow is drawn, not a font glyph");
+});
+
+test("HUD pages take the profile's theme and accent from the managed settings", async () => {
+  const { applyProfileTheme } = await import("../src/hud/page-theme.mjs");
+  const props = {};
+  const doc = { documentElement: { dataset: {}, style: { setProperty: (k, v) => (props[k] = v) } } };
+  const api = { storage: { managed: { get: async () => ({ theme: "light", accent: "#10b981" }) } }, runtime: { getManifest: () => ({ version: "0.14.0" }) } };
+  const got = await applyProfileTheme(doc, api);
+  assert.equal(doc.documentElement.dataset.theme, "light");
+  assert.equal(props["--ox-accent"], "#10b981");
+  assert.ok(props["--ox-on-accent"] && props["--ox-accent-text-light"] && props["--ox-accent-text-dark"]);
+  assert.equal(got.accent, "#10b981");
+  // No policy (managed storage throws): the defaults, no error.
+  const bare = { documentElement: { dataset: {}, style: { setProperty() {} } } };
+  await applyProfileTheme(bare, { storage: { managed: { get: async () => { throw new Error("no policy"); } } } });
+  assert.ok(bare.documentElement.dataset.theme);
 });

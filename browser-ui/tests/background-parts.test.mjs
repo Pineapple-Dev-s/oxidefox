@@ -174,3 +174,34 @@ test("local recall: an empty query asks nothing; reading memory off keeps nothin
   assert.ok(Array.isArray(await recall.localSearch("rust")));
   assert.deepEqual(asked.sort(), ["bookmarks", "bookmarks", "history", "tabs"], "a typo-tolerant second look at the bookmarks when nothing matched");
 });
+
+test("agent hub: unblocking an agent needs OxideFox's own engine and its launcher", async () => {
+  const { createAgentHub } = await import("../src/hud/agent-hub.mjs");
+  const calls = [];
+  const make = (secret, via) =>
+    createAgentHub({
+      browser: { storage: { managed: { get: async () => (secret ? { agentSecret: secret } : {}) } } },
+      deps: {},
+      daemon: { call: async (method, params) => (calls.push([method, params]), { result: { unblocked: true }, via }) },
+      fetchImpl: async () => ({ ok: false }),
+      settings: async () => ({ daemonPort: 9477 }),
+      hostCall: async (method) => (method === "browser.agent.status" ? { blocked: [] } : { config: {} }),
+      activeTab: async () => null,
+      sendToPage: async () => ({ ok: false }),
+    });
+  const stock = await make(null, "daemon").agents({ unblock: "claude" });
+  assert.equal(stock.ok, false);
+  assert.match(String(stock.error), /own engine/);
+  assert.equal(calls.length, 0, "nothing asked without the engine's secret");
+  const notMine = await make("not-a-secret", "daemon").agents({ unblock: "claude" });
+  assert.equal(notMine.ok, false, "a malformed secret counts as none");
+  const secret = "0123456789abcdef0123456789abcdef";
+  const offline = await make(secret, "http").agents({ unblock: "claude" });
+  assert.match(String(offline.error), /launcher is not running/);
+  const done = await make(secret, "daemon").agents({ unblock: "claude" });
+  assert.equal(done.ok, true);
+  assert.equal(done.unblocked, true);
+  assert.deepEqual(calls.at(-1), ["browser.agent.unblock", { secret, agent: "claude" }]);
+  const listing = await make(secret, "daemon").agents({});
+  assert.deepEqual(listing, { ok: true, status: { blocked: [] }, onlyListed: listing.onlyListed, sites: listing.sites });
+});

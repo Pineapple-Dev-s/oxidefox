@@ -5,12 +5,14 @@
  * a memory figure. This keeps one copy of the six everyday sites, made once
  * by .github/workflows/freeze-pages.yml (wget: each page with what it needs
  * to display), kept as a release asset pinned by its SHA-256 in
- * scripts/frozen-pages.json, and served from 127.0.0.1 to both browsers of
+ * scripts/frozen-pages.json, and served on the loopback to both browsers of
  * a lab job while every other address is cut off. The same bytes, run after
- * run: the browser is measured, not the sites.
+ * run: the browser is measured, not the sites. Each site has its own
+ * loopback address (127.0.0.1 to 127.0.0.6, see siteOrigin), so that it is
+ * a site of its own for both browsers' process models, as on the web.
  *
  *   node scripts/frozen-pages.mjs manifest <dir>       after wget: <dir>/manifest.json
- *   node scripts/frozen-pages.mjs serve <dir> [port]   serve <dir> on 127.0.0.1
+ *   node scripts/frozen-pages.mjs serve <dir> [port]   serve <dir> on 127.0.0.1-6
  */
 
 import { createServer } from "node:http";
@@ -31,11 +33,28 @@ export const FROZEN_SITES = Object.freeze([
 /** Where the lab serves the copy. */
 export const FROZEN_PORT = 8765;
 
+/** The loopback addresses the copy is served on, one per site. */
+export const FROZEN_HOSTS = Object.freeze(FROZEN_SITES.map((_, i) => `127.0.0.${i + 1}`));
+
 /**
- * Proxy settings that cut every address off but 127.0.0.1 (Gecko never
- * sends the loopback through a proxy, and port 9 answers nothing).
+ * The origin of the i-th site: the first run of the lab served all six
+ * from 127.0.0.1, one site for Fission (four shared processes instead of
+ * six) and for Chromium, which is not how the web is browsed.
+ * @param {number} i
+ * @param {number} [port]
+ * @returns {string}
+ */
+export function siteOrigin(i, port = FROZEN_PORT) {
+  return `http://${FROZEN_HOSTS[i] ?? FROZEN_HOSTS[0]}:${port}`;
+}
+
+/**
+ * Proxy settings that cut every address off but the loopback (never sent
+ * through the proxy, also named in no_proxies_on for the whole 127/8), and
+ * port 9 answers nothing.
  */
 export const OFFLINE_PREFS = Object.freeze({
+  "network.proxy.no_proxies_on": "localhost, 127.0.0.0/8",
   "network.proxy.type": 1,
   "network.proxy.http": "127.0.0.1",
   "network.proxy.http_port": 9,
@@ -46,7 +65,7 @@ export const OFFLINE_PREFS = Object.freeze({
 });
 
 /** The same for Chromium browsers (the loopback is never proxied either). */
-export const OFFLINE_CHROMIUM_ARGS = Object.freeze(["--proxy-server=http://127.0.0.1:9"]);
+export const OFFLINE_CHROMIUM_ARGS = Object.freeze(["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.0/8"]);
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -138,12 +157,13 @@ export function folderSize(dir) {
 }
 
 /**
- * Serve `dir` on 127.0.0.1: files only (no listing), GET and HEAD.
+ * Serve `dir` on one loopback address: files only (no listing), GET and HEAD.
  * @param {string} dir
  * @param {number} port
+ * @param {string} [host]
  * @returns {import("node:http").Server}
  */
-export function serve(dir, port) {
+export function serve(dir, port, host = "127.0.0.1") {
   const root = resolve(dir);
   const server = createServer((req, res) => {
     const file = req.method === "GET" || req.method === "HEAD" ? fileFor(root, req.url ?? "/") : null;
@@ -155,7 +175,7 @@ export function serve(dir, port) {
     res.writeHead(200, { "Content-Type": typeOf(file), "Content-Length": body.length });
     res.end(req.method === "HEAD" ? undefined : body);
   });
-  server.listen(port, "127.0.0.1");
+  server.listen(port, host);
   return server;
 }
 
@@ -172,7 +192,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   } else if (command === "serve" && dir) {
     const p = Number(port) || FROZEN_PORT;
-    serve(dir, p).on("listening", () => console.log(`frozen pages: http://127.0.0.1:${p}/ serves ${resolve(dir)}`));
+    for (const host of FROZEN_HOSTS) {
+      serve(dir, p, host)
+        .on("listening", () => console.log(`frozen pages: http://${host}:${p}/ serves ${resolve(dir)}`))
+        .on("error", (err) => console.error(`frozen pages: ${host}:${p}: ${err.message}`));
+    }
   } else {
     console.error("usage: frozen-pages.mjs manifest <dir> | serve <dir> [port]");
     process.exit(2);

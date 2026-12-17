@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS, buildManifest, fileFor, serve, typeOf } from "../../scripts/frozen-pages.mjs";
+import { FROZEN_HOSTS, FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS, buildManifest, fileFor, serve, siteOrigin, typeOf } from "../../scripts/frozen-pages.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -75,7 +75,8 @@ test("both kinds of browser are cut off from everything but the copy", () => {
   assert.equal(OFFLINE_PREFS["network.proxy.type"], 1, "manual proxy");
   assert.equal(OFFLINE_PREFS["network.proxy.ssl_port"], 9, "a port that answers nothing");
   assert.equal(OFFLINE_PREFS["network.trr.mode"], 5, "no DNS over HTTPS either");
-  assert.deepEqual(OFFLINE_CHROMIUM_ARGS, ["--proxy-server=http://127.0.0.1:9"]);
+  assert.deepEqual(OFFLINE_CHROMIUM_ARGS, ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.0/8"]);
+  assert.match(OFFLINE_PREFS["network.proxy.no_proxies_on"], /127\.0\.0\.0\/8/, "every site's loopback address bypasses the dead proxy");
   const e2e = read("scripts/browser-e2e.mjs");
   assert.match(e2e, /\.\.\.\(frozen \? OFFLINE_PREFS : \{\}\)/, "OxideFox");
   assert.match(e2e, /\.\.\.\(frozen \? Object\.entries\(OFFLINE_PREFS\) : \[\]\)/, "stock Firefox");
@@ -96,4 +97,24 @@ test("the lab serves the pinned copy to the frozen rows only, and a snapshot is 
   assert.match(freeze, /exists; a snapshot is never replaced/);
   assert.match(freeze, /--prerelease --latest=false/, "never offered as an update (the update checks skip non-version tags too)");
   assert.match(freeze, /--restrict-file-names=windows/, "the lab unpacks it on Windows");
+});
+
+test("each frozen site is a site of its own: one loopback address each", async () => {
+  assert.equal(new Set(FROZEN_HOSTS).size, FROZEN_SITES.length);
+  assert.ok(FROZEN_HOSTS.every((h) => /^127\.0\.0\.[1-9]$/.test(h)));
+  assert.equal(siteOrigin(0), "http://127.0.0.1:8765");
+  assert.equal(siteOrigin(5, 9000), "http://127.0.0.6:9000");
+  const e2e = read("scripts/browser-e2e.mjs");
+  assert.match(e2e, /m\.sites\.map\(\(site, i\) => `\$\{siteOrigin\(i, frozenPort\)\}/);
+  // Linux answers on the whole 127/8 (Windows too): a second address serves the same copy.
+  const dir = mkdtempSync(join(tmpdir(), "frozen-hosts-"));
+  writeFileSync(join(dir, "manifest.json"), "{}");
+  const server = serve(dir, 0, FROZEN_HOSTS[1]);
+  try {
+    const ready = await new Promise((resolve) => server.on("listening", () => resolve(true)).on("error", () => resolve(false)));
+    if (ready) assert.equal((await fetch(`http://${FROZEN_HOSTS[1]}:${server.address().port}/manifest.json`)).status, 200);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

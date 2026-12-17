@@ -98,6 +98,17 @@ fails the same way every time. A new copy gets a new snapshot name, and
 figures from two snapshots are not compared. The `windows-saver-frozen`
 row is manual (`only=frozen`) until its spread over three runs is known.
 
+First run (snapshot 2026-12, three pairs): OxideFox 586, 589 and 586 MB,
+Brave 270, 286 and 269 MB. That spread is much tighter than with live
+sites, so the copy does its job. The ratio is not comparable with the
+live one, though (2.17, or 2.35 once settled). All six sites were served
+from 127.0.0.1, which made them one site for both browsers: Fission used
+four shared processes instead of six. Each site now has its own loopback
+address (127.0.0.1 to 127.0.0.6, `siteOrigin`), as on the web. The idle
+CPU of a frozen row (OxideFox 7.5 %, mostly the garbage collector and
+Remote Settings failing to sync without the network) is an artefact of the
+cut network, not a figure to read.
+
 ## Speed: saver must not cost it
 
 Memory levels change the garbage collector, caches and frame rate, so the

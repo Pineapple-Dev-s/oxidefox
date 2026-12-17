@@ -82,7 +82,7 @@ import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuS
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 import { addressesFromLog, documentedHosts, hostsFromLog, inventoryRestMs, remoteEnds, treePids, unexplainedEnds, unknownHosts } from "./network-inventory.mjs";
 import { hotspotLine, threadHotspots } from "./gecko-profile.mjs";
-import { FROZEN_PORT, FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS } from "./frozen-pages.mjs";
+import { FROZEN_PORT, FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS, siteOrigin } from "./frozen-pages.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -266,12 +266,14 @@ const BROWSE = [
 const workloadName = opt("workload", "six");
 /**
  * `--workload frozen` (T04): the six sites from the frozen copy that
- * scripts/frozen-pages.mjs serves on 127.0.0.1 (its manifest names each
+ * scripts/frozen-pages.mjs serves on 127.0.0.1 to 127.0.0.6, one address per site (its manifest names each
  * entry page); every other address is cut off in both browsers.
  */
 const frozen = workloadName === "frozen";
 const frozenBase = `http://127.0.0.1:${opt("frozen-port", String(FROZEN_PORT))}`;
-const frozenPages = frozen ? await fetch(`${frozenBase}/manifest.json`).then((r) => r.json()).then((m) => m.sites.map((site) => `${frozenBase}${site.entry.split("/").map(encodeURIComponent).join("/")}`), (err) => {
+const frozenPort = Number(opt("frozen-port", String(FROZEN_PORT)));
+// Each site from its own loopback address (its own site, as on the web).
+const frozenPages = frozen ? await fetch(`${frozenBase}/manifest.json`).then((r) => r.json()).then((m) => m.sites.map((site, i) => `${siteOrigin(i, frozenPort)}${site.entry.split("/").map(encodeURIComponent).join("/")}`), (err) => {
   console.error(`browser-e2e: no frozen copy at ${frozenBase} (${err.message}); start: node scripts/frozen-pages.mjs serve <dir>`);
   process.exit(2);
 }) : [];

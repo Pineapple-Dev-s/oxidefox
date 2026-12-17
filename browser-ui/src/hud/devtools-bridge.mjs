@@ -91,6 +91,22 @@ export const CONSOLE_HOOK_SOURCE = `(() => {
   return "attached";
 })()`;
 
+/** The console drain's fastest and slowest pace, in milliseconds. */
+export const DRAIN_MS = Object.freeze({ min: 1000, max: 8000 });
+
+/**
+ * The wait before the next drain: back to 1 s as soon as the page logs an
+ * error, doubling up to 8 s while it is quiet, so a DevTools window left
+ * open on a calm page evaluates in it 8 times less often (H14).
+ * @param {number} previous  the last wait
+ * @param {number} drained  traps the last drain brought back
+ * @returns {number}
+ */
+export function nextDrainDelay(previous, drained) {
+  if (drained > 0 || !(previous >= DRAIN_MS.min)) return DRAIN_MS.min;
+  return Math.min(previous * 2, DRAIN_MS.max);
+}
+
 /** Page-world source that drains the trap buffer as a JSON string. */
 export const DRAIN_SOURCE = `(() => { const t = window.__oxidefoxTraps || []; window.__oxidefoxTraps = []; return JSON.stringify(t); })()`;
 

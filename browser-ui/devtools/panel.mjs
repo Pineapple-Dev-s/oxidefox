@@ -5,7 +5,7 @@
 
 import { h } from "../src/hud/overlay.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
-import { harToRecord, isJsonRecord, replayCommands, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE } from "../src/hud/devtools-bridge.mjs";
+import { harToRecord, isJsonRecord, replayCommands, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE, DRAIN_MS, nextDrainDelay } from "../src/hud/devtools-bridge.mjs";
 import { generate, bundleGeneratedCode } from "../src/capabilities/m08-network-to-code/index.mjs";
 import { createPipe } from "../src/capabilities/m03-console-error-pipe/index.mjs";
 
@@ -95,6 +95,7 @@ $("#m08-clear").addEventListener("click", () => {
 let pipe = null;
 let feed = [];
 let timer = null;
+let attached = 0;
 
 const evalInPage = (source) =>
   devtools.inspectedWindow.eval(source).then(([result, error]) => {
@@ -118,8 +119,10 @@ async function attach() {
   feed = [];
   const state = await evalInPage(CONSOLE_HOOK_SOURCE);
   $("#m03-arm").textContent = state === "attached" ? "Attached ✓" : "Attached (already)";
-  clearInterval(timer);
-  timer = setInterval(async () => {
+  clearTimeout(timer);
+  const generation = (attached += 1);
+  /** @param {number} delay  the wait that came before this drain */
+  const drain = async (delay) => {
     const raw = await evalInPage(DRAIN_SOURCE).catch(() => "[]");
     let traps = [];
     try {
@@ -138,7 +141,12 @@ async function attach() {
       changed = true;
     }
     if (changed) paintTraps();
-  }, 1000);
+    // A newer attach owns the loop; this one stops.
+    if (generation !== attached) return;
+    const next = nextDrainDelay(delay, Array.isArray(traps) ? traps.length : 0);
+    timer = setTimeout(() => drain(next), next);
+  };
+  timer = setTimeout(() => drain(DRAIN_MS.min), DRAIN_MS.min);
 }
 
 $("#m03-arm").addEventListener("click", () => attach().catch((err) => ($("#m03-arm").textContent = `Attach failed: ${err.message}`)));

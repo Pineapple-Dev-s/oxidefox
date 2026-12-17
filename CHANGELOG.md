@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- Fewer wake-ups from pages left open: the start page's clock repaints once a minute and not while hidden (it woke every 10 s), the DevTools panel's console drain slows to 8 s on a quiet page, and the note icon no longer reads storage on every navigation.
+
 - The HUD's reconnection to a daemon that stays away now backs off to one attempt every 30 s instead of every 5 s for ever; any HUD action tries again at once.
 
 - **Sidebar at rest:** left open, it ran a frame loop (the status bar's frame counter, rebuilt four times a second) and a round trip to the daemon every second even with nobody using it. Both now stop 10 s after the last pointer, wheel, key or focus event and start again on the next one.

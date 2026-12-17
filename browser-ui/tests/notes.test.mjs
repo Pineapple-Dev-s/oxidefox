@@ -58,3 +58,32 @@ test("the note command asks on the page, saves, and shows the address-bar icon",
   assert.deepEqual(store[NOTES_KEY], {});
   assert.equal(shown.get(7), false);
 });
+
+test("H10: the note icon reads the notes once, then follows storage changes", async () => {
+  const store = { [NOTES_KEY]: { "https://a.example/page": { text: "first", at: 1 } } };
+  let reads = 0;
+  const shown = new Map();
+  const changed = [];
+  const browser = {
+    runtime: { getURL: (p) => p },
+    storage: {
+      local: { get: async (k) => (k === NOTES_KEY && (reads += 1), { [k]: store[k] }), set: async (o) => Object.assign(store, o) },
+      onChanged: { addListener: (f) => changed.push(f) },
+    },
+    pageAction: { show: async (id) => shown.set(id, true), hide: async (id) => shown.set(id, false), setTitle: async () => {} },
+  };
+  const bg = createBackground(browser, { timers: { setTimeout() {}, setInterval() {} } });
+  for (let i = 0; i < 6; i += 1) await bg.showNoteIcon(i, i % 2 ? "https://a.example/page" : "https://b.example/");
+  assert.equal(reads, 1, "one storage read for six navigations");
+  assert.equal(shown.get(1), true);
+  assert.equal(shown.get(0), false);
+  // A note written elsewhere (sidebar, import) is seen without a read: the
+  // listener is the one `install` adds, so feed the cache the same way here.
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/hud/background.mjs", import.meta.url), "utf8");
+  assert.match(source, /changes\?\.\[NOTES_KEY\]\) noteCache = changes\[NOTES_KEY\]\.newValue \?\? \{\}/);
+  // Notes, macros and the vault are read when used, never at start-up.
+  const install = source.slice(source.indexOf("async function install()"), source.indexOf("async function install()") + 6000);
+  assert.ok(!/get\((NOTES_KEY|MACROS_KEY)\)/.test(install), "install reads no notes or macros");
+  assert.ok(!source.includes("vault-store"), "the vault lives in the page HUD and the sidebar, not the background");
+});

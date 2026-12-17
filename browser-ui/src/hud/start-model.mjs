@@ -627,6 +627,16 @@ export function pickLanguage(configured, uiLanguage) {
 }
 
 /**
+ * Milliseconds until the clock shows the next minute (plus a small margin
+ * so the repaint lands after the change, never just before it).
+ * @param {number} now  epoch milliseconds
+ * @returns {number}
+ */
+export function msToNextMinute(now) {
+  return 60_000 - (((now % 60_000) + 60_000) % 60_000) + 50;
+}
+
+/**
  * Greeting for the hour of `date`.
  * @param {Date} date
  * @param {"fr" | "en"} lang

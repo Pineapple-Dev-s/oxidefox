@@ -579,3 +579,16 @@ test("start-page sections can be reordered; the stored order is cleaned", () => 
   assert.deepEqual(normalizeLook(JSON.parse(JSON.stringify(normalizeLook({ order: ["tools"] })))).order[0], "tools");
   for (const lang of ["fr", "en"]) for (const key of ["order", "moveUp", "moveDown"]) assert.equal(typeof STRINGS[lang][key], "string");
 });
+
+test("H11: the start page's clock wakes once a minute, on the minute, and sleeps while hidden", async () => {
+  const { msToNextMinute } = await import("../src/hud/start-model.mjs");
+  assert.equal(msToNextMinute(Date.UTC(2026, 11, 17, 9, 30, 0, 0)), 60_050);
+  assert.equal(msToNextMinute(Date.UTC(2026, 11, 17, 9, 30, 59, 990)), 60);
+  assert.equal(msToNextMinute(Date.UTC(2026, 11, 17, 9, 30, 15, 0)), 45_050);
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../pages/start.mjs", import.meta.url), "utf8");
+  assert.ok(!page.includes("setInterval("), "no fixed-pace timer on the start page");
+  const clock = page.slice(page.indexOf("function runClock("), page.indexOf("function runClock(") + 800);
+  assert.match(clock, /if \(document\.hidden\) return;/);
+  assert.match(clock, /addEventListener\("visibilitychange", tick\)/);
+});

@@ -10,7 +10,7 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, msToNextMinute, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection } from "../src/hud/start-model.mjs";
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -39,8 +39,6 @@ function paintTheme() {
   document.documentElement.dataset.theme = themeOn(currentBackground, themeByHour ? themeAt(new Date().getHours()) : baseTheme);
 }
 
-// A start page left open switches at 7:00 and 19:00.
-setInterval(() => themeByHour && paintTheme(), 5 * 60 * 1000);
 
 function applyLook(settings) {
   const root = document.documentElement;
@@ -64,6 +62,25 @@ function paintClock(lang) {
   const now = new Date();
   $("greeting").textContent = greeting(now, lang);
   $("clock").textContent = now.toLocaleTimeString(lang === "fr" ? "fr-FR" : undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Repaint the clock (and the theme by the hour, which switches at 7:00 and
+ * 19:00) once a minute, on the minute, and not at all while the tab is
+ * hidden: every open start page used to wake every 10 s (H11).
+ */
+function runClock(lang) {
+  let timer = 0;
+  const tick = () => {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    paintClock(lang);
+    if (themeByHour) paintTheme();
+    timer = setTimeout(tick, msToNextMinute(Date.now()));
+  };
+  document.addEventListener("visibilitychange", tick);
+  paintClock(lang);
+  tick();
 }
 
 async function readStore(key, fallback) {
@@ -509,8 +526,7 @@ async function main() {
     }
   });
 
-  paintClock(lang);
-  setInterval(() => paintClock(lang), 10_000);
+  runClock(lang);
   try {
     paintStatus(await api.runtime.sendMessage({ type: MSG.STATUS }), s);
   } catch {

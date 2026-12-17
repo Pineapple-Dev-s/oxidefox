@@ -2073,6 +2073,7 @@ export function createBackground(browser, deps = {}) {
     });
     browser.storage?.onChanged?.addListener?.((changes, area) => {
       if (area === "local" && changes?.[SNIPPETS_KEY]) snippetCache = changes[SNIPPETS_KEY].newValue ?? [];
+      if (area === "local" && changes?.[NOTES_KEY]) noteCache = changes[NOTES_KEY].newValue ?? {};
     });
     browser.tabs.onRemoved?.addListener?.((tabId) => macros.forget(tabId));
     browser.runtime.onStartup?.addListener(() => {
@@ -2533,11 +2534,16 @@ export function createBackground(browser, deps = {}) {
    * @param {Record<string, { text: string, at: number }>} [known]
    * @returns {Promise<boolean>} whether it is shown
    */
+  /** @type {Record<string, { text: string, at: number }> | null} the stored notes, once read */
+  let noteCache = null;
   async function showNoteIcon(tabId, url, known) {
     const action = browser.pageAction;
     if (!action) return false;
-    const notes = known ?? (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
-    const text = noteFor(notes, url ?? "");
+    if (known) noteCache = known;
+    // Read once, then kept fresh by `storage.onChanged`: this runs twice per
+    // navigation in every tab, and a storage read each time was waste (H10).
+    noteCache ??= (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
+    const text = noteFor(noteCache, url ?? "");
     if (!text) {
       await action.hide(tabId)?.catch?.(() => {});
       return false;

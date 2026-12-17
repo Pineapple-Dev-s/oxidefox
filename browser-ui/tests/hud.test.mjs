@@ -1160,3 +1160,18 @@ test("no blocking request listener wakes the extension for every page", async ()
   assert.deepEqual(sitePatterns(["paypal.com"]), ["*://paypal.com/*", "*://*.paypal.com/*"]);
   for (const host of [...CONTAINER_GROUPS.bank.hosts, ...CONTAINER_GROUPS.mail.hosts]) assert.ok(CONTAINER_PATTERNS.includes(`*://*.${host}/*`), host);
 });
+
+test("H14: the DevTools console drain slows to 8 s on a quiet page and is back to 1 s on an error", async () => {
+  const { nextDrainDelay, DRAIN_MS } = await import("../src/hud/devtools-bridge.mjs");
+  let delay = DRAIN_MS.min;
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) seen.push((delay = nextDrainDelay(delay, 0)));
+  assert.deepEqual(seen, [2000, 4000, 8000, 8000, 8000, 8000]);
+  assert.equal(nextDrainDelay(8000, 3), 1000);
+  assert.equal(nextDrainDelay(Number.NaN, 0), 1000);
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../devtools/devtools.mjs", import.meta.url), "utf8");
+  assert.ok(!/^\s*import\s/m.test(page) && page.length < 1024, "the page loaded with every DevTools window only registers the panel");
+  const panel = await readFile(new URL("../devtools/panel.mjs", import.meta.url), "utf8");
+  assert.ok(!panel.includes("setInterval("), "no fixed-pace loop in the panel");
+});

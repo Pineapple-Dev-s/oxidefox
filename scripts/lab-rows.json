@@ -1,0 +1,21 @@
+{
+  "_help": "The memory lab's rows (.github/workflows/memory-lab.yml, docs/MEMORY-LAB.md). id: artifact name; os: windows; name; workload: six, mixed20 or browse; args: the lever (browser-e2e options, first one wins); admin: an administrator's policies JSON; against: the browser measured beside OxideFox (Brave, or Edge, Chrome, Firefox); manual: only in a manual run with more_browsers.",
+  "rows": [
+    { "id": "windows-saver-6", "os": "windows", "name": "saver, 6 sites, used profile", "workload": "six", "args": "", "admin": "", "against": "Brave" },
+    { "id": "windows-saver-20", "os": "windows", "name": "saver, 20 sites, used profile", "workload": "mixed20", "args": "", "admin": "", "against": "Brave" },
+    { "_why": "Does the trimmer cost idle CPU at twenty sites? Two runs disagree (MEMORY-LAB rounds 31 and 32): resting processes only halved it in 32e1dc3, but as the default in f03bf99 the extension process then used 16-21 % of one core. Kept as levers until runs agree.",
+      "id": "windows-saver-20-notrim", "os": "windows", "name": "saver, 20 sites, trimmer off", "workload": "mixed20", "args": "--trim off", "admin": "", "against": "Brave" },
+    { "id": "windows-saver-20-quiettrim", "os": "windows", "name": "saver, 20 sites, resting processes only", "workload": "mixed20", "args": "--trim quiet", "admin": "", "against": "Brave" },
+    { "id": "windows-browse", "os": "windows", "name": "browsing, used profile", "workload": "browse", "args": "", "admin": "", "against": "Brave" },
+    { "_why": "The six sites twice more as shipped: jobs land near 695 or 800 MB, so a figure is the median of three jobs (rounds 25-26).",
+      "id": "windows-saver-6-r2", "os": "windows", "name": "saver, 6 sites, used profile (job 2)", "workload": "six", "args": "", "admin": "", "against": "Brave" },
+    { "id": "windows-saver-6-r3", "os": "windows", "name": "saver, 6 sites, used profile (job 3)", "workload": "six", "args": "", "admin": "", "against": "Brave" },
+    { "_why": "T03 / Z03: the README's figures against Chrome, Edge and Firefox came from an old Linux bench (one run). The same rows against the browsers already on GitHub's Windows runner, each with its own defaults (no blocker in Edge, Chrome or Firefox). Manual runs only (issue #2: the usual lab stays within five minutes).",
+      "id": "windows-saver-6-edge", "os": "windows", "name": "saver, 6 sites, against Edge", "workload": "six", "args": "", "admin": "", "against": "Edge", "manual": true },
+    { "id": "windows-saver-6-chrome", "os": "windows", "name": "saver, 6 sites, against Chrome", "workload": "six", "args": "", "admin": "", "against": "Chrome", "manual": true },
+    { "id": "windows-saver-6-firefox", "os": "windows", "name": "saver, 6 sites, against Firefox", "workload": "six", "args": "", "admin": "", "against": "Firefox", "manual": true },
+    { "id": "windows-saver-20-edge", "os": "windows", "name": "saver, 20 sites, against Edge", "workload": "mixed20", "args": "", "admin": "", "against": "Edge", "manual": true },
+    { "id": "windows-saver-20-chrome", "os": "windows", "name": "saver, 20 sites, against Chrome", "workload": "mixed20", "args": "", "admin": "", "against": "Chrome", "manual": true },
+    { "id": "windows-saver-20-firefox", "os": "windows", "name": "saver, 20 sites, against Firefox", "workload": "mixed20", "args": "", "admin": "", "against": "Firefox", "manual": true }
+  ]
+}

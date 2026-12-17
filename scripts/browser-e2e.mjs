@@ -2280,7 +2280,16 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   // group. Only the first-run pages are off (no extra tab is counted) and
   // Marionette listens on a free port.
   const name = opt("compare-name", "Firefox");
-  const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  // --profile-dir keeps the profile between runs (the memory lab's used
+  // profile), never the previous run's tabs nor its lock.
+  const keptDir = opt("profile-dir", null);
+  if (keptDir) {
+    mkdirSync(keptDir, { recursive: true });
+    for (const file of ["sessionstore.jsonlz4", "sessionstore-backups", "parent.lock", "lock"]) rmSync(join(keptDir, file), { recursive: true, force: true });
+  }
+  const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  const compareLabel = opt("run-label", "");
+  const tag = `${name}${compareLabel ? ` [${compareLabel}]` : ""}`;
   const port = await freePort();
   const prefs = [...FIRST_RUN_OFF, ["marionette.port", port]];
   writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
@@ -2290,23 +2299,44 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   } catch {
     version = "";
   }
+  const otherStartedAt = Date.now();
   const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
   let code = 1;
   const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
   if (m) {
     console.log(`browser-e2e: memory-bench ${name} is ${version}`);
     await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
-    for (const url of workload) {
-      const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
-      await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
-      await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
-      for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${String(err?.message ?? err).trim()}`));
+    if (parallelLoad && !workload.some((url) => followUps(url).length)) {
+      // Every tab opened at once, as OxideFox and the Chromium browsers are
+      // in the memory lab (no chain of links to follow in these workloads).
+      await m.send("Marionette:SetContext", { value: "chrome" });
+      await m.send("WebDriver:ExecuteScript", {
+        script: "const w = Services.wm.getMostRecentWindow('navigator:browser'); for (const url of arguments[0]) w.gBrowser.addTrustedTab(url, { inBackground: true }); return true;",
+        args: [workload],
+      }).catch((err) => console.log(`browser-e2e: memory-bench ${tag}: tabs not opened (${String(err?.message ?? err).trim().slice(0, 200)})`));
+      await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+    } else {
+      for (const url of workload) {
+        const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+        await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+        await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
+        for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${String(err?.message ?? err).trim()}`));
+      }
     }
-    await new Promise((r) => setTimeout(r, 15000));
+    await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
     const handles = await m.send("WebDriver:GetWindowHandles").catch(() => null);
     const tabs = (Array.isArray(handles) ? handles : (handles?.value ?? [])).length;
     const usage = treeMemory(other.pid, true);
-    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    // The settled figure and idle CPU, as for the other browsers (T03).
+    const wait = settleWait(otherStartedAt);
+    if (wait > 0) {
+      const firstAt = Date.now();
+      await new Promise((r) => setTimeout(r, wait));
+      console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 15 : 20, other.pid);
+      if (cpu !== null) console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
+    }
     m.close();
     if (usage.processes < workload.length / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${workload.length} sites; do not compare this figure`);
     code = 0;
@@ -2320,7 +2350,7 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     /* already gone */
   }
   await new Promise((r) => setTimeout(r, 1500));
-  rmSync(dir, { recursive: true, force: true });
+  if (!keptDir) rmSync(dir, { recursive: true, force: true });
   process.exit(code);
 }
 

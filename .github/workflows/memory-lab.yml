@@ -2,6 +2,8 @@ name: Memory lab
 
 # One memory lever per row, measured against Brave on the same runner: the
 # OxideFox/Brave ratio is far steadier than the raw figure across runners.
+# The rows are in scripts/lab-rows.json; a manual run with more_browsers
+# adds rows against Edge, Chrome and Firefox (T03).
 # Windows only for now (Linux and macOS are paused; Linux rows return with
 # them). Every job stays under two minutes (issue #2): the browser is
 # packaged once, Brave fetched once, each row's two profiles
@@ -22,6 +24,7 @@ on:
       - crates/oxidefox-cli/src/autoconfig.rs
       - scripts/browser-e2e.mjs
       - scripts/memory-lab.mjs
+      - scripts/lab-rows.json
       - crates/oxidefox-cli/src/working_set.rs
   workflow_dispatch:
     inputs:
@@ -33,6 +36,14 @@ on:
         description: "Seconds after start for the settled figure (default 45; 660 = ten minutes after the loads)"
         required: false
         default: ""
+      more_browsers:
+        # T03: the rows marked "manual" in scripts/lab-rows.json, OxideFox
+        # against Edge, Chrome and Firefox (already on the runner) as well as
+        # Brave. Manual runs only, like settle_at.
+        description: "Also measure against Edge, Chrome and Firefox (the manual rows of scripts/lab-rows.json)"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: memory-lab-${{ github.ref }}
@@ -46,6 +57,32 @@ env:
   SETTLE_AT: ${{ inputs.settle_at || '45' }}
 
 jobs:
+  # The rows, once, from scripts/lab-rows.json (the warm and measure jobs
+  # read the same list): the manual ones only with more_browsers.
+  rows:
+    name: Rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      rows: ${{ steps.rows.outputs.rows }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Read scripts/lab-rows.json
+        id: rows
+        env:
+          MORE: ${{ inputs.more_browsers && '1' || '' }}
+        run: |
+          node -e '
+            const { rows } = JSON.parse(require("node:fs").readFileSync("scripts/lab-rows.json", "utf8"));
+            const picked = rows.filter((r) => !r.manual || process.env.MORE).map(({ _why, manual, ...r }) => r);
+            console.log(`rows=${JSON.stringify(picked)}`);
+            console.error(picked.map((r) => `${r.id} (against ${r.against})`).join("\n"));
+          ' >> "$GITHUB_OUTPUT"
+
   package:
     name: Package · ${{ matrix.os }}
     runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
@@ -153,32 +190,15 @@ jobs:
   # Each row's two profiles, used once (not measured) and kept for its pairs.
   warm:
     name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · used profiles
-    needs: [package, brave-windows]
+    needs: [rows, package, brave-windows]
     runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
-        # A row: id (artifact name), os (linux or windows), name, workload
-        # (six, mixed20 or browse), args (the lever: browser-e2e options,
-        # first one wins), admin (an administrator's policies JSON, e.g.
-        # another blocker).
-        row:
-          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
-          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
-          # Does the trimmer cost idle CPU at twenty sites? Two runs disagree
-          # (MEMORY-LAB rounds 31 and 32): resting processes only halved it in
-          # 32e1dc3, but as the default in f03bf99 the extension process then
-          # used 16-21 % of one core. Kept as levers until runs agree.
-          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
-          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
-          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
-          # so a figure is the median of three jobs (rounds 25-26).
-          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
-          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
-          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
-          # less at twenty sites and no main-process idle CPU; row removed.
+        # scripts/lab-rows.json: id, os, name, workload, args (the lever),
+        # admin (an administrator's policies JSON), against.
+        row: ${{ fromJSON(needs.rows.outputs.rows) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -233,35 +253,52 @@ jobs:
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
 
 
+      - name: The browser measured against
+        shell: bash
+        env:
+          AGAINST: ${{ matrix.row.against }}
+        run: |
+          case "$AGAINST" in
+            Brave) cp brave-path compare-path ;;
+            Edge) candidates=("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "C:/Program Files/Microsoft/Edge/Application/msedge.exe") ;;
+            Chrome) candidates=("C:/Program Files/Google/Chrome/Application/chrome.exe" "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe") ;;
+            Firefox) candidates=("C:/Program Files/Mozilla Firefox/firefox.exe" "C:/Program Files (x86)/Mozilla Firefox/firefox.exe") ;;
+            *) echo "::error::unknown browser $AGAINST"; exit 1 ;;
+          esac
+          for candidate in "${candidates[@]}"; do [ -f "$candidate" ] && { cygpath -w "$candidate" > compare-path; break; }; done
+          [ -s compare-path ] || { echo "::error::$AGAINST not found on the runner"; exit 1; }
+          echo "measured against $AGAINST: $(cat compare-path)"
+
       - name: Use both profiles once
         shell: bash
         env:
           WORKLOAD: ${{ matrix.row.workload }}
           LEVER: ${{ matrix.row.args }}
           ADMIN_POLICIES: ${{ matrix.row.admin || '' }}
+          AGAINST: ${{ matrix.row.against }}
         run: |
           started=$(date +%s)
           if [ "${{ matrix.row.os }}" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
           stage="dist/OxideFox-ci-$target"
           if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
-          BRAVE=$(cat brave-path)
+          OTHER=$(cat compare-path)
           # shellcheck disable=SC2086 # the lever's options are words
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --workload "$WORKLOAD" --memory saver \
             --profile-dir "$RUNNER_TEMP/ox/p" --quick --run-label "warm-up" > ox-warm.log 2>&1 &
           oxpid=$!
-          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/brave" --quick --run-label "warm-up" > brave-warm.log 2>&1 || true
+          node scripts/browser-e2e.mjs --compare "$OTHER" --compare-name "$AGAINST" --lab --parallel-load --workload "$WORKLOAD" --profile-dir "$RUNNER_TEMP/other" --quick --run-label "warm-up" > other-warm.log 2>&1 || true
           wait "$oxpid" || true
-          grep -E "memory-bench|uBlock" ox-warm.log brave-warm.log | cut -c1-300 || true
+          grep -E "memory-bench|uBlock" ox-warm.log other-warm.log | cut -c1-300 || true
           tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
           # Both browsers' HTTP and compiled-script caches stay behind (Gecko
           # keeps its script cache in the HTTP cache; Brave in Code Cache):
           # about 270 MB to download in every pair job otherwise. Cookies,
           # site storage and uBlock Origin's compiled lists travel.
-          before=$(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}')
-          find "$tmp/ox" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} +
-          rm -rf "$tmp/brave/Default/Cache" "$tmp/brave/Default/Code Cache" "$tmp/brave/Default/GPUCache" "$tmp/brave/GrShaderCache" "$tmp/brave/GraphiteDawnCache" "$tmp/brave/ShaderCache" "$tmp/brave/component_crx_cache"
-          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/brave" | awk '{s+=$1} END {print s}') MB without the caches"
-          tar -C "$tmp" -cf - ox brave | gzip -1 > lab-profile.tgz
+          before=$(du -sm "$tmp/ox" "$tmp/other" | awk '{s+=$1} END {print s}')
+          find "$tmp/ox" "$tmp/other" -type d \( -name cache2 -o -name startupCache \) -prune -exec rm -rf {} +
+          rm -rf "$tmp/other/Default/Cache" "$tmp/other/Default/Code Cache" "$tmp/other/Default/GPUCache" "$tmp/other/GrShaderCache" "$tmp/other/GraphiteDawnCache" "$tmp/other/ShaderCache" "$tmp/other/component_crx_cache"
+          echo "::notice title=Used profiles::$before MB, $(du -sm "$tmp/ox" "$tmp/other" | awk '{s+=$1} END {print s}') MB without the caches ($AGAINST beside OxideFox)"
+          tar -C "$tmp" -cf - ox other | gzip -1 > lab-profile.tgz
           echo "profiles used once in $(( $(date +%s) - started )) s"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -273,29 +310,14 @@ jobs:
 
   measure:
     name: ${{ matrix.row.os == 'windows' && 'Windows' || 'Linux' }} · ${{ matrix.row.name }} · pair ${{ matrix.run }}
-    needs: warm
+    needs: [rows, warm]
     runs-on: ${{ matrix.row.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.settle_at && 16 || 6 }}
     strategy:
       fail-fast: false
       matrix:
         run: [1, 2, 3]
-        row:
-          - { id: windows-saver-6, os: windows, name: "saver, 6 sites, used profile", workload: six, args: "", admin: "" }
-          - { id: windows-saver-20, os: windows, name: "saver, 20 sites, used profile", workload: mixed20, args: "", admin: "" }
-          # Does the trimmer cost idle CPU at twenty sites? Two runs disagree
-          # (MEMORY-LAB rounds 31 and 32): resting processes only halved it in
-          # 32e1dc3, but as the default in f03bf99 the extension process then
-          # used 16-21 % of one core. Kept as levers until runs agree.
-          - { id: windows-saver-20-notrim, os: windows, name: "saver, 20 sites, trimmer off", workload: mixed20, args: "--trim off", admin: "" }
-          - { id: windows-saver-20-quiettrim, os: windows, name: "saver, 20 sites, resting processes only", workload: mixed20, args: "--trim quiet", admin: "" }
-          - { id: windows-browse, os: windows, name: "browsing, used profile", workload: browse, args: "", admin: "" }
-          # The six sites twice more as shipped: jobs land near 695 or 800 MB,
-          # so a figure is the median of three jobs (rounds 25-26).
-          - { id: windows-saver-6-r2, os: windows, name: "saver, 6 sites, used profile (job 2)", workload: six, args: "", admin: "" }
-          - { id: windows-saver-6-r3, os: windows, name: "saver, 6 sites, used profile (job 3)", workload: six, args: "", admin: "" }
-          # E02b (done, 74cda9a-92086a9): uBlock off cost at least 9-57 MB
-          # less at twenty sites and no main-process idle CPU; row removed.
+        row: ${{ fromJSON(needs.rows.outputs.rows) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -354,6 +376,22 @@ jobs:
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
 
 
+      - name: The browser measured against
+        shell: bash
+        env:
+          AGAINST: ${{ matrix.row.against }}
+        run: |
+          case "$AGAINST" in
+            Brave) cp brave-path compare-path ;;
+            Edge) candidates=("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "C:/Program Files/Microsoft/Edge/Application/msedge.exe") ;;
+            Chrome) candidates=("C:/Program Files/Google/Chrome/Application/chrome.exe" "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe") ;;
+            Firefox) candidates=("C:/Program Files/Mozilla Firefox/firefox.exe" "C:/Program Files (x86)/Mozilla Firefox/firefox.exe") ;;
+            *) echo "::error::unknown browser $AGAINST"; exit 1 ;;
+          esac
+          for candidate in "${candidates[@]}"; do [ -f "$candidate" ] && { cygpath -w "$candidate" > compare-path; break; }; done
+          [ -s compare-path ] || { echo "::error::$AGAINST not found on the runner"; exit 1; }
+          echo "measured against $AGAINST: $(cat compare-path)"
+
       - name: Measure one pair
         shell: bash
         env:
@@ -363,27 +401,28 @@ jobs:
           LEVER: ${{ matrix.row.args }}
           ADMIN_POLICIES: ${{ matrix.row.admin || '' }}
           RUN: ${{ matrix.run }}
+          AGAINST: ${{ matrix.row.against }}
         run: |
           started=$(date +%s)
           mkdir -p out
           if [ "$ROW_OS" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
           stage="dist/OxideFox-ci-$target"
           if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
-          BRAVE=$(cat brave-path)
+          OTHER=$(cat compare-path)
           # The pair, started together: a slow minute on the runner hits both.
           report=(); [ "$RUN" = 1 ] && report=(--memory-report)
           # shellcheck disable=SC2086 # the lever's options are words
           node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli$exe" --memory-bench $LEVER --adblock on --lab --parallel-load --settle-at "$SETTLE_AT" \
             --workload "$WORKLOAD" --memory saver --profile-dir "$RUNNER_TEMP/ox/p" "${report[@]}" --run-label "run $RUN" > out/ox.log 2>&1 &
           oxpid=$!
-          node scripts/browser-e2e.mjs --compare "$BRAVE" --compare-name Brave --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
-            --profile-dir "$RUNNER_TEMP/brave" --run-label "run $RUN" > out/brave.log 2>&1 || true
+          node scripts/browser-e2e.mjs --compare "$OTHER" --compare-name "$AGAINST" --lab --parallel-load --settle-at "$SETTLE_AT" --workload "$WORKLOAD" \
+            --profile-dir "$RUNNER_TEMP/other" --run-label "run $RUN" > out/other.log 2>&1 || true
           wait "$oxpid" || true
-          cat out/ox.log out/brave.log > out/lab.log
+          cat out/ox.log out/other.log > out/lab.log
           # How the tabs loaded (and, browsing, whether each chain reached its
           # last page), readable from the checks API.
           grep -h "opened together" out/ox.log | sed 's/^/::notice title=OxideFox tabs::/' || true
-          grep -h -E "sites \(.* tabs\)|did not start|Error|error:" out/brave.log | cut -c1-300 | sed 's/^/::notice title=Brave::/' || true
+          grep -h -E "sites \(.* tabs\)|did not start|Error|error:" out/other.log | cut -c1-300 | sed "s/^/::notice title=$AGAINST::/" || true
           grep -E "memory-(bench|report)|working set" out/lab.log | cut -c1-400 || true
           printf '%s\n' "$ROW_NAME" > out/row-name
           printf '%s\n' "$ROW_OS" > out/row-os
@@ -446,7 +485,7 @@ jobs:
             cat "$id.txt"
             echo "::notice title=$title::$(sed -e 's/%/%25/g' "$id.txt" | awk '{printf "%s%%0A", $0}')"
             # Nothing measured is a failure, not a silent "n/a".
-            grep -q "OxideFox/Brave [0-9]" "$id.txt" || failed=1
+            grep -q -E "OxideFox/[A-Za-z]+ [0-9]" "$id.txt" || failed=1
           done
           # The rule (docs/MEMORY-LAB.md): a lever is a gain only with three
           # jobs a side and settled ranges that do not overlap.
@@ -477,8 +516,8 @@ jobs:
             const rows = fs.readdirSync(".").filter((f) => f.endsWith(".json") && f !== "lab-summary.json")
               .map((f) => JSON.parse(fs.readFileSync(f, "utf8"))).sort((a, b) => a.id.localeCompare(b.id));
             fs.writeFileSync("lab-summary.json", JSON.stringify({ sha: process.env.GITHUB_SHA, run: Number(process.env.GITHUB_RUN_ID), rows }, null, 1));
-            const compact = rows.map((r) => [r.id, r.jobs, r.oxidefox.median, r.oxidefox.min, r.oxidefox.max, r.brave.median, r.ratio, r.oxidefox.cpu, r.brave.cpu]);
-            console.log("::notice title=lab json::" + JSON.stringify({ columns: ["id", "jobs", "ox", "oxMin", "oxMax", "brave", "ratio", "oxCpu", "braveCpu"], rows: compact }));
+            const compact = rows.map((r) => [r.id, r.against, r.jobs, r.oxidefox.median, r.oxidefox.min, r.oxidefox.max, r.brave.median, r.ratio, r.oxidefox.cpu, r.brave.cpu]);
+            console.log("::notice title=lab json::" + JSON.stringify({ columns: ["id", "against", "jobs", "ox", "oxMin", "oxMax", "other", "ratio", "oxCpu", "otherCpu"], rows: compact }));
           '
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

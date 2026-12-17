@@ -67,9 +67,12 @@ mémoire, aux scripts du labo ou au nettoyeur Windows, et à la main
 (Actions › Memory lab › Run workflow). Il tient en cinq minutes (issue #2).
 Les résultats de chaque tour sont dans `docs/MEMORY-LAB.md`.
 
-**Ajouter une ligne** (un levier = une ligne) : copier une ligne de la
-matrice `row:` **dans les deux jobs `warm` et `measure`**, avec un nouvel
-`id`. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
+**Ajouter une ligne** (un levier = une ligne) : copier une ligne de
+`scripts/lab-rows.json` (les jobs `warm` et `measure` lisent cette liste),
+avec un nouvel `id`. `against` nomme le navigateur mesuré à côté
+d'OxideFox : `Brave` par défaut, ou `Edge`, `Chrome`, `Firefox` (déjà sur
+la machine Windows de GitHub). `"manual": true` réserve la ligne aux
+lancements à la main avec *more browsers* coché. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
 options de `scripts/browser-e2e.mjs` qui forment le levier ; `admin`
 contient des stratégies d'administrateur en JSON. Une ligne qui a l'un des
 deux est un **levier** ; sans aucun des deux, c'est une **référence** (ce

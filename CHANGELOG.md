@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Memory lab against Edge, Chrome and Firefox too** (T03): the rows
+  moved to `scripts/lab-rows.json` (the warm and measure jobs read the same
+  list) and each names the browser measured beside OxideFox. A manual run
+  with *more browsers* adds six rows, six and twenty sites against the
+  Edge, Chrome and Firefox already on GitHub's Windows runner, each with
+  its own defaults (no blocker); the usual lab stays Brave only and within
+  five minutes. Stock Firefox is now measured like the others: a kept
+  profile, every tab opened at once, the settled figure and idle CPU.
+
 - **Fixed: the installer's name keeps the "v" of the tag**
   (`OxideFox-v<version>-windows-x64-setup.exe`). PowerShell variable names
   ignore case, so `build-installer.ps1`'s `$version` (the tag without its

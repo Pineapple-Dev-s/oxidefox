@@ -101,12 +101,13 @@ memory prefs, the lab scripts or the Windows trimmer, and by hand from
 Actions › Memory lab › Run workflow. It stays within five minutes
 (issue #2). What each round found is in `docs/MEMORY-LAB.md`.
 
-**Add a row** (one lever = one row): copy a line of the `row:` matrix,
-**in both the `warm` and the `measure` jobs** (the row's two profiles are
-used once in `warm`, then measured three times), and give it a new `id`:
+**Add a row** (one lever = one row): copy a row of
+`scripts/lab-rows.json` (both the `warm` job, which uses the row's two
+profiles once, and the `measure` job, which measures it three times, read
+that list) and give it a new `id`:
 
-```yaml
-- { id: windows-saver-20-mylever, os: windows, name: "saver, 20 sites, my lever", workload: mixed20, args: "--pref foo.bar=0", admin: "" }
+```json
+{ "id": "windows-saver-20-mylever", "os": "windows", "name": "saver, 20 sites, my lever", "workload": "mixed20", "args": "--pref foo.bar=0", "admin": "", "against": "Brave" }
 ```
 
 - `workload`: `six` (six sites), `mixed20` (twenty) or `browse` (links
@@ -115,6 +116,11 @@ used once in `warm`, then measured three times), and give it a new `id`:
   they win). `admin`: an administrator's policies JSON (another blocker,
   for example). A row with either is a **lever**; a row with neither is a
   **shipped** baseline.
+- `against`: the browser measured beside OxideFox, `Brave` by default;
+  `Edge`, `Chrome` or `Firefox` (already on GitHub's Windows runner, each
+  with its own defaults). `"manual": true` keeps a row out of the usual
+  run: it runs only from Actions › Memory lab › Run workflow with *more
+  browsers* ticked (the Edge, Chrome and Firefox rows, T03).
 - Remove the row once its verdict is written in `docs/MEMORY-LAB.md`: rows
   cost runner time.
 

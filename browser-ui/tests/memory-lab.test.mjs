@@ -193,7 +193,7 @@ test("lab rows never measure a pref saver already sets (round 27 measured two)",
   const body = rust.slice(start, rust.indexOf("\n}\n", start));
   const shipped = new Set([...body.matchAll(/"([a-z][\w-]*(?:\.[\w-]+)+)"/g)].map((m) => m[1]));
   assert.ok(shipped.has("image.animation_mode") && shipped.has("browser.sessionhistory.max_total_viewers"), "memory_prefs parsed");
-  const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8") + readFileSync(new URL("../../scripts/lab-rows.json", import.meta.url), "utf8");
   const measured = [...lab.matchAll(/--pref ([\w.-]+)=/g)].map((m) => m[1]);
   const again = measured.filter((name) => shipped.has(name));
   assert.deepEqual(again, [], "these prefs are already in memory_prefs: measure another value only with a comment saying so, or drop the row");
@@ -227,6 +227,7 @@ test("the JSON summary carries the settled figures, the CPU and the claim rule (
   assert.deepEqual(json, {
     id: "windows-saver-6",
     name: "saver, 6 sites",
+    against: "Brave",
     jobs: 3,
     oxidefox: { median: 800, min: 760, max: 820, cpu: 2.5, commit: null },
     brave: { median: 430, min: 420, max: 440, cpu: 2, commit: null },
@@ -263,4 +264,49 @@ test("the command line: the file first or last, with or without --name and --jso
   assert.equal(json.id, "windows-saver-6");
   assert.equal(json.name, "six");
   assert.throws(() => run("--json", "x"), /usage/);
+});
+
+test("T03: the lab names the browser OxideFox is measured against (Edge, Chrome, Firefox)", async () => {
+  const { COMPARED } = await import("../../scripts/memory-lab.mjs");
+  assert.deepEqual([...COMPARED], ["Brave", "Edge", "Chrome", "Firefox"]);
+  for (const vs of ["Edge", "Chrome", "Firefox"]) {
+    const log = [
+      `browser-e2e: memory-bench saver+ublock [run 1] 6 sites, settled 45 s later {"processes":13,"privateMb":780}`,
+      `browser-e2e: memory-bench ${vs} [run 1] 6 sites, settled 45 s later {"processes":20,"privateMb":1100}`,
+      `browser-e2e: memory-bench saver+ublock [run 1] 6 sites, idle CPU 5.0% of one core`,
+      `browser-e2e: memory-bench ${vs} [run 1] 6 sites, idle CPU 3.0% of one core`,
+      `browser-e2e: memory-bench ${vs} [run 1] 6 sites (6 tabs) {"processes":20,"privateMb":1000}`,
+    ].join("\n");
+    const lab = parseLab(log);
+    assert.equal(lab.against, vs);
+    assert.deepEqual(lab.settledOxidefox, [780]);
+    assert.deepEqual(lab.settledBrave, [1100]);
+    const lines = summarize(log, "row");
+    assert.match(lines[1], new RegExp(`^${vs} 1000 MB .*OxideFox/${vs} n/a$`));
+    assert.ok(lines.some((l) => l === `settled: OxideFox 780 MB (780-780, 1 jobs), ${vs} 1100 MB (1100-1100); OxideFox/${vs} 0.71 (under 3 jobs: not enough to claim anything)`));
+    assert.ok(lines.some((l) => l.startsWith(`idle CPU target missed by 1 point: OxideFox 5% > ${vs} + 1 point`)));
+    const json = summaryJson(log, "row-id", "row");
+    assert.equal(json.against, vs);
+    assert.equal(json.ratio, 0.71);
+  }
+  assert.equal(parseLab(LOG).against, "Brave");
+});
+
+test("the lab's rows live in scripts/lab-rows.json: unique ids, known workloads and browsers, Edge/Chrome/Firefox manual only", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { COMPARED } = await import("../../scripts/memory-lab.mjs");
+  const { rows } = JSON.parse(readFileSync(new URL("../../scripts/lab-rows.json", import.meta.url), "utf8"));
+  const ids = rows.map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length, "row ids are unique");
+  for (const row of rows) {
+    assert.match(row.id, /^windows-[a-z0-9-]+$/, row.id);
+    assert.ok(["six", "mixed20", "browse"].includes(row.workload), row.id);
+    assert.ok(COMPARED.includes(row.against), row.id);
+    // Issue #2: the usual lab stays within five minutes; more browsers are a manual run.
+    assert.equal(row.against !== "Brave", row.manual === true, `${row.id}: a row against another browser than Brave is manual`);
+  }
+  for (const vs of ["Edge", "Chrome", "Firefox"]) assert.ok(rows.some((r) => r.against === vs && r.workload === "six"), vs);
+  const workflow = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  assert.equal((workflow.match(/fromJSON\(needs\.rows\.outputs\.rows\)/g) ?? []).length, 2, "warm and measure read the same rows");
+  assert.match(workflow, /more_browsers:/);
 });

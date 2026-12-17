@@ -2304,22 +2304,33 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
     version = "";
   }
   const otherStartedAt = Date.now();
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
+  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
   let code = 1;
   const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
   if (m) {
     console.log(`browser-e2e: memory-bench ${name} is ${version}`);
     await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    // Every tab opened at once, as OxideFox and the Chromium browsers are in
+    // the memory lab (no chain of links to follow in these workloads). Stock
+    // Firefox lets Marionette into its chrome only with
+    // MOZ_REMOTE_ALLOW_SYSTEM_ACCESS (set above); refused, the tabs open one
+    // by one instead, and the log says so.
+    let together = false;
     if (parallelLoad && !workload.some((url) => followUps(url).length)) {
-      // Every tab opened at once, as OxideFox and the Chromium browsers are
-      // in the memory lab (no chain of links to follow in these workloads).
-      await m.send("Marionette:SetContext", { value: "chrome" });
-      await m.send("WebDriver:ExecuteScript", {
-        script: "const w = Services.wm.getMostRecentWindow('navigator:browser'); for (const url of arguments[0]) w.gBrowser.addTrustedTab(url, { inBackground: true }); return true;",
-        args: [workload],
-      }).catch((err) => console.log(`browser-e2e: memory-bench ${tag}: tabs not opened (${String(err?.message ?? err).trim().slice(0, 200)})`));
+      try {
+        await m.send("Marionette:SetContext", { value: "chrome" });
+        await m.send("WebDriver:ExecuteScript", {
+          script: "const w = Services.wm.getMostRecentWindow('navigator:browser'); for (const url of arguments[0]) w.gBrowser.addTrustedTab(url, { inBackground: true }); return true;",
+          args: [workload],
+        });
+        together = true;
+        console.log(`browser-e2e: memory-bench ${tag}: ${workload.length} tabs opened together`);
+      } catch (err) {
+        console.log(`browser-e2e: memory-bench ${tag}: tabs not opened together, one by one instead (${String(err?.message ?? err).trim().slice(0, 200)})`);
+      }
       await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
-    } else {
+    }
+    if (!together) {
       for (const url of workload) {
         const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
         await m.send("WebDriver:SwitchToWindow", { handle, focus: true });

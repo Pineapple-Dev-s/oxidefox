@@ -310,3 +310,13 @@ test("the lab's rows live in scripts/lab-rows.json: unique ids, known workloads 
   assert.equal((workflow.match(/fromJSON\(needs\.rows\.outputs\.rows\)/g) ?? []).length, 2, "warm and measure read the same rows");
   assert.match(workflow, /more_browsers:/);
 });
+
+test("T03: stock Firefox lets the lab open its tabs together, or the log says they opened one by one", async () => {
+  const { readFileSync } = await import("node:fs");
+  const e2e = readFileSync(new URL("../../scripts/browser-e2e.mjs", import.meta.url), "utf8");
+  const gecko = e2e.slice(e2e.indexOf('opt("compare-kind"'), e2e.indexOf("if (compareBinary) {"));
+  assert.match(gecko, /MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"/, "stock Firefox refuses chrome context without it");
+  assert.match(gecko, /one by one instead/);
+  const lab = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  assert.match(lab, /opened together\|one by one/);
+});

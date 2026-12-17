@@ -1402,6 +1402,14 @@ mod tests {
             Some(&Pref::Int(262_144))
         );
         assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
+        // E08: extreme caps repaints at 60 on a faster screen; a chosen rate wins.
+        assert_eq!(pref(&extreme, "layout.frame_rate"), Some(&Pref::Int(60)));
+        let mut slow = c.clone();
+        slow.frame_rate = "30".into();
+        assert_eq!(
+            pref(&prefs(&slow), "layout.frame_rate"),
+            Some(&Pref::Int(30))
+        );
         assert_eq!(
             pref(&extreme, "image.animation_mode"),
             Some(&Pref::Str("once".into()))

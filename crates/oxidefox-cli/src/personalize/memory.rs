@@ -25,7 +25,8 @@ use super::*;
 /// site isolation only for
 /// high-value sites (those with logins), no back/forward page cache, no
 /// background reader-mode parsing, no tab hover thumbnails and a 256 MB
-/// image cache cap, and reduced motion (interface and sites).
+/// image cache cap, reduced motion (interface and sites), and at most 60
+/// repaints a second on a faster screen.
 pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)> {
     if level == "standard" {
         if unload_tabs {
@@ -52,7 +53,15 @@ pub fn memory_prefs(level: &str, unload_tabs: bool) -> Vec<(&'static str, Pref)>
         ("browser.ml.linkPreview.enabled", Pref::Bool(false)),
         ("browser.tabs.groups.smart.enabled", Pref::Bool(false)),
         ("browser.urlbar.quicksuggest.enabled", Pref::Bool(false)),
-        ("layout.frame_rate", Pref::Int(-1)),
+        // -1 follows the display (Gecko's hardware vsync): 144 frames a
+        // second on a 144 Hz screen. A positive rate switches Gecko to its
+        // software vsync at that rate (gfxPlatform::ForceSoftwareVsync), so
+        // extreme caps animations and scrolling at 60 whatever the screen
+        // (E08); a `frame_rate` setting other than auto still wins.
+        (
+            "layout.frame_rate",
+            Pref::Int(if extreme { 60 } else { -1 }),
+        ),
         ("browser.tabs.unloadOnLowMemory", Pref::Bool(unload_tabs)),
         (
             "browser.low_commit_space_threshold_mb",

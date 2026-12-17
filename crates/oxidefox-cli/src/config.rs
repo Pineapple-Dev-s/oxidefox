@@ -787,7 +787,7 @@ pub const KEYS: &[KeyDoc] = &[
     KeyDoc {
         key: "frame_rate",
         values: "auto | 60 | 30",
-        help: "how often pages are repainted: the screen's rate, or 60/30 per second to save battery",
+        help: "how often pages are repainted: the screen's rate (60 at most with memory extreme), or 60/30 per second to save battery",
     },
     KeyDoc {
         key: "translate_to",

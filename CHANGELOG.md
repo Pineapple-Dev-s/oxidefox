@@ -9,6 +9,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **The HUD's background page parses 494 KB of JavaScript at start instead of 932 KB:** the fifteen tool modules (needed only when the daemon is away) and the release notes (needed only after an update) load when first used. A test holds each always-on page to a budget.
 
+- **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
+
 - Fewer wake-ups from pages left open: the start page's clock repaints once a minute and not while hidden (it woke every 10 s), the DevTools panel's console drain slows to 8 s on a quiet page, and the note icon no longer reads storage on every navigation.
 
 - The HUD's reconnection to a daemon that stays away now backs off to one attempt every 30 s instead of every 5 s for ever; any HUD action tries again at once.

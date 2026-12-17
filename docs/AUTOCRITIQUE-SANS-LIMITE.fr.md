@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 94 faits (cochés), 229 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 95 faits (cochés), 228 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -168,7 +168,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **E05** [P1] Le minuteur de sauvegarde du sessionstore (`browser.sessionstore.interval`, déjà allongé) : mesurer les écritures disque par heure.
 - [ ] **E06** [P1] Le mode batterie du HUD : vérifier qu'il réduit vraiment la fréquence d'images et suspend les vidéos de fond, puis le mesurer sur un portable réel.
 - [ ] **E07** [P1] Les onglets en arrière-plan : le budget de minuteurs à un tiers n'a rien donné (tour 28). Il faut chercher les vrais coupables à vingt sites (YouTube 2–3 %, Wikipédia 1,3 %). *En cours (tours 31 et 32, `docs/MEMORY-LAB.md`) : piste du trimmer Windows, qui vide dans la fenêtre mesurée des onglets encore actifs. Tour 31 : 18,1 % d'un cœur avec le trimmer livré, 8,0 % sans, 9,1 % en ne vidant que les processus au repos. Tour 32, ce dernier mode par défaut : 39,1 %, le processus d'extension à 16–21 % dans les trois passages, contre 14,6 % pour l'ancien trimmer. Les deux passages se contredisent : rien n'est livré, les deux modes restent des leviers du labo jusqu'à ce que plusieurs passages concordent.*
-- [ ] **E08** [P2] `layout.frame_rate=-1` (auto) : vérifier qu'un écran 144 Hz ne fait pas tourner les animations à 144 i/s en Économe.
+- [x] **E08** [P2] `layout.frame_rate=-1` (auto) : vérifier qu'un écran 144 Hz ne fait pas tourner les animations à 144 i/s en Économe. **Fait : vérifié dans les sources de Gecko : avec -1, le pilote de rafraîchissement suit la synchro matérielle de l'écran, donc 144 i/s sur un écran 144 Hz ; une valeur positive passe Gecko en synchro logicielle à ce rythme (gfxPlatform::ForceSoftwareVsync). Ultra-léger plafonne maintenant à 60 ; Économe garde le rythme de l'écran (défilement fluide) et frame_rate 60 ou 30 reste au choix (test Rust)**
 - [ ] **E09** [P2] Mesurer la consommation électrique réelle (Windows Energy Estimation Engine, `powercfg /srumutil`) contre Edge et Brave.
 - [ ] **E10** [P2] Vérifier l'« efficiency mode » de Windows 11 (EcoQoS) pour les processus de contenu en arrière-plan : Gecko le fait-il ? Sinon, le launcher pourrait le demander.
 - [ ] **E11** [P2] Les écritures disque au repos : compter les octets par heure (cache, places, sessionstore, uBlock, HUD storage) avec une cible.

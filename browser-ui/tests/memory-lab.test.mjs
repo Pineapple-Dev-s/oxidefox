@@ -353,3 +353,26 @@ test("T06: the memory gate fails on the median of three jobs, never on one", asy
   const workflow = await readFile(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
   assert.match(workflow, /node scripts\/memory-lab\.mjs --gate \$rows/);
 });
+
+test("A05: a lever is tried from the run form, without a commit, and only options pass", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const yml = await readFile(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  assert.match(yml, /\n      lever:\n/);
+  assert.match(yml, /\n      lever_workload:\n/);
+  const script = yml.split("node -e '")[1].split("' >> \"$GITHUB_OUTPUT\"")[0];
+  const rows = (env) => {
+    try {
+      return { out: execFileSync(process.execPath, ["-e", script], { env: { ...process.env, MORE: "", ONLY: "", LEVER_WORKLOAD: "mixed20", ...env }, cwd: new URL("../../", import.meta.url), stdio: ["ignore", "pipe", "pipe"] }).toString() };
+    } catch (err) {
+      return { error: String(err.stderr) };
+    }
+  };
+  const parse = (r) => JSON.parse(r.out.replace(/^rows=/, ""));
+  const shipped = parse(rows({ LEVER: "" }));
+  assert.ok(shipped.length >= 5 && !shipped.some((r) => r.id === "windows-try"));
+  const tried = parse(rows({ LEVER: " --trim  off ", ONLY: "try" }));
+  assert.deepEqual(tried, [{ id: "windows-try", os: "windows", name: "try --trim off (mixed20)", workload: "mixed20", args: "--trim off", admin: "", against: "Brave" }]);
+  assert.equal(parse(rows({ LEVER: "--trim off" })).length, shipped.length + 1, "beside the shipped rows");
+  for (const bad of ["--trim off; rm -rf ~", "--trim $(id)", "trim", "--trim `id`", "--a b c"]) assert.match(rows({ LEVER: bad }).error ?? "", /not a lever/, bad);
+});

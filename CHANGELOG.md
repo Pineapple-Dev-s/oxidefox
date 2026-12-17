@@ -11,6 +11,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
 
+- Memory lab: a lever can be tried from the run form (`lever`, `lever_workload`) without committing it; it is measured as one more row beside the shipped ones.
+
 - Speed lab: Speedometer 3.1 at the saver and standard memory levels on the same runner, failing when saver is more than 5 % slower (docs/MEMORY-LAB.md).
 
 - The HUD's background page is split: tab sleep, the Connections panel, local search with the reading memory, and outside agents are now modules of their own (2,590 → 2,062 lines), with no change in behaviour.

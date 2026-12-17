@@ -51,6 +51,21 @@ on:
         description: "Only the rows whose id contains this (e.g. firefox); empty = all"
         required: false
         default: ""
+      lever:
+        # A05: try a lever without committing it to scripts/lab-rows.json.
+        # browser-e2e options (e.g. "--trim off"), measured as one more row
+        # ("windows-try") against Brave, on the workload below; with
+        # only=try, that row alone. A lever that holds goes into
+        # lab-rows.json in a commit of its own, with its reason.
+        description: "A lever to try without a commit: browser-e2e options, e.g. --trim off"
+        required: false
+        default: ""
+      lever_workload:
+        description: "The tried lever's workload"
+        required: false
+        type: choice
+        options: [six, mixed20, browse]
+        default: six
 
 concurrency:
   group: memory-lab-${{ github.ref }}
@@ -83,9 +98,20 @@ jobs:
         env:
           MORE: ${{ inputs.more_browsers && '1' || '' }}
           ONLY: ${{ inputs.only || '' }}
+          LEVER: ${{ inputs.lever || '' }}
+          LEVER_WORKLOAD: ${{ inputs.lever_workload || 'six' }}
         run: |
           node -e '
-            const { rows } = JSON.parse(require("node:fs").readFileSync("scripts/lab-rows.json", "utf8"));
+            const { rows: listed } = JSON.parse(require("node:fs").readFileSync("scripts/lab-rows.json", "utf8"));
+            // A05: the lever tried without a commit, as one more row. Options
+            // only: --words, each with at most one plain value (no shell).
+            const lever = process.env.LEVER.trim().replace(/ +/g, " ");
+            if (lever && !/^--[a-z][a-z0-9-]*( [A-Za-z0-9.=:,]+)?( --[a-z][a-z0-9-]*( [A-Za-z0-9.=:,]+)?)*$/.test(lever)) {
+              console.error(`not a lever: ${lever}`);
+              process.exit(1);
+            }
+            const workload = process.env.LEVER_WORKLOAD;
+            const rows = lever ? [...listed, { id: "windows-try", os: "windows", name: `try ${lever} (${workload})`, workload, args: lever, admin: "", against: "Brave" }] : listed;
             const only = process.env.ONLY.trim();
             const picked = rows
               .filter((r) => (only ? r.id.includes(only) : !r.manual || process.env.MORE))

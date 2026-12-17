@@ -57,6 +57,18 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
+## Trying a lever without a commit
+
+A lever under test no longer goes into a commit on the pull request's
+branch. The run form takes it: `lever` holds browser-e2e options (such as
+`--trim off`) and `lever_workload` the workload. The lever is measured as
+one more row, `windows-try`, against Brave and next to the shipped rows,
+and gets the verdict of the rule above. With `only=try`, that row runs
+alone. A lever that holds goes into `scripts/lab-rows.json` in a commit of
+its own, with its reason (`_why`). Only options pass: no shell characters.
+
+    gh workflow run memory-lab.yml --ref <branch> -f lever="--trim off" -f lever_workload=mixed20
+
 ## The memory gate
 
 A lever's gain needs the rule above; a regression is caught by the gate

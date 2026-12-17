@@ -25,6 +25,8 @@ on:
       - scripts/browser-e2e.mjs
       - scripts/memory-lab.mjs
       - scripts/lab-rows.json
+      - scripts/frozen-pages.mjs
+      - scripts/frozen-pages.json
       - crates/oxidefox-cli/src/working_set.rs
   workflow_dispatch:
     inputs:
@@ -64,7 +66,7 @@ on:
         description: "The tried lever's workload"
         required: false
         type: choice
-        options: [six, mixed20, browse]
+        options: [six, mixed20, browse, frozen]
         default: six
 
 concurrency:
@@ -294,6 +296,28 @@ jobs:
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
 
 
+      # T04: the frozen copy of the six sites (scripts/frozen-pages.json),
+      # its bytes checked, for the rows whose workload is "frozen".
+      - name: Frozen pages
+        if: matrix.row.workload == 'frozen'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          snapshot=$(node -p 'require("./scripts/frozen-pages.json").snapshot')
+          pinned=$(node -p 'require("./scripts/frozen-pages.json").sha256')
+          gh release download "lab-pages-$snapshot" -R "$GITHUB_REPOSITORY" --pattern "frozen-pages-$snapshot.tgz*" --clobber
+          got=$(sha256sum "frozen-pages-$snapshot.tgz" | cut -d' ' -f1)
+          if [ -n "$pinned" ]; then
+            [ "$got" = "$pinned" ] || { echo "::error title=Frozen pages::lab-pages-$snapshot is $got, scripts/frozen-pages.json pins $pinned"; exit 1; }
+          else
+            [ "$got" = "$(cut -d' ' -f1 "frozen-pages-$snapshot.tgz.sha256")" ] || { echo "::error title=Frozen pages::checksum mismatch"; exit 1; }
+            echo "::warning title=Frozen pages::scripts/frozen-pages.json pins no SHA-256 yet: $got"
+          fi
+          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          mkdir -p "$tmp/frozen" && tar -xzf "frozen-pages-$snapshot.tgz" -C "$tmp/frozen"
+          echo "frozen pages $snapshot: $(find "$tmp/frozen" -type f | wc -l) files"
+
       - name: The browser measured against
         shell: bash
         env:
@@ -319,6 +343,14 @@ jobs:
           AGAINST: ${{ matrix.row.against }}
         run: |
           started=$(date +%s)
+          # T04: the frozen copy, served on 127.0.0.1 for this step's browsers.
+          if [ "$WORKLOAD" = frozen ]; then
+            tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+            node scripts/frozen-pages.mjs serve "$tmp/frozen" < /dev/null > frozen-server.log 2>&1 &
+            frozen_pid=$!
+            trap 'kill "$frozen_pid" 2> /dev/null || true' EXIT
+            for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fs http://127.0.0.1:8765/manifest.json > /dev/null && break; sleep 1; done
+          fi
           if [ "${{ matrix.row.os }}" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
           stage="dist/OxideFox-ci-$target"
           if [ -n "$ADMIN_POLICIES" ]; then printf '%s' "$ADMIN_POLICIES" > "$stage/admin-policies.json"; fi
@@ -432,6 +464,28 @@ jobs:
           [ -s brave-path ] || { echo "brave not found"; exit 1; }
 
 
+      # T04: the frozen copy of the six sites (scripts/frozen-pages.json),
+      # its bytes checked, for the rows whose workload is "frozen".
+      - name: Frozen pages
+        if: matrix.row.workload == 'frozen'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          snapshot=$(node -p 'require("./scripts/frozen-pages.json").snapshot')
+          pinned=$(node -p 'require("./scripts/frozen-pages.json").sha256')
+          gh release download "lab-pages-$snapshot" -R "$GITHUB_REPOSITORY" --pattern "frozen-pages-$snapshot.tgz*" --clobber
+          got=$(sha256sum "frozen-pages-$snapshot.tgz" | cut -d' ' -f1)
+          if [ -n "$pinned" ]; then
+            [ "$got" = "$pinned" ] || { echo "::error title=Frozen pages::lab-pages-$snapshot is $got, scripts/frozen-pages.json pins $pinned"; exit 1; }
+          else
+            [ "$got" = "$(cut -d' ' -f1 "frozen-pages-$snapshot.tgz.sha256")" ] || { echo "::error title=Frozen pages::checksum mismatch"; exit 1; }
+            echo "::warning title=Frozen pages::scripts/frozen-pages.json pins no SHA-256 yet: $got"
+          fi
+          tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+          mkdir -p "$tmp/frozen" && tar -xzf "frozen-pages-$snapshot.tgz" -C "$tmp/frozen"
+          echo "frozen pages $snapshot: $(find "$tmp/frozen" -type f | wc -l) files"
+
       - name: The browser measured against
         shell: bash
         env:
@@ -460,6 +514,14 @@ jobs:
           AGAINST: ${{ matrix.row.against }}
         run: |
           started=$(date +%s)
+          # T04: the frozen copy, served on 127.0.0.1 for this step's browsers.
+          if [ "$WORKLOAD" = frozen ]; then
+            tmp=$RUNNER_TEMP; command -v cygpath > /dev/null && tmp=$(cygpath -u "$RUNNER_TEMP")
+            node scripts/frozen-pages.mjs serve "$tmp/frozen" < /dev/null > frozen-server.log 2>&1 &
+            frozen_pid=$!
+            trap 'kill "$frozen_pid" 2> /dev/null || true' EXIT
+            for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fs http://127.0.0.1:8765/manifest.json > /dev/null && break; sleep 1; done
+          fi
           mkdir -p out
           if [ "$ROW_OS" = windows ]; then exe=.exe; target=windows-x64; else exe=; target=linux-x64; fi
           stage="dist/OxideFox-ci-$target"

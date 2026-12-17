@@ -300,10 +300,12 @@ test("the lab's rows live in scripts/lab-rows.json: unique ids, known workloads 
   assert.equal(new Set(ids).size, ids.length, "row ids are unique");
   for (const row of rows) {
     assert.match(row.id, /^windows-[a-z0-9-]+$/, row.id);
-    assert.ok(["six", "mixed20", "browse"].includes(row.workload), row.id);
+    assert.ok(["six", "mixed20", "browse", "frozen"].includes(row.workload), row.id);
     assert.ok(COMPARED.includes(row.against), row.id);
     // Issue #2: the usual lab stays within five minutes; more browsers are a manual run.
-    assert.equal(row.against !== "Brave", row.manual === true, `${row.id}: a row against another browser than Brave is manual`);
+    if (row.against !== "Brave") assert.equal(row.manual, true, `${row.id}: a row against another browser than Brave is manual`);
+    // A manual row against Brave says why it is not in every run.
+    else if (row.manual) assert.match(row._why ?? "", /[Mm]anual/, `${row.id}: why manual`);
   }
   for (const vs of ["Edge", "Chrome", "Firefox"]) assert.ok(rows.some((r) => r.against === vs && r.workload === "six"), vs);
   const workflow = readFileSync(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
@@ -358,8 +360,8 @@ test("A05: a lever is tried from the run form, without a commit, and only option
   const { readFile } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const yml = await readFile(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
-  assert.match(yml, /\n      lever:\n/);
-  assert.match(yml, /\n      lever_workload:\n/);
+  assert.match(yml, /\n {6}lever:\n/);
+  assert.match(yml, /\n {6}lever_workload:\n/);
   const script = yml.split("node -e '")[1].split("' >> \"$GITHUB_OUTPUT\"")[0];
   const rows = (env) => {
     try {

@@ -37,7 +37,7 @@ test("the workflow alternates the two levels on one runner and gates on the summ
   const yml = await readFile(new URL("../../.github/workflows/speed-lab.yml", import.meta.url), "utf8");
   assert.match(yml, /workflow_dispatch:/);
   assert.doesNotMatch(yml, /^\s+(push|schedule):/m, "about 25 minutes of runner: never on every push");
-  assert.match(yml, /pull_request:\n    paths:\n(      - .+\n)*      - crates\/oxidefox-cli\/src\/personalize\/memory\.rs\n/, "when the memory levels change");
+  assert.match(yml, /pull_request:\n {4}paths:\n( {6}- .+\n)* {6}- crates\/oxidefox-cli\/src\/personalize\/memory\.rs\n/, "when the memory levels change");
   assert.match(yml, /for level in saver standard/);
   assert.match(yml, /--speedometer "\$its"/);
   assert.match(yml, /node scripts\/speed-lab\.mjs speed\.log/);

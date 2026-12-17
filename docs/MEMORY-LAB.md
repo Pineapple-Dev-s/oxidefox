@@ -81,6 +81,23 @@ three measured jobs is skipped and says so. The ceilings are
 `GATE_RATIOS` in `scripts/memory-lab.mjs`; lowering them follows a lasting
 gain, never a single good run.
 
+## Frozen pages: the browser, not the day's news
+
+Real sites change from one day to the next, with new articles, adverts
+and A/B tests, and that is the main noise in a figure. The `frozen`
+workload measures the same six sites from one copy instead.
+[`freeze-pages.yml`](../.github/workflows/freeze-pages.yml) makes the copy
+once with wget: each page, with what it needs to display, links made
+local. It is kept as the release asset `lab-pages-<snapshot>`, a
+pre-release that the update checks never offer. `scripts/frozen-pages.json`
+pins the snapshot and its SHA-256, and the lab refuses any other bytes. In
+a lab job, `scripts/frozen-pages.mjs` serves the copy on 127.0.0.1 and
+both browsers have every other address cut off (a proxy that answers
+nothing). The scripts a page runs still run, but what they would fetch
+fails the same way every time. A new copy gets a new snapshot name, and
+figures from two snapshots are not compared. The `windows-saver-frozen`
+row is manual (`only=frozen`) until its spread over three runs is known.
+
 ## Speed: saver must not cost it
 
 Memory levels change the garbage collector, caches and frame rate, so the

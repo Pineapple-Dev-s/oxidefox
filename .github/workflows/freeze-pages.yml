@@ -1,0 +1,78 @@
+name: Freeze the lab pages
+
+# T04: one copy of the Memory lab's six sites (scripts/frozen-pages.mjs),
+# made once and kept as a release asset (lab-pages-<snapshot>, marked as a
+# pre-release and never as the latest: the update checks skip any tag that
+# is not a version). scripts/frozen-pages.json pins the snapshot and its
+# SHA-256; a snapshot is never replaced, a new copy gets a new name. Runs by
+# hand, or when this file changes (and the snapshot does not exist yet).
+on:
+  pull_request:
+    paths:
+      - .github/workflows/freeze-pages.yml
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: "Snapshot name (default: scripts/frozen-pages.json)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    name: Copy the six sites
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: The snapshot, unless it exists already
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.snapshot || '' }}
+        run: |
+          name=${WANTED:-$(node -p 'require("./scripts/frozen-pages.json").snapshot')}
+          [[ "$name" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "::error::bad snapshot name $name"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "lab-pages-$name" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice title=Frozen pages::lab-pages-$name exists; a snapshot is never replaced"
+            echo "exists=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Copy each page with what it needs (wget)
+        if: steps.snapshot.outputs.exists != '1'
+        run: |
+          mkdir -p pages
+          node --input-type=module -e 'import { FROZEN_SITES } from "./scripts/frozen-pages.mjs"; for (const s of FROZEN_SITES) console.log(s.slug, s.url);' > sites.txt
+          ua="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+          while read -r slug url; do
+            # The page and its requisites from any host, links made local,
+            # file names Windows accepts (the lab runs there); 60 MB at most.
+            wget --quiet --page-requisites --span-hosts --convert-links --adjust-extension --restrict-file-names=windows \
+              --timeout=20 --tries=2 --quota=60m -e robots=off --user-agent="$ua" --header="Accept-Language: en-US,en;q=0.8" \
+              --directory-prefix="pages/$slug" "$url" || echo "::warning title=$slug::wget exited with $?"
+          done < sites.txt
+          node scripts/frozen-pages.mjs manifest pages
+
+      - name: Pack, publish
+        if: steps.snapshot.outputs.exists != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.snapshot.outputs.name }}
+          TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Same bytes from the same files: sorted, no owners, fixed dates.
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2026-01-01 00:00Z' -C pages -cf - . | gzip -9n > "frozen-pages-$NAME.tgz"
+          sha256sum "frozen-pages-$NAME.tgz" | tee "frozen-pages-$NAME.tgz.sha256"
+          gh release create "lab-pages-$NAME" "frozen-pages-$NAME.tgz" "frozen-pages-$NAME.tgz.sha256" -R "$GITHUB_REPOSITORY" \
+            --target "$TARGET" --prerelease --latest=false --title "Lab data: frozen pages $NAME (not a browser release)" \
+            --notes "The Memory lab's frozen copy of its six sites (T04, scripts/frozen-pages.mjs, docs/MEMORY-LAB.md). Not a browser: nothing to install here."
+          echo "::notice title=Frozen pages::lab-pages-$NAME sha256 $(cut -d' ' -f1 "frozen-pages-$NAME.tgz.sha256"): put it in scripts/frozen-pages.json"

@@ -47,6 +47,8 @@
  * instead (the memory lab: the same moment for both browsers); `--quick`
  * only prepares a profile (sites loaded, then quit); `--lab` leaves out the
  * figures the lab does not read (heap-minimize, slept tabs);
+ * `--workload frozen` measures the six sites from the frozen copy served by
+ * scripts/frozen-pages.mjs, every other address cut off (T04).
  * `--speedometer N` (with `--memory-bench`) runs Speedometer 3.1, N
  * iterations, instead of the sites and prints its score (T05).
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
@@ -78,6 +80,7 @@ import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuS
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 import { addressesFromLog, documentedHosts, hostsFromLog, inventoryRestMs, remoteEnds, treePids, unexplainedEnds, unknownHosts } from "./network-inventory.mjs";
 import { hotspotLine, threadHotspots } from "./gecko-profile.mjs";
+import { FROZEN_PORT, FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS } from "./frozen-pages.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -255,7 +258,19 @@ const BROWSE = [
   ["https://stackoverflow.com/questions/tagged/rust", "https://docs.rs/serde/latest/serde/", "https://crates.io/crates/serde"],
 ];
 const workloadName = opt("workload", "six");
-const workload = workloadName === "mixed20" ? MIXED_20 : workloadName === "browse" ? BROWSE.map((chain) => chain[0]) : BENCH_SITES;
+/**
+ * `--workload frozen` (T04): the six sites from the frozen copy that
+ * scripts/frozen-pages.mjs serves on 127.0.0.1 (its manifest names each
+ * entry page); every other address is cut off in both browsers.
+ */
+const frozen = workloadName === "frozen";
+const frozenBase = `http://127.0.0.1:${opt("frozen-port", String(FROZEN_PORT))}`;
+const frozenPages = frozen ? await fetch(`${frozenBase}/manifest.json`).then((r) => r.json()).then((m) => m.sites.map((site) => `${frozenBase}${site.entry.split("/").map(encodeURIComponent).join("/")}`), (err) => {
+  console.error(`browser-e2e: no frozen copy at ${frozenBase} (${err.message}); start: node scripts/frozen-pages.mjs serve <dir>`);
+  process.exit(2);
+}) : [];
+if (frozen && frozenPages.length !== FROZEN_SITES.length) console.log(`browser-e2e: the frozen copy has ${frozenPages.length} of ${FROZEN_SITES.length} sites`);
+const workload = frozen ? frozenPages : workloadName === "mixed20" ? MIXED_20 : workloadName === "browse" ? BROWSE.map((chain) => chain[0]) : BENCH_SITES;
 /** The pages visited after `url` in its tab (only with --workload browse). */
 const followUps = (url) => (workloadName === "browse" ? (BROWSE.find((chain) => chain[0] === url) ?? []).slice(1) : []);
 
@@ -2390,7 +2405,7 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   let otherStartedAt = 0;
   const startOther = async () => {
     const port = await freePort();
-    const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ...harness];
+    const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ...harness, ...(frozen ? Object.entries(OFFLINE_PREFS) : [])];
     writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
     otherStartedAt = Date.now();
     other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
@@ -2516,7 +2531,7 @@ if (compareBinary) {
   // Chromium's headless window is 800 × 600 by default: the same size as
   // OxideFox's instead (more pixels, more memory to draw them).
   const otherStartedAt = Date.now();
-  const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...(frozen ? OFFLINE_CHROMIUM_ARGS : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // The end of what it printed, shown if it does not start.
   let said = "";
   other.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-1500)));
@@ -2628,9 +2643,10 @@ writeFileSync(
           // profile: written at every start, it would also wipe the UUIDs
           // Gecko gave the other extensions (uBlock Origin) on the first.
           ...(existsSync(join(profile, "prefs.js")) ? {} : { "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }) }),
+          ...(frozen ? OFFLINE_PREFS : {}),
           ...extraPrefs,
         }
-      : { ...extraPrefs },
+      : { ...(frozen ? OFFLINE_PREFS : {}), ...extraPrefs },
   }),
 );
 

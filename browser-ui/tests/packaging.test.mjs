@@ -162,3 +162,28 @@ test("release notes compare with the previous release: before/after for what bot
   assert.ok(body.indexOf("## Mémoire mesurée") < body.indexOf("## Avant / après"), "after this release's own numbers");
   assert.doesNotMatch(releaseBody("# Summary", "", "v1", { bench }), /Avant \/ après/);
 });
+
+test("PowerShell scripts never spell one variable two ways (names ignore case)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const scripts = execFileSync("git", ["ls-files", "*.ps1"], { cwd: new URL("../../", import.meta.url), encoding: "utf8" }).split("\n").filter(Boolean);
+  assert.ok(scripts.includes("packaging/windows/build-installer.ps1"));
+  for (const path of scripts) {
+    const text = read(path).replace(/^\s*#.*$/gm, "");
+    const spellings = new Map();
+    for (const [, name] of text.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) {
+      if (/^(env|true|false|null|_|args|input|matches|lastexitcode|psscriptroot|erroractionpreference)$/i.test(name)) continue;
+      const key = name.toLowerCase();
+      const seen = spellings.get(key) ?? new Set();
+      seen.add(name);
+      spellings.set(key, seen);
+    }
+    for (const seen of spellings.values()) assert.equal(seen.size, 1, `${path}: ${[...seen].join(" / ")} are one variable in PowerShell`);
+  }
+});
+
+test("the installer is named after the tag, like the zip", () => {
+  const ps = read("packaging/windows/build-installer.ps1");
+  assert.match(ps, /"\/DTag=\$Version"/);
+  assert.match(ps, /OxideFox-\$Version-windows-x64-setup\.exe/);
+  assert.doesNotMatch(ps.replace(/^\s*#.*$/gm, ""), /\$version\b/);
+});

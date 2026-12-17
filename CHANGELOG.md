@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Fixed: the installer's name keeps the "v" of the tag**
+  (`OxideFox-v<version>-windows-x64-setup.exe`). PowerShell variable names
+  ignore case, so `build-installer.ps1`'s `$version` (the tag without its
+  "v") overwrote the `$Version` it was taken from, and 0.14.0-preview.1's
+  installer was still published as `OxideFox-0.14.0-preview.1-…`. The
+  script now checks the name it built, and a test refuses one variable
+  spelt two ways in any PowerShell script (three harmless ones renamed in
+  `measure-windows.ps1` and `OxideFox.ps1`).
+
 ## 0.14.0-preview.1
 
 - **README pictures from the real browser on Windows**: the six

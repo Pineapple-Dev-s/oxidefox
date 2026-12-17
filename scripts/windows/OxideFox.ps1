@@ -87,8 +87,8 @@ function Find-Firefox {
   foreach ($hive in 'HKCU:', 'HKLM:') {
     $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe"
     if (Test-Path $key) {
-      $value = (Get-ItemProperty -Path $key).'(default)'
-      if ($value -and (Test-Path $value)) { return $value }
+      $found = (Get-ItemProperty -Path $key).'(default)'
+      if ($found -and (Test-Path $found)) { return $found }
     }
   }
   return $null

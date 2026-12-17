@@ -172,14 +172,14 @@ function Measure-Browser([string] $Name, [string] $Exe, [int] $Run) {
 
 # --- which browsers, and are they closed? ----------------------------------
 $todo = @()
-foreach ($name in $Browsers) {
-  if (-not $Known.Contains($name)) { throw "Unknown browser '$name' (OxideFox, Brave, Edge or Chrome)." }
-  $exe = $Known[$name].Exe
-  if (-not $exe) { Write-Host "  $name is not installed: skipped."; continue }
-  if (@(Get-BrowserProcesses $exe).Count -gt 0) {
-    throw "$name is running ($exe). Close it (and its background apps, for Edge: Settings > System > Startup boost off) and run the script again."
+foreach ($browserName in $Browsers) {
+  if (-not $Known.Contains($browserName)) { throw "Unknown browser '$browserName' (OxideFox, Brave, Edge or Chrome)." }
+  $browserExe = $Known[$browserName].Exe
+  if (-not $browserExe) { Write-Host "  $browserName is not installed: skipped."; continue }
+  if (@(Get-BrowserProcesses $browserExe).Count -gt 0) {
+    throw "$browserName is running ($browserExe). Close it (and its background apps, for Edge: Settings > System > Startup boost off) and run the script again."
   }
-  $todo += [pscustomobject]@{ Name = $name; Exe = $exe }
+  $todo += [pscustomobject]@{ Name = $browserName; Exe = $browserExe }
 }
 if ($todo.Count -eq 0) { throw "No browser to measure." }
 
@@ -195,10 +195,10 @@ if ($Known["OxideFox"].Exe) {
 
 Write-Host ("Measuring {0} sites, {1} run(s) each, {2} s to settle: about {3} minutes." -f $Sites.Count, $Runs, $SettleSeconds, [math]::Ceiling($todo.Count * $Runs * ($SettleSeconds + 40) / 60))
 $results = @()
-for ($run = 1; $run -le $Runs; $run++) {
+for ($round = 1; $round -le $Runs; $round++) {
   # Browsers take turns within each run, so a change on the PC (an update,
   # an antivirus scan) falls on all of them alike.
-  foreach ($b in $todo) { $results += Measure-Browser $b.Name $b.Exe $run }
+  foreach ($b in $todo) { $results += Measure-Browser $b.Name $b.Exe $round }
 }
 
 # --- the report ---------------------------------------------------------------

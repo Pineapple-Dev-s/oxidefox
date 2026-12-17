@@ -331,7 +331,7 @@ pub fn rank(query: &str, candidates: &[&str]) -> RankOutcome {
 
 /// Modeled match latency in milliseconds, rounded up to the microsecond.
 pub fn modeled_latency_ms(cells: u64) -> f64 {
-    let micros = (cells * NANOS_PER_CELL + 999) / 1000;
+    let micros = (cells * NANOS_PER_CELL).div_ceil(1000);
     micros as f64 / 1000.0
 }
 

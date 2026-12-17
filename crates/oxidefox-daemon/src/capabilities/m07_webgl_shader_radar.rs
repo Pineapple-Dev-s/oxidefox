@@ -224,7 +224,7 @@ pub fn wgsl_summary(source: &str) -> (NamePairs, NamePairs) {
 /// Nearest-rank percentile of sorted values.
 pub fn percentile(sorted: &[f64], p: usize) -> f64 {
     let n = sorted.len();
-    let rank = (p * n + 99) / 100;
+    let rank = (p * n).div_ceil(100);
     sorted[rank.max(1) - 1]
 }
 

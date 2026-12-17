@@ -754,7 +754,7 @@ pub fn compare(params: &Json) -> Json {
                 std::array::from_fn(|c| (3 * light + MATCH[c] + 2) / 4)
             }
             (_, Some(true)) if blend == "pixel-diff" => {
-                std::array::from_fn(|c| (mixed[c] + CHANGE[c] + 1) / 2)
+                std::array::from_fn(|c| (mixed[c] + CHANGE[c]).div_ceil(2))
             }
             _ => mixed,
         };

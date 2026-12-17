@@ -137,7 +137,7 @@ verdict.
 
 **A search shortcut (`@alias` in the address bar).** Add
 `(name, "@alias", "https://…{searchTerms}")` to `SEARCH_SHORTCUTS` in
-`crates/oxidefox-cli/src/personalize.rs`, and the same alias (without `@`)
+`crates/oxidefox-cli/src/personalize/search.rs`, and the same alias (without `@`)
 to `KEYWORDS` in `browser-ui/src/hud/start-model.mjs` so the start-page box
 understands it. Tests check that both lists match, that aliases are unique,
 one plain word, and never hide one of Firefox's own (`@google`, `@tabs`…).
@@ -147,7 +147,7 @@ The help page and the guide list them from the catalog. A start-page bang
 
 **A uBlock Origin list for the Maximum blocker.** Add its id to
 `MAX_BLOCKER_LISTS` (or a language to `regional_blocker_lists`) in
-`personalize.rs`. The id must exist in uBlock's `assets.json`: the test keeps
+`personalize/blocker.rs`. The id must exist in uBlock's `assets.json`: the test keeps
 a frozen copy (`UBLOCK_CATALOG`); refresh it from uBlock's repository when a
 new list appears. Prefer lists that block (ads, trackers, malware, cookie
 notices) over cosmetic ones, and say in the PR what it costs in memory and
@@ -164,7 +164,8 @@ new value can lower a protection, add it to `config::weakened()`.
 fails while a routed method is undocumented or the OpenRPC file is stale.
 
 **A Gecko preference or enterprise policy.** Gecko ignores a name it does
-not know without any error, so every pref in `personalize.rs`, `profile.rs`
+not know without any error, so every pref in `personalize.rs` (and its
+modules in `personalize/`), `profile.rs`
 and `engine/prefs/`, and every policy (and each of its settings) in
 `engine/policies/policies.json`, is checked against Gecko's source by the
 *Gecko prefs and policies* CI job. Run it locally before opening the PR:

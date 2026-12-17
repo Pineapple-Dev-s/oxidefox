@@ -18,6 +18,7 @@ on:
     paths:
       - .github/workflows/memory-lab.yml
       - crates/oxidefox-cli/src/personalize.rs
+      - crates/oxidefox-cli/src/personalize/**
       - crates/oxidefox-cli/src/autoconfig.rs
       - scripts/browser-e2e.mjs
       - scripts/memory-lab.mjs

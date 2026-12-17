@@ -188,7 +188,7 @@ test("where idle CPU goes, from two Gecko process snapshots", async () => {
 
 test("lab rows never measure a pref saver already sets (round 27 measured two)", async () => {
   const { readFileSync } = await import("node:fs");
-  const rust = readFileSync(new URL("../../crates/oxidefox-cli/src/personalize.rs", import.meta.url), "utf8");
+  const rust = readFileSync(new URL("../../crates/oxidefox-cli/src/personalize/memory.rs", import.meta.url), "utf8");
   const start = rust.indexOf("pub fn memory_prefs(");
   const body = rust.slice(start, rust.indexOf("\n}\n", start));
   const shipped = new Set([...body.matchAll(/"([a-z][\w-]*(?:\.[\w-]+)+)"/g)].map((m) => m[1]));

@@ -4,7 +4,7 @@
 Gecko silently ignores a pref it does not know: when Mozilla renames or
 removes one, the setting OxideFox relies on simply stops working, with no
 error anywhere. This script reads the prefs OxideFox writes
-(``crates/oxidefox-cli/src/personalize.rs`` outside its tests, and
+(``crates/oxidefox-cli/src/personalize.rs`` and ``personalize/*.rs`` outside their tests, and
 ``engine/prefs/oxidefox-hardened.js``) and looks each one up in a Gecko
 source tree (the ``release`` branch of github.com/mozilla-firefox/firefox,
 which is what the packager bundles):
@@ -64,8 +64,10 @@ SOURCE_SUFFIXES = (".js", ".mjs", ".cpp", ".h", ".rs", ".yaml", ".py", ".inc", "
 def oxidefox_prefs() -> set[str]:
     """Every pref name OxideFox writes."""
     names: set[str] = set()
-    rust = (ROOT / "crates/oxidefox-cli/src/personalize.rs").read_text(encoding="utf-8")
-    rust = rust.split("#[cfg(test)]")[0]
+    # personalize.rs and its modules (personalize/*.rs), outside their tests.
+    module = ROOT / "crates/oxidefox-cli/src/personalize"
+    files = [module.with_suffix(".rs"), *sorted(p for p in module.glob("*.rs") if p.name != "tests.rs")]
+    rust = "\n".join(f.read_text(encoding="utf-8").split("#[cfg(test)]")[0] for f in files)
     names |= set(
         re.findall(r'\(\s*"([a-z][a-zA-Z0-9_.\-]*\.[a-zA-Z0-9_.\-]+)",\s*(?:Pref::|s\(|[a-z_]+\()', rust)
     )

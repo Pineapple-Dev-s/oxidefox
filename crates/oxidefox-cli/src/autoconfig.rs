@@ -900,6 +900,19 @@ mod tests {
         for (file, text) in [
             ("autoconfig.rs", include_str!("autoconfig.rs")),
             ("personalize.rs", include_str!("personalize.rs")),
+            (
+                "personalize/blocker.rs",
+                include_str!("personalize/blocker.rs"),
+            ),
+            (
+                "personalize/memory.rs",
+                include_str!("personalize/memory.rs"),
+            ),
+            (
+                "personalize/search.rs",
+                include_str!("personalize/search.rs"),
+            ),
+            ("personalize/theme.rs", include_str!("personalize/theme.rs")),
             ("policies.rs", include_str!("policies.rs")),
             ("profile.rs", include_str!("profile.rs")),
             ("launch.rs", include_str!("launch.rs")),

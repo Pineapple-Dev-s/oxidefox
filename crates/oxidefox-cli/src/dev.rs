@@ -512,9 +512,12 @@ pub struct Probe {
     pub body: String,
 }
 
+/// An HTTP answer: status, headers (names in lower case), start of the body.
+pub type HttpAnswer = (u16, Vec<(String, String)>, String);
+
 /// Split an HTTP response into status, headers (names in lower case) and
 /// the start of the body; `None` when it is not HTTP.
-pub fn parse_http_response(raw: &[u8]) -> Option<(u16, Vec<(String, String)>, String)> {
+pub fn parse_http_response(raw: &[u8]) -> Option<HttpAnswer> {
     let text = String::from_utf8_lossy(raw);
     let (head, body) = match text.find("\r\n\r\n") {
         Some(i) => (&text[..i], &text[i + 4..]),

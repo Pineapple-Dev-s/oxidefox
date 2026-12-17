@@ -140,7 +140,7 @@ test("search: !all opens OxideFox Search from the start page and the address bar
   const page = "moz-extension://uuid/pages/search.html";
   const ddg = "https://duckduckgo.com/?q={q}";
   assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust+async+%21all&t=ffab", ddg, page), `${page}?q=rust%20async`);
-  // The address `oxidefox search rust async !all` opens (personalize.rs
+  // The address `oxidefox search rust async !all` opens (the Rust tests
   // checks it produces exactly this one).
   assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust%20async%20%21all", ddg, page), `${page}?q=rust%20async`);
   assert.equal(searchPageRedirect("https://duckduckgo.com/?q=rust", ddg, page), null);

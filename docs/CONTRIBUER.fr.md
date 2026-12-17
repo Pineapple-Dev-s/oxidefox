@@ -92,11 +92,11 @@ Aucun chiffre n'entre dans le README ou une note de version sans verdict
 ## Ajouts courants
 
 - **Un raccourci de recherche** (`@alias`) : `SEARCH_SHORTCUTS` dans
-  `crates/oxidefox-cli/src/personalize.rs` et le même alias dans `KEYWORDS`
+  `crates/oxidefox-cli/src/personalize/search.rs` et le même alias dans `KEYWORDS`
   de `browser-ui/src/hud/start-model.mjs`. Les tests vérifient que les deux
   listes concordent.
 - **Une liste uBlock Origin** pour le bloqueur Maximum : `MAX_BLOCKER_LISTS`
-  dans `personalize.rs` ; l'identifiant doit exister dans `assets.json` de
+  dans `personalize/blocker.rs` ; l'identifiant doit exister dans `assets.json` de
   uBlock (copie figée `UBLOCK_CATALOG` dans les tests).
 - **Un réglage** : le champ dans `Config` avec sa valeur par défaut, une
   `KeyDoc`, les libellés fr/en dans `browser-ui/src/hud/settings-model.mjs` et

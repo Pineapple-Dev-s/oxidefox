@@ -954,15 +954,20 @@ const SPEEDOMETER_URL = "https://browserbench.org/Speedometer3.1/";
 async function measureHudCost(run, pid) {
   const settle = () => new Promise((r) => setTimeout(r, 8000));
   const mb = () => treeMemory(pid)?.privateMb ?? null;
-  await settle();
+  // Start-up work (uBlock's lists, the first collections) settles first:
+  // the first CI run took the idle figure too early (614 MB, then 518 with
+  // five more pages).
+  await new Promise((r) => setTimeout(r, 30000));
   const idle = mb();
   const opened = await run(`
     window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab("about:newtab", { inBackground: false }));
     return new Promise((resolve) => {
       const t0 = Date.now();
       const check = () => {
-        const done = window.oxideFoxStarts.filter((t) => !t.hasAttribute("busy") && String(t.linkedBrowser.currentURI?.spec).startsWith("moz-extension:")).length;
-        if (done === 5 || Date.now() - t0 > 15000) resolve(done);
+        // Loaded: no longer busy and past about:blank (the address of an
+        // extension's new tab may stay about:newtab).
+        const done = window.oxideFoxStarts.filter((t) => !t.hasAttribute("busy") && t.linkedBrowser.currentURI?.spec !== "about:blank").length;
+        if (done === 5 || Date.now() - t0 > 15000) resolve({ done, spec: String(window.oxideFoxStarts[0]?.linkedBrowser.currentURI?.spec ?? "").slice(0, 60) });
         else setTimeout(check, 50);
       };
       check();
@@ -984,11 +989,12 @@ async function measureHudCost(run, pid) {
   const withSidebar = mb();
   await run("const ui = window.SidebarController ?? window.SidebarUI; ui?.hide?.(); return true;").catch(() => false);
   const per = (a, b, n = 1) => (a === null || b === null ? null : Math.round((a - b) / n));
+  const loaded = typeof opened === "object" && opened ? opened.done : 0;
   return {
     idleMb: idle,
     startPages: opened,
     startPagesMb: withStarts,
-    perStartPageMb: typeof opened === "number" && opened > 0 ? per(withStarts, idle, opened) : null,
+    perStartPageMb: loaded > 0 ? per(withStarts, idle, loaded) : null,
     sidebar,
     sidebarClosedMb: before,
     sidebarOpenMb: withSidebar,

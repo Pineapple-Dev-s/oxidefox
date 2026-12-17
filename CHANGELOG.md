@@ -11,11 +11,11 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 - **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
 
-- CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`).
+- CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`). The first figure: the open sidebar adds 23 MB.
 
 - HUD: the page tools (screenshots, checks, CSV, forget this site, download hash, editor and clone) and the download watching left `background.mjs` for `page-tools.mjs` and `download-watch.mjs`, with tests of their own (1,893 lines left, no change in behaviour).
 
-- Speed lab: a third column, saver with Gecko's own garbage collector values, splits saver's cost between the collector and the rest. The first two runs disagree: saver against standard was 0.904 on one runner and 1.039 on another, so they prove neither a cost nor parity. The release feed is now read 10 entries deep, so the lab's page copies (pre-releases that are not versions) cannot push the latest release out.
+- Speed lab: a third column, saver with Gecko's own garbage collector values, splits saver's cost between the collector and the rest. Three runs give saver against standard ratios of 0.904, 1.039 and 0.943, which prove neither a cost nor parity. The garbage collector column scored like saver both times it ran, so saver's collector prefs cost no measurable speed. The release feed is now read 10 entries deep, so the lab's page copies (pre-releases that are not versions) cannot push the latest release out.
 
 - Memory lab: a `frozen` workload measures the six sites from one pinned copy served locally, every other address cut off in both browsers, so figures stop following the day's news (docs/MEMORY-LAB.md).
 

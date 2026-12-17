@@ -109,6 +109,13 @@ CPU of a frozen row (OxideFox 7.5 %, mostly the garbage collector and
 Remote Settings failing to sync without the network) is an artefact of the
 cut network, not a figure to read.
 
+Second run, one address per site: OxideFox 608, 596 and 606 MB with 13
+processes (the web's process model again), Brave 277, 279 and 280 MB.
+The ratio is 2.17 (2.31 settled), against 1.85 with the live sites. With
+the network cut, Brave loses more than OxideFox: neither browser fetches
+any third-party content, so the copy measures each browser's own weight,
+not its ad blocking.
+
 ## Speed: saver must not cost it
 
 Memory levels change the garbage collector, caches and frame rate, so the
@@ -133,14 +140,16 @@ First results (December 2026, Windows runners with software rendering,
 |---|---|---|---|---|
 | 1 | 14.2 | 15.7 | (not yet) | 0.904, gate failed |
 | 2 | 10.0 | 9.6 | 9.8 | 1.039 |
+| 3 | 8.7 | 9.3 | 8.7 | 0.943, gate failed |
 
-The two runs disagree. One runner was a third slower than the other, and
-the gap between the levels flipped sign. Two runs prove neither a cost nor
-parity. The lab needs more runs before its 5 % gate means anything, and
-nothing in saver changes on these figures. If saver does turn out slower,
-the `saver-gc` column (the 8 MB nursery and the slower heap growth, worth
-about 100 MB at six sites) will show how much of it comes from the
-garbage collector.
+The runners differ by up to 60 % between runs, and the gap between the
+levels changes sign: three runs prove neither a cost nor parity (median
+ratio 0.943). One thing is clear, though. `saver-gc` scores like saver
+both times it ran (9.8 against 10.0, then 8.7 against 8.7), so the 8 MB
+nursery and the slower heap growth, worth about 100 MB at six sites, are
+not where a cost would come from. Nothing in saver changes on these
+figures. The gate stays at 5 %, and its failures are read against this
+spread.
 
 ## Watching memory over time
 

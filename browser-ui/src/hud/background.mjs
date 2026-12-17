@@ -13,7 +13,6 @@
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
-import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl, loadCustomBangs } from "./start-model.mjs";
 import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
 import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
@@ -1550,6 +1549,9 @@ export function createBackground(browser, deps = {}) {
   async function maybeWhatsNew(details) {
     if (details?.reason !== "update") return false;
     const current = browser.runtime.getManifest?.().version;
+    // The release notes (about 20 KB) are read only on an update, not at
+    // every start (JS05).
+    const { notesSince } = await import("./whats-new-model.mjs");
     if (notesSince(details.previousVersion, current).length === 0) return false;
     const from = encodeURIComponent(String(details.previousVersion));
     await browser.tabs.create({ url: browser.runtime.getURL(`pages/whats-new.html?from=${from}`) });

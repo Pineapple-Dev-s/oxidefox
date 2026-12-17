@@ -10,7 +10,7 @@ Priorités :
 
 Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEMORY-LAB.md`) et de l'inventaire du moteur imprimé par la CI (décembre 2026).
 
-**323 points : 92 faits (cochés), 231 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
+**323 points : 93 faits (cochés), 230 encore ouverts. Urgents (P0) : 43, dont 34 faits.**
 
 | Domaine | P0 | P1 | P2 | P3 | Total |
 |---|---|---|---|---|---|
@@ -418,7 +418,7 @@ Les chiffres cités viennent du labo mémoire Windows (tours 20 à 28, `docs/MEM
 - [ ] **JS02** [P1] Pas de TypeScript ni de `// @ts-check` partout : ajouter au moins `checkJs` avec JSDoc.
 - [ ] **JS03** [P1] Les chaînes de scripts injectés dans des gabarits de texte (sondes) : fragiles, et sans backslash par contrainte. Il faut des fichiers séparés, chargés avec `file:` plutôt que `code:`.
 - [ ] **JS04** [P2] Les `.catch(() => null)` partout masquent les erreurs. Il faut journaliser au moins en mode débogage.
-- [ ] **JS05** [P2] La taille totale du HUD chargée au démarrage : la mesurer et la budgéter (Ko de JS analysé).
+- [x] **JS05** [P2] La taille totale du HUD chargée au démarrage : la mesurer et la budgéter (Ko de JS analysé). **Fait : mesuré par un test qui suit les imports statiques : la page de fond analysait 932 Ko de JavaScript à chaque démarrage, dont les quinze modules m01–m15 tirés par le repli hors démon. Le registre et les notes de version se chargent maintenant à la première utilisation : 494 Ko. Budgets écrits dans js-budget.test.mjs : page de fond 540 Ko, chargeur de page 8 Ko, page de démarrage 220 Ko**
 - [ ] **JS06** [P2] Le « userChrome » et les scripts du chrome injectés par AutoConfig : les tester contre chaque nouvelle version de Gecko (sélecteurs qui changent).
 - [ ] **JS07** [P3] Supprimer la compatibilité avec Gecko 115 (`strict_min_version`) si seul le moteur embarqué est pris en charge.
 

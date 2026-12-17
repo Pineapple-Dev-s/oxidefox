@@ -7,7 +7,14 @@
  * the HUD keeps working (deterministically) while the daemon is down.
  */
 
-import { getCapability, describeAll, slotIds } from "../core/slot-registry.mjs";
+/**
+ * The UI slot registry, loaded on the first in-process call: it pulls in
+ * the fifteen capability modules (about 450 KB of JavaScript), which the
+ * background page would otherwise parse at every start while the daemon
+ * answers instead (JS05).
+ * @returns {Promise<typeof import("../core/slot-registry.mjs")>}
+ */
+const slots = () => import("../core/slot-registry.mjs");
 
 /**
  * Reconnect delays in milliseconds; the last value repeats. A daemon that
@@ -32,6 +39,8 @@ export const RPC_ERRORS = Object.freeze({ PARSE: -32700, NOT_FOUND: -32601, INVA
  * @returns {Promise<unknown>}
  */
 export async function localDispatch(method, params = null) {
+  if (method === "ping") return "pong";
+  const { getCapability, describeAll, slotIds } = await slots();
   const slotOf = () => {
     const id = params && typeof params === "object" ? params.id : undefined;
     const cap = typeof id === "string" ? getCapability(id) : undefined;
@@ -39,8 +48,6 @@ export async function localDispatch(method, params = null) {
     return cap;
   };
   switch (method) {
-    case "ping":
-      return "pong";
     case "health.status":
       return {
         daemon_up: false,

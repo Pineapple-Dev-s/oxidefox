@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox Compare JSON: two documents, their differences (json-diff-model.mjs).
 // Everything happens in this page; nothing is sent.
 
@@ -9,7 +10,13 @@ import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
 showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
+/** @type {(typeof JSON_DIFF_STRINGS)[keyof typeof JSON_DIFF_STRINGS]} */
 let S = JSON_DIFF_STRINGS.en;
 let lastReport = "";
 
@@ -17,9 +24,14 @@ let lastReport = "";
 function side(id) {
   const parsed = parseJson($(id).value);
   const box = $(`${id}-error`);
-  box.hidden = parsed.ok;
-  box.textContent = parsed.ok ? "" : parsed.empty ? S.empty : S.broken(parsed.line ? S.at(parsed.line, parsed.column) : "");
-  return parsed.ok ? parsed.value : undefined;
+  if (parsed.ok === false) {
+    box.hidden = false;
+    box.textContent = parsed.empty ? S.empty : S.broken(parsed.line ? S.at(parsed.line, parsed.column) : "");
+    return undefined;
+  }
+  box.hidden = true;
+  box.textContent = "";
+  return parsed.value;
 }
 
 /** One line of the list. */
@@ -78,6 +90,7 @@ function wireFile(id) {
 
 /** Start the page. */
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};

@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox offline reader: a page kept by Read Later (offline-model.mjs),
 // shown from the extension's storage without the network. The saved text is
 // turned into DOM nodes, never parsed as HTML.
@@ -9,7 +10,13 @@ import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
 showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
+/** @type {(typeof READER_STRINGS)[keyof typeof READER_STRINGS]} */
 let S = READER_STRINGS.en;
 
 /** Inline segments as nodes. */
@@ -67,6 +74,7 @@ function blockNode(block) {
 
 /** Start the page. */
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};

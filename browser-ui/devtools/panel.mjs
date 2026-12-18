@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * panel.mjs — the OxideFox DevTools panel: m08 network-to-code from real
  * traffic, the m03 console pipe on the inspected page, and a daemon console.

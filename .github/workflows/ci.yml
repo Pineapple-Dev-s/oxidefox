@@ -155,10 +155,23 @@ jobs:
         if: steps.gecko-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/gecko
-          curl -sSfL --retry 3 "https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}" \
-            | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
+          # To a file, checked whole, then unpacked: a stream cut half-way
+          # used to fail the job as "tar exit 2" (three runs in December
+          # 2026); a cut download is now fetched again, up to three times.
+          url="https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}"
+          for attempt in 1 2 3; do
+            if curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/gecko.tgz" "$url" && gzip -t "$RUNNER_TEMP/gecko.tgz"; then
+              break
+            fi
+            echo "::warning title=Gecko source::download $attempt of 3 failed or was cut; trying again"
+            rm -f "$RUNNER_TEMP/gecko.tgz"
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
+          tar xzf "$RUNNER_TEMP/gecko.tgz" -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
                 --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
                 '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
+          rm -f "$RUNNER_TEMP/gecko.tgz"
 
       - name: Check the prefs
         run: OXIDEFOX_PREFS_REPORT=1 python3 scripts/gecko-prefs.py /tmp/gecko

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * form-page.mjs — *Fill This Form Step by Step* inside a page.
  *
@@ -21,12 +22,15 @@ export function createFormPage({ win, doc, ui, storage, lang = "" }) {
 
   /** Visit the fields of the page's form. */
   async function open() {
+    // A page's own form controls, typed loosely: a select's options, a field's value.
+    /** @type {{ elements: any }[]} */
     const forms = doc.forms?.length ? [...doc.forms] : [{ elements: [...doc.querySelectorAll("input, select, textarea")] }];
     const which = pickForm(forms, doc.activeElement);
     if (which < 0) {
       ui.toast(tr("No form to fill on this page"), "warn");
       return { ok: false, error: "no form" };
     }
+    /** @type {any[]} */
     const elements = [...forms[which].elements];
     let details = (await storage?.get(DETAILS_KEY).catch(() => null))?.[DETAILS_KEY] ?? {};
     const steps = formSteps(elements, details);
@@ -64,8 +68,9 @@ export function createFormPage({ win, doc, ui, storage, lang = "" }) {
           const value = input.value;
           if (isList) {
             field.value = value;
-            field.dispatchEvent(new win.Event("input", { bubbles: true }));
-            field.dispatchEvent(new win.Event("change", { bubbles: true }));
+            const PageEvent = /** @type {any} */ (win).Event;
+            field.dispatchEvent(new PageEvent("input", { bubbles: true }));
+            field.dispatchEvent(new PageEvent("change", { bubbles: true }));
           } else {
             applyAction(field, { type: "type", text: value }, win);
           }
@@ -76,7 +81,7 @@ export function createFormPage({ win, doc, ui, storage, lang = "" }) {
           }
           show(i + 1);
         };
-        input.addEventListener("keydown", (e) => {
+        input.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
           if (e.key === "Enter" && !isList && input.tagName !== "TEXTAREA") {
             e.preventDefault();
             fill();

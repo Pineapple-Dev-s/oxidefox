@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * connections.mjs
  *
@@ -19,6 +20,7 @@ import { CONNECTIONS_POLL_MS, formatBytes } from "../src/hud/connections-model.m
  */
 export function mountConnections(root, { send, browser, timers = globalThis }) {
   const doc = root.ownerDocument;
+  /** @type {import("../src/hud/overlay.mjs").ElementMaker} */
   const el = (tag, attrs, ...children) => h(doc, tag, attrs, ...children);
   const summary = el("p", { class: "hint", "aria-live": "polite" });
   const list = el("ul", { class: "list", id: "connections-tab" });

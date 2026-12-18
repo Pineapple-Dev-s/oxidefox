@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox help page (F1): offline help in French or English, searchable.
 
 import { HELP, filterHelp, osFamily, reportUrl } from "../src/hud/help-model.mjs";
@@ -7,6 +8,11 @@ import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
 showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
 
 /** Render the sections matching the search box. */
@@ -48,6 +54,7 @@ function render(help) {
 }
 
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};

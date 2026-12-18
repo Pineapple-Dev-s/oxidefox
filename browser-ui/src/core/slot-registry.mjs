@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * slot-registry.mjs
  *

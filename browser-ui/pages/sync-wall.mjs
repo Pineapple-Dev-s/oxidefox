@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * sync-wall.mjs — the m06 responsive sync wall as an extension page.
  * Opened by the `sync-wall` command with `?url=<the active tab>`.

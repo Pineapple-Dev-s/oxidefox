@@ -20,6 +20,9 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   and the daemon and connection dots took the theme's Canvas colour and
   disappeared; they now use the system text colour, and offline rings are
   borders. A test fails for a new masked icon without its rule.
+- **Type checking reaches the sidebar, DevTools and seven more pages (JS02).**
+  77 files are now checked from their JSDoc (was 61). `h()` types the
+  element after its tag, which is what most errors needed.
 - **Page probes are real functions (JS03).** The twelve scripts run in tabs
   and in DevTools' inspected page (accessibility audit, tab text, SHA-256
   lines, unsent input, table, Web Vitals, page size, fingerprint, console

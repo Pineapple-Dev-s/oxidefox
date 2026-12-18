@@ -191,11 +191,14 @@ export function rememberCommand(recent, id) {
  * Create an element: `attrs` become attributes (`on*` functions become
  * listeners, `style` objects inline styles, false/null are skipped) and
  * `children` are appended (strings as text, arrays flattened).
+ * The element's type follows the tag (`h(doc, "input")` is an
+ * `HTMLInputElement` for the type checker).
+ * @template {string} K
  * @param {Document} doc
- * @param {string} tag
+ * @param {K} tag
  * @param {Record<string, unknown>} [attrs]
  * @param {...unknown} children
- * @returns {HTMLElement}
+ * @returns {K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K] : HTMLElement}
  */
 export function h(doc, tag, attrs = {}, ...children) {
   const el = doc.createElement(tag);
@@ -209,10 +212,15 @@ export function h(doc, tag, attrs = {}, ...children) {
   }
   for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
-    el.append(typeof child === "object" ? child : doc.createTextNode(String(child)));
+    el.append(typeof child === "object" ? /** @type {Node} */ (child) : doc.createTextNode(String(child)));
   }
-  return el;
+  return /** @type {any} */ (el);
 }
+
+/**
+ * {@link h} bound to one document, as the sidebar panels define it locally.
+ * @typedef {<K extends string>(tag: K, attrs?: Record<string, unknown>, ...children: unknown[]) => K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K] : HTMLElement} ElementMaker
+ */
 
 /**
  * Copy text to the clipboard (content scripts hold `clipboardWrite`).

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * vault.mjs
  *
@@ -19,6 +20,7 @@ import { openVault, vaultDraft } from "../src/hud/vault-store.mjs";
  */
 export function mountVault(root, { send, browser }) {
   const doc = root.ownerDocument;
+  /** @type {import("../src/hud/overlay.mjs").ElementMaker} */
   const el = (tag, attrs, ...children) => h(doc, tag, attrs, ...children);
   const mirror = (method, params) => send({ type: MSG.RPC, method, params }).catch(() => null);
 
@@ -69,7 +71,7 @@ export function mountVault(root, { send, browser }) {
   editor.addEventListener("submit", async (event) => {
     event.preventDefault();
     const draft = vaultDraft({ name: name.value, kind: kind.value, tags: tags.value, body: body.value });
-    if (!draft.ok) {
+    if (draft.ok === false) {
       status.textContent = draft.error;
       return;
     }
@@ -79,7 +81,7 @@ export function mountVault(root, { send, browser }) {
       await mirror("vault.remove", { name: editing });
     }
     const saved = vault.add(draft.entry);
-    if (!saved.ok) {
+    if (saved.ok === false) {
       status.textContent = `Not saved: ${saved.reason}.`;
       return;
     }

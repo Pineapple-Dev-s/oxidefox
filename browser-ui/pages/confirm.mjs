@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * confirm.mjs — the window that asks the user to allow an outside
  * program's request (S03; see src/hud/confirm-model.mjs). Refuse has the

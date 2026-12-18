@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox snippets: CSS or JavaScript you write for a site, kept in the
 // extension's storage; the background page runs them (snippet-model.mjs).
 
@@ -8,7 +9,13 @@ import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
 showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
+/** @type {(typeof SNIPPET_STRINGS)[keyof typeof SNIPPET_STRINGS]} */
 let S = SNIPPET_STRINGS.en;
 let snippets = [];
 let editing = "";
@@ -105,6 +112,7 @@ async function save(event) {
 
 /** Start the page. */
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};

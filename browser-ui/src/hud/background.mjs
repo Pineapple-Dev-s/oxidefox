@@ -10,6 +10,7 @@
  * `browser` object, so the router is unit-tested in Node with a fake.
  */
 
+import { clipText } from "./text.mjs";
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
@@ -1852,7 +1853,7 @@ export function createBackground(browser, deps = {}) {
       await action.hide(tabId)?.catch?.(() => {});
       return false;
     }
-    await action.setTitle?.({ tabId, title: text.length > 300 ? `${text.slice(0, 299)}…` : text });
+    await action.setTitle?.({ tabId, title: clipText(text, 300) });
     await action.show(tabId)?.catch?.(() => {});
     return true;
   }

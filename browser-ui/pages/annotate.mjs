@@ -6,6 +6,9 @@ import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/st
 import { ANNOTATE_STRINGS, COLORS, TOOLS, TOOL_KEYS, addShape, createHistory, makeShape, redo, render, strokeFor, toImagePoint, undo } from "../src/hud/annotate-model.mjs";
 import { fileNameFor } from "../src/hud/tools-model.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

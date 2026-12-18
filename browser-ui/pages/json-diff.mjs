@@ -2,7 +2,11 @@
 // Everything happens in this page; nothing is sent.
 
 import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
-import { JSON_DIFF_STRINGS, countKinds, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
+import { JSON_DIFF_STRINGS, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
+import { clipText } from "../src/hud/text.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -26,7 +30,9 @@ function changeItem(change) {
   kind.className = "kind";
   kind.textContent = S[change.kind];
   const path = document.createElement("strong");
-  path.textContent = change.path;
+  // A path 20,000 levels deep is 60,000 characters: the start is enough here
+  // (the copied report keeps it whole).
+  path.textContent = clipText(change.path, 300);
   const detail = document.createElement("span");
   detail.textContent = change.kind === "changed" ? ` ${preview(change.before)} → ${preview(change.after)}` : ` ${preview(change.kind === "added" ? change.after : change.before)}`;
   li.append(kind, path, detail);
@@ -46,7 +52,7 @@ function compare() {
   }
   const diff = diffJson(left, right);
   lastReport = report(diff);
-  $("summary").textContent = diff.total ? S.summary(countKinds(diff.changes), diff.total) : S.same;
+  $("summary").textContent = diff.total ? S.summary(diff.counts, diff.total) : S.same;
   $("changes").replaceChildren(...diff.changes.map(changeItem));
   if (diff.total > diff.changes.length) {
     $("more").hidden = false;
@@ -59,7 +65,12 @@ function compare() {
 function wireFile(id) {
   $(`${id}-file`).addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
-    if (!file || file.size > 20 * 1024 * 1024) return;
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      $("summary").textContent = S.tooBig(file.name);
+      event.target.value = "";
+      return;
+    }
     $(id).value = await file.text();
     compare();
   });

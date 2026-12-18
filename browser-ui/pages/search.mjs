@@ -11,6 +11,9 @@ import { MSG } from "../src/hud/protocol.mjs";
 import { normalizeSettings, pickLanguage, withLiveLook, LIVE_LOOK_KEY, accentProperties, BANGS, federatedTargets, loadCustomBangs } from "../src/hud/start-model.mjs";
 import { SOURCES, FILTERS, SEARCH_STRINGS, SOURCE_TIMEOUT_MS, LENSES, sourceUrl, parseSource, mergeResults, filterResults, enabledSources, queryOf, highlight, breadcrumb, parseOperators, sourceQuery, applyOperators, bangUrl, filterFromParam, stepFocus, filterForKey, sourceLabel, lensSources, currentLens, leadAnswer, resultsMarkdown, historyStep } from "../src/hud/search-model.mjs";
 import { instantAnswer } from "../src/hud/instant-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

@@ -3,6 +3,9 @@
 
 import { RELEASE_NOTES, WHATS_NEW_STRINGS, notesSince } from "../src/hud/whats-new-model.mjs";
 import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

@@ -5,6 +5,15 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Robustness pass (bugs found by forcing failures on every HUD page):**
+  - A HUD page opened before the HUD's background page was ready (sidebar at browser start, the DevTools panel) stayed broken: it now asks again, shows "offline" meanwhile and fills in when the answer comes. The DevTools panel no longer throws when the background page does not answer.
+  - A failure nobody caught on a HUD page (a pin not saved because the profile's storage is full, the HUD not answering) now shows a short notice in the page's language instead of doing nothing.
+  - "Save offline" and "Summarise this page" failed on a page whose elements nest thousands of levels deep (stack overflow); deeper than 200 levels, the text is kept as plain text. Network → Code (m08) had the same failure on a deeply nested response.
+  - Compare JSON: a document nested 20,000 levels deep is compared (it overflowed the stack); the summary counts every difference, not only the 2,000 shown, so its figures add up; a preview no longer writes out a whole 50 MB branch to show 160 characters; a file over 20 MB says so instead of being ignored.
+  - `oxidefox doctor --report` crashed when a log line had an e-mail address right after a character such as "«" or an emoji (the redaction cut inside a character).
+  - Start page: a site without an icon shows the first real letter of its name (it showed half an emoji or "<" for a title such as `<b>Shop</b>`); the "your most visited sites appear here" line is centred.
+  - Text cut for a tooltip or a list never keeps half an emoji any more. The in-page panel's fields get their intended 12.5 px size (an invalid `font` shorthand was ignored by the browser), and a test now rejects that kind of rule in every style sheet.
+
 - **Responsive sync wall (m06):** the viewports are now scaled to the window; they were scaled to the wall's own height and came out a few dozen pixels tall. A proper toolbar, each viewport framed like a screen with its size above, the page's theme and accent. The DevTools panel and the sync wall take the profile's theme and accent like the sidebar (one shared `page-theme.mjs`), and the selected request is marked with the accent.
 
 - The bundled language packs no longer update themselves from addons.mozilla.org: on 2026-12-17 a new French pack for the same Firefox replaced OxideFox's within minutes and brought "Firefox" back on the French error pages (seen by the engine checks). They now update with OxideFox (`updates_disabled` in the policies). The settings check of the screenshot tour waits for the page's last sections instead of a fixed 2 s.

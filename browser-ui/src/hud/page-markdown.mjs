@@ -17,6 +17,13 @@ import { redactUrl } from "../core/dom-distiller.mjs";
 export const MARKDOWN_MAX_CHARS = 60000;
 /** Elements visited at most, so a huge page stays quick. */
 export const MARKDOWN_MAX_NODES = 20000;
+/**
+ * Deeper than this, a subtree is kept as its plain text: a page whose
+ * elements nest thousands of levels deep (a broken template, or one made to
+ * do it) overflowed the call stack and the page could not be saved or
+ * summarised at all.
+ */
+export const MARKDOWN_MAX_DEPTH = 200;
 
 /** Elements left out with everything inside them. */
 const SKIPPED = new Set([
@@ -65,9 +72,21 @@ function address(href, base) {
 export function pageMarkdown(root, { base = "", title = "", url = "", maxChars = MARKDOWN_MAX_CHARS } = {}) {
   let nodes = 0;
   let links = 0;
+  let level = 0;
+  /** @template T @param {() => T} walk @param {() => T} flat @returns {T} */
+  const deeper = (walk, flat) => {
+    if (level >= MARKDOWN_MAX_DEPTH) return flat();
+    level += 1;
+    try {
+      return walk();
+    } finally {
+      level -= 1;
+    }
+  };
+  /** Inline content of a node, as one line (its plain text past the depth limit). */
+  const inline = (node) => deeper(() => inlineNode(node), () => (node.nodeType === 1 && (SKIPPED.has(tagOf(node)) || hiddenElement(node)) ? "" : squash(node.textContent ?? "")));
 
-  /** Inline content of a node, as one line. */
-  const inline = (node) => {
+  const inlineNode = (node) => {
     if (nodes >= MARKDOWN_MAX_NODES) return "";
     nodes += 1;
     if (node.nodeType === 3) return squash(node.nodeValue ?? node.textContent);
@@ -111,8 +130,18 @@ export function pageMarkdown(root, { base = "", title = "", url = "", maxChars =
     }
   };
 
-  /** Block content: an array of Markdown blocks. */
-  const blocks = (node, out, depth = 0) => {
+  /** Block content: an array of Markdown blocks (one paragraph of plain text past the depth limit). */
+  const blocks = (node, out, depth = 0) =>
+    deeper(
+      () => blocksNode(node, out, depth),
+      () => {
+        const t = node.nodeType === 1 && (SKIPPED.has(tagOf(node)) || hiddenElement(node)) ? "" : squash(node.textContent ?? "").trim();
+        if (t) out.push(t);
+        return out;
+      },
+    );
+
+  const blocksNode = (node, out, depth = 0) => {
     if (nodes >= MARKDOWN_MAX_NODES) return out;
     if (node.nodeType === 3) {
       const t = squash(node.nodeValue ?? node.textContent).trim();
@@ -145,7 +174,7 @@ export function pageMarkdown(root, { base = "", title = "", url = "", maxChars =
         return out;
       }
       case "blockquote": {
-        const inner = blocks({ nodeType: 11, childNodes: node.childNodes }, [], depth).map(flatten);
+        const inner = blocks({ nodeType: 11, childNodes: node.childNodes, textContent: node.textContent }, [], depth).map(flatten);
         if (inner.length) out.push(inner.join("\n\n").split("\n").map((l) => `> ${l}`.trimEnd()).join("\n"));
         return out;
       }

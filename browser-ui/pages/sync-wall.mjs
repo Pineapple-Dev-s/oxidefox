@@ -5,6 +5,9 @@
 
 import { createSyncWall, PRESET_SETS } from "../src/capabilities/m06-responsive-sync-wall/index.mjs";
 import { applyProfileTheme } from "../src/hud/page-theme.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const $ = (sel) => document.querySelector(sel);
 

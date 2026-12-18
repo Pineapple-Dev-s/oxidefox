@@ -4,6 +4,9 @@
 
 import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { OFFLINE_KEY, READER_STRINGS, parseMarkdown, removeCopy, splitHeader } from "../src/hud/offline-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

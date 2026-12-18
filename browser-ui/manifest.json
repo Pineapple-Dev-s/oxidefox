@@ -44,6 +44,7 @@
     "src/hud/page-markdown.mjs",
     "src/hud/protocol.mjs",
     "src/hud/start-model.mjs",
+    "src/hud/text.mjs",
     "src/hud/vault-store.mjs",
     "pages/search.html"
   ],

@@ -10,7 +10,10 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, msToNextMinute, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, accentProperties, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, msToNextMinute, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, accentProperties, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection, tileInitial } from "../src/hud/start-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -159,7 +162,7 @@ async function paintSites(s) {
       } else {
         const letter = document.createElement("span");
         letter.className = "letter";
-        letter.textContent = (t.title.trim().charAt(0) || t.host.charAt(0)).toUpperCase();
+        letter.textContent = tileInitial(t.title, t.host);
         a.append(letter);
       }
       const title = document.createElement("span");

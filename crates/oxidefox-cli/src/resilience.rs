@@ -280,9 +280,13 @@ fn redact_word(word: &str, user: &str) -> String {
     if let Some(at) = word.find('@') {
         let (name, domain) = (&word[..at], &word[at + 1..]);
         if !name.is_empty() && domain.contains('.') && !domain.starts_with('.') {
+            // After the last character that cannot be in an address; its
+            // own width, not 1, or a "«" or an emoji before the name cut
+            // inside a character and panicked (`doctor --report`).
             let start = name
-                .rfind(|c: char| !(c.is_alphanumeric() || "._%+-".contains(c)))
-                .map_or(0, |i| i + 1);
+                .char_indices()
+                .rfind(|&(_, c)| !(c.is_alphanumeric() || "._%+-".contains(c)))
+                .map_or(0, |(i, c)| i + c.len_utf8());
             if start < at {
                 let end = domain
                     .find(|c: char| !(c.is_alphanumeric() || ".-".contains(c)))
@@ -318,6 +322,29 @@ fn redact_word(word: &str, user: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redaction_survives_any_character_around_an_address() {
+        let r = |line: &str| redact_line(line, "/home/zoé", "zoé");
+        assert_eq!(r("mail «bob@example.com»"), "mail «<email>»");
+        assert_eq!(r("🦊bob@example.com"), "🦊<email>");
+        assert_eq!(r("→@x.fr"), "→@x.fr");
+        assert_eq!(r("/home/zoé/a.log"), "~/a.log");
+        for line in [
+            "@",
+            "a@",
+            "@.",
+            "é@é.é",
+            "«@»",
+            "https://",
+            "https://é@",
+            "token=",
+            "ftp://🦊/",
+            "\\zoé\\",
+        ] {
+            let _ = r(line);
+        }
+    }
 
     #[test]
     fn report_lines_are_redacted_before_they_can_be_pasted() {

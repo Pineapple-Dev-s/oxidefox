@@ -8,6 +8,8 @@
  * by `browser-ui/tests/start.test.mjs`.
  */
 
+import { clipText } from "./text.mjs";
+
 /**
  * @typedef {{ theme: string, accent: string, homepage: string, searchName: string, searchUrl: string, language: string, checkUpdates: boolean, updateChannel: "preview" | "stable", federated: readonly string[], releasesApi: string, version: string }} StartSettings
  */
@@ -734,7 +736,7 @@ export function releaseHighlights(body, max = 5) {
       .replace(/\s+/g, " ")
       .trim();
     if (!text) continue;
-    out.push(text.length > 140 ? `${text.slice(0, 139)}…` : text);
+    out.push(clipText(text, 140));
     if (out.length >= max) break;
   }
   return out;
@@ -874,6 +876,23 @@ export function accentProperties(accent) {
     "--ox-accent-text-dark": accentText(accent, "dark"),
     "--ox-accent-text-light": accentText(accent, "light"),
   };
+}
+
+/**
+ * The letter of a tile without an icon: the first letter or digit of the
+ * title, else of the host, else "?". Never half of an emoji or a markup
+ * sign (`charAt(0)` gave a lone surrogate for "🦊 Fox" and "<" for a title
+ * such as "<b>Shop</b>").
+ * @param {unknown} title
+ * @param {unknown} host
+ * @returns {string}
+ */
+export function tileInitial(title, host) {
+  for (const text of [title, host]) {
+    const m = String(text ?? "").match(/[\p{L}\p{N}]/u);
+    if (m) return m[0].toLocaleUpperCase();
+  }
+  return "?";
 }
 
 /**

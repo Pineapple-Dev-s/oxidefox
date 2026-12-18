@@ -17,6 +17,9 @@ import {
   prettyBody,
   statusKind,
 } from "../src/hud/api-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

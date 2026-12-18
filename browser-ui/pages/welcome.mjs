@@ -6,6 +6,9 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, blockerChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
 import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

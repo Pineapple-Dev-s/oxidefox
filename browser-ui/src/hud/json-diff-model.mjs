@@ -10,6 +10,8 @@
  * Everything runs in the page; nothing is sent.
  */
 
+import { clipText } from "./text.mjs";
+
 /** Differences listed at most (a summary says how many were left out). */
 export const MAX_CHANGES = 2000;
 /** Characters of a value shown at most. */
@@ -74,50 +76,119 @@ function byId(list) {
 
 /**
  * The differences from `before` to `after`.
+ *
+ * Walked with an explicit stack, not recursion: a file nested 20,000 levels
+ * deep (which `JSON.parse` accepts) overflowed the call stack, and every
+ * level copied the path so far. A path is now a linked list, made into text
+ * only for the changes that are kept.
  * @param {unknown} before
  * @param {unknown} after
  * @param {{ max?: number }} [options]
- * @returns {{ changes: { path: string, kind: "added" | "removed" | "changed", before?: unknown, after?: unknown }[], total: number }}
+ * @returns {{ changes: { path: string, kind: "added" | "removed" | "changed", before?: unknown, after?: unknown }[], total: number, counts: { added: number, removed: number, changed: number } }}
  */
 export function diffJson(before, after, { max = MAX_CHANGES } = {}) {
+  /** @typedef {{ up: At, part: string | number | { id: unknown } } | null} At */
+  /** @type {{ path: string, kind: "added" | "removed" | "changed", before?: unknown, after?: unknown }[]} */
   const changes = [];
   let total = 0;
-  const push = (change) => {
-    total += 1;
-    if (changes.length < max) changes.push(change);
+  // Of every difference, also those past `max` (the summary said "5000
+  // differences: 1200 added, 800 removed" when the kinds of the 2000 shown
+  // were counted against the total).
+  const counts = { added: 0, removed: 0, changed: 0 };
+  /** @param {At} at */
+  const pathOf = (at) => {
+    const parts = [];
+    for (let n = at; n; n = n.up) parts.push(n.part);
+    return pathString(parts.reverse());
   };
-  const walk = (a, b, parts) => {
+  /** @typedef {{ walk: true, a: any, b: any, at: At } | { walk: false, kind: "added" | "removed" | "changed", at: At, before?: unknown, after?: unknown }} Task */
+  /** @type {Task[]} */
+  const stack = [{ walk: true, a: before, b: after, at: null }];
+  while (stack.length) {
+    const task = /** @type {Task} */ (stack.pop());
+    if (task.walk === false) {
+      total += 1;
+      counts[task.kind] += 1;
+      if (changes.length < max) {
+        const { kind, at, ...values } = task;
+        changes.push({ path: pathOf(at), kind, ...("before" in values ? { before: values.before } : {}), ...("after" in values ? { after: values.after } : {}) });
+      }
+      continue;
+    }
+    const { a, b, at } = task;
     const ka = kindOf(a);
     const kb = kindOf(b);
     if (ka !== kb || (ka !== "object" && ka !== "array")) {
-      if (!Object.is(a, b)) push({ path: pathString(parts), kind: "changed", before: a, after: b });
-      return;
+      if (!Object.is(a, b)) stack.push({ walk: false, kind: "changed", at, before: a, after: b });
+      continue;
     }
+    /** @type {Task[]} in order; pushed reversed so the first comes out first */
+    const next = [];
+    /** @param {string | number | { id: unknown }} part */
+    const child = (part) => ({ up: at, part });
     if (ka === "array") {
       if (byId(a) && byId(b)) {
         const left = new Map(a.map((x) => [x.id, x]));
         const right = new Map(b.map((x) => [x.id, x]));
         for (const [id, x] of left) {
-          if (right.has(id)) walk(x, right.get(id), [...parts, { id }]);
-          else push({ path: pathString([...parts, { id }]), kind: "removed", before: x });
+          if (right.has(id)) next.push({ walk: true, a: x, b: right.get(id), at: child({ id }) });
+          else next.push({ walk: false, kind: "removed", at: child({ id }), before: x });
         }
-        for (const [id, x] of right) if (!left.has(id)) push({ path: pathString([...parts, { id }]), kind: "added", after: x });
-        return;
+        for (const [id, x] of right) if (!left.has(id)) next.push({ walk: false, kind: "added", at: child({ id }), after: x });
+      } else {
+        const shared = Math.min(a.length, b.length);
+        for (let i = 0; i < shared; i++) next.push({ walk: true, a: a[i], b: b[i], at: child(i) });
+        for (let i = shared; i < a.length; i++) next.push({ walk: false, kind: "removed", at: child(i), before: a[i] });
+        for (let i = shared; i < b.length; i++) next.push({ walk: false, kind: "added", at: child(i), after: b[i] });
       }
-      const shared = Math.min(a.length, b.length);
-      for (let i = 0; i < shared; i++) walk(a[i], b[i], [...parts, i]);
-      for (let i = shared; i < a.length; i++) push({ path: pathString([...parts, i]), kind: "removed", before: a[i] });
-      for (let i = shared; i < b.length; i++) push({ path: pathString([...parts, i]), kind: "added", after: b[i] });
-      return;
+    } else {
+      for (const key of Object.keys(a)) {
+        if (Object.hasOwn(b, key)) next.push({ walk: true, a: a[key], b: b[key], at: child(key) });
+        else next.push({ walk: false, kind: "removed", at: child(key), before: a[key] });
+      }
+      for (const key of Object.keys(b)) if (!Object.hasOwn(a, key)) next.push({ walk: false, kind: "added", at: child(key), after: b[key] });
     }
-    for (const key of Object.keys(a)) {
-      if (Object.hasOwn(b, key)) walk(a[key], b[key], [...parts, key]);
-      else push({ path: pathString([...parts, key]), kind: "removed", before: a[key] });
-    }
-    for (const key of Object.keys(b)) if (!Object.hasOwn(a, key)) push({ path: pathString([...parts, key]), kind: "added", after: b[key] });
+    for (let i = next.length - 1; i >= 0; i--) stack.push(next[i]);
+  }
+  return { changes, total, counts };
+}
+
+/**
+ * The start of `value` as JSON: the same text as `JSON.stringify` for a
+ * parsed value, stopped once it is longer than `limit` characters, so a
+ * removed 50 MB branch is not written out in full to show 160 characters
+ * (nor overflows the stack when it is deeply nested).
+ * @param {unknown} value
+ * @param {number} limit
+ * @returns {string}
+ */
+export function jsonStart(value, limit) {
+  let out = "";
+  /** @param {string} text @returns {boolean} whether there is room for more */
+  const emit = (text) => {
+    out += text;
+    return out.length <= limit;
   };
-  walk(before, after, []);
-  return { changes, total };
+  /** @param {unknown} v @returns {boolean} */
+  const go = (v) => {
+    if (typeof v === "string") return emit(JSON.stringify(v.length > limit ? v.slice(0, limit + 1) : v));
+    if (v === null || typeof v !== "object") return emit(JSON.stringify(v) ?? "null");
+    if (Array.isArray(v)) {
+      if (!emit("[")) return false;
+      for (let i = 0; i < v.length; i++) if ((i && !emit(",")) || !go(v[i])) return false;
+      return emit("]");
+    }
+    if (!emit("{")) return false;
+    let first = true;
+    for (const key in v) {
+      if (!Object.hasOwn(v, key)) continue;
+      if ((!first && !emit(",")) || !emit(`${JSON.stringify(key)}:`) || !go(/** @type {Record<string, unknown>} */ (v)[key])) return false;
+      first = false;
+    }
+    return emit("}");
+  };
+  go(value);
+  return out;
 }
 
 /**
@@ -125,8 +196,8 @@ export function diffJson(before, after, { max = MAX_CHANGES } = {}) {
  * @param {unknown} value
  */
 export function preview(value) {
-  const text = value === undefined ? "" : JSON.stringify(value);
-  return text.length > MAX_PREVIEW ? `${text.slice(0, MAX_PREVIEW - 1)}…` : text;
+  const text = value === undefined ? "" : jsonStart(value, MAX_PREVIEW);
+  return clipText(text, MAX_PREVIEW);
 }
 
 /**
@@ -172,6 +243,7 @@ export const JSON_DIFF_STRINGS = Object.freeze({
     removed: "removed",
     changed: "changed",
     ids: "Lists of objects with an id are matched by id.",
+    tooBig: (name) => `${name} is larger than 20 MB: paste a smaller part of it.`,
   }),
   fr: Object.freeze({
     title: "Comparer du JSON",
@@ -194,5 +266,6 @@ export const JSON_DIFF_STRINGS = Object.freeze({
     removed: "supprimé",
     changed: "modifié",
     ids: "Les listes d'objets avec un id sont appariées par id.",
+    tooBig: (name) => `${name} dépasse 20 Mo : collez-en une partie plus petite.`,
   }),
 });

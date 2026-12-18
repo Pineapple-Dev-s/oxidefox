@@ -9,6 +9,9 @@ import { applyProfileTheme } from "../src/hud/page-theme.mjs";
 import { harToRecord, isJsonRecord, replayCommands, CONSOLE_HOOK_SOURCE, DRAIN_SOURCE, DRAIN_MS, nextDrainDelay } from "../src/hud/devtools-bridge.mjs";
 import { generate, bundleGeneratedCode } from "../src/capabilities/m08-network-to-code/index.mjs";
 import { createPipe } from "../src/capabilities/m03-console-error-pipe/index.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const browser = globalThis.browser;
 const devtools = browser.devtools;
@@ -23,7 +26,9 @@ const paintStatus = (status) => {
   pill.className = `pill ${status?.state ?? "offline"}`;
   pill.textContent = status?.state === "online" ? `daemon · ${status.latencyMs ?? "…"} ms` : "in-process";
 };
-send({ type: MSG.STATUS }).then(paintStatus);
+// The background page may not be up yet (or is restarting): offline, not an
+// unhandled rejection.
+send({ type: MSG.STATUS }).then(paintStatus, () => paintStatus(null));
 browser.runtime.onMessage.addListener((m) => m?.type === MSG.STATUS_CHANGED && paintStatus(m.status));
 
 // --- m08 network to code -------------------------------------------------------------
@@ -169,6 +174,6 @@ $("#rpc-send").addEventListener("click", async () => {
       return;
     }
   }
-  const reply = await send({ type: MSG.RPC, method: $("#rpc-method").value.trim(), params });
-  $("#rpc-out").textContent = JSON.stringify(reply, null, 2);
+  const reply = await send({ type: MSG.RPC, method: $("#rpc-method").value.trim(), params }).catch((err) => ({ ok: false, error: String(err?.message ?? err) }));
+  $("#rpc-out").textContent = JSON.stringify(reply ?? { ok: false, error: "no answer from the HUD's background page" }, null, 2);
 });

@@ -3,6 +3,9 @@
 
 import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { SNIPPETS_KEY, SNIPPET_STRINGS, makeSnippet, removeSnippet, saveSnippet, snippetList } from "../src/hud/snippet-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

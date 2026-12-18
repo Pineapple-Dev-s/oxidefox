@@ -17,6 +17,9 @@ import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src
 import { BATTERY_KEY, BATTERY_MODES, batteryMode } from "../src/hud/power-model.mjs";
 import { READING_DAYS_KEY, READING_CHOICES, readingDays } from "../src/hud/reading-model.mjs";
 import { USAGE_KEY, USAGE_TEXT, shareText, usageSummary } from "../src/hud/usage-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);

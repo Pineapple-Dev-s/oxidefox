@@ -552,7 +552,7 @@ pub fn extract(params: &Json) -> Json {
         .collect();
     let palette: Vec<String> = colors
         .iter()
-        .map(|c| c["oklch"].as_string().unwrap().clone())
+        .map(|c| c["oklch"].as_string().cloned().unwrap_or_default())
         .collect();
 
     // --- Typography -------------------------------------------------------
@@ -689,11 +689,11 @@ fn compile_skill_md(d: &SkillDoc) -> String {
     ));
     md.push_str("## Palette\n\n| Role | OKLCH | Hex | Share | Contrast vs background |\n|---|---|---|---|---|\n");
     for c in d.colors {
-        let role = c["role"].as_string().unwrap();
+        let role = c["role"].as_string().map_or("", String::as_str);
         let contrast = if role == "background" {
             "—".to_string()
         } else {
-            let ratio = c["contrast"].as_number().unwrap();
+            let ratio = c["contrast"].as_number().unwrap_or(0.0);
             format!(
                 "{}:1{}",
                 fmt_num(ratio, 2),
@@ -703,9 +703,9 @@ fn compile_skill_md(d: &SkillDoc) -> String {
         md.push_str(&format!(
             "| {} | `{}` | `{}` | {}% | {} |\n",
             role,
-            c["oklch"].as_string().unwrap(),
-            c["hex"].as_string().unwrap(),
-            fmt_num(c["share"].as_number().unwrap() * 100.0, 1),
+            c["oklch"].as_string().map_or("", String::as_str),
+            c["hex"].as_string().map_or("", String::as_str),
+            fmt_num(c["share"].as_number().unwrap_or(0.0) * 100.0, 1),
             contrast
         ));
     }
@@ -741,8 +741,8 @@ fn compile_skill_md(d: &SkillDoc) -> String {
     for c in d.colors {
         md.push_str(&format!(
             "  --color-{}: {};\n",
-            c["role"].as_string().unwrap(),
-            c["oklch"].as_string().unwrap()
+            c["role"].as_string().map_or("", String::as_str),
+            c["oklch"].as_string().map_or("", String::as_str)
         ));
     }
     if let Some((_, _, stack)) = d.families.first() {
@@ -754,10 +754,10 @@ fn compile_skill_md(d: &SkillDoc) -> String {
     let find = |role: &str| {
         d.colors
             .iter()
-            .find(|c| c["role"].as_string().unwrap() == role)
+            .find(|c| c["role"].as_string().map_or("", String::as_str) == role)
     };
     if let Some(fg) = find("foreground") {
-        let ratio = fg["contrast"].as_number().unwrap();
+        let ratio = fg["contrast"].as_number().unwrap_or(0.0);
         md.push_str(&format!(
             "- Body text uses `--color-foreground` on `--color-background` ({}:1, {}).\n",
             fmt_num(ratio, 2),

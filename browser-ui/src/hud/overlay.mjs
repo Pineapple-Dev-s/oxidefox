@@ -42,7 +42,7 @@ button.primary { background: var(--acc); color: var(--on-acc); border-color: tra
 button.icon { min-height: 28px; width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); } button.icon:hover { background: var(--raised); color: var(--ink); }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 ui-monospace, Menlo, Consolas, monospace; background: #141318; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-height: 320px; overflow: auto; }
 p { margin: 0; } .muted { color: var(--muted); } .hint { color: var(--muted); font-size: 12px; }
-input, select, textarea { all: unset; box-sizing: border-box; width: 100%; background: #141318; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; color: var(--ink); font: 12.5px/1.4 inherit; font-family: inherit; }
+input, select, textarea { all: unset; box-sizing: border-box; width: 100%; background: #141318; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; color: var(--ink); font-size: 12.5px; line-height: 1.4; font-family: inherit; }
 input:focus, textarea:focus, select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; }

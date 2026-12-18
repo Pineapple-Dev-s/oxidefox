@@ -63,7 +63,7 @@ test("objects: added, removed and changed keys, deep", () => {
     { path: "$.extra", kind: "added", after: null },
   ]);
   assert.deepEqual(diffJson({ a: [1, 2, 3] }, { a: [1] }).changes.map((c) => [c.path, c.kind]), [["$.a[1]", "removed"], ["$.a[2]", "removed"]]);
-  assert.deepEqual(diffJson({ a: 1 }, { a: 1 }), { changes: [], total: 0 });
+  assert.deepEqual(diffJson({ a: 1 }, { a: 1 }), { changes: [], total: 0, counts: { added: 0, removed: 0, changed: 0 } });
   assert.deepEqual(diffJson(1, "1").changes, [{ path: "$", kind: "changed", before: 1, after: "1" }]);
   assert.deepEqual(diffJson({ a: [] }, { a: {} }).changes, [{ path: "$.a", kind: "changed", before: [], after: {} }]);
   assert.deepEqual(diffJson(null, {}).changes.length, 1);
@@ -140,4 +140,46 @@ test("the page speaks English and French; the command opens it", async () => {
   const bg = createBackground(browser, { timers: { setTimeout: () => 0, clearTimeout() {} }, fetch: async () => Promise.reject(new Error("x")) });
   assert.deepEqual(await bg.runCommand("json-diff", { tabId: 1 }), { ok: true, command: "json-diff", openedTab: 9 });
   assert.deepEqual(opened, ["moz-extension://u/pages/json-diff.html"]);
+});
+
+test("a document nested 20,000 levels deep is compared, not a stack overflow", async () => {
+  const { diffJson, parseJson } = await import("../src/hud/json-diff-model.mjs");
+  const n = 20000;
+  const deep = (leaf) => parseJson("[".repeat(n) + leaf + "]".repeat(n)).value;
+  const diff = diffJson(deep("1"), deep("2"));
+  assert.equal(diff.total, 1);
+  assert.equal(diff.changes[0].path, `$${"[0]".repeat(n)}`);
+  assert.deepEqual(diff.counts, { added: 0, removed: 0, changed: 1 });
+});
+
+test("the order of the changes is the order of the documents", async () => {
+  const { diffJson } = await import("../src/hud/json-diff-model.mjs");
+  const diff = diffJson({ a: 1, b: [1, 2, 3], c: { d: 1 }, list: [{ id: 1, v: 1 }, { id: 2 }] }, { a: 2, b: [1, 9], c: { e: 1 }, list: [{ id: 1, v: 2 }, { id: 3 }], z: 0 });
+  assert.deepEqual(diff.changes.map((c) => `${c.kind} ${c.path}`), [
+    "changed $.a", "changed $.b[1]", "removed $.b[2]", "removed $.c.d", "added $.c.e",
+    "changed $.list[id=1].v", "removed $.list[id=2]", "added $.list[id=3]", "added $.z",
+  ]);
+});
+
+test("the summary counts every difference, also those past the ones shown", async () => {
+  const { diffJson } = await import("../src/hud/json-diff-model.mjs");
+  const diff = diffJson({ list: Array.from({ length: 30 }, (_, i) => i) }, { list: [-1, ...Array.from({ length: 9 }, (_, i) => i + 1)] }, { max: 5 });
+  assert.equal(diff.changes.length, 5);
+  assert.equal(diff.total, 21);
+  assert.deepEqual(diff.counts, { added: 0, removed: 20, changed: 1 });
+});
+
+test("a preview writes out only the start of a huge or deep value", async () => {
+  const { preview, jsonStart, MAX_PREVIEW } = await import("../src/hud/json-diff-model.mjs");
+  for (const v of [null, 1, -0, "é\"\n", [1, "a", { b: null }], { "two words": [true, false] }, []]) assert.equal(preview(v), JSON.stringify(v));
+  const big = { blob: "x".repeat(5_000_000), list: Array.from({ length: 100_000 }, (_, i) => i) };
+  const t = performance.now();
+  const p = preview(big);
+  assert.ok(performance.now() - t < 50, "not the whole 5 MB");
+  assert.equal(p, `${JSON.stringify(big).slice(0, MAX_PREVIEW - 1)}…`);
+  let deep = 1;
+  for (let i = 0; i < 50_000; i++) deep = [deep];
+  assert.equal(preview(deep), `${"[".repeat(MAX_PREVIEW - 1)}…`);
+  assert.ok(jsonStart(deep, 10).length <= 11);
+  assert.equal(preview(`${"a".repeat(157)}🦊🦊`), `"${"a".repeat(157)}🦊…`, "never half an emoji");
 });

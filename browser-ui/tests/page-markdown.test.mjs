@@ -83,3 +83,18 @@ test("long pages are cut with a note", () => {
   assert.equal(pageMarkdown(null).markdown, "\n");
   assert.ok(MARKDOWN_MAX_CHARS >= 50000);
 });
+
+test("a page nested thousands of levels deep is still saved, its deep text kept flat", async () => {
+  const { MARKDOWN_MAX_DEPTH } = await import("../src/hud/page-markdown.mjs");
+  // Like the DOM, textContent is native here (no recursion in the test).
+  const node = (tag, kids, content) => ({ nodeType: 1, tagName: tag.toUpperCase(), childNodes: kids, textContent: content, getAttribute: () => null, firstElementChild: kids[0] ?? null });
+  for (const shape of ["div", "span", "blockquote", "ul"]) {
+    let inner = text("deep leaf");
+    for (let i = 0; i < 30_000; i++) inner = shape === "ul" ? node("ul", [node("li", [inner], "deep leaf")], "deep leaf") : node(shape, [inner], "deep leaf");
+    const page = node("body", [node("h1", [text("Top")], "Top"), shape === "span" ? node("p", [inner], "deep leaf") : inner], "Top deep leaf");
+    const { markdown } = pageMarkdown(page);
+    assert.match(markdown, /# Top/, shape);
+    assert.match(markdown, /deep leaf/, shape);
+  }
+  assert.ok(MARKDOWN_MAX_DEPTH >= 100, "real pages (often 30-60 levels) are converted in full");
+});

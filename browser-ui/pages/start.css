@@ -944,6 +944,10 @@ h2 {
   text-align: center;
 }
 
+#no-sites {
+  text-align: center;
+}
+
 .hint {
   color: var(--ox-faint);
   font-size: var(--ox-text-xs);

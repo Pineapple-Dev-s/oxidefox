@@ -630,8 +630,8 @@ fn prompt_for(d: &Distilled) -> String {
             .map(|p| {
                 format!(
                     "{} {}",
-                    p["property"].as_string().unwrap(),
-                    p["oklch"].as_string().unwrap()
+                    p["property"].as_string().map_or("", String::as_str),
+                    p["oklch"].as_string().map_or("", String::as_str)
                 )
             })
             .collect();
@@ -653,7 +653,7 @@ fn prompt_for(d: &Distilled) -> String {
     if d.motion["kind"].as_string().map(String::as_str) != Some("static") {
         lines.push(format!(
             "Motion: {}",
-            d.motion["summary"].as_string().unwrap()
+            d.motion["summary"].as_string().map_or("", String::as_str)
         ));
     }
     if !d.classes.is_empty() {

@@ -637,3 +637,25 @@ test("HUD pages take the profile's theme and accent from the managed settings", 
   await applyProfileTheme(bare, { storage: { managed: { get: async () => { throw new Error("no policy"); } } } });
   assert.ok(bare.documentElement.dataset.theme);
 });
+
+test("a tile without an icon shows a real letter, never half an emoji or a markup sign", async () => {
+  const { tileInitial } = await import("../src/hud/start-model.mjs");
+  assert.equal(tileInitial("GitHub", "github.com"), "G");
+  assert.equal(tileInitial("🦊 Firefox Add-ons", "addons.mozilla.org"), "F");
+  assert.equal(tileInitial("<b>Shop</b>", "shop.test"), "B");
+  assert.equal(tileInitial("  ", "élan.fr"), "É");
+  assert.equal(tileInitial("", "123.test"), "1");
+  assert.equal(tileInitial("🦊🦊", "—"), "?");
+  assert.equal(tileInitial(null, undefined), "?");
+});
+
+test("cut text never keeps half an emoji", async () => {
+  const { clipText } = await import("../src/hud/text.mjs");
+  assert.equal(clipText("short", 10), "short");
+  assert.equal(clipText("abcdef", 4), "abc…");
+  const cut = clipText(`${"a".repeat(138)}🦊🦊🦊`, 140);
+  assert.equal(cut, `${"a".repeat(138)}🦊…`);
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cut), "no lone high surrogate");
+  assert.equal(clipText("🦊🦊", 2), "🦊🦊", "two emoji are two characters, not four");
+  assert.equal(clipText(null, 5), "");
+});

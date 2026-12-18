@@ -12,15 +12,50 @@
 import { CommandBar, renderModel, COMMANDS as M11_COMMANDS } from "../capabilities/m11-raycast-command-bar/index.mjs";
 import { HUD_COMMANDS, keywordQuery } from "./dev-model.mjs";
 import { translate as tr } from "./hud-i18n.mjs";
+import { accentProperties } from "./start-model.mjs";
 
 /** The command bar's list: the 24 m11 commands, then the HUD's own. */
 const COMMANDS = Object.freeze([...M11_COMMANDS, ...HUD_COMMANDS]);
 
 /** The HUD stylesheet (scoped to the shadow root). */
+/**
+ * The light palette's rules, each selector inside `scope`: once for a
+ * profile set to Paper (`.root.theme-light`), once in the media query for a
+ * profile that follows the system (any root but `.theme-dark`).
+ * @param {string} scope
+ */
+function lightTheme(scope) {
+  return LIGHT_RULES.replace(/^ {2}([^{\n]+)\{/gm, (_, selectors) => `  ${selectors.split(",").map((sel) => (sel.trim() === ".root" ? scope : `${scope} ${sel.trim()}`)).join(", ")} {`);
+}
+
+/** The light palette (see {@link lightTheme}); accent through `--acc*`. */
+const LIGHT_RULES = `
+  .root { --bg: #ffffff; --raised: #f6f4f0; --line: #e6e1d9; --ink: #1c1a21; --muted: #55515c; --acc: var(--oxhud-accent, #c2410c); --acc-ink: var(--oxhud-accent-text-light, #9a3412); --acc-soft: color-mix(in srgb, var(--acc) 12%, transparent); --on-acc: var(--oxhud-on-accent, #ffffff); --shadow: 0 24px 64px -16px rgb(28 26 33 / .28), 0 2px 6px rgb(28 26 33 / .08); color: #1c1a21; }
+  .toast, .panel header, button, ul.list li { background: var(--raised); color: #1c1a21; border-color: #e6e1d9; }
+  .panel, .bar { background: #ffffff; border-color: #e6e1d9; }
+  .panel header { background: #ffffff; }
+  pre, input, select, textarea { background: #faf9f7; color: #1c1a21; border-color: #e6e1d9; }
+  .panel header, .panel footer, .bar input, .bar .foot, td, th, .swatch { border-color: #e6e1d9; }
+  .bar input { background-color: transparent; }
+  button:hover { background: #efece6; border-color: #d6d0c6; }
+  button.icon { background: transparent; border-color: transparent; } button.icon:hover { background: #f6f4f0; }
+  button.primary, .armed { background: var(--acc); border-color: var(--acc); color: var(--on-acc); } button.primary:hover { background: color-mix(in srgb, var(--acc) 88%, #000); }
+  .panel header .slot { background: var(--acc-soft); color: var(--acc-ink); }
+  .bar li:hover { background: rgb(0 0 0 / .03); }
+  .bar li.active { background: rgb(0 0 0 / .05); box-shadow: inset 3px 0 0 var(--acc); color: inherit; }
+  .bar li .cat, .pill { background: rgb(0 0 0 / .05); }
+  .bar .foot { background: #faf9f7; }
+  .muted, .hint, th, .bar .empty, .bar .foot, .bar li .cat { color: #55515c; }
+  p.warn, .pill.warn { color: #92400e; } .pill.pass { color: #047857; } .pill.fail { color: #b91c1c; }
+  .toast.ok::before { color: #047857; } .toast.warn::before { color: #92400e; } .toast.err::before { color: #b91c1c; }
+  input:focus, textarea:focus, select:focus, ul.list li.active { border-color: var(--acc-ink); }
+  button:focus-visible { outline-color: var(--acc-ink); }
+`;
+
 export const OVERLAY_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.root { --bg: #1b1a21; --raised: #24232b; --line: rgb(255 255 255 / .09); --ink: #f4f3f7; --muted: #b8b5c2; --acc: #ff5a1f; --acc-ink: #ff8f66; --acc-soft: rgb(255 90 31 / .16); --on-acc: #160a03; --shadow: 0 24px 64px -16px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25);
+.root { --bg: #1b1a21; --raised: #24232b; --line: rgb(255 255 255 / .09); --ink: #f4f3f7; --muted: #b8b5c2; --acc: var(--oxhud-accent, #ff5a1f); --acc-ink: var(--oxhud-accent-text-dark, #ff8f66); --acc-soft: color-mix(in srgb, var(--acc) 16%, transparent); --on-acc: var(--oxhud-on-accent, #160a03); --shadow: 0 24px 64px -16px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25);
   position: fixed; inset: 0; pointer-events: none; font: 13px/1.45 "Inter", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
 .toasts { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--raised); border: 1px solid var(--line); padding: 9px 16px 9px 12px; border-radius: 12px; box-shadow: var(--shadow); max-width: 560px; }
@@ -38,7 +73,7 @@ export const OVERLAY_CSS = `
 .panel footer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; justify-content: flex-end; }
 button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; cursor: pointer; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font-size: 12.5px; font-weight: 500; transition: background-color 120ms ease, border-color 120ms ease; }
 button:hover { border-color: rgb(255 255 255 / .2); background: #2c2b34; } button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-button.primary { background: var(--acc); color: var(--on-acc); border-color: transparent; font-weight: 650; box-shadow: 0 1px 0 rgb(255 255 255 / .2) inset; } button.primary:hover { background: #ff7040; }
+button.primary { background: var(--acc); color: var(--on-acc); border-color: transparent; font-weight: 650; box-shadow: 0 1px 0 rgb(255 255 255 / .2) inset; } button.primary:hover { background: color-mix(in srgb, var(--acc) 84%, #fff); }
 button.icon { min-height: 28px; width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); } button.icon:hover { background: var(--raised); color: var(--ink); }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.55 ui-monospace, Menlo, Consolas, monospace; background: #141318; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-height: 320px; overflow: auto; }
 p { margin: 0; } .muted { color: var(--muted); } .hint { color: var(--muted); font-size: 12px; }
@@ -56,7 +91,8 @@ ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 ul.list li { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 ul.list li.active { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
 .bar { pointer-events: auto; position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
-.bar input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 17px 18px 17px 48px; font-size: 16px; font-family: inherit; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff5a1f' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 18px center / 18px; }
+.bar input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 17px 18px 17px 48px; font-size: 16px; font-family: inherit; background: transparent; }
+.bar::before { content: ""; position: absolute; left: 18px; top: 19px; width: 18px; height: 18px; pointer-events: none; background: var(--acc-ink); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .bar input:focus { box-shadow: none; }
 .bar ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
 .bar li { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
@@ -67,32 +103,14 @@ ul.list li.active { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-so
 .bar .empty { padding: 14px 16px; color: var(--muted); }
 .bar .foot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font: 11px ui-monospace, monospace; background: rgb(255 255 255 / .02); }
 .armed { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); pointer-events: none; background: var(--acc); color: var(--on-acc); font-weight: 650; padding: 7px 14px; border-radius: 999px; box-shadow: var(--shadow); }
-.hl { position: absolute; pointer-events: none; outline: 2px solid #ff4f00; background: rgb(255 79 0 / .12); border-radius: 3px; transition: all 40ms linear; }
+.hl { position: absolute; pointer-events: none; outline: 2px solid var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); border-radius: 3px; transition: all 40ms linear; }
 @media (forced-colors: active) {
   .bar li.active, ul.list li.active { outline: 2px solid Highlight; outline-offset: -2px; }
   .hl { outline-color: Highlight; }
 }
+${lightTheme(".root.theme-light")}
 @media (prefers-color-scheme: light) {
-  .root { --bg: #ffffff; --raised: #f6f4f0; --line: #e6e1d9; --ink: #1c1a21; --muted: #55515c; --acc: #c2410c; --acc-ink: #9a3412; --acc-soft: rgb(194 65 12 / .12); --on-acc: #ffffff; --shadow: 0 24px 64px -16px rgb(28 26 33 / .28), 0 2px 6px rgb(28 26 33 / .08); color: #1c1a21; }
-  .toast, .panel header, button, ul.list li { background: var(--raised); color: #1c1a21; border-color: #e6e1d9; }
-  .panel, .bar { background: #ffffff; border-color: #e6e1d9; }
-  .panel header { background: #ffffff; }
-  pre, input, select, textarea { background: #faf9f7; color: #1c1a21; border-color: #e6e1d9; }
-  .panel header, .panel footer, .bar input, .bar .foot, td, th, .swatch { border-color: #e6e1d9; }
-  .bar input { background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c2410c' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
-  button:hover { background: #efece6; border-color: #d6d0c6; }
-  button.icon { background: transparent; border-color: transparent; } button.icon:hover { background: #f6f4f0; }
-  button.primary, .armed { background: #c2410c; border-color: #c2410c; color: #ffffff; } button.primary:hover { background: #ad3a0b; }
-  .panel header .slot { background: rgb(194 65 12 / .12); color: #9a3412; }
-  .bar li:hover { background: rgb(0 0 0 / .03); }
-  .bar li.active { background: rgb(0 0 0 / .05); box-shadow: inset 3px 0 0 #c2410c; color: inherit; }
-  .bar li .cat, .pill { background: rgb(0 0 0 / .05); }
-  .bar .foot { background: #faf9f7; }
-  .muted, .hint, th, .bar .empty, .bar .foot, .bar li .cat { color: #55515c; }
-  p.warn, .pill.warn { color: #92400e; } .pill.pass { color: #047857; } .pill.fail { color: #b91c1c; }
-  .toast.ok::before { color: #047857; } .toast.warn::before { color: #92400e; } .toast.err::before { color: #b91c1c; }
-  input:focus, textarea:focus, select:focus, ul.list li.active { border-color: #c2410c; }
-  button:focus-visible { outline-color: #c2410c; }
+${lightTheme(".root:not(.theme-dark)")}
 }
 @media (prefers-reduced-motion: reduce) { .hl, button { transition: none; } }
 `;
@@ -215,6 +233,16 @@ export function createOverlay(doc) {
   let toasts = null;
   let panelEl = null;
   let barEl = null;
+  /** @type {{ theme: string, accent: string } | null} the profile's look, once known */
+  let look = null;
+
+  /** Put the profile's look on the root: its accent, and Paper or Nocturne unless it follows the system. */
+  const paintLook = () => {
+    if (!root || !look) return;
+    root.classList.toggle("theme-light", look.theme === "light");
+    root.classList.toggle("theme-dark", look.theme === "dark");
+    for (const [name, value] of Object.entries(accentProperties(look.accent))) root.style.setProperty(name.replace("--ox-", "--oxhud-"), value);
+  };
 
   const ensure = () => {
     if (host && host.isConnected) return root;
@@ -232,6 +260,7 @@ export function createOverlay(doc) {
     }
     if (!styled) shadow.append(h(doc, "style", { text: OVERLAY_CSS }));
     root = h(doc, "div", { class: "root" });
+    paintLook();
     toasts = h(doc, "div", { class: "toasts", role: "status", "aria-live": "polite" });
     root.append(toasts);
     shadow.append(root);
@@ -524,6 +553,15 @@ export function createOverlay(doc) {
     closeBar,
     armed,
     highlighter,
+    /**
+     * Follow the profile's accent and theme (sombre, clair or système); the
+     * HUD stays orange and follows the system until it is called.
+     * @param {{ theme: string, accent: string }} next
+     */
+    setLook(next) {
+      look = next;
+      paintLook();
+    },
     /** @param {EventTarget | null} node */
     owns: (node) => node === host,
     destroy() {

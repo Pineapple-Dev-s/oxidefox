@@ -42,6 +42,7 @@
     "src/hud/macro-page.mjs",
     "src/hud/overlay.mjs",
     "src/hud/page-markdown.mjs",
+    "src/hud/page-theme.mjs",
     "src/hud/protocol.mjs",
     "src/hud/start-model.mjs",
     "src/hud/text.mjs",

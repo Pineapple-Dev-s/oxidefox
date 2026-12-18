@@ -5,6 +5,8 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **The command bar (Alt+K), the in-page panels and the toasts wear the profile's accent and theme:** they were orange and followed the system's light or dark setting whatever the profile chose. A profile set to Paper or Nocturne now gets that palette on every page, and a profile that follows the system still does; without a profile (an installed Firefox) nothing changes. The search icon is drawn in the accent. The sidebar, the DevTools panel and the sync wall now also follow an accent or theme just saved in the settings without a restart, as the start page did.
+
 - **Robustness pass (bugs found by forcing failures on every HUD page):**
   - A HUD page opened before the HUD's background page was ready (sidebar at browser start, the DevTools panel) stayed broken: it now asks again, shows "offline" meanwhile and fills in when the answer comes. The DevTools panel no longer throws when the background page does not answer.
   - A failure nobody caught on a HUD page (a pin not saved because the profile's storage is full, the HUD not answering) now shows a short notice in the page's language instead of doing nothing.

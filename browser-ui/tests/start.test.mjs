@@ -659,3 +659,77 @@ test("cut text never keeps half an emoji", async () => {
   assert.equal(clipText("🦊🦊", 2), "🦊🦊", "two emoji are two characters, not four");
   assert.equal(clipText(null, 5), "");
 });
+
+test("HUD pages follow the look saved in the settings at once, as the start page does", async () => {
+  const { applyProfileTheme, followProfileLook } = await import("../src/hud/page-theme.mjs");
+  const { LIVE_LOOK_KEY } = await import("../src/hud/start-model.mjs");
+  const props = {};
+  const doc = { documentElement: { dataset: {}, style: { setProperty: (k, v) => (props[k] = v) } } };
+  const store = { [LIVE_LOOK_KEY]: { accent: "#3b82f6" } };
+  const listeners = [];
+  const api = {
+    storage: {
+      managed: { get: async () => ({ theme: "dark", accent: "#10b981" }) },
+      local: { get: async (k) => ({ [k]: store[k] }) },
+      onChanged: { addListener: (f) => listeners.push(f), removeListener: (f) => listeners.splice(listeners.indexOf(f), 1) },
+    },
+  };
+  // The live accent wins over the policy's (the launcher writes it at the next start).
+  assert.equal((await applyProfileTheme(doc, api)).accent, "#3b82f6");
+  assert.equal(props["--ox-accent"], "#3b82f6");
+  // Saved again in the settings: repainted without a reload.
+  store[LIVE_LOOK_KEY] = { accent: "#e11d48", theme: "light" };
+  listeners.forEach((f) => f({ [LIVE_LOOK_KEY]: { newValue: store[LIVE_LOOK_KEY] } }, "local"));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(props["--ox-accent"], "#e11d48");
+  assert.equal(doc.documentElement.dataset.theme, "light");
+  // Other keys do not wake it; a stopped follower stops listening.
+  const seen = [];
+  const stop = followProfileLook(api, (look) => seen.push(look.accent));
+  await new Promise((r) => setTimeout(r, 0));
+  listeners.forEach((f) => f({ other: {} }, "local"));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(seen, ["#e11d48"]);
+  stop();
+  assert.equal(listeners.length, 1, "only the page's own follower is left");
+  // Junk in storage: the policy's look.
+  store[LIVE_LOOK_KEY] = { accent: "red; background: url(x)", theme: 42 };
+  const got = [];
+  followProfileLook(api, (look) => got.push(look));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(got, [{ theme: "dark", accent: "#10b981" }]);
+});
+
+test("the in-page command bar and panels wear the profile's accent and theme", async () => {
+  const { OVERLAY_CSS, createOverlay } = await import("../src/hud/overlay.mjs");
+  // No fixed orange left outside the fall-backs of the accent variables.
+  const withoutFallbacks = OVERLAY_CSS.replace(/var\(--oxhud-[a-z-]+, #[0-9a-f]{6}\)/g, "");
+  for (const orange of ["#ff5a1f", "#ff8f66", "#c2410c", "#9a3412", "#ff7040", "#ad3a0b", "#ff4f00", "%23ff5a1f", "%23c2410c"]) assert.ok(!withoutFallbacks.includes(orange), orange);
+  // Paper for a light profile, the system's choice otherwise, never light for a dark profile.
+  assert.match(OVERLAY_CSS, /\.root\.theme-light \.bar \{/);
+  assert.match(OVERLAY_CSS, /@media \(prefers-color-scheme: light\) \{\s*\.root:not\(\.theme-dark\) \{/);
+  // setLook paints the root, before or after it exists.
+  const el = (tag) => {
+    const node = { tag, children: [], attrs: {}, props: {}, classes: new Set(), isConnected: true };
+    node.style = { setProperty: (k, v) => (node.props[k] = v) };
+    node.classList = { toggle: (c, on) => (on ? node.classes.add(c) : node.classes.delete(c)), add: (c) => node.classes.add(c) };
+    node.setAttribute = (k, v) => (node.attrs[k] = v);
+    node.append = (...c) => node.children.push(...c);
+    node.attachShadow = () => (node.shadow = el("#shadow"));
+    node.addEventListener = () => {};
+    node.remove = () => {};
+    return node;
+  };
+  const doc = { createElement: el, createTextNode: (t) => ({ t }), documentElement: el("html"), defaultView: {} };
+  const ui = createOverlay(doc);
+  ui.setLook({ theme: "light", accent: "#3b82f6" });
+  ui.toast("hi", "info", 1);
+  const shadowRoot = doc.documentElement.children[0].shadow.children.find((n) => n.className === "root");
+  assert.ok(shadowRoot, "the root exists");
+  assert.equal(shadowRoot.props["--oxhud-accent"], "#3b82f6");
+  assert.ok(shadowRoot.props["--oxhud-on-accent"] && shadowRoot.props["--oxhud-accent-text-light"]);
+  assert.ok(shadowRoot.classes.has("theme-light"));
+  ui.setLook({ theme: "system", accent: "#10b981" });
+  assert.ok(!shadowRoot.classes.has("theme-light") && !shadowRoot.classes.has("theme-dark"));
+  assert.equal(shadowRoot.props["--oxhud-accent"], "#10b981");
+});

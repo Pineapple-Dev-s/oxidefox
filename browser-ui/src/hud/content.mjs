@@ -23,6 +23,7 @@
 
 import { createOverlay, h, copyText, rememberCommand, pipeSections } from "./overlay.mjs";
 import { loadCustomBangs } from "./start-model.mjs";
+import { followProfileLook } from "./page-theme.mjs";
 import { MSG } from "./protocol.mjs";
 import { setHudLanguage, translate as tr } from "./hud-i18n.mjs";
 
@@ -67,6 +68,9 @@ export function boot(env = {}) {
   // The user's own bangs, for `!key words` in the command bar.
   loadCustomBangs(browser).catch(() => {});
   const ui = createOverlay(doc);
+  // The command bar, panels and toasts in the profile's accent and theme,
+  // also when the settings change them.
+  followProfileLook(browser, (look) => ui.setLook(look));
   const send = (message) => browser.runtime.sendMessage(message);
   const rpc = async (method, params) => {
     const reply = await send({ type: MSG.RPC, method, params });

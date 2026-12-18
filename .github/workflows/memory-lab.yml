@@ -108,7 +108,7 @@ jobs:
             // A05: the lever tried without a commit, as one more row. Options
             // only: --words, each with at most one plain value (no shell).
             const lever = process.env.LEVER.trim().replace(/ +/g, " ");
-            if (lever && !/^--[a-z][a-z0-9-]*( [A-Za-z0-9.=:,]+)?( --[a-z][a-z0-9-]*( [A-Za-z0-9.=:,]+)?)*$/.test(lever)) {
+            if (lever && !/^--[a-z][a-z0-9-]*( [A-Za-z0-9._=:,]+)?( --[a-z][a-z0-9-]*( [A-Za-z0-9._=:,]+)?)*$/.test(lever)) {
               console.error(`not a lever: ${lever}`);
               process.exit(1);
             }

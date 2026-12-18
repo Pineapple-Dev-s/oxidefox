@@ -75,3 +75,14 @@ test("a lever can be tried from the speed lab's run form, as a fourth column", a
   const wf = await readFile(new URL("../../.github/workflows/speed-lab.yml", import.meta.url), "utf8");
   assert.match(wf, /node scripts\/speed-lab\.mjs check-lever "\$LEVER"/, "checked before it reaches the command line");
 });
+
+test("the memory lab and the speed lab accept the same levers (a pref name has dots and underscores)", async () => {
+  const { isLever } = await import("../../scripts/speed-lab.mjs");
+  const wf = await readFile(new URL("../../.github/workflows/memory-lab.yml", import.meta.url), "utf8");
+  const source = /if \(lever && !\/(.+?)\/\.test\(lever\)\)/.exec(wf)?.[1];
+  assert.ok(source, "the memory lab checks its lever");
+  const memoryLever = new RegExp(source);
+  for (const lever of ["--pref javascript.options.mem.nursery.max_kb=32768", "--trim off", "--pref a=1 --trim off", "rm -rf /", "--pref a=$(id)", "--pref a;b"]) {
+    assert.equal(memoryLever.test(lever), isLever(lever), lever);
+  }
+});

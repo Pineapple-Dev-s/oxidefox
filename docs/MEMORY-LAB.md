@@ -148,21 +148,29 @@ First results (December 2026, Windows runners with software rendering,
 | 8 | 9.9 | 9.4 | 9.8 | 1.047 |
 | 9 | 12.2 | 12.5 | 12.4 | 0.976 |
 | 10 | 12.5 | 12.4 | 12.5 | 1.008 |
+| 11 | 14.5 | 15.7 | 15.7 | 0.924, gate failed |
 
 The runners differ by up to 60 % between runs, and the gap between the
-levels changes sign. After ten runs the median ratio is 0.961: saver may
-cost about 4 %, under the 5 % gate, and no single run settles it.
-`saver-gc` (median ratio 1.008 over its last seven runs) scores at or
-above saver in six of those seven, by 0.4 points at the median: the
+levels changes sign. After eleven runs the median ratio is 0.946: saver
+may cost about 5 %, right at the gate, and no single run settles it.
+`saver-gc` (median ratio 1.004 over its last eight runs) scores at or
+above saver in seven of those eight, by 0.5 points at the median: the
 collector settings are the likely share of whatever saver costs, the
 caches and frame rate cost nothing measurable.
 
 Run 10 also tried, through the run form's `lever`, a 32 MB nursery on top
 of saver (`saver-lever`): 12.1, ratio 0.976, no faster than saver itself,
 and the same 739 MB at six sites in the memory lab (row `windows-try`). The
-nursery is not the cost; if there is one it is the heap growth settings,
-which are tried next the same way. Nothing in saver changes on these
-figures. The gate stays at 5 %, and its failures are read against this
+nursery is not the cost; if there is one it is the heap growth settings.
+
+Run 11 tried those (`gc_balanced_heap_limits=false`,
+`gc_heap_growth_factor=50`, Gecko's values, the 8 MB nursery kept): 15.1,
+ratio 0.962, half way between saver (0.924) and Gecko's collector (1.000)
+on that runner; and 839 MB at six sites (821-843) against saver's 767 MB
+(748-774), about 60 MB more, ranges apart. The trade is now measured: the
+slow heap growth buys about 60 MB at six sites for a few per cent of
+Speedometer. That is what saver is for, so it stays; `standard` is the
+level for speed. Nothing in saver changes on these figures. The gate stays at 5 %, and its failures are read against this
 spread.
 
 ## Watching memory over time

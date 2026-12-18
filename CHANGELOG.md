@@ -31,10 +31,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
   `page-probes.mjs`, linted and type checked; `probeCode` sends their
   source as written with their arguments as JSON. Tests run each in an
   empty `vm` context to prove it needs nothing from its module.
-- **Memory and speed labs: more runs read.** Ten Speedometer runs give a
-  median saver/standard ratio of 0.961; a 32 MB nursery tried as a lever
+- **Memory and speed labs: more runs read.** Eleven Speedometer runs give a
+  median saver/standard ratio of 0.946; a 32 MB nursery tried as a lever
   neither speeds saver up (0.976) nor changes its memory (739 MB at six
-  sites, as saver). Recorded in docs/MEMORY-LAB.md.
+  sites, as saver); Gecko's heap growth recovers half the gap (0.962) for
+  about 60 MB more at six sites, so saver keeps its slow growth. Recorded in
+  docs/MEMORY-LAB.md.
 - **Vault: a save the launcher could not write is reported.** On a full disk
   or a read-only folder, `vault.upsert` and `vault.remove` used to answer as
   if the change were kept for good; they now say `saved: false` with the

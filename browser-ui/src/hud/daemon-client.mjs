@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * daemon-client.mjs
  *
@@ -7,10 +8,21 @@
  * the HUD keeps working (deterministically) while the daemon is down.
  */
 
-import { getCapability, describeAll, slotIds } from "../core/slot-registry.mjs";
+/**
+ * The UI slot registry, loaded on the first in-process call: it pulls in
+ * the fifteen capability modules (about 450 KB of JavaScript), which the
+ * background page would otherwise parse at every start while the daemon
+ * answers instead (JS05).
+ * @returns {Promise<typeof import("../core/slot-registry.mjs")>}
+ */
+const slots = () => import("../core/slot-registry.mjs");
 
-/** Reconnect delays in milliseconds; the last value repeats. */
-export const BACKOFF_MS = Object.freeze([250, 500, 1000, 2000, 5000]);
+/**
+ * Reconnect delays in milliseconds; the last value repeats. A daemon that
+ * stays away costs one failed connection every 30 s, not every 5 s (H13);
+ * a call made meanwhile tries again at once (`call`).
+ */
+export const BACKOFF_MS = Object.freeze([250, 500, 1000, 2000, 5000, 10000, 30000]);
 
 /** Per-call timeout in milliseconds. */
 export const CALL_TIMEOUT_MS = 10000;
@@ -28,6 +40,8 @@ export const RPC_ERRORS = Object.freeze({ PARSE: -32700, NOT_FOUND: -32601, INVA
  * @returns {Promise<unknown>}
  */
 export async function localDispatch(method, params = null) {
+  if (method === "ping") return "pong";
+  const { getCapability, describeAll, slotIds } = await slots();
   const slotOf = () => {
     const id = params && typeof params === "object" ? params.id : undefined;
     const cap = typeof id === "string" ? getCapability(id) : undefined;
@@ -35,8 +49,6 @@ export async function localDispatch(method, params = null) {
     return cap;
   };
   switch (method) {
-    case "ping":
-      return "pong";
     case "health.status":
       return {
         daemon_up: false,
@@ -115,7 +127,21 @@ export class HudDaemon {
   start() {
     if (!this._stopped) return;
     this._stopped = false;
+    this._attempt = 0;
     this._connect();
+  }
+
+  /**
+   * Waiting a long back-off: connect now instead (a call needs the daemon).
+   * @returns {boolean} whether a new attempt started
+   */
+  poke() {
+    if (this._stopped || this._retryTimer === null || this._attempt < 5) return false;
+    this._timers.clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._setStatus({ reconnects: this.status.reconnects + 1 });
+    this._connect();
+    return true;
   }
 
   /** Close the socket and stop reconnecting. */
@@ -255,6 +281,10 @@ export class HudDaemon {
       } catch (err) {
         if (typeof err?.code === "number") throw err;
       }
+    } else {
+      // This call goes in-process; the next one finds the daemon if it is
+      // back, without waiting out a 10 or 30 s back-off.
+      this.poke();
     }
     return { result: await this._fallback(method, params), via: "in-process" };
   }

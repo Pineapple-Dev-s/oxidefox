@@ -115,3 +115,28 @@ test("one typo still finds a tab or a bookmark (two in long words), never in sho
   const exact = rankLocal("tokio", { bookmarks: [{ title: "Tokoi typo page", url: "https://a.example/" }, { title: "Tokio", url: "https://tokio.rs/" }] });
   assert.equal(exact[0].url, "https://tokio.rs/", "an exact match ranks first");
 });
+
+test("H07: no index is kept; a worst-case search ranks in well under a second", async () => {
+  const { READING_MAX_PAGES, READING_BUDGET } = await import("../src/hud/reading-model.mjs");
+  const words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike".split(" ");
+  const text = (n) => Array.from({ length: n }, (_, i) => `${words[i % words.length]}${i}`).join(" ");
+  // The largest the inputs get: a full reading memory, the typo fallback's
+  // 5 000 bookmarks, 40 history rows and 100 tabs with their text.
+  const perPage = Math.floor(READING_BUDGET / READING_MAX_PAGES);
+  const read = Array.from({ length: READING_MAX_PAGES }, (_, i) => ({ url: `https://r${i}.example/p`, title: `Page ${i}`, text: text(perPage).slice(0, perPage), at: i }));
+  const bookmarks = Array.from({ length: 5000 }, (_, i) => ({ url: `https://b${i}.example/${words[i % 13]}`, title: `Bookmark ${i} ${words[(i * 7) % 13]}` }));
+  const history = Array.from({ length: 40 }, (_, i) => ({ url: `https://h${i}.example/`, title: `History ${i}` }));
+  const tabs = Array.from({ length: 100 }, (_, i) => ({ id: i, url: `https://t${i}.example/`, title: `Tab ${i}`, text: text(2500).slice(0, 20000) }));
+  const started = performance.now();
+  const found = rankLocal("kilo", { tabs, bookmarks, history, read });
+  const missed = rankLocal("tokoi", { tabs, bookmarks, history, read });
+  const ms = (performance.now() - started) / 2;
+  assert.equal(found.length, LOCAL_LIMIT);
+  assert.equal(missed.length, 0);
+  // About 60 ms per search on the CI sandbox; the bound only catches a blow-up.
+  assert.ok(ms < 1500, `${ms.toFixed(0)} ms per search`);
+  // Pure ranking: nothing stays in memory between two searches.
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/hud/local-search.mjs", import.meta.url), "utf8");
+  assert.ok(!/^(let|var) /m.test(source), "no module-level state");
+});

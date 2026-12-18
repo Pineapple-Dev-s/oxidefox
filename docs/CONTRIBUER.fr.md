@@ -43,6 +43,10 @@ La CI le vérifie avec `scripts/check-slot-boundaries.mjs`.
 
 - **Aucune dépendance externe** : Rust n'utilise que `std`, l'interface se
   teste avec `node --test`, sans `npm install`.
+- **Rust minimal** : le `rust-version` de `Cargo.toml` (1.82, vérifié en
+  CI). OxideFox livre des binaires : on le monte quand une fonction récente
+  de la bibliothèque standard en vaut la peine, jamais au-delà du Rust de
+  Debian stable.
 - `execute_sample` reste **déterministe et hors ligne**.
 - Le contrat JSON-RPC ne change pas de forme (on ajoute, on ne casse pas).
 - `cargo fmt`, documentation et commentaires du code **en anglais**, JSDoc
@@ -67,9 +71,14 @@ mémoire, aux scripts du labo ou au nettoyeur Windows, et à la main
 (Actions › Memory lab › Run workflow). Il tient en cinq minutes (issue #2).
 Les résultats de chaque tour sont dans `docs/MEMORY-LAB.md`.
 
-**Ajouter une ligne** (un levier = une ligne) : copier une ligne de la
-matrice `row:` **dans les deux jobs `warm` et `measure`**, avec un nouvel
-`id`. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
+**Ajouter une ligne** (un levier = une ligne) : copier une ligne de
+`scripts/lab-rows.json` (les jobs `warm` et `measure` lisent cette liste),
+avec un nouvel `id`. `against` nomme le navigateur mesuré à côté
+d'OxideFox : `Brave` par défaut, ou `Edge`, `Chrome`, `Firefox` (déjà sur
+la machine Windows de GitHub). `"manual": true` réserve la ligne aux
+lancements à la main avec *more browsers* coché ; *only* ne lance que les
+lignes dont l'id contient un mot (`firefox`), pour remesurer un seul
+navigateur. `workload` vaut `six`, `mixed20` ou `browse`. `args` contient les
 options de `scripts/browser-e2e.mjs` qui forment le levier ; `admin`
 contient des stratégies d'administrateur en JSON. Une ligne qui a l'un des
 deux est un **levier** ; sans aucun des deux, c'est une **référence** (ce
@@ -116,6 +125,26 @@ Aucun chiffre n'entre dans le README ou une note de version sans verdict
 - Notes de version : les premières puces sont celles que l'avis de mise à
   jour affiche ; un correctif de sécurité se signale par « Correctif de
   sécurité : », un identifiant MFSA ou CVE.
+
+## Versions et calendrier
+
+Les étiquettes suivent SemVer, `vMAJEUR.MINEUR.CORRECTIF-preview.N` :
+
+- `MINEUR` monte pour une version de fonctions : nouveautés, défauts
+  changés (avec la puce « Rétablir » des notes), une clé de `config.json`
+  renommée ou retirée (annoncée une version mineure avant, comme l'API).
+- `CORRECTIF`, ou `N` tant que c'est une préversion, monte pour les
+  correctifs seuls et les versions « moteur seul » (un nouveau Gecko et
+  rien d'autre : `engine-release.yml` l'étiquette tout seul).
+- `MAJEUR` passe à 1 à la fin de la préversion : quand les binaires Windows
+  sont signés et qu'une version a été vérifiée sur un vrai PC Windows 11.
+
+Le moteur suit le calendrier de Mozilla (une version de Firefox toutes les
+quatre semaines, des correctifs de sécurité entre deux) : la veille
+quotidienne ouvre la PR le jour de la sortie, et la version « moteur seul »
+part dès que ses tests sur le vrai navigateur sont verts, visée sous trois
+jours pour un correctif de sécurité. Les versions de fonctions n'ont pas de
+date : elles partent quand le changelog le vaut et que la CI est verte.
 
 ## Code de conduite
 

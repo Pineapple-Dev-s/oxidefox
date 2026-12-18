@@ -2,10 +2,13 @@
 // arrows, frames, drawing, text and opaque masks (annotate-model.mjs).
 // Everything happens in this page; nothing is sent.
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { ANNOTATE_STRINGS, COLORS, TOOLS, TOOL_KEYS, addShape, createHistory, makeShape, redo, render, strokeFor, toImagePoint, undo } from "../src/hud/annotate-model.mjs";
 import { fileNameFor } from "../src/hud/tools-model.mjs";
 import { MSG } from "../src/hud/protocol.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -146,8 +149,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = ANNOTATE_STRINGS[lang] ?? ANNOTATE_STRINGS.en;
   root.lang = lang;

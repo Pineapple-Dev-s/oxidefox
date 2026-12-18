@@ -87,6 +87,24 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
     commands to the tab (injecting the content script on demand), stores
     m01 captures and settings in `storage.local`, groups real tabs for m13,
     and installs the context menus.
+    Four parts with state of their own live beside it, each built by a
+    factory the hub calls once: `tab-sleep.mjs` (tab sleep, awake-tab
+    budget, battery mode), `connections-watch.mjs` (the Connections
+    panel's recording), `local-recall.mjs` (the command bar's local search
+    and the reading memory) and `agent-hub.mjs` (outside agents: their
+    loop, tabs, confirmation window and sites).
+    `page-tools.mjs` answers the palette's tools that read or save the
+    page in a tab (screenshots, the accessibility, fingerprint and Web
+    Vitals checks, table to CSV, forget this site, a download's SHA-256,
+    the repository in an editor or a local clone) before the hub's own
+    switch. `download-watch.mjs` resumes downloads cut by the network
+    and notifies finished ones (programs always, the rest when OxideFox is
+    in the background). `reminders.mjs` brings back tabs at their reminder
+    and checks watched pages; `site-guards.mjs` warns about look-alike
+    sites, answers the password hint's "first visit" and reopens bank and
+    webmail pages in their container.
+    The scripts it runs in tabs are plain functions in `page-probes.mjs`,
+    turned into code by `probeCode` (source as written, arguments as JSON).
   - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
     root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
     into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * confirm.mjs — the window that asks the user to allow an outside
  * program's request (S03; see src/hud/confirm-model.mjs). Refuse has the
@@ -6,6 +7,9 @@
  */
 
 import { CONFIRM_ANSWER, confirmView, readConfirmParams } from "../src/hud/confirm-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);

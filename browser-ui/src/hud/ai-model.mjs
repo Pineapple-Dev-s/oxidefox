@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * ai-model.mjs
  *
@@ -10,6 +11,7 @@
  * holds the encrypted API key; this module never sees the key.
  */
 
+import { probeCode, tabText } from "./page-probes.mjs";
 import { INJECTION_PHRASES, hasPhrase, isSecretWord } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { containerGroupOf } from "./container-model.mjs";
 
@@ -22,11 +24,9 @@ export const TAB_TEXT_MAX = 30000;
 /**
  * Page script for "ask your tabs": the main text of a page, or the
  * selection, cut. Run with `tabs.executeScript` (no HUD loaded in the tab).
+ * The function is `tabText` in page-probes.mjs (JS03).
  */
-export const TAB_TEXT_PROBE = `(() => {
-  const root = document.querySelector("main, article, [role=main]") || document.body;
-  return { text: String((root && root.innerText) || "").replace(/\\n{3,}/g, "\\n\\n").slice(0, ${TAB_TEXT_MAX}) };
-})()`;
+export const TAB_TEXT_PROBE = probeCode(tabText, TAB_TEXT_MAX);
 /** Minutes a session authorization lasts. */
 export const SESSION_MINUTES = 60;
 /** What replaces a secret-looking word in page text. */
@@ -184,7 +184,7 @@ const TASKS = {
  * setting); the active tab first, then the most recently used, at most
  * {@link TABS_MAX}. `skipped` counts banks and webmail left out.
  * @param {{ id: number, url?: string, title?: string, incognito?: boolean, discarded?: boolean, active?: boolean, lastAccessed?: number }[]} tabs
- * @returns {{ read: typeof tabs, skipped: number, asleep: number }}
+ * @returns {{ read: { id: number, url?: string, title?: string, incognito?: boolean, discarded?: boolean, active?: boolean, lastAccessed?: number }[], skipped: number, asleep: number }}
  */
 export function tabsToRead(tabs) {
   let skipped = 0;

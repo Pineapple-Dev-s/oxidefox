@@ -216,9 +216,10 @@ pub fn pick_previous_release(feed: &Json, current: &str, suffix: &str) -> Option
         }
         let one = Json::Array(vec![r.clone()]);
         if let Some(found) = pick(&one, tag, suffix, false, std::cmp::Ordering::Equal) {
-            if best.as_ref().map_or(true, |b| {
-                compare_versions(&found.tag, &b.tag) == std::cmp::Ordering::Greater
-            }) {
+            if best
+                .as_ref()
+                .is_none_or(|b| compare_versions(&found.tag, &b.tag) == std::cmp::Ordering::Greater)
+            {
                 best = Some(found);
             }
         }

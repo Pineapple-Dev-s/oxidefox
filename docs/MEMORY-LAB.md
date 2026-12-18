@@ -57,6 +57,122 @@ good jobs and had to be taken back:
 3. Nothing reaches the README, the CHANGELOG or a release note without that
    verdict; one job of six sites can differ from the next by 100 MB.
 
+## Trying a lever without a commit
+
+A lever under test no longer goes into a commit on the pull request's
+branch. The run form takes it: `lever` holds browser-e2e options (such as
+`--trim off`) and `lever_workload` the workload. The lever is measured as
+one more row, `windows-try`, against Brave and next to the shipped rows,
+and gets the verdict of the rule above. With `only=try`, that row runs
+alone. A lever that holds goes into `scripts/lab-rows.json` in a commit of
+its own, with its reason (`_why`). Only options pass: no shell characters.
+
+    gh workflow run memory-lab.yml --ref <branch> -f lever="--trim off" -f lever_workload=mixed20
+
+## The memory gate
+
+A lever's gain needs the rule above; a regression is caught by the gate
+(T06): in every lab run, each shipped row against Brave fails the run
+when the **median of its three jobs** passes a ceiling, OxideFox/Brave:
+2.2 × for six sites (medians so far 1.62 to 1.97 ×), 1.8 × for twenty
+(1.48 to 1.53 ×), 1.1 × for browsing (0.87 to 0.92 ×). One job never
+decides: they land 100 MB apart on the same commit. A row with fewer than
+three measured jobs is skipped and says so. The ceilings are
+`GATE_RATIOS` in `scripts/memory-lab.mjs`; lowering them follows a lasting
+gain, never a single good run.
+
+## Frozen pages: the browser, not the day's news
+
+Real sites change from one day to the next, with new articles, adverts
+and A/B tests, and that is the main noise in a figure. The `frozen`
+workload measures the same six sites from one copy instead.
+[`freeze-pages.yml`](../.github/workflows/freeze-pages.yml) makes the copy
+once with wget: each page, with what it needs to display, links made
+local. It is kept as the release asset `lab-pages-<snapshot>`, a
+pre-release that the update checks never offer. `scripts/frozen-pages.json`
+pins the snapshot and its SHA-256, and the lab refuses any other bytes. In
+a lab job, `scripts/frozen-pages.mjs` serves the copy on 127.0.0.1 and
+both browsers have every other address cut off (a proxy that answers
+nothing). The scripts a page runs still run, but what they would fetch
+fails the same way every time. A new copy gets a new snapshot name, and
+figures from two snapshots are not compared. The `windows-saver-frozen`
+row is manual (`only=frozen`) until its spread over three runs is known.
+
+First run (snapshot 2026-12, three pairs): OxideFox 586, 589 and 586 MB,
+Brave 270, 286 and 269 MB. That spread is much tighter than with live
+sites, so the copy does its job. The ratio is not comparable with the
+live one, though (2.17, or 2.35 once settled). All six sites were served
+from 127.0.0.1, which made them one site for both browsers: Fission used
+four shared processes instead of six. Each site now has its own loopback
+address (127.0.0.1 to 127.0.0.6, `siteOrigin`), as on the web. The idle
+CPU of a frozen row (OxideFox 7.5 %, mostly the garbage collector and
+Remote Settings failing to sync without the network) is an artefact of the
+cut network, not a figure to read.
+
+Second run, one address per site: OxideFox 608, 596 and 606 MB with 13
+processes (the web's process model again), Brave 277, 279 and 280 MB.
+The ratio is 2.17 (2.31 settled), against 1.85 with the live sites. With
+the network cut, Brave loses more than OxideFox: neither browser fetches
+any third-party content, so the copy measures each browser's own weight,
+not its ad blocking.
+
+## Speed: saver must not cost it
+
+Memory levels change the garbage collector, caches and frame rate, so the
+[Speed lab](../.github/workflows/speed-lab.yml) checks speed too. It runs
+Speedometer 3.1 in the packaged browser at `saver` (the default) and at
+`standard` (Gecko's own settings). Both run on one Windows runner, taking
+turns: one warm-up each, then three runs each, uBlock Origin on as shipped.
+`scripts/speed-lab.mjs` compares the medians and fails when saver is more
+than 5 % slower, which is above Speedometer's usual spread on a shared
+runner. It runs by hand, or when `memory.rs` or the lab itself changes.
+
+A third column, `saver-gc`, is saver with Gecko's own garbage collector
+values (`GECKO_GC` in `scripts/speed-lab.mjs`, taken from Gecko's
+`all.js`). The summary line gives its ratio as well, so a gap can be split
+between the collector (nursery, heap growth) and everything else. A test
+fails if saver changes a collector pref that `GECKO_GC` does not set back.
+
+First results (December 2026, Windows runners with software rendering,
+5 iterations):
+
+| Run | saver | standard | saver-gc | Ratio |
+|---|---|---|---|---|
+| 1 | 14.2 | 15.7 | (not yet) | 0.904, gate failed |
+| 2 | 10.0 | 9.6 | 9.8 | 1.039 |
+| 3 | 8.7 | 9.3 | 8.7 | 0.943, gate failed |
+| 4 | 11.6 | 12.5 | 12.3 | 0.928, gate failed |
+| 5 | 12.2 | 12.3 | 12.8 | 0.992 |
+| 6 | 12.2 | 12.9 | 13.0 | 0.946, gate failed |
+| 7 | 12.0 | 13.1 | 12.4 | 0.916, gate failed |
+| 8 | 9.9 | 9.4 | 9.8 | 1.047 |
+| 9 | 12.2 | 12.5 | 12.4 | 0.976 |
+| 10 | 12.5 | 12.4 | 12.5 | 1.008 |
+| 11 | 14.5 | 15.7 | 15.7 | 0.924, gate failed |
+
+The runners differ by up to 60 % between runs, and the gap between the
+levels changes sign. After eleven runs the median ratio is 0.946: saver
+may cost about 5 %, right at the gate, and no single run settles it.
+`saver-gc` (median ratio 1.004 over its last eight runs) scores at or
+above saver in seven of those eight, by 0.5 points at the median: the
+collector settings are the likely share of whatever saver costs, the
+caches and frame rate cost nothing measurable.
+
+Run 10 also tried, through the run form's `lever`, a 32 MB nursery on top
+of saver (`saver-lever`): 12.1, ratio 0.976, no faster than saver itself,
+and the same 739 MB at six sites in the memory lab (row `windows-try`). The
+nursery is not the cost; if there is one it is the heap growth settings.
+
+Run 11 tried those (`gc_balanced_heap_limits=false`,
+`gc_heap_growth_factor=50`, Gecko's values, the 8 MB nursery kept): 15.1,
+ratio 0.962, half way between saver (0.924) and Gecko's collector (1.000)
+on that runner; and 839 MB at six sites (821-843) against saver's 767 MB
+(748-774), about 60 MB more, ranges apart. The trade is now measured: the
+slow heap growth buys about 60 MB at six sites for a few per cent of
+Speedometer. That is what saver is for, so it stays; `standard` is the
+level for speed. Nothing in saver changes on these figures. The gate stays at 5 %, and its failures are read against this
+spread.
+
 ## Watching memory over time
 
 C09: a manual run (Actions › Memory lab › Run workflow) with `settle_at`
@@ -171,3 +287,5 @@ Round 30 (U03, three jobs a row, twenty sites): uBlock Origin made quiet through
 Round 31 (32e1dc3, three jobs a row, twenty sites): the settled window (45 to 60 s) is when the trimmer empties the tabs that have spent 30 s in the background, and some of them are still working: they read their pages straight back. Idle CPU once settled, shipped trimmer 18.1 % of one core against Brave's 12.3 % (missed by 4.8 points; 15.4 % against 6.9 % in the run of a61e3dd); trimmer off 8.0 % against 11.1 % (met), settled 1,871 MB (1,833-1,893) against 1,973 (1,912-2,204), a verdict of 19 MB at least, i.e. noise by C02; resting processes only (under 2 % of one core between two looks, `GetProcessTimes`) 9.1 % against 8.6 % (met), 1,914 MB (1,790-1,957), no claim. Brave's own idle CPU varied from 8.6 to 12.3 % between rows of the same run.
 
 Round 32 (f03bf99, the same "resting processes only" trimmer made the default, the old one as a lever row): the opposite. Shipped twenty sites 39.1 % of one core against Brave's 15.4 %, the extension process (uBlock and the HUD) at 16.4, 21.6 and 19.7 % in the three runs, settled memory scattered (1,275-2,065 MB); the old trimmer 14.6 % against 12.7 %, the extension process under 1 %, 1,822 MB (1,818-1,942). Six sites: the extension process at 17.4 % in one run of three, under 0.2 % in the others. The two runs disagree, so nothing is shipped: the default goes back to emptying every background process, and both other modes stay as lever rows (`--trim off`, `--trim quiet`) until several runs agree. What keeps uBlock's process busy in those runs (a list update 37 s after the start, U06, would fit the timing) is not known yet.
+
+Round 33 (T03: the lab's manual rows against the runner's own Edge, Chrome and Firefox, each as it ships, no blocker added, its used profile warmed like Brave's; runs 49950511072 on c76e651, and 49953827713 and 49954818151 for Firefox after three fixes to its path: Marionette's chrome access, a kept profile stopped by force asking the safe-mode question, `--version` timing out). Settled medians, three jobs a row. Six sites: OxideFox 754 MB against Chrome 894 (0.84 x), 828 against Edge 977 (0.85 x), 762 and 739 against Firefox 161.0.1's 1,156 and 1,113 (0.66 x both runs). Twenty sites: 1,982 against Chrome 1,406 (1.41 x), 1,540 against Edge 1,735 (0.89 x), 1,926 and 2,003 against Firefox's 2,265 and 2,268 (0.85 x and 0.88 x). Ranges, six sites: OxideFox 616-841 against Edge 913-1,046 and 737-776 against Firefox 1,106-1,243 (claimed: no overlap); 741-761 against Chrome 419-911 (one Chrome job low: not claimed). In every twenty-site row one OxideFox job of three settled near 1,000 MB (904 to 1,064, the others 1,540 to 2,136), which widens its range: against Edge (1,583-1,745) and Chrome (1,402-1,409) the ranges overlap, so neither is claimed, Chrome's lead in the median included. A fourth Firefox run (49957851724 on a6d5b03, after a second start was added for the one start in six that never opened Marionette, and updates kept off during the measure; all six jobs ran): six sites 758 MB (727-965) against 1,111 (1,024-1,127), 0.68 x; twenty sites 1,846 (904-1,907) against 2,098 (2,080-2,115), 0.88 x. Against stock Firefox the twenty-site ranges do not overlap in two runs of three (1,050-2,051 against 2,265; 904-1,907 against 2,080-2,115; the other 1,001-2,136 against 2,109-2,289). Idle CPU once settled, six sites: OxideFox 1.3 to 6.4 % of one core, Chrome 11.2, Edge 4.9, Firefox 12.5 to 13.3; twenty sites: OxideFox 19 to 39 %, Chrome 17.6, Edge 27.3, Firefox 5.9 to 15.4 (the twenty-site idle CPU is noisy for every browser). Brave in the same run: six sites 779 / 421 MB (1.85 x), twenty 1,936 / 1,285 (1.51 x), browsing 779 / 897 (0.87 x). The old Linux single runs (Chrome 1,146 / 1,662 MB, Edge 1,207 / 1,759, Firefox 1,413 / 2,853) are replaced by these in the README and COMPARISON.md.

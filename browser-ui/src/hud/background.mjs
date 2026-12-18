@@ -10,30 +10,28 @@
  * `browser` object, so the router is unit-tested in Node with a fake.
  */
 
+import { clipText } from "./text.mjs";
 import { HudDaemon } from "./daemon-client.mjs";
 import { radarPorts, dockerSummary, keywordQuery } from "./dev-model.mjs";
 import { MSG, WHERE, KEYBOARD, MENUS, menuTitle, planCommand, isHudMessage, isScriptableUrl, extensionOnlyMethod, daemonUrl, DEFAULT_DAEMON_PORT } from "./protocol.mjs";
-import { notesSince } from "./whats-new-model.mjs";
 import { LIVE_LOOK_KEY, BANGS, SEARCH_WITH, SEARCH_WITH_PREFIX, searchWithUrl, isOnionUrl, loadCustomBangs } from "./start-model.mjs";
-import { pageScriptMatches, sleepCandidates, UNSENT_INPUT_PROBE, sleepMinutes, SLEEP_CHECK_MS, overBudget, awakeLimit } from "./memory-model.mjs";
-import { createAgentLoop, httpRpc, OPEN_TIMEOUT_MS } from "./agent-act.mjs";
-import { CONFIRM_WAIT_MS, confirmPageUrl, confirmReply, isConfirmAnswer, newNonce } from "./confirm-model.mjs";
-import { rankLocal, openableUrl } from "./local-search.mjs";
-import { BATTERY_KEY, POWER_CHECK_MS, batteryMode, batteryPlan } from "./power-model.mjs";
-import { READING_KEY, READING_DAYS_KEY, DWELL_MS, PAGE_TEXT_MAX, readingDays, mayRemember, readingKey, remember, prune } from "./reading-model.mjs";
+import { sleepCandidates } from "./memory-model.mjs";
+import { createTabSleep } from "./tab-sleep.mjs";
+import { createAgentHub } from "./agent-hub.mjs";
+import { openableUrl } from "./local-search.mjs";
+import { createLocalRecall } from "./local-recall.mjs";
 import { searchPageRedirect } from "./search-model.mjs";
 import { LIBRARY_KEYS, addToReadingList, savableUrl, startupTabs } from "./library-model.mjs";
 import { OFFLINE_KEY, addCopy } from "./offline-model.mjs";
 import { DEVICES, deviceByKey, deviceUserAgent, deviceViewable, firstWindow, fitWindow, geckoMajor } from "./device-model.mjs";
-import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, AGENT_SHOT_LIMITS, addShot, mayPicture, shotScale } from "./agent-shots-model.mjs";
-import { lookalikeOf, onSite, passwordSite, PHISHED, visitedBefore } from "./guard-model.mjs";
-import { listedSites, onlyListed, withOnlyListed, withoutSite, withSite } from "./agent-sites-model.mjs";
-import { agentForbidden, AUTO_CONTAINERS_KEY, CONTAINER_GROUPS, CONTAINER_PATTERNS, containerMode, isolationFor, sitePatterns } from "./container-model.mjs";
+import { createSiteGuards } from "./site-guards.mjs";
+import { CONTAINER_PATTERNS, sitePatterns } from "./container-model.mjs";
 import { NOTES_KEY, noteFor, withNote, notePrompt } from "./notes-model.mjs";
-import { forgetTargets, onHosts, TABLE_PROBE, tableToCsv, fileNameFor, VITALS_PROBE, vitalsVerdict, PAGE_SIZE_PROBE, fullPagePlan, tomorrowAt, MAX_REMINDERS, splitDue, WATCH_LIMITS, pageFingerprint, isDistraction, DISTRACTIONS, editorUrl, cloneTarget, vscodeUrl, FINGERPRINT_PROBE, fingerprintVerdict } from "./tools-model.mjs";
-import { A11Y_PROBE, a11ySummary } from "./a11y-model.mjs";
-import { resumeDelay, latestFinished, baseName, downloadVerdict, HASH_LINES_PROBE } from "./download-model.mjs";
-import { NO_TAB, CONNECTIONS_IDLE_MS, recordConnection, connectionRows } from "./connections-model.mjs";
+import { tomorrowAt, MAX_REMINDERS, WATCH_LIMITS, isDistraction, DISTRACTIONS } from "./tools-model.mjs";
+import { createReminders, REMINDERS_EVERY_MS } from "./reminders.mjs";
+import { createConnectionWatch } from "./connections-watch.mjs";
+import { createPageTools } from "./page-tools.mjs";
+import { watchDownloads } from "./download-watch.mjs";
 import { MACROS_KEY, addStep, macrosFor, nextMacroName, saveMacro, sameSite } from "./macro-model.mjs";
 import { TAB_TEXT_PROBE, buildMessages, isLocalEndpoint, looksInjected, tabsToRead } from "./ai-model.mjs";
 import { snapArea, snapRects, tabsToSnap } from "./snap-model.mjs";
@@ -94,29 +92,15 @@ export function toggleHudSite(list, host) {
   return { list: [...hosts, h].sort(), off: true };
 }
 
-/** File types that run code when opened (Windows, macOS, Linux). */
-export const EXECUTABLE_TYPES = Object.freeze([
-  "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "pif", "cpl", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "lnk", "reg", "jar", "dmg", "pkg", "app", "sh", "run", "appimage", "deb", "rpm",
-]);
-
-/**
- * Whether a downloaded file runs code when opened (warned about once done).
- * @param {string} name file name or path
- * @returns {boolean}
- */
-export function isExecutableName(name) {
-  const base = String(name ?? "").split(/[\\/]/).pop() ?? "";
-  const dot = base.lastIndexOf(".");
-  return dot > 0 && EXECUTABLE_TYPES.includes(base.slice(dot + 1).toLowerCase());
-}
+// Re-exported: the hub's tests and older callers import it from here.
+export { EXECUTABLE_TYPES, isExecutableName } from "./download-watch.mjs";
 
 /** How long after a settings restart the extra windows are reopened. */
 export const RESTORE_WINDOW_MS = 5 * 60 * 1000;
 
 /** Health refresh period while online, in milliseconds. */
 export const HEALTH_EVERY_MS = 15000;
-/** How often reminders and page watches are checked, while there are any. */
-export const REMINDERS_EVERY_MS = 10 * 60_000;
+export { REMINDERS_EVERY_MS };
 
 /**
  * The tabs to close so each address stays open once: pinned tabs and the
@@ -357,121 +341,8 @@ export function createBackground(browser, deps = {}) {
     return ok({ result, docker, tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? "", url: t.url, windowId: t.windowId, active: Boolean(t.active) })) });
   }
 
-  /** The per-launch secret that lets the HUD answer agents' requests. */
-  async function agentSecret() {
-    try {
-      const { agentSecret: secret } = (await browser.storage.managed?.get("agentSecret")) ?? {};
-      return typeof secret === "string" && /^[0-9a-f]{32}$/.test(secret) ? secret : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Each agent's own tab (the last page it opened). */
-  const agentTabs = new Map();
-
-  /** Wait until a tab has loaded (or {@link OPEN_TIMEOUT_MS} passed). */
-  async function loadedTab(tabId) {
-    const timers = deps.timers ?? globalThis;
-    const deadline = (deps.now ?? Date.now)() + OPEN_TIMEOUT_MS;
-    let tab = await browser.tabs.get(tabId);
-    // A new tab reports about:blank, already "complete", before it starts
-    // loading the address it was created with.
-    const loading = (t) => t?.status !== "complete" || !t?.url || t.url === "about:blank";
-    while (loading(tab) && (deps.now ?? Date.now)() < deadline) {
-      await new Promise((r) => timers.setTimeout(r, 250));
-      tab = await browser.tabs.get(tabId).catch(() => null);
-      if (!tab) throw new Error("the agent's tab was closed");
-    }
-    return tab;
-  }
-
-  /**
-   * S03: ask the user, in a small window, to allow what an outside program
-   * asked the launcher (`kind: "confirm"`). Resolves the bridge's answer:
-   * allowed, refused (the window's button, Escape or closing it) or not
-   * answered in {@link CONFIRM_WAIT_MS}.
-   * @param {{ method?: string, detail?: string }} request
-   * @returns {Promise<{ ok: true, allowed: number, denied: number, answered: boolean }>}
-   */
-  function confirmOutside(request) {
-    const timers = deps.timers ?? globalThis;
-    const base = browser.runtime.getURL("pages/confirm.html");
-    const nonce = newNonce();
-    return new Promise((resolve) => {
-      let windowId = null;
-      let settled = false;
-      let timer = null;
-      const onMessage = (message, sender) => {
-        if (isConfirmAnswer(message, sender, base, nonce)) finish(message.allow);
-      };
-      const onRemoved = (id) => {
-        if (id !== windowId) return;
-        windowId = null;
-        finish(false);
-      };
-      /** @param {boolean | null} allow */
-      function finish(allow) {
-        if (settled) return;
-        settled = true;
-        browser.runtime.onMessage.removeListener(onMessage);
-        browser.windows?.onRemoved?.removeListener?.(onRemoved);
-        timers.clearTimeout?.(timer);
-        if (windowId !== null) browser.windows.remove(windowId).catch(() => {});
-        resolve(confirmReply(allow));
-      }
-      browser.runtime.onMessage.addListener(onMessage);
-      browser.windows?.onRemoved?.addListener?.(onRemoved);
-      timer = timers.setTimeout(() => finish(null), CONFIRM_WAIT_MS);
-      const url = confirmPageUrl(base, { nonce, method: String(request?.method ?? ""), detail: String(request?.detail ?? "") });
-      Promise.resolve(browser.windows?.create?.({ url, type: "popup", width: 480, height: 320 }))
-        .then((win) => {
-          if (!win?.id) return finish(null);
-          windowId = win.id;
-          if (settled) browser.windows.remove(win.id).catch(() => {});
-        })
-        .catch(() => finish(null));
-    });
-  }
-
-  /**
-   * Run one agent request (`browser.agent.act`) in the agent's tab, a new
-   * tab for `open`, or the active tab; or ask the user to confirm an outside
-   * program's request (`kind: "confirm"`).
-   * @param {{ agent: string, request: { kind?: string, method?: string, detail?: string, actions?: object[], open?: string, fingerprint?: string } }} job
-   */
-  async function runAgentJob(job) {
-    const agent = String(job?.agent ?? "agent");
-    const request = job?.request ?? {};
-    if (request.kind === "confirm") return confirmOutside(request);
-    let tab = null;
-    if (typeof request.open === "string" && /^https?:\/\//i.test(request.open)) {
-      const created = await browser.tabs.create({ url: request.open, active: false });
-      agentTabs.set(agent, created.id);
-      tab = await loadedTab(created.id);
-    } else if (agentTabs.has(agent)) {
-      tab = await browser.tabs.get(agentTabs.get(agent)).catch(() => null);
-      if (!tab) agentTabs.delete(agent);
-    }
-    tab ??= await activeTab();
-    // I07: never on a bank, a payment service or a card form, whatever
-    // the agent or the user's rules say; nothing reaches the page.
-    const forbidden = agentForbidden(tab?.url);
-    if (forbidden) {
-      return {
-        tabId: tab?.id ?? null,
-        ok: false,
-        refused: forbidden,
-        error: `OxideFox never lets an agent act on a ${forbidden === "bank" ? "bank or payment service" : "payment page"} (${new URL(tab.url).hostname}); do it yourself.`,
-        denied: 0,
-        allowed: 0,
-      };
-    }
-    const reply = await sendToPage(tab, "agent-act", { agent, actions: request.actions ?? [], fingerprint: request.fingerprint });
-    // The picture for the agent log is taken after the reply is sent.
-    lastAgentShot = (reply?.allowed ?? 0) > 0 ? pictureAgentRun(tab?.id, agent, reply.allowed) : Promise.resolve(false);
-    return { tabId: tab?.id ?? null, ...reply, denied: reply?.denied ?? 0, allowed: reply?.allowed ?? 0 };
-  }
+  // --- outside agents (agent-hub.mjs) ------------------------------------
+  const { agentLoop, runAgentJob, confirmOutside, agents, loadedTab, agentShot } = createAgentHub({ browser, deps, daemon, fetchImpl, settings, hostCall, activeTab, sendToPage });
 
   /** Device windows: window id → its User-Agent listener. */
   const deviceWindows = new Map();
@@ -520,112 +391,6 @@ export function createBackground(browser, deps = {}) {
       // A page that cannot be measured keeps the first size.
     }
     return ok({ command: "view-as-device", device: device.key, windowId: win.id, userAgent: ua, fitted, hint: `${device.name}: ${device.width} × ${device.height}` });
-  }
-
-  /** The last agent picture being taken (tests wait for it). */
-  let lastAgentShot = Promise.resolve(false);
-
-  /**
-   * Picture the tab an agent acted in, for the agent log (opt-in, never a
-   * private window). Resolves true when a picture was kept.
-   * @param {number | undefined} tabId
-   * @param {string} agent
-   * @param {number} actions
-   * @returns {Promise<boolean>}
-   */
-  async function pictureAgentRun(tabId, agent, actions) {
-    try {
-      const stored = await browser.storage.local.get([AGENT_SHOTS_ON_KEY, AGENT_SHOTS_KEY]);
-      const tab = tabId == null ? null : await browser.tabs.get(tabId).catch(() => null);
-      if (!mayPicture(tab, stored?.[AGENT_SHOTS_ON_KEY]) || !browser.tabs.captureTab) return false;
-      const dataUrl = await browser.tabs.captureTab(tab.id, { format: "jpeg", quality: AGENT_SHOT_LIMITS.quality, scale: shotScale(tab.width) });
-      const list = addShot(stored?.[AGENT_SHOTS_KEY], { time: (deps.now ?? Date.now)(), agent, url: tab.url, actions, dataUrl });
-      await browser.storage.local.set({ [AGENT_SHOTS_KEY]: list });
-      return list[0]?.dataUrl === dataUrl;
-    } catch {
-      return false;
-    }
-  }
-
-  const agentLoop = createAgentLoop({
-    call: async (method, params) => httpRpc(fetchImpl, (await settings()).daemonPort, method, params),
-    secret: agentSecret,
-    run: runAgentJob,
-    notify: (agent) => {
-      const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-      browser.notifications
-        ?.create?.(`agent:${agent}`, {
-          type: "basic",
-          title: fr ? "OxideFox : agent bloqué" : "OxideFox: agent blocked",
-          message: fr
-            ? `« ${agent} » est bloqué après trois refus. Le panneau latéral (Agents) permet de l'autoriser à nouveau.`
-            : `"${agent}" is blocked after three refusals. The sidebar (Agents) can allow it again.`,
-          iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
-        })
-        ?.catch?.(() => {});
-    },
-    sleep: (ms) => new Promise((r) => (deps.timers ?? globalThis).setTimeout(r, ms)),
-  });
-
-  /** The sidebar's Agents list: state, or let a blocked agent ask again. */
-  async function agents(message) {
-    if ("onlyListed" in message || "allowSite" in message || typeof message.forgetSite === "string") return agentSites(message);
-    if (message.undoTyping === true) return undoAgentTyping();
-    if (typeof message.unblock === "string") {
-      const secret = await agentSecret();
-      if (!secret) return fail("agent actions need OxideFox's own engine");
-      const { result, via } = await daemon.call("browser.agent.unblock", { secret, agent: message.unblock });
-      if (via !== "daemon") return fail("the OxideFox launcher is not running");
-      return ok({ unblocked: result?.unblocked === true, status: await hostCall("browser.agent.status") });
-    }
-    const [status, config] = await Promise.all([hostCall("browser.agent.status"), hostCall("browser.config.get")]);
-    const rules = config?.config?.agent_permissions;
-    return ok({ status, onlyListed: onlyListed(rules), sites: listedSites(rules) });
-  }
-
-  /**
-   * I07: the sites agents may act on. `onlyListed` turns the whitelist on or
-   * off, `allowSite` lists the active tab's site (or `url`) in `mode`,
-   * `forgetSite` removes a rule; every change is saved in the launcher's
-   * `agent_permissions`, which m10 reads on each request. Answers the rules.
-   * @param {{ onlyListed?: boolean, allowSite?: boolean, url?: string, mode?: string, forgetSite?: string }} message
-   */
-  async function agentSites(message) {
-    const config = await hostCall("browser.config.get");
-    if (!config?.config) return fail("the OxideFox launcher is not running");
-    let rules = config.config.agent_permissions;
-    if (typeof message.onlyListed === "boolean") rules = withOnlyListed(rules, message.onlyListed);
-    if (message.allowSite) {
-      const url = typeof message.url === "string" ? message.url : (await activeTab())?.url;
-      const listed = withSite(rules, url, message.mode);
-      if ("error" in listed) return fail(listed.error);
-      rules = listed.rules;
-    }
-    if (typeof message.forgetSite === "string") rules = withoutSite(rules, message.forgetSite);
-    let saved;
-    try {
-      saved = (await daemon.call("browser.config.set", { values: { agent_permissions: rules } })).result;
-    } catch (err) {
-      // Locked by config.json or an administrator's policy, say.
-      return fail(err);
-    }
-    const now = saved?.config?.agent_permissions;
-    if (!now) return fail("the OxideFox launcher is not running");
-    return ok({ onlyListed: onlyListed(now), sites: listedSites(now) });
-  }
-
-  /**
-   * I08: put back what agents typed in the active tab's fields (the page
-   * remembers it, newest first; clicks cannot be undone), and say so in the
-   * agent log.
-   */
-  async function undoAgentTyping() {
-    const reply = await sendToPage(await activeTab(), "agent-undo");
-    if (!reply?.ok) return reply ?? fail("the page did not answer");
-    if (reply.restored > 0) {
-      await hostCall("browser.agent.log", { entry: { action: "undo", agent: "user", status: "applied", origin: reply.site, reason: `${reply.restored} field(s) restored` } });
-    }
-    return ok({ restored: reply.restored, gone: reply.gone, kept: reply.kept });
   }
 
   async function sendToPage(tab, action, params) {
@@ -761,19 +526,14 @@ export function createBackground(browser, deps = {}) {
     return ok({ snapped: true, tabs: ids.length, layout: rects });
   }
 
-  /** Decode a `data:` URL into a blob URL (the CSP keeps `fetch(data:)` off). */
-  function blobUrlOf(dataUrl) {
-    const [head, payload = ""] = String(dataUrl).split(",", 2);
-    const type = /^data:([^;,]+)/.exec(head)?.[1] ?? "application/octet-stream";
-    const binary = head.includes(";base64") ? atob(payload) : decodeURIComponent(payload);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return URL.createObjectURL(new Blob([bytes], { type }));
-  }
 
   /** Commands that need privileged APIs. */
   async function runBackground(id, tab, params) {
     const { executeCommand, COMMANDS, parseLoopbackOrigin, planPortScan, serviceLabel, nextTheme } = await loadM11();
     const { fingerprint } = await loadM13();
+    // The tools that read or save the page in a tab (page-tools.mjs).
+    const fromPage = await pageTools.run(id, tab);
+    if (fromPage) return fromPage;
     const command = COMMANDS.find((c) => c.id === id);
     switch (id) {
       case "nuke-origin": {
@@ -836,14 +596,6 @@ export function createBackground(browser, deps = {}) {
         if (!tab) return fail("no active tab");
         await browser.tabs.reload(tab.id, { bypassCache: true });
         return ok({ command: id, tabId: tab.id });
-      case "screenshot": {
-        const dataUrl = await browser.tabs.captureVisibleTab(tab?.windowId, { format: "png" });
-        const url = blobUrlOf(dataUrl);
-        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const downloadId = await browser.downloads.download({ url, filename: `oxidefox-${stamp}.png`, saveAs: false });
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, downloadId });
-      }
       case "open-settings":
         await browser.runtime.openOptionsPage();
         return ok({ command: id });
@@ -900,60 +652,6 @@ export function createBackground(browser, deps = {}) {
         }
         return ok({ command: id, panel: "library", sidebar: opened ? "opened" : "open the HUD sidebar (Alt+Shift+H)" });
       }
-      case "a11y-check": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to check it.");
-        const [problems] = (await browser.tabs.executeScript(tab.id, { code: A11Y_PROBE }).catch(() => [null])) ?? [null];
-        if (!Array.isArray(problems)) return fail("This page could not be checked.");
-        const summary = a11ySummary(problems, browser.i18n?.getUILanguage?.() ?? "en");
-        return ok({ command: id, problems, counts: summary.counts, hint: summary.line });
-      }
-      case "open-in-editor": {
-        const target = editorUrl(tab?.url ?? "");
-        if (!target) return fail("Open a GitHub or GitLab repository, file or pull request.");
-        await browser.tabs.create({ url: target, index: (tab?.index ?? 0) + 1 });
-        return ok({ command: id, url: target, hint: `Opened in ${new URL(target).hostname}.` });
-      }
-      case "open-local-clone": {
-        const target = cloneTarget(tab?.url ?? "");
-        if (!target) return fail("Open a GitHub, GitLab or Codeberg repository or file.");
-        const answer = await daemon.call("browser.dev.clone", { host: target.host, owner: target.owner, repo: target.repo }).catch(() => null);
-        if (!answer?.result) return fail("Start OxideFox with its launcher to find your clones.");
-        const url = answer.result.found ? vscodeUrl(answer.result.path, target.file, target.line) : null;
-        if (!url) return fail(`No clone of ${target.owner}/${target.repo} in your code folders (src, code, Projects, source/repos…). Open in Editor uses github.dev instead.`);
-        // VS Code's URL handler: Gecko asks once before opening an app.
-        await browser.tabs.update(tab.id, { url });
-        return ok({ command: id, url, path: answer.result.path, hint: `Opening ${answer.result.path} in VS Code.` });
-      }
-      case "fingerprint-check": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to see what it can read.");
-        const [report] = (await browser.tabs.executeScript(tab.id, { code: FINGERPRINT_PROBE }).catch(() => [null])) ?? [null];
-        const verdict = fingerprintVerdict(report, browser.i18n?.getUILanguage?.() ?? "en");
-        return report ? ok({ command: id, report, hint: verdict.line }) : fail(verdict.line);
-      }
-      case "verify-download": {
-        const recent = (await browser.downloads.search({ state: "complete", orderBy: ["-endTime"], limit: 10 }).catch(() => [])) ?? [];
-        const item = latestFinished(recent);
-        if (!item) return fail("No finished download to check.");
-        const answer = await daemon.call("browser.download.hash", { path: item.filename }).catch(() => null);
-        const sha256 = answer?.result?.sha256;
-        if (!sha256) return fail("The launcher could not read the file: start OxideFox with its launcher to check downloads.");
-        // The page the file came from when it is still open, else this tab:
-        // the lines holding a SHA-256 in what the user selected there, or in its text.
-        const open = (await browser.tabs.query({}).catch(() => [])) ?? [];
-        const source = open.find((t) => item.referrer && t.url === item.referrer) ?? tab;
-        let text = "";
-        if (source && isScriptableUrl(source.url)) {
-          const [found] = (await browser.tabs.executeScript(source.id, { code: HASH_LINES_PROBE }).catch(() => [""])) ?? [""];
-          text = String(found ?? "");
-        }
-        const file = baseName(item.filename);
-        const verdict = downloadVerdict(sha256, text, file, browser.i18n?.getUILanguage?.() ?? "en");
-        if (verdict.state === "other" || verdict.state === "absent") {
-          await Promise.resolve((deps.clipboard ?? globalThis.navigator?.clipboard)?.writeText?.(sha256)).catch(() => {});
-        }
-        const fields = { command: id, file, sha256, bytes: answer.result.bytes ?? null, state: verdict.state };
-        return verdict.state === "mismatch" ? fail(verdict.line, fields) : ok({ ...fields, hint: verdict.line });
-      }
       case "page-note": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to leave a note on it.");
         const text = await editNote(tab);
@@ -964,48 +662,10 @@ export function createBackground(browser, deps = {}) {
         // Every background tab that may sleep, now (not the active, pinned,
         // playing or sharing ones, nor those holding unsent text).
         const all = (await browser.tabs.query({}).catch(() => [])) ?? [];
-        const ids = await sleepNow(sleepCandidates(all, { now: (deps.now ?? Date.now)() + 60000, minutes: 1, exceptions: sleepExceptions }));
+        const ids = await sleepNow(sleepCandidates(all, { now: (deps.now ?? Date.now)() + 60000, minutes: 1, exceptions: tabSleep.exceptions() }));
         const web = all.filter((t) => /^(https?|file):/.test(String(t.url ?? "")));
         const awake = web.filter((t) => !t.discarded).length - ids.length;
         return ok({ command: id, slept: ids.length, awake, hint: `${ids.length} ${ids.length === 1 ? "tab" : "tabs"} put to sleep; ${awake} still loaded. Firefox's about:processes shows the memory of each one.` });
-      }
-      case "forget-site": {
-        const target = forgetTargets(tab?.url ?? "");
-        if (!target) return fail("Forget this site works on web pages (http or https).");
-        await browser.browsingData.remove({ hostnames: target.hostnames, since: 0 }, { cookies: true, localStorage: true, indexedDB: true, serviceWorkers: true, cache: true });
-        const visits = (await browser.history?.search?.({ text: target.host, startTime: 0, maxResults: 10000 })?.catch?.(() => [])) ?? [];
-        const gone = visits.filter((v) => onHosts(v.url, target.hostnames));
-        for (const v of gone) await browser.history.deleteUrl({ url: v.url }).catch(() => {});
-        if (tab?.id != null) await browser.tabs.reload(tab.id).catch(() => {});
-        return ok({ command: id, host: target.host, history: gone.length, hint: `${target.host} forgotten: cookies, site storage, cache and ${gone.length} history ${gone.length === 1 ? "entry" : "entries"}.` });
-      }
-      case "page-to-csv": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page with a table.");
-        const [found] = (await browser.tabs.executeScript(tab.id, { code: TABLE_PROBE }).catch(() => [null])) ?? [null];
-        if (!found?.rows?.length) return fail("This page has no table.");
-        // A byte-order mark so that Excel reads the accents right.
-        const url = URL.createObjectURL(new Blob(["\ufeff", tableToCsv(found.rows)], { type: "text/csv;charset=utf-8" }));
-        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(found.caption || tab.title, "csv"), saveAs: false });
-        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, rows: found.rows.length, tables: found.tables, downloadId, hint: `${found.rows.length} rows saved as CSV.` });
-      }
-      case "page-vitals": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to measure it.");
-        const [vitals] = (await browser.tabs.executeScript(tab.id, { code: VITALS_PROBE }).catch(() => [null])) ?? [null];
-        if (!vitals) return fail("This page could not be measured.");
-        const verdict = vitalsVerdict(vitals, browser.i18n?.getUILanguage?.() ?? "en");
-        return ok({ command: id, vitals, ratings: verdict.ratings, hint: verdict.line });
-      }
-      case "screenshot-full": {
-        if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to capture it whole.");
-        const [size] = (await browser.tabs.executeScript(tab.id, { code: PAGE_SIZE_PROBE }).catch(() => [null])) ?? [null];
-        const plan = fullPagePlan(size, (await browser.tabs.executeScript(tab.id, { code: "devicePixelRatio" }).catch(() => [1]))?.[0] ?? 1);
-        if (!plan) return fail("This page could not be measured.");
-        const dataUrl = await browser.tabs.captureTab(tab.id, { format: "png", rect: plan.rect, scale: plan.scale });
-        const url = blobUrlOf(dataUrl);
-        const downloadId = await browser.downloads.download({ url, filename: fileNameFor(`${tab.title || "page"} full`, "png"), saveAs: false });
-        (deps.timers ?? globalThis).setTimeout?.(() => URL.revokeObjectURL(url), 60000);
-        return ok({ command: id, downloadId, width: plan.rect.width, height: plan.rect.height, scale: plan.scale });
       }
       case "annotate-screenshot": {
         if (!tab || !isScriptableUrl(tab.url)) return fail("Open a web page to annotate a screenshot of it.");
@@ -1158,46 +818,11 @@ export function createBackground(browser, deps = {}) {
    * @param {any} message
    * @param {{ tab?: { id: number, url?: string, title?: string } }} [sender]
    */
-  // --- live connections (the sidebar's Connections panel) ----------------
-  const connections = new Map();
+  // --- live connections (the sidebar's Connections panel, connections-watch.mjs)
+  const connectionWatch = createConnectionWatch(browser, deps);
+  const pageTools = createPageTools(browser, daemon, deps);
   /** Screenshots waiting for the annotator page, by one-time key. */
   const shots = new Map();
-  let connectionsAsked = 0;
-  let connectionsListener = null;
-  let connectionsTimer = null;
-
-  /** Stop recording and forget what was recorded. */
-  function stopConnections() {
-    if (connectionsListener) {
-      browser.webRequest.onCompleted.removeListener(connectionsListener);
-      browser.webRequest.onErrorOccurred?.removeListener(connectionsListener);
-    }
-    if (connectionsTimer !== null) (deps.timers ?? globalThis).clearInterval?.(connectionsTimer);
-    connectionsListener = null;
-    connectionsTimer = null;
-    connections.clear();
-  }
-
-  /**
-   * The panel asked: record (from now on, if not already), and stop by
-   * itself once it has not asked for a while (the panel was closed).
-   * @param {number | undefined} tabId
-   */
-  function watchConnections(tabId) {
-    const now = deps.now ?? Date.now;
-    connectionsAsked = now();
-    if (!connectionsListener && browser.webRequest?.onCompleted) {
-      connectionsListener = (details) => {
-        recordConnection(connections, details);
-      };
-      browser.webRequest.onCompleted.addListener(connectionsListener, { urls: ["<all_urls>"] });
-      browser.webRequest.onErrorOccurred?.addListener(connectionsListener, { urls: ["<all_urls>"] });
-      connectionsTimer = (deps.timers ?? globalThis).setInterval?.(() => {
-        if (now() - connectionsAsked > CONNECTIONS_IDLE_MS) stopConnections();
-      }, CONNECTIONS_IDLE_MS) ?? null;
-    }
-    return ok({ recording: Boolean(connectionsListener), tab: connectionRows(connections.get(tabId)), outside: connectionRows(connections.get(NO_TAB)) });
-  }
 
   /**
    * Whether a message comes from one of the HUD's own pages (sidebar,
@@ -1239,7 +864,7 @@ export function createBackground(browser, deps = {}) {
       case MSG.CONNECTIONS:
         // What a page loads says much about the user: OxideFox's pages only.
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
-        return Promise.resolve(watchConnections(Number.isInteger(message.tabId) ? message.tabId : undefined));
+        return Promise.resolve(ok(connectionWatch.watch(Number.isInteger(message.tabId) ? message.tabId : undefined)));
       case MSG.MACRO:
         return macros.message(message, sender);
       case MSG.SNIPPETS:
@@ -1260,7 +885,7 @@ export function createBackground(browser, deps = {}) {
       }
       case MSG.CONNECTIONS_STOP:
         if (!fromExtensionPage(sender)) return Promise.resolve(fail("only OxideFox's own pages may list connections"));
-        stopConnections();
+        connectionWatch.stop();
         return Promise.resolve(ok());
       case MSG.SHOW_TAB:
         // An agent prompt is about to show in this page: bring it forward.
@@ -1550,6 +1175,9 @@ export function createBackground(browser, deps = {}) {
   async function maybeWhatsNew(details) {
     if (details?.reason !== "update") return false;
     const current = browser.runtime.getManifest?.().version;
+    // The release notes (about 20 KB) are read only on an update, not at
+    // every start (JS05).
+    const { notesSince } = await import("./whats-new-model.mjs");
     if (notesSince(details.previousVersion, current).length === 0) return false;
     const from = encodeURIComponent(String(details.previousVersion));
     await browser.tabs.create({ url: browser.runtime.getURL(`pages/whats-new.html?from=${from}`) });
@@ -1592,275 +1220,17 @@ export function createBackground(browser, deps = {}) {
     }
   }
 
-  /** The memory settings handed over through `storage.managed`. */
-  async function memorySettings() {
-    try {
-      const m = (await browser.storage.managed?.get(["memory", "tabSleepMinutes", "sleepExceptions", "awakeTabs"])) ?? {};
-      const exceptions = Array.isArray(m.sleepExceptions) ? m.sleepExceptions.filter((h) => typeof h === "string") : [];
-      return { memory: m.memory ?? "saver", tabSleepMinutes: m.tabSleepMinutes ?? 0, sleepExceptions: exceptions, awakeTabs: awakeLimit(m.awakeTabs) };
-    } catch {
-      return { memory: "saver", tabSleepMinutes: 0, sleepExceptions: [], awakeTabs: 0 };
-    }
-  }
+  const tabSleep = createTabSleep(browser, daemon, deps);
+  const { memorySettings, registerPageScript, checkPower, loadBatteryMode, batteryNow, sleepTabs, sleepNow } = tabSleep;
 
-  let pageScript = null;
-  /**
-   * Register the HUD's page loader for the sites the memory level allows
-   * (every site, or only local dev servers in `extreme`).
-   * @param {unknown} memory
-   * @returns {Promise<string[]>} the match patterns
-   */
-  async function registerPageScript(memory) {
-    const matches = pageScriptMatches(memory);
-    if (!browser.contentScripts?.register) return matches;
-    await pageScript?.unregister?.().catch?.(() => {});
-    pageScript = await browser.contentScripts.register({
-      matches,
-      js: [{ file: "/src/hud/content-loader.js" }],
-      runAt: "document_idle",
-      allFrames: false,
-    });
-    return matches;
-  }
+  // --- reminders and watched pages (reminders.mjs) -------------------------
+  const { fetchFingerprint, armReminders, checkReminders, checkWatches } = createReminders(browser, deps, { keys: KEYS, fetchImpl, batteryNow });
 
-  let sleepAfter = 0;
-  let sleepExceptions = [];
-  let awakeBudget = 0;
-  /** Battery mode: the setting, and what it asks for right now. */
-  let batterySetting = "off";
-  /** @type {any} the power check, armed only while battery mode is on */
-  let powerTimer = null;
-  /** Arm or stop the power check to match the battery-mode setting. */
-  function armPowerCheck() {
-    const timers = deps.timers ?? globalThis;
-    if (batterySetting === "on" && powerTimer === null) {
-      powerTimer = timers.setInterval?.(() => checkPower().catch(() => null), POWER_CHECK_MS) ?? null;
-    } else if (batterySetting !== "on" && powerTimer !== null) {
-      timers.clearInterval?.(powerTimer);
-      powerTimer = null;
-    }
-  }
-  let lastPower = null;
-  let sleepTimer = null;
-  /** What battery mode asks for right now (follows `tab_sleep` live). */
-  const batteryNow = () => batteryPlan(lastPower, batterySetting, sleepAfter);
+  // --- look-alike sites, first visits, auto-containers (site-guards.mjs) ---
+  const { guardLookalike, passwordFirstVisit, isolateSensitive, loadAutoContainers } = createSiteGuards(browser, deps);
 
-  /**
-   * Ask the launcher whether the computer runs on battery and apply battery
-   * mode (nothing changes when it is off or the state is unknown).
-   * @returns {Promise<{ sleepMinutes: number, pauseWatches: boolean, saving: boolean }>}
-   */
-  async function checkPower() {
-    lastPower = batterySetting === "on" ? ((await daemon.call("browser.power.get").catch(() => null))?.result ?? null) : null;
-    ensureSleepTimer();
-    return batteryNow();
-  }
-
-  /** The tab-sleep check runs while anything may put a tab to sleep. */
-  function ensureSleepTimer() {
-    const timers = deps.timers ?? globalThis;
-    const needed = Boolean(sleepAfter || awakeBudget || batteryNow().sleepMinutes);
-    if (needed && !sleepTimer) sleepTimer = timers.setInterval?.(() => sleepTabs().catch(() => []), SLEEP_CHECK_MS) ?? true;
-  }
-
-  /**
-   * Load the battery-mode setting, follow its changes and check the power
-   * state every two minutes while it is on.
-   * @returns {Promise<"off" | "on">}
-   */
-  async function loadBatteryMode() {
-    const got = await browser.storage?.local?.get?.(BATTERY_KEY)?.catch?.(() => ({}));
-    batterySetting = batteryMode(got?.[BATTERY_KEY]);
-    browser.storage?.onChanged?.addListener?.((changes, area) => {
-      if (area !== "local" || !changes?.[BATTERY_KEY]) return;
-      batterySetting = batteryMode(changes[BATTERY_KEY].newValue);
-      checkPower().catch(() => null);
-      armPowerCheck();
-    });
-    await checkPower().catch(() => null);
-    // No wake-up at all while battery mode is off (the default).
-    armPowerCheck();
-    return batterySetting;
-  }
-  /**
-   * Put to sleep the tabs unused for the `tab_sleep` delay and, past the
-   * `awake_tabs` budget, the least recently used ones; never a tab holding
-   * unsent text (a page that cannot be probed is treated as clean).
-   * @returns {Promise<number[]>} the tabs discarded
-   */
-  async function sleepTabs() {
-    const minutes = batteryNow().sleepMinutes;
-    if ((!minutes && !awakeBudget) || !browser.tabs?.discard) return [];
-    const now = (deps.now ?? Date.now)();
-    const tabs = await browser.tabs.query(awakeBudget ? { discarded: false } : { discarded: false, active: false }).catch(() => []);
-    const timed = minutes ? sleepCandidates(tabs, { now, minutes, exceptions: sleepExceptions }) : [];
-    return sleepNow([...new Set([...timed, ...overBudget(tabs, { limit: awakeBudget, exceptions: sleepExceptions })])]);
-  }
-
-  /**
-   * Discard `candidates`, except the tabs holding unsent text.
-   * @param {number[]} candidates
-   * @returns {Promise<number[]>} the tabs discarded
-   */
-  async function sleepNow(candidates) {
-    if (!candidates.length || !browser.tabs?.discard) return [];
-    const unsent = await Promise.all(
-      candidates.map((id) =>
-        Promise.resolve()
-          .then(() => browser.tabs.executeScript(id, { code: UNSENT_INPUT_PROBE }))
-          .then((results) => results?.[0] === true, () => false),
-      ),
-    );
-    const ids = candidates.filter((_, i) => !unsent[i]);
-    if (ids.length) await browser.tabs.discard(ids).catch(() => {});
-    return ids;
-  }
-
-  /**
-   * Open tabs, bookmarks and history matching `query` (the command bar's
-   * local search; nothing leaves the computer).
-   * @param {string} query
-   */
-  async function localSearch(query) {
-    const text = query.replace(/^#/, "").trim().slice(0, 200);
-    if (!text) return [];
-    const [tabs, bookmarks, history] = await Promise.all([
-      browser.tabs?.query?.({})?.catch?.(() => []) ?? [],
-      browser.bookmarks?.search?.(text)?.catch?.(() => []) ?? [],
-      browser.history?.search?.({ text, maxResults: 40, startTime: 0 })?.catch?.(() => []) ?? [],
-    ]);
-    if (text.length >= 3) await withTabText(tabs);
-    const read = text.length >= 3 && readDays > 0 ? ((await browser.storage?.local?.get?.(READING_KEY)?.catch?.(() => ({})))?.[READING_KEY] ?? []) : [];
-    let found = rankLocal(text, { tabs, bookmarks, history, read });
-    // Nothing found, maybe a typo ("tokoi"): the bookmarks are searched with
-    // tolerance (Firefox's own search needs the exact letters).
-    if (found.length === 0 && /\S{4,}/.test(text)) {
-      const all = (await browser.bookmarks?.search?.({})?.catch?.(() => [])) ?? [];
-      found = rankLocal(text, { tabs, bookmarks: all.slice(0, 5000), history });
-    }
-    return found;
-  }
-
-  /** Days the reading memory keeps a page (0 = off, the default). */
-  let readDays = 0;
-  /** Reading-memory timers, by tab id: a page is kept after `DWELL_MS`. */
-  const readTimers = new Map();
-
-  /**
-   * Load the reading-memory setting, follow its changes, and drop expired
-   * pages (all of them when it is off).
-   * @returns {Promise<number>} the days kept
-   */
-  async function loadReadingMemory() {
-    const got = await browser.storage?.local?.get?.([READING_DAYS_KEY, READING_KEY])?.catch?.(() => ({}));
-    readDays = readingDays(got?.[READING_DAYS_KEY]);
-    await keepReading(prune(got?.[READING_KEY] ?? [], (deps.now ?? Date.now)(), readDays));
-    browser.storage?.onChanged?.addListener?.((changes, area) => {
-      if (area !== "local" || !changes?.[READING_DAYS_KEY]) return;
-      readDays = readingDays(changes[READING_DAYS_KEY].newValue);
-      if (readDays === 0) {
-        for (const timer of readTimers.values()) (deps.timers ?? globalThis).clearTimeout(timer);
-        readTimers.clear();
-        browser.storage.local.remove(READING_KEY).catch(() => {});
-      }
-    });
-    return readDays;
-  }
-
-  /**
-   * Save the remembered pages (the key removed when there are none).
-   * @param {object[]} pages
-   */
-  async function keepReading(pages) {
-    if (pages.length) await browser.storage?.local?.set?.({ [READING_KEY]: pages })?.catch?.(() => {});
-    else await browser.storage?.local?.remove?.(READING_KEY)?.catch?.(() => {});
-  }
-
-  /**
-   * A tab finished loading or changed: keep its page once it has stayed
-   * open `DWELL_MS`, if the reading memory is on and the page may be kept.
-   * @param {number} tabId
-   * @param {{ url?: string, status?: string }} change
-   * @param {{ url?: string, incognito?: boolean }} tab
-   */
-  function watchReading(tabId, change, tab) {
-    const timers = deps.timers ?? globalThis;
-    if (change?.url || change?.status === "loading") {
-      timers.clearTimeout(readTimers.get(tabId));
-      readTimers.delete(tabId);
-    }
-    if (change?.status !== "complete" || !mayRemember(tab, readDays)) return;
-    timers.clearTimeout(readTimers.get(tabId));
-    const url = readingKey(tab.url);
-    readTimers.set(
-      tabId,
-      timers.setTimeout(() => {
-        readTimers.delete(tabId);
-        rememberTab(tabId, url).catch(() => false);
-      }, DWELL_MS),
-    );
-  }
-
-  /**
-   * Read and keep a tab's page, if it still shows `url`.
-   * @param {number} tabId
-   * @param {string} url
-   * @returns {Promise<boolean>} whether the page was kept
-   */
-  async function rememberTab(tabId, url) {
-    const tab = await browser.tabs.get(tabId).catch(() => null);
-    if (!tab || tab.discarded || readingKey(tab.url) !== url || !mayRemember(tab, readDays)) return false;
-    const [text] = (await browser.tabs.executeScript(tabId, { code: `(document.body ? document.body.innerText : "").slice(0, ${PAGE_TEXT_MAX})` }).catch(() => [null])) ?? [null];
-    if (typeof text !== "string" || !text.trim()) return false;
-    const pages = (await browser.storage.local.get(READING_KEY).catch(() => ({})))?.[READING_KEY] ?? [];
-    await keepReading(remember(pages, { url: tab.url, title: tab.title, text }, (deps.now ?? Date.now)(), readDays));
-    return true;
-  }
-
-  /** Visible text of loaded tabs, by tab id, for finding a tab by its content. */
-  const tabText = new Map();
-  /** Characters kept in `tabText` at most (about 3 MB), oldest dropped first. */
-  const TAB_TEXT_BUDGET = 1_500_000;
-  /** Characters read from one page at most. */
-  const TAB_TEXT_MAX = 100_000;
-  browser.tabs?.onRemoved?.addListener((id) => tabText.delete(id));
-  browser.tabs?.onUpdated?.addListener((id, change) => {
-    if (change.url || change.status === "loading" || change.discarded) tabText.delete(id);
-  });
-
-  /**
-   * Give each loaded web tab its visible text (`tab.text`), read once and
-   * kept until the page changes. A sleeping (discarded) tab is never woken
-   * for this, and the text never leaves the browser.
-   * @param {object[]} tabs
-   */
-  async function withTabText(tabs) {
-    const readable = tabs.filter((t) => !t.discarded && t.status === "complete" && /^https?:/.test(t.url ?? "")).slice(0, 40);
-    await Promise.all(
-      readable.map(async (tab) => {
-        const known = tabText.get(tab.id);
-        if (known && known.url === tab.url) {
-          tab.text = known.text;
-          return;
-        }
-        const read = browser.tabs.executeScript(tab.id, { code: `(document.body ? document.body.innerText : "").slice(0, ${TAB_TEXT_MAX})`, runAt: "document_idle" });
-        const timeout = new Promise((resolve) => (deps.timers ?? globalThis).setTimeout(() => resolve(null), 800));
-        const result = await Promise.race([read, timeout]).catch(() => null);
-        const value = Array.isArray(result) && typeof result[0] === "string" ? result[0] : null;
-        if (value === null) return;
-        tab.text = value;
-        tabText.delete(tab.id);
-        tabText.set(tab.id, { url: tab.url, text: value });
-      }),
-    );
-    let total = 0;
-    for (const entry of tabText.values()) total += entry.text.length;
-    for (const [id, entry] of tabText) {
-      if (total <= TAB_TEXT_BUDGET) break;
-      total -= entry.text.length;
-      tabText.delete(id);
-    }
-  }
+  // --- local search and reading memory (local-recall.mjs) ---------------
+  const { localSearch, loadReadingMemory, watchReading, rememberTab, forgetTab: forgetReading } = createLocalRecall(browser, deps);
 
   /**
    * `history_days` and `ua_compat` from the launcher (storage.managed).
@@ -2073,6 +1443,7 @@ export function createBackground(browser, deps = {}) {
     });
     browser.storage?.onChanged?.addListener?.((changes, area) => {
       if (area === "local" && changes?.[SNIPPETS_KEY]) snippetCache = changes[SNIPPETS_KEY].newValue ?? [];
+      if (area === "local" && changes?.[NOTES_KEY]) noteCache = changes[NOTES_KEY].newValue ?? {};
     });
     browser.tabs.onRemoved?.addListener?.((tabId) => macros.forget(tabId));
     browser.runtime.onStartup?.addListener(() => {
@@ -2104,62 +1475,9 @@ export function createBackground(browser, deps = {}) {
       browser.menus.onClicked.addListener(handleMenu);
     }
     browser.browserAction?.onClicked.addListener(() => browser.sidebarAction?.toggle?.());
-    // A download cut by the network resumes by itself, a few times, later
-    // each time (download-model.mjs); one resume waits at a time.
-    const resumeAttempts = new Map();
-    const resumeWaiting = new Set();
-    browser.downloads?.onChanged?.addListener((delta) => {
-      if (delta?.state?.current === "complete") resumeAttempts.delete(delta.id);
-      if (delta?.state?.current !== "interrupted" || resumeWaiting.has(delta.id)) return;
-      browser.downloads
-        .search({ id: delta.id })
-        .then(([item]) => {
-          const attempts = resumeAttempts.get(delta.id) ?? 0;
-          const wait = resumeDelay(item, attempts);
-          if (wait === null || resumeWaiting.has(delta.id)) return;
-          resumeAttempts.set(delta.id, attempts + 1);
-          resumeWaiting.add(delta.id);
-          (deps.timers ?? globalThis).setTimeout(() => {
-            resumeWaiting.delete(delta.id);
-            browser.downloads.resume(delta.id).catch(() => {});
-          }, wait);
-        })
-        .catch(() => {});
-    });
-    // A download that finishes while OxideFox is in the background gets a
-    // system notification; clicking it shows the file in its folder.
-    browser.downloads?.onChanged?.addListener((delta) => {
-      if (delta?.state?.current !== "complete" || !browser.notifications) return;
-      focused()
-        .then(async (yes) => {
-          const [item] = await browser.downloads.search({ id: delta.id });
-          const name = String(item?.filename ?? "").split(/[\\/]/).pop() || "file";
-          // Programs and scripts: a warning even while OxideFox has the focus.
-          if (isExecutableName(name)) {
-            let site = "";
-            try {
-              site = new URL(String(item?.referrer || item?.url || "")).hostname;
-            } catch {
-              site = "";
-            }
-            const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-            const from = site ? (fr ? ` (venant de ${site})` : ` (from ${site})`) : "";
-            await browser.notifications.create(`download:${delta.id}`, {
-              type: "basic",
-              title: fr ? "OxideFox : programme téléchargé" : "OxideFox: program downloaded",
-              message: fr
-                ? `${name}${from} peut modifier votre ordinateur. Ne l'ouvrez que si vous faites confiance à sa source.`
-                : `${name}${from} can change your computer. Open it only if you trust where it comes from.`,
-              iconUrl: browser.runtime.getURL("icons/icon.svg"),
-            });
-            return;
-          }
-          if (yes) return;
-          const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-          await browser.notifications.create(`download:${delta.id}`, { type: "basic", title: "OxideFox", message: fr ? `Téléchargement terminé : ${name}` : `Download complete: ${name}`, iconUrl: browser.runtime.getURL("icons/icon.svg") });
-        })
-        .catch(() => {});
-    });
+    // Downloads: cut ones resume by themselves, finished ones notify
+    // (download-watch.mjs).
+    watchDownloads(browser, deps, focused);
     browser.notifications?.onClicked?.addListener((id) => {
       if (String(id).startsWith("download:")) browser.downloads.show(Number(String(id).slice(9))).catch(() => {});
       if (String(id).startsWith("agent:")) browser.sidebarAction?.open?.()?.catch?.(() => {});
@@ -2213,13 +1531,10 @@ export function createBackground(browser, deps = {}) {
     const memory = await memorySettings();
     // A refused pattern must never leave pages without the HUD.
     await registerPageScript(memory.memory).catch(() => registerPageScript("saver").catch(() => []));
-    sleepAfter = sleepMinutes(memory.tabSleepMinutes);
-    sleepExceptions = memory.sleepExceptions ?? [];
-    awakeBudget = memory.awakeTabs ?? 0;
-    ensureSleepTimer();
+    tabSleep.configure(memory);
     await loadBatteryMode().catch(() => "off");
     // The budget is checked as soon as a tab is opened, not a minute later.
-    if (awakeBudget) browser.tabs?.onCreated?.addListener?.(() => timers.setTimeout?.(() => sleepTabs().catch(() => []), 2000));
+    if (tabSleep.awakeBudget()) browser.tabs?.onCreated?.addListener?.(() => timers.setTimeout?.(() => sleepTabs().catch(() => []), 2000));
     const site = await siteSettings();
     await applyUaCompat(site.uaCompat).catch(() => []);
     await applySearchRedirect().catch(() => false);
@@ -2240,10 +1555,7 @@ export function createBackground(browser, deps = {}) {
       if (change?.url || change?.status === "complete") showNoteIcon(tabId, tab?.url ?? change.url).catch(() => false);
       watchReading(tabId, change, tab ?? {});
     });
-    browser.tabs?.onRemoved?.addListener?.((tabId) => {
-      (deps.timers ?? globalThis).clearTimeout(readTimers.get(tabId));
-      readTimers.delete(tabId);
-    });
+    browser.tabs?.onRemoved?.addListener?.((tabId) => forgetReading(tabId));
     await loadReadingMemory().catch(() => 0);
     browser.pageAction?.onClicked?.addListener?.((tab) => {
       editNote(tab).catch(() => null);
@@ -2253,89 +1565,6 @@ export function createBackground(browser, deps = {}) {
       // Woken for banks and webmail only, never for the other pages.
       browser.webRequest?.onBeforeRequest?.addListener(isolateSensitive, { urls: [...CONTAINER_PATTERNS], types: ["main_frame"] }, ["blocking"]);
     }
-  }
-
-  /**
-   * The fingerprint of a page as fetched without cookies (what changed for
-   * everyone, not what changed in your account), or "" when it fails.
-   * @param {string} url
-   * @returns {Promise<string>}
-   */
-  async function fetchFingerprint(url) {
-    try {
-      const response = await fetchImpl(url, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
-      return response.ok ? pageFingerprint(await response.text()) : "";
-    } catch {
-      return "";
-    }
-  }
-
-  /**
-   * Reopen the tabs whose reminder is due, with a notification.
-   * @returns {Promise<number>} how many came back
-   */
-  /** @type {any} the reminders and watches check */
-  let remindersTimer = null;
-  /**
-   * Arm the 10-minute reminders and watches check while there is at least
-   * one of either; stop it otherwise.
-   * @returns {Promise<boolean>} whether it is armed
-   */
-  async function armReminders() {
-    const timers = deps.timers ?? globalThis;
-    const got = (await browser.storage?.local?.get?.([KEYS.reminders, KEYS.watches])) ?? {};
-    const needed = (got[KEYS.reminders]?.length ?? 0) + (got[KEYS.watches]?.length ?? 0) > 0;
-    if (needed && remindersTimer === null) {
-      remindersTimer =
-        timers.setInterval?.(() => {
-          checkReminders().catch(() => 0);
-          checkWatches().catch(() => []);
-        }, REMINDERS_EVERY_MS) ?? null;
-    } else if (!needed && remindersTimer !== null) {
-      timers.clearInterval?.(remindersTimer);
-      remindersTimer = null;
-    }
-    return needed;
-  }
-
-  async function checkReminders() {
-    const list = (await browser.storage.local.get(KEYS.reminders))?.[KEYS.reminders] ?? [];
-    const { due, waiting } = splitDue(list, (deps.now ?? Date.now)());
-    if (!due.length) return 0;
-    await browser.storage.local.set({ [KEYS.reminders]: waiting });
-    for (const r of due) await browser.tabs.create({ url: r.url, active: false }).catch(() => {});
-    browser.notifications?.create?.(`remind:${Date.now()}`, { type: "basic", title: "OxideFox", message: due.length === 1 ? `Back as promised: ${due[0].title || due[0].url}` : `${due.length} tabs are back as promised.`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
-    return due.length;
-  }
-
-  /**
-   * Fetch the watched pages not checked for {@link WATCH_LIMITS}.everyMs
-   * and say which ones changed.
-   * @returns {Promise<string[]>} the addresses that changed
-   */
-  async function checkWatches() {
-    // Battery mode on battery: the watches wait for the mains.
-    if (batteryNow().pauseWatches) return [];
-    const list = (await browser.storage.local.get(KEYS.watches))?.[KEYS.watches] ?? [];
-    const now = (deps.now ?? Date.now)();
-    const changed = [];
-    const next = [];
-    for (const w of list) {
-      if (now - (w.checked ?? 0) < WATCH_LIMITS.everyMs) {
-        next.push(w);
-        continue;
-      }
-      const fingerprint = await fetchFingerprint(w.url);
-      // A failed fetch is not a change.
-      if (fingerprint && w.fingerprint && fingerprint !== w.fingerprint) changed.push(w.url);
-      next.push({ ...w, fingerprint: fingerprint || w.fingerprint, checked: now, changed: fingerprint && fingerprint !== w.fingerprint ? now : w.changed });
-    }
-    if (list.length) await browser.storage.local.set({ [KEYS.watches]: next });
-    for (const url of changed) {
-      const w = list.find((x) => x.url === url);
-      browser.notifications?.create?.(`watch:${url}`, { type: "basic", title: "OxideFox", message: `This page changed: ${w?.title || url}`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
-    }
-    return changed;
   }
 
   /**
@@ -2350,53 +1579,6 @@ export function createBackground(browser, deps = {}) {
     const left = Math.max(1, Math.round((focusUntil - now) / 60_000));
     browser.notifications?.create?.("focus:blocked", { type: "basic", title: "OxideFox Zen", message: `Focus time: ${new URL(details.url).hostname} waits ${left} more min.`, iconUrl: browser.runtime.getURL?.("icons/icon.svg") })?.catch?.(() => {});
     return { cancel: true };
-  }
-
-  /** Sites already warned about in this session (one warning per site). */
-  const warnedLookalikes = new Set();
-  /** The user's frequent sites, refreshed at most hourly. */
-  let frequentSites = { at: 0, domains: [] };
-
-  /**
-   * Warn once when a tab opens a site that imitates one the user visits
-   * often or a brand phishing kits copy (see guard-model.mjs).
-   * @param {string} url
-   * @returns {Promise<string | null>} the imitated site, or null
-   */
-  async function guardLookalike(url) {
-    let host = "";
-    try {
-      const u = new URL(url);
-      if (!/^https?:$/.test(u.protocol)) return null;
-      host = u.hostname;
-    } catch {
-      return null;
-    }
-    if (warnedLookalikes.has(host)) return null;
-    const now = (deps.now ?? Date.now)();
-    if (now - frequentSites.at > 3600_000) {
-      const top = (await browser.topSites?.get?.({ limit: 40 })?.catch?.(() => [])) ?? [];
-      const domains = [];
-      for (const t of top) {
-        try {
-          domains.push(new URL(t.url).hostname);
-        } catch {
-          // Not an address: skipped.
-        }
-      }
-      frequentSites = { at: now, domains };
-    }
-    const like = lookalikeOf(host, [...frequentSites.domains, ...PHISHED]);
-    if (!like) return null;
-    warnedLookalikes.add(host);
-    const fr = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr");
-    browser.notifications?.create?.(`lookalike:${host}`, {
-      type: "basic",
-      title: fr ? "OxideFox : adresse à vérifier" : "OxideFox: check this address",
-      message: fr ? `${host} ressemble à ${like}, mais ce n'est pas ce site. Ne tapez ni mot de passe ni carte bancaire sans vérifier.` : `${host} looks like ${like}, but it is not that site. Do not type a password or card number before checking.`,
-      iconUrl: browser.runtime.getURL?.("icons/icon.svg"),
-    })?.catch?.(() => {});
-    return like;
   }
 
   /**
@@ -2432,82 +1614,6 @@ export function createBackground(browser, deps = {}) {
     return ok({ summarized: true, characters: built.pageChars, model: got.model });
   }
 
-  /** Sites already flagged as new in this session (once per site). */
-  const newSitesWarned = new Set();
-  /**
-   * A password field got focus: is this the first time on this site? Known
-   * when one of its pages was visited more than a day ago (history visit
-   * times). Never for private windows, an empty history (history off: no
-   * way to tell), local or IP addresses, or a site flagged already.
-   * @param {{ tab?: { url?: string, incognito?: boolean } }} sender
-   */
-  async function passwordFirstVisit(sender) {
-    const tab = sender?.tab;
-    const domain = passwordSite(String(tab?.url ?? ""));
-    if (!tab || tab.incognito || !domain || newSitesWarned.has(domain) || !browser.history?.search) return ok({ firstVisit: false });
-    const now = (deps.now ?? Date.now)();
-    const pages = ((await browser.history.search({ text: domain, startTime: 0, maxResults: 50 })) ?? []).filter((p) => onSite(p.url, domain));
-    if (visitedBefore(pages.map((p) => p.lastVisitTime), now)) return ok({ firstVisit: false });
-    for (const page of pages.slice(0, 10)) {
-      const visits = (await browser.history.getVisits({ url: page.url }).catch(() => [])) ?? [];
-      if (visitedBefore(visits.map((v) => v.visitTime), now)) return ok({ firstVisit: false });
-    }
-    if (!pages.length && !((await browser.history.search({ text: "", startTime: 0, maxResults: 1 })) ?? []).length) return ok({ firstVisit: false });
-    newSitesWarned.add(domain);
-    return ok({ firstVisit: true, domain });
-  }
-
-  let autoContainers = containerMode(undefined);
-  /** @type {Record<string, string>} the container of each group, once made */
-  const containerStores = {};
-  /**
-   * The container of a group: the one with its name, or a new one.
-   * @param {"bank" | "mail"} group
-   * @returns {Promise<string | null>} its cookieStoreId
-   */
-  async function containerFor(group) {
-    if (containerStores[group]) return containerStores[group];
-    const ids = browser.contextualIdentities;
-    if (!ids) return null;
-    const look = CONTAINER_GROUPS[group];
-    const name = String(browser.i18n?.getUILanguage?.() ?? "").startsWith("fr") ? look.name.fr : look.name.en;
-    const found = (await ids.query({ name }).catch(() => []))?.[0] ?? (await ids.create({ name, color: look.color, icon: look.icon }).catch(() => null));
-    if (found?.cookieStoreId) containerStores[group] = found.cookieStoreId;
-    return found?.cookieStoreId ?? null;
-  }
-
-  /**
-   * A bank or webmail page you open yourself is reopened in its container
-   * (container-model.mjs says when); everything else goes through.
-   * @param {{ url: string, originUrl?: string, cookieStoreId?: string, type?: string, method?: string, incognito?: boolean, tabId?: number }} details
-   * @returns {Promise<{ cancel?: boolean }>}
-   */
-  async function isolateSensitive(details) {
-    if (autoContainers === "off" || !(details?.tabId >= 0)) return {};
-    const group = isolationFor(details, autoContainers, containerStores);
-    if (!group) return {};
-    const store = await containerFor(group);
-    if (!store || details.cookieStoreId === store) return {};
-    const tab = await browser.tabs.get(details.tabId).catch(() => null);
-    if (!tab) return {};
-    const opened = await browser.tabs.create({ url: details.url, cookieStoreId: store, index: tab.index + 1, windowId: tab.windowId, active: tab.active !== false }).catch(() => null);
-    if (!opened) return {};
-    // A tab that showed a page keeps it; an empty one (new tab, start page)
-    // is replaced by the container's tab.
-    if (!/^https?:/.test(String(tab.url ?? ""))) await browser.tabs.remove(tab.id).catch(() => {});
-    return { cancel: true };
-  }
-
-  /** Read the auto-containers setting, and follow its changes. */
-  async function loadAutoContainers() {
-    const got = await browser.storage?.local?.get?.(AUTO_CONTAINERS_KEY)?.catch?.(() => ({}));
-    autoContainers = containerMode(got?.[AUTO_CONTAINERS_KEY]);
-    browser.storage?.onChanged?.addListener?.((changes, area) => {
-      if (area === "local" && changes?.[AUTO_CONTAINERS_KEY]) autoContainers = containerMode(changes[AUTO_CONTAINERS_KEY].newValue);
-    });
-    return autoContainers;
-  }
-
   /**
    * Ask for the note on a tab's page (the page's own prompt) and save it.
    * @param {{ id: number, url?: string }} tab
@@ -2533,16 +1639,21 @@ export function createBackground(browser, deps = {}) {
    * @param {Record<string, { text: string, at: number }>} [known]
    * @returns {Promise<boolean>} whether it is shown
    */
+  /** @type {Record<string, { text: string, at: number }> | null} the stored notes, once read */
+  let noteCache = null;
   async function showNoteIcon(tabId, url, known) {
     const action = browser.pageAction;
     if (!action) return false;
-    const notes = known ?? (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
-    const text = noteFor(notes, url ?? "");
+    if (known) noteCache = known;
+    // Read once, then kept fresh by `storage.onChanged`: this runs twice per
+    // navigation in every tab, and a storage read each time was waste (H10).
+    noteCache ??= (await browser.storage.local.get(NOTES_KEY).catch(() => ({})))?.[NOTES_KEY] ?? {};
+    const text = noteFor(noteCache, url ?? "");
     if (!text) {
       await action.hide(tabId)?.catch?.(() => {});
       return false;
     }
-    await action.setTitle?.({ tabId, title: text.length > 300 ? `${text.slice(0, 299)}…` : text });
+    await action.setTitle?.({ tabId, title: clipText(text, 300) });
     await action.show(tabId)?.catch?.(() => {});
     return true;
   }
@@ -2570,7 +1681,7 @@ export function createBackground(browser, deps = {}) {
     return win?.focused !== false;
   }
 
-  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, confirmOutside, agentShot: () => lastAgentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: (m) => ((sleepAfter = sleepMinutes(m)), ensureSleepTimer(), sleepAfter), setAwakeBudget: (n) => ((awakeBudget = awakeLimit(n)), ensureSleepTimer(), awakeBudget), maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower, armHealth, armReminders };
+  return { macros, runAutoSnippets, daemon, agentLoop, runAgentJob, confirmOutside, agentShot, agents, focused, install, captureUrl, registerPageScript, sleepTabs, memorySettings, siteSettings, pruneHistory, applyUaCompat, applySearchRedirect, limitDownloads, localSearch, openStartupSession, refreshProfileMenu, moveToProfile, setSleepMinutes: tabSleep.setSleepMinutes, setAwakeBudget: tabSleep.setAwakeBudget, maybeWelcome, maybeWhatsNew, handleMessage, handleCommand, handleMenu, handleOnion, openInTor, runCommand, settings, saveCapture, workspaces, restartBrowser, restoreAfterRestart, checkReminders, checkWatches, focusGuard, startFocus, stopFocus, guardLookalike, isolateSensitive, loadAutoContainers, editNote, showNoteIcon, loadReadingMemory, watchReading, rememberTab, loadBatteryMode, checkPower, armHealth, armReminders };
 }
 
 // Auto-start inside the extension's background page only.

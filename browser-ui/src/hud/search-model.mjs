@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * search-model.mjs — OxideFox Search: one query sent to several open
  * sources at once, their answers merged into a single, de-duplicated list.
@@ -414,9 +415,9 @@ export function parseArxiv(xml) {
  * The answer of source `id` (JSON already parsed, or HTML text for `web`)
  * as `{ title, url, snippet, meta }` results; anything malformed is skipped.
  * @param {string} id
- * @param {unknown} body
+ * @param {any} body unchecked: every field is tested before use
  * @param {string} [lang]
- * @returns {{ title: string, url: string, snippet: string, meta?: string }[]}
+ * @returns {{ title: string, url: string, snippet: string, meta?: string, thumb?: string }[]}
  */
 export function parseSource(id, body, lang = "en") {
   const fr = /^fr\b/i.test(String(lang));
@@ -535,7 +536,7 @@ export function parseSource(id, body, lang = "en") {
  * result `weight / (k + rank)`; a page found by several sources adds their
  * scores (and remembers all of them), so agreement ranks it higher. The
  * first source's title and snippet are kept, a longer snippet wins.
- * @param {Record<string, { title: string, url: string, snippet: string, meta?: string }[]>} bySource
+ * @param {Record<string, { title: string, url: string, snippet: string, meta?: string, thumb?: string }[]>} bySource
  * @param {Record<string, number>} [weights] defaults to `SOURCES`' weights
  * @param {number} [k] the fusion constant (60 in the literature; smaller trusts the top ranks more)
  * @returns {{ title: string, url: string, snippet: string, meta: string, sources: string[], score: number, thumb?: string }[]}

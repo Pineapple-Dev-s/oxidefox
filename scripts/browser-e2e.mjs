@@ -47,6 +47,12 @@
  * instead (the memory lab: the same moment for both browsers); `--quick`
  * only prepares a profile (sites loaded, then quit); `--lab` leaves out the
  * figures the lab does not read (heap-minimize, slept tabs);
+ * `--workload frozen` measures the six sites from the frozen copy served by
+ * scripts/frozen-pages.mjs, every other address cut off (T04).
+ * `--speedometer N` (with `--memory-bench`) runs Speedometer 3.1, N
+ * iterations, instead of the sites and prints its score (T05), named after
+ * the memory level or `--speed-label <name>`. `--hud-cost` (with
+ * `--memory-bench`) measures five start pages and the HUD sidebar instead.
  * `--memory-report` adds Gecko's memory reporters (where the megabytes go);
  * `--pref name=value` (repeatable) sets one more Gecko pref for the run;
  * `--blocker-id <id>` waits for another blocker add-on than uBlock Origin.
@@ -65,16 +71,18 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request, createServer as createHttpServer } from "node:http";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { A11Y_AUDIT } from "../browser-ui/src/hud/a11y-model.mjs";
+import { missingLocales, promisedLocales } from "./langpacks.mjs";
 import { TOP_SITES, SITE_PROBE, siteVerdict } from "./sites.mjs";
 import { exposedListeners, firstWindowSeconds, procCpuBreakdown, windowsTreeCpuSeconds, windowsTreeFromRows } from "./memory-lab.mjs";
 import { FINGERPRINT_PROBE, fingerprintVerdict } from "../browser-ui/src/hud/tools-model.mjs";
 import { addressesFromLog, documentedHosts, hostsFromLog, inventoryRestMs, remoteEnds, treePids, unexplainedEnds, unknownHosts } from "./network-inventory.mjs";
 import { hotspotLine, threadHotspots } from "./gecko-profile.mjs";
+import { FROZEN_PORT, FROZEN_SITES, OFFLINE_CHROMIUM_ARGS, OFFLINE_PREFS, siteOrigin } from "./frozen-pages.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -127,6 +135,14 @@ const extraPrefs = Object.fromEntries(
 // --memory-report: also print Gecko's memory reporters (about:memory),
 // summed by process kind and by subsystem, with uBlock and the HUD named.
 const memoryReport = args.includes("--memory-report");
+// --speedometer N: with --memory-bench, run Speedometer 3.1 (N iterations)
+// instead of the sites, and print its score (T05: the speed-lab workflow
+// compares the memory levels on the same engine).
+const speedometer = Number.parseInt(opt("speedometer", "0"), 10) || 0;
+// --hud-cost: with --memory-bench, measure what OxideFox's own pages cost
+// instead of the sites: five start pages opened (H11), then the HUD
+// sidebar open against closed (H12), each figure against the idle one.
+const hudCost = args.includes("--hud-cost");
 // --settle <seconds>: measure once more that long after the first figure,
 // nothing touched in between (what memory looks like once things calm down).
 const settleSeconds = Number(opt("settle", "0")) || 0;
@@ -248,7 +264,21 @@ const BROWSE = [
   ["https://stackoverflow.com/questions/tagged/rust", "https://docs.rs/serde/latest/serde/", "https://crates.io/crates/serde"],
 ];
 const workloadName = opt("workload", "six");
-const workload = workloadName === "mixed20" ? MIXED_20 : workloadName === "browse" ? BROWSE.map((chain) => chain[0]) : BENCH_SITES;
+/**
+ * `--workload frozen` (T04): the six sites from the frozen copy that
+ * scripts/frozen-pages.mjs serves on 127.0.0.1 to 127.0.0.6, one address per site (its manifest names each
+ * entry page); every other address is cut off in both browsers.
+ */
+const frozen = workloadName === "frozen";
+const frozenBase = `http://127.0.0.1:${opt("frozen-port", String(FROZEN_PORT))}`;
+const frozenPort = Number(opt("frozen-port", String(FROZEN_PORT)));
+// Each site from its own loopback address (its own site, as on the web).
+const frozenPages = frozen ? await fetch(`${frozenBase}/manifest.json`).then((r) => r.json()).then((m) => m.sites.map((site, i) => `${siteOrigin(i, frozenPort)}${site.entry.split("/").map(encodeURIComponent).join("/")}`), (err) => {
+  console.error(`browser-e2e: no frozen copy at ${frozenBase} (${err.message}); start: node scripts/frozen-pages.mjs serve <dir>`);
+  process.exit(2);
+}) : [];
+if (frozen && frozenPages.length !== FROZEN_SITES.length) console.log(`browser-e2e: the frozen copy has ${frozenPages.length} of ${FROZEN_SITES.length} sites`);
+const workload = frozen ? frozenPages : workloadName === "mixed20" ? MIXED_20 : workloadName === "browse" ? BROWSE.map((chain) => chain[0]) : BENCH_SITES;
 /** The pages visited after `url` in its tab (only with --workload browse). */
 const followUps = (url) => (workloadName === "browse" ? (BROWSE.find((chain) => chain[0] === url) ?? []).slice(1) : []);
 
@@ -910,6 +940,120 @@ async function confirmProbe(m, daemon) {
   return out;
 }
 
+/** Speedometer 3.1, the version the lab measures (browserbench.org). */
+const SPEEDOMETER_URL = "https://browserbench.org/Speedometer3.1/";
+
+/**
+ * H11/H12: what OxideFox's own pages cost, in private memory against the
+ * idle figure just before: five start pages (moz-extension, one shared
+ * process) and the HUD sidebar open against closed. Each figure is taken
+ * 8 s after the change, then the change is undone.
+ * @param {(script: string) => Promise<any>} run runs a script in the browser's chrome
+ * @param {number} pid the launcher's process (its tree is measured)
+ * @param {((when: string) => Promise<void>) | null} [report] Gecko's memory
+ *   report (--memory-report): where the megabytes of the start pages go
+ */
+async function measureHudCost(run, pid, report = null) {
+  const settle = () => new Promise((r) => setTimeout(r, 8000));
+  const mb = () => treeMemory(pid)?.privateMb ?? null;
+  // Start-up work (uBlock's lists, the first collections) settles first:
+  // the first CI run took the idle figure too early (614 MB, then 518 with
+  // five more pages).
+  await new Promise((r) => setTimeout(r, 30000));
+  const idle = mb();
+  if (report) await report("hud-cost idle");
+  const opened = await run(`
+    // BROWSER_NEW_TAB_URL: the start page a new tab opens. The first runs
+    // opened "about:newtab", which is Firefox's own new tab (Activity
+    // Stream, 72 MB in a privileged process), not OxideFox's.
+    window.oxideFoxStarts = Array.from({ length: 5 }, () => gBrowser.addTrustedTab(window.BROWSER_NEW_TAB_URL ?? "about:newtab", { inBackground: false }));
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      const check = () => {
+        // Loaded: no longer busy and past about:blank.
+        const done = window.oxideFoxStarts.filter((t) => !t.hasAttribute("busy") && t.linkedBrowser.currentURI?.spec !== "about:blank").length;
+        if (done === 5 || Date.now() - t0 > 15000) resolve({ done, spec: String(window.oxideFoxStarts[0]?.linkedBrowser.currentURI?.spec ?? "").slice(0, 60) });
+        else setTimeout(check, 50);
+      };
+      check();
+    });`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+  await settle();
+  const withStarts = mb();
+  if (report) await report("hud-cost with 5 start pages");
+  await run("for (const t of window.oxideFoxStarts ?? []) gBrowser.removeTab(t); return true;").catch(() => false);
+  await settle();
+  const before = mb();
+  // The HUD's sidebar (extension id oxidefox@oxidefox.dev): Gecko names its
+  // command after the id with every other character than letters and
+  // digits turned into "_".
+  const sidebar = await run(`
+    const id = "oxidefox_oxidefox_dev-sidebar-action";
+    const ui = window.SidebarController ?? window.SidebarUI;
+    if (!ui?.show) return "no sidebar API";
+    return Promise.resolve(ui.show(id)).then(() => (ui.isOpen ? ui.currentID ?? "open" : "not open"), (e) => "error: " + e);`).catch((err) => `error: ${String(err?.message ?? err).split("\n")[0]}`);
+  await settle();
+  const withSidebar = mb();
+  if (report) await report("hud-cost sidebar open");
+  await run("const ui = window.SidebarController ?? window.SidebarUI; ui?.hide?.(); return true;").catch(() => false);
+  const per = (a, b, n = 1) => (a === null || b === null ? null : Math.round((a - b) / n));
+  const loaded = typeof opened === "object" && opened ? opened.done : 0;
+  return {
+    idleMb: idle,
+    startPages: opened,
+    startPagesMb: withStarts,
+    perStartPageMb: loaded > 0 ? per(withStarts, idle, loaded) : null,
+    sidebar,
+    sidebarClosedMb: before,
+    sidebarOpenMb: withSidebar,
+    sidebarMb: String(sidebar).startsWith("oxidefox") ? per(withSidebar, before) : null,
+  };
+}
+
+/**
+ * Run Speedometer in a tab of its own, in front, and read its score: the
+ * page's own summary (`#result-number`, `± #confidence-number`) once
+ * `benchmarkClient` has results. About 20 s an iteration on a CI runner.
+ * @param {Marionette} m
+ * @param {number} iterations
+ * @returns {Promise<{ score: number | null, delta: number | null, iterations: number, seconds: number, error?: string }>}
+ */
+async function runSpeedometer(m, iterations) {
+  const started = Date.now();
+  const out = { score: null, delta: null, iterations, seconds: 0 };
+  try {
+    await m.send("Marionette:SetContext", { value: "content" });
+    const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+    await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+    await m.send("WebDriver:Navigate", { url: `${SPEEDOMETER_URL}?startAutomatically&iterationCount=${iterations}` });
+    const deadline = Date.now() + Math.max(120, iterations * 60) * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 5000));
+      const state = (
+        await m
+          .send("WebDriver:ExecuteScript", {
+            script: 'const c = (window.wrappedJSObject || window).benchmarkClient; return { done: Boolean(c && c._hasResults), valid: document.getElementById("summary")?.className === "valid", score: document.getElementById("result-number")?.textContent ?? "", delta: document.getElementById("confidence-number")?.textContent ?? "" };',
+            args: [],
+          })
+          .catch((err) => ({ value: { error: err.message.trim().split("\n")[0] } }))
+      ).value;
+      if (state?.error) out.error = state.error;
+      if (!state?.done) continue;
+      if (state.valid) {
+        out.score = Number.parseFloat(state.score);
+        out.delta = Number.parseFloat(String(state.delta).replace(/[^\d.]/g, "")) || null;
+        if (!Number.isFinite(out.score)) out.score = null;
+        delete out.error;
+      } else out.error = `invalid run (${state.score})`;
+      break;
+    }
+    if (out.score === null && !out.error) out.error = "no result in time";
+  } catch (err) {
+    out.error = String(err?.message ?? err).split("\n")[0];
+  }
+  out.seconds = Math.round((Date.now() - started) / 1000);
+  return out;
+}
+
 async function tour(port, daemon = null) {
   const results = { startPage: false, settings: false, hiddenOk: true, panels: [], shots: [] };
   mkdirSync(shotsDir, { recursive: true });
@@ -1014,7 +1158,13 @@ async function tour(port, daemon = null) {
     }
     if (partA && startUrl.startsWith("moz-extension://")) {
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/settings.html") });
-      await new Promise((r) => setTimeout(r, 2000));
+      // The page fills in as the launcher answers: wait (up to 12 s) for its
+      // last sections instead of a fixed 2 s, which a slow runner missed.
+      for (let waited = 0; waited < 12000; waited += 500) {
+        await new Promise((r) => setTimeout(r, 500));
+        const ready = await m.send("WebDriver:ExecuteScript", { script: 'return !!document.getElementById("backups") && document.querySelectorAll("#jump a").length > 3;', args: [] }).catch(() => null);
+        if (ready?.value === true && waited >= 1500) break;
+      }
       let rows = 0;
       try {
         rows = (await m.send("WebDriver:ExecuteScript", { script: "return document.querySelectorAll('.row').length", args: [] })).value;
@@ -1032,6 +1182,27 @@ async function tour(port, daemon = null) {
         console.log(`browser-e2e: settings extras ${JSON.stringify(extras)}`);
         await shot("06-settings-system");
       }
+      // W05: the same page in the light theme, then in a contrast theme
+      // (what Windows' high contrast gives; ui.useAccessibilityTheme is
+      // Gecko's own switch for it), as screenshots in the tour's artifact.
+      await run('document.documentElement.dataset.theme = "light"; window.scrollTo(0, 0); return true;');
+      await shot("11-settings-light");
+      const accessibilityTheme = async (on) => {
+        try {
+          await m.send("Marionette:SetContext", { value: "chrome" });
+          await m.send("WebDriver:ExecuteScript", { script: on ? 'Services.prefs.setIntPref("ui.useAccessibilityTheme", 1); return true;' : 'Services.prefs.clearUserPref("ui.useAccessibilityTheme"); return true;', args: [] });
+        } catch (err) {
+          console.log(`browser-e2e: contrast theme switch refused (${err.message.trim()})`);
+        } finally {
+          await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+        }
+      };
+      await accessibilityTheme(true);
+      await new Promise((r) => setTimeout(r, 1000));
+      results.forcedColors = (await run('return matchMedia("(forced-colors: active)").matches;')) === true;
+      console.log(`browser-e2e: contrast theme (forced colours) ${results.forcedColors ? "active" : "not active"} on the settings page`);
+      if (results.forcedColors) await shot("12-settings-forced-colors");
+      await accessibilityTheme(false);
       // The first-run welcome page, with the launcher's choices.
       await m.send("WebDriver:Navigate", { url: startUrl.replace(/pages\/start\.html.*/, "pages/welcome.html") }).catch(() => {});
       await new Promise((r) => setTimeout(r, 2000));
@@ -1720,6 +1891,9 @@ async function runEngineChecks(port, daemon, pid) {
     // English alone fails too: it once passed unnoticed when
     // Mozilla had not published the language packs of a dot release.
     if (Array.isArray(l10n?.available)) {
+      // Q01: every language the settings offer (the bundled packs and English).
+      const missing = missingLocales(l10n.available, promisedLocales(readFileSync(new URL("./package-browser.py", import.meta.url), "utf8")));
+      if (missing.length) failures.push(`languages promised but missing from the engine: ${missing.join(", ")} (it has ${l10n.available.join(", ")})`);
       if (!l10n.available.includes("fr")) failures.push(`French is not among the engine's languages (${l10n.available.join(", ")})`);
       else if (typeof l10n.devtoolsEn === "string" && l10n.devtoolsEn && !String(l10n.devtoolsEn).startsWith("error") && l10n.devtoolsFr === l10n.devtoolsEn) failures.push(`DevTools are not translated in French (${l10n.devtoolsFr})`);
     }
@@ -2280,47 +2454,141 @@ if (compareBinary && opt("compare-kind", /firefox[^/\\]*$/i.test(compareBinary) 
   // group. Only the first-run pages are off (no extra tab is counted) and
   // Marionette listens on a free port.
   const name = opt("compare-name", "Firefox");
-  const dir = mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
-  const port = await freePort();
-  const prefs = [...FIRST_RUN_OFF, ["marionette.port", port]];
-  writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+  // --profile-dir keeps the profile between runs (the memory lab's used
+  // profile), never the previous run's tabs nor its lock.
+  const keptDir = opt("profile-dir", null);
+  if (keptDir) {
+    mkdirSync(keptDir, { recursive: true });
+    for (const file of ["sessionstore.jsonlz4", "sessionstore-backups", "parent.lock", "lock"]) rmSync(join(keptDir, file), { recursive: true, force: true });
+  }
+  const dir = keptDir ?? mkdtempSync(join(tmpdir(), "oxidefox-compare-"));
+  const compareLabel = opt("run-label", "");
+  const tag = `${name}${compareLabel ? ` [${compareLabel}]` : ""}`;
+  // A kept profile has been stopped by force (taskkill) before: without
+  // the first two, stock Firefox may hold its start on the "safe mode?"
+  // question after a few such stops, which headless never answers (T03:
+  // "did not start", the process still running), or restore the last tabs;
+  // the third keeps an update from being applied or downloaded during the
+  // measure. All three are what Mozilla's own test harness sets; none
+  // changes memory.
+  const harness = [["toolkit.startup.max_resumed_crashes", -1], ["browser.sessionstore.resume_from_crash", false], ["app.update.disabledForTesting", true]];
   let version = "";
   try {
     version = execFileSync(compareBinary, ["--version"], { encoding: "utf8", timeout: 20000 }).trim();
   } catch {
     version = "";
   }
-  const other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: "ignore", detached: true, env: { ...process.env, MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
-  let code = 1;
-  const m = version ? await Marionette.open(port, Date.now() + 60000).catch(() => null) : null;
-  if (m) {
-    console.log(`browser-e2e: memory-bench ${name} is ${version}`);
-    await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
-    for (const url of workload) {
-      const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
-      await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
-      await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
-      for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${String(err?.message ?? err).trim()}`));
+  // Its error output goes to a file read back if it does not start.
+  const errFile = join(tmpdir(), `oxidefox-compare-${process.pid}.err`);
+  const errFd = openSync(errFile, "w");
+  let other = null;
+  let otherStartedAt = 0;
+  const startOther = async () => {
+    const port = await freePort();
+    const prefs = [...FIRST_RUN_OFF, ["marionette.port", port], ...harness, ...(frozen ? Object.entries(OFFLINE_PREFS) : [])];
+    writeFileSync(join(dir, "user.js"), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+    otherStartedAt = Date.now();
+    other = spawn(compareBinary, ["-headless", "-no-remote", "-profile", dir, "-marionette"], { stdio: ["ignore", errFd, errFd], detached: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1", MOZ_HEADLESS: "1", MOZ_HEADLESS_WIDTH: String(HEADLESS_SIZE[0]), MOZ_HEADLESS_HEIGHT: String(HEADLESS_SIZE[1]) } });
+    return Marionette.open(port, Date.now() + 45000).catch(() => null);
+  };
+  const stopOther = () => {
+    try {
+      if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
+      else process.kill(-other.pid, "SIGTERM");
+    } catch {
+      /* already gone */
     }
-    await new Promise((r) => setTimeout(r, 15000));
+  };
+  let code = 1;
+  // `--version` can time out on a busy runner while the browser itself
+  // starts fine (T03): Marionette is tried either way, and the session
+  // gives the version then. About one start in six never opened Marionette
+  // on the runner (the process alive, nothing printed): a second start,
+  // after stopping the first, is the measure then, and the log says so.
+  let m = await startOther();
+  if (!m) {
+    console.log(`browser-e2e: memory-bench ${tag}: no Marionette after 45 s (exit ${other.exitCode ?? "none, still running"}); starting it again`);
+    stopOther();
+    await new Promise((r) => setTimeout(r, 2000));
+    for (const file of ["parent.lock", "lock"]) rmSync(join(dir, file), { force: true });
+    m = await startOther();
+  }
+  if (m) {
+    const session = await m.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+    const caps = session?.capabilities ?? session?.value?.capabilities ?? {};
+    version ||= caps.browserVersion ? `Mozilla Firefox ${caps.browserVersion} (from the session)` : "unknown version";
+    console.log(`browser-e2e: memory-bench ${name} is ${version}`);
+    // Every tab opened at once, as OxideFox and the Chromium browsers are in
+    // the memory lab (no chain of links to follow in these workloads). Stock
+    // Firefox lets Marionette into its chrome only with
+    // MOZ_REMOTE_ALLOW_SYSTEM_ACCESS (set above); refused, the tabs open one
+    // by one instead, and the log says so.
+    let together = false;
+    if (parallelLoad && !workload.some((url) => followUps(url).length)) {
+      try {
+        await m.send("Marionette:SetContext", { value: "chrome" });
+        await m.send("WebDriver:ExecuteScript", {
+          script: "const w = Services.wm.getMostRecentWindow('navigator:browser'); for (const url of arguments[0]) w.gBrowser.addTrustedTab(url, { inBackground: true }); return true;",
+          args: [workload],
+        });
+        together = true;
+        console.log(`browser-e2e: memory-bench ${tag}: ${workload.length} tabs opened together`);
+      } catch (err) {
+        console.log(`browser-e2e: memory-bench ${tag}: tabs not opened together, one by one instead (${String(err?.message ?? err).trim().slice(0, 200)})`);
+      }
+      await m.send("Marionette:SetContext", { value: "content" }).catch(() => {});
+    }
+    if (!together) {
+      for (const url of workload) {
+        const { handle } = await m.send("WebDriver:NewWindow", { type: "tab" });
+        await m.send("WebDriver:SwitchToWindow", { handle, focus: true });
+        await m.send("WebDriver:Navigate", { url }).catch((err) => console.log(`browser-e2e: ${url}: ${String(err?.message ?? err).trim()}`));
+        for (const page of followUps(url)) await m.send("WebDriver:Navigate", { url: page }).catch((err) => console.log(`browser-e2e: ${page}: ${String(err?.message ?? err).trim()}`));
+      }
+    }
+    await new Promise((r) => setTimeout(r, quick ? 3000 : 15000));
     const handles = await m.send("WebDriver:GetWindowHandles").catch(() => null);
     const tabs = (Array.isArray(handles) ? handles : (handles?.value ?? [])).length;
     const usage = treeMemory(other.pid, true);
-    console.log(`browser-e2e: memory-bench ${name} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites (${tabs} tabs) ${JSON.stringify(usage)}`);
+    // The settled figure and idle CPU, as for the other browsers (T03).
+    const wait = settleWait(otherStartedAt);
+    if (wait > 0) {
+      const firstAt = Date.now();
+      await new Promise((r) => setTimeout(r, wait));
+      console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites, settled ${Math.round((Date.now() - firstAt) / 1000)} s later ${JSON.stringify(treeMemory(other.pid, true))}`);
+      const cpu = await idleCpu(() => treeMemory(other.pid, true), lab ? 15 : 20, other.pid);
+      if (cpu !== null) console.log(`browser-e2e: memory-bench ${tag} ${workload.length} sites, idle CPU ${cpu.toFixed(1)}% of one core`);
+    }
     m.close();
     if (usage.processes < workload.length / 2) console.log(`browser-e2e: memory-bench ${name}: only ${usage.processes} processes for ${workload.length} sites; do not compare this figure`);
     code = 0;
   } else {
     console.error(`browser-e2e: memory-bench ${name} did not start (${compareBinary})`);
+    // Why: its version, whether it exited, what it printed, and which
+    // other Gecko processes were running (OxideFox's engine is a
+    // firefox.exe too).
+    const printed = (() => {
+      try {
+        return readFileSync(errFile, "utf8").trim().split(/\r?\n/).slice(-6).join(" | ").slice(0, 600);
+      } catch {
+        return "";
+      }
+    })();
+    console.error(`browser-e2e: memory-bench ${name} diagnosis: version "${version}", exit ${other.exitCode ?? "none (still running)"}, printed: ${printed || "nothing"}`);
+    if (process.platform === "win32") {
+      try {
+        const procs = execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"name='firefox.exe'\" | ForEach-Object { \"$($_.ProcessId) <- $($_.ParentProcessId): $($_.CommandLine)\" }"], { encoding: "utf8", timeout: 20000 });
+        for (const line of procs.trim().split(/\r?\n/).filter((l) => !/-contentproc|-isForBrowser/.test(l)).slice(0, 6)) console.error(`browser-e2e: memory-bench ${name} diagnosis: running ${line.trim().slice(0, 300)}`);
+      } catch {
+        /* no process list */
+      }
+    }
   }
-  try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(other.pid), "/T", "/F"], { stdio: "ignore" });
-    else process.kill(-other.pid, "SIGTERM");
-  } catch {
-    /* already gone */
-  }
+  closeSync(errFd);
+  stopOther();
   await new Promise((r) => setTimeout(r, 1500));
-  rmSync(dir, { recursive: true, force: true });
+  if (!keptDir) rmSync(dir, { recursive: true, force: true });
   process.exit(code);
 }
 
@@ -2343,7 +2611,7 @@ if (compareBinary) {
   // Chromium's headless window is 800 × 600 by default: the same size as
   // OxideFox's instead (more pixels, more memory to draw them).
   const otherStartedAt = Date.now();
-  const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const other = spawn(compareBinary, ["--headless=new", `--window-size=${HEADLESS_SIZE.join(",")}`, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...(frozen ? OFFLINE_CHROMIUM_ARGS : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // The end of what it printed, shown if it does not start.
   let said = "";
   other.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-1500)));
@@ -2455,9 +2723,10 @@ writeFileSync(
           // profile: written at every start, it would also wipe the UUIDs
           // Gecko gave the other extensions (uBlock Origin) on the first.
           ...(existsSync(join(profile, "prefs.js")) ? {} : { "extensions.webextensions.uuids": JSON.stringify({ [HUD_ID]: HUD_UUID }) }),
+          ...(frozen ? OFFLINE_PREFS : {}),
           ...extraPrefs,
         }
-      : { ...extraPrefs },
+      : { ...(frozen ? OFFLINE_PREFS : {}), ...extraPrefs },
   }),
 );
 
@@ -2684,14 +2953,25 @@ try {
           await new Promise((r) => setTimeout(r, 3000));
           if (memoryReport) await printMemoryReport(`${benchLabel} before the sites`);
         }
-        if (siteCheck) {
+        if (speedometer) {
+          const label = `${opt("speed-label", memoryLevel ?? "saver")}${runLabel ? ` [${runLabel}]` : ""}`;
+          const result = await runSpeedometer(m, speedometer);
+          console.log(`browser-e2e: speedometer ${label} ${JSON.stringify(result)}`);
+          if (result.score === null) ok = false;
+        } else if (hudCost) {
+          console.log(`browser-e2e: hud-cost ${JSON.stringify(await measureHudCost(chromeScript, child.pid, memoryReport ? (when) => printMemoryReport(when) : null))}`);
+        } else if (siteCheck) {
           const counts = await checkSites(m, `sites${benchAdblock ? "+ublock" : ""}`);
           if (counts.ok === 0) ok = false;
         } else {
           // How long a new tab (the OxideFox start page) takes to open.
           const newTabMs = await chromeScript(`
             const t0 = performance.now();
-            const tab = gBrowser.addTrustedTab("about:newtab");
+            // The page a new tab opens (OxideFox's start page, an extension
+            // page): "about:newtab" itself would load Firefox's own new tab
+            // (Activity Stream, in a privileged process of its own), which
+            // OxideFox users never see.
+            const tab = gBrowser.addTrustedTab(window.BROWSER_NEW_TAB_URL ?? "about:newtab");
             return new Promise((resolve) => {
               // The page runs in another process: done when the tab stops
               // being busy with the start page loaded (10 s at most).

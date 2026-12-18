@@ -15,7 +15,7 @@ test("editorUrl opens GitHub in github.dev and GitLab in its Web IDE", () => {
 });
 
 test("the accessibility audit is one shared script and its summary counts rules", () => {
-  assert.ok(A11Y_PROBE.startsWith("(() => {") && A11Y_PROBE.includes(A11Y_AUDIT));
+  assert.ok(A11Y_PROBE.startsWith("(function a11yAudit()") && A11Y_AUDIT === `return ${A11Y_PROBE};`);
   assert.doesNotThrow(() => new Function(A11Y_AUDIT)); // valid function body
   const s = a11ySummary(["name #go", "name button.x", "image-alt img", "aria-role(foo) div", "html-lang"], "en");
   assert.deepEqual(s.counts, { name: 2, "image-alt": 1, "aria-role": 1, "html-lang": 1 });

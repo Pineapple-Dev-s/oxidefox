@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * sidebar-i18n.mjs
  *
@@ -167,6 +168,7 @@ const EXT_STATE_FR = Object.freeze({
 /** `12 KB` → `12 Ko` (French writes octets). */
 const octets = (text) => text.replace(/\b(\d+(?:\.\d+)?) (B|KB|MB)\b/g, (_, n, u) => `${n.replace(".", ",")} ${{ B: "o", KB: "Ko", MB: "Mo" }[u]}`);
 
+/** @type {[RegExp, (m: RegExpExecArray) => string][]} */
 const PATTERNS = [
   [/^(\d+) requests? · (.+?)(?: · (\d+) blocked)?$/, (m) => `${m[1]} ${Number(m[1]) <= 1 ? "requête" : "requêtes"} · ${octets(m[2])}${m[3] ? ` · ${m[3]} ${Number(m[3]) <= 1 ? "bloquée" : "bloquées"}` : ""}`],
   [/^([a-z_ ]+(?: · HTTP \d{3})?) · blocked((?: · .+)?)$/, (m) => `${m[1]} · bloquée${m[2]}`],

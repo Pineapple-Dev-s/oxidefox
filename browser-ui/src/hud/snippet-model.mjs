@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * snippet-model.mjs
  *
@@ -66,7 +67,8 @@ export function siteMatches(pattern, url) {
 export function makeSnippet(input, makeId = () => Math.random().toString(36).slice(2, 10)) {
   const site = cleanPattern(input?.site);
   if (!site) return { error: "The site must be a host such as example.com, *.example.com, localhost:3000 or *" };
-  const kind = KINDS.includes(input?.kind) ? input.kind : null;
+  /** @type {"css" | "js" | null} */
+  const kind = input?.kind === "css" || input?.kind === "js" ? input.kind : null;
   if (!kind) return { error: "The kind must be CSS or JavaScript" };
   const code = String(input?.code ?? "");
   if (!code.trim()) return { error: "The snippet is empty" };

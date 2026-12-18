@@ -75,6 +75,9 @@
   /* The personal colour and its generated neighbours. Pages (and the
      chrome) set --ox-accent from the user's settings. */
   --ox-accent: var(--ox-rust);
+  /* The accent as a text colour, readable at 4.5:1 in the theme (Y05):
+     pages set both from the chosen accent (start-model accentProperties). */
+  --ox-accent-text: var(--ox-accent-text-dark, #ff4f00);
   --ox-on-accent: #09090b;
   --ox-accent-2: color-mix(in oklch, var(--ox-accent) 55%, #8b5cf6);
   --ox-accent-3: color-mix(in oklch, var(--ox-accent) 55%, #ec4899);
@@ -142,6 +145,7 @@
   --ox-flyout-shadow: 0 1px 2px rgb(28 26 33 / 0.08), 0 16px 40px -8px rgb(28 26 33 / 0.18);
   --ox-shadow: 0 1px 2px rgb(28 26 33 / 0.06);
   --ox-shadow-float: 0 1px 2px rgb(28 26 33 / 0.06), 0 8px 24px -6px rgb(28 26 33 / 0.14);
+  --ox-accent-text: var(--ox-accent-text-light, #c64208);
   color-scheme: light;
 }
 
@@ -164,6 +168,7 @@
     --ox-flyout-shadow: 0 1px 2px rgb(28 26 33 / 0.08), 0 16px 40px -8px rgb(28 26 33 / 0.18);
     --ox-shadow: 0 1px 2px rgb(28 26 33 / 0.06);
     --ox-shadow-float: 0 1px 2px rgb(28 26 33 / 0.06), 0 8px 24px -6px rgb(28 26 33 / 0.14);
+    --ox-accent-text: var(--ox-accent-text-light, #c64208);
     color-scheme: light;
   }
 }

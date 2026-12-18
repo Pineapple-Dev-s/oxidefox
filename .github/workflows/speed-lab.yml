@@ -1,0 +1,162 @@
+name: Speed lab
+
+# T05: the memory levels change the engine's garbage collector, caches and
+# frame rate; this checks that saver (the default) does not cost speed.
+# Speedometer 3.1 (browserbench.org) runs in the packaged browser at saver
+# and at standard (Gecko's own settings) on one runner, the two levels in
+# turn, three times each after one warm-up each, uBlock Origin on as shipped.
+# A third column, saver-gc (saver with Gecko's own garbage collector
+# settings), tells how much of a gap the collector explains.
+# scripts/speed-lab.mjs compares the medians and fails when saver is more
+# than 5 % slower. About 10 minutes of a Windows runner: by hand, or when
+# the memory levels or this lab change.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/speed-lab.yml
+      - scripts/speed-lab.mjs
+      - crates/oxidefox-cli/src/personalize/memory.rs
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Speedometer iterations per run (its default is 10)"
+        required: false
+        default: "5"
+      lever:
+        # Like the memory lab's: a change to try against saver without a
+        # commit, run as a fourth column (saver-lever) beside the others.
+        description: "A lever to try on top of saver: browser-e2e options, e.g. --pref javascript.options.mem.nursery.max_kb=32768"
+        required: false
+        default: ""
+
+concurrency:
+  group: speed-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package · windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+
+      # The Memory lab's caches: usually nothing to rebuild or fetch.
+      - name: Cache the Rust build
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: target
+          key: cargo-target-${{ runner.os }}-browser-windows-x64-${{ hashFiles('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-browser-windows-x64-
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: This week (the prepared engine is fetched again every week)
+        id: week
+        shell: bash
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the prepared engine
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: engine-cache
+          key: engine-windows-x64-${{ steps.week.outputs.week }}-${{ hashFiles('scripts/package-browser.py') }}
+
+      - name: Build and package
+        shell: bash
+        run: |
+          cargo build --profile ci --offline -p oxidefox-cli
+          python scripts/package-browser.py --target windows-x64 --version ci --engine-cache engine-cache --no-archive \
+            --cli target/ci/oxidefox.exe --browser target/ci/oxidefox-browser.exe --out dist > package.log 2>&1 || { tail -40 package.log; exit 1; }
+          tar -cf - dist/OxideFox-ci-windows-x64 | gzip -1 > lab-package.tgz
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: speed-package-windows
+          path: lab-package.tgz
+          compression-level: 0
+          retention-days: 1
+
+  speed:
+    name: Windows · Speedometer · saver against standard
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            browser-ui
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: speed-package-windows
+
+      - name: Speedometer, the levels in turn
+        shell: bash
+        env:
+          ITERATIONS: ${{ inputs.iterations || '5' }}
+          LEVER: ${{ inputs.lever || '' }}
+        run: |
+          tar -xzf lab-package.tgz
+          stage=dist/OxideFox-ci-windows-x64
+          : > speed.log
+          # One warm-up each (profile made, uBlock's lists compiled, the
+          # benchmark's files cached), then three rounds.
+          # saver-gc: saver with Gecko's own garbage collector settings, to
+          # tell the collector's share of a gap from the rest.
+          read -r -a gc_args <<< "$(node scripts/speed-lab.mjs gc-args)"
+          levels="saver standard saver-gc"
+          lever_args=()
+          if [ -n "$LEVER" ]; then
+            # The same shape as the memory lab's levers: options and values only.
+            node scripts/speed-lab.mjs check-lever "$LEVER"
+            read -r -a lever_args <<< "$LEVER"
+            levels="$levels saver-lever"
+          fi
+          for round in warm-up 1 2 3; do
+            for level in $levels; do
+              label="run $round"; [ "$round" = warm-up ] && label=warm-up
+              its=$ITERATIONS; [ "$round" = warm-up ] && its=1
+              extra=(); memory=$level
+              [ "$level" = saver-gc ] && { extra=("${gc_args[@]}"); memory=saver; }
+              [ "$level" = saver-lever ] && { extra=("${lever_args[@]}"); memory=saver; }
+              node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench --adblock on --memory "$memory" --speed-label "$level" "${extra[@]}" \
+                --profile-dir "$RUNNER_TEMP/speed-$level" --speedometer "$its" --run-label "$label" > run.log 2>&1 || true
+              grep -h "speedometer" run.log | tee -a speed.log || true
+              grep -h -E "FAIL|did not|timed out|Error:" run.log | head -3 | cut -c1-300 | sed "s/^/::warning title=$level $label::/" || true
+            done
+          done
+
+      - name: Summary
+        shell: bash
+        env:
+          LEVER: ${{ inputs.lever || '' }}
+        run: |
+          verdict=$(node scripts/speed-lab.mjs speed.log) && status=0 || status=$?
+          echo "::notice title=Speed lab::$verdict"
+          [ -n "$LEVER" ] && echo "::notice title=Speed lab lever::$LEVER"
+          { echo "## Speed lab (Speedometer 3.1)"; echo; echo "$verdict"; echo; echo '```'; cat speed.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: speed-lab-log
+          path: speed.log
+          retention-days: 30

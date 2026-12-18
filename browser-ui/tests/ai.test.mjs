@@ -158,6 +158,48 @@ test("the sidebar assistant asks before using the key and before sending an inje
   assert.deepEqual(calls, []);
 });
 
+test("X06: a provider elsewhere without a key still asks before the page leaves the PC", async () => {
+  const { mountAssistant } = await import("../sidebar/assistant.mjs");
+  const doc = fakeDocument();
+  const root = doc.createElement("section");
+  const calls = [];
+  let endpoint = "https://llm.example.net/v1";
+  const send = async (m) => {
+    calls.push(m.method ?? m.type);
+    if (m.type === MSG.PAGE_TEXT) return { ok: true, markdown: "A private page.", selection: "", title: "Mine", url: "https://intranet.example/" };
+    const result = {
+      "browser.ai.get": { endpoint, model: "m", host: new URL(endpoint).host, local: false, keyStored: false, allowedSeconds: 0 },
+      "browser.ai.chat": { reply: "Summary.", model: "m" },
+    }[m.method];
+    return { ok: true, via: "daemon", result };
+  };
+  const ui = mountAssistant(root, { send, lang: "en" });
+  await ui.refresh();
+  const summarize = byText(root, "BUTTON", "Summarize the page");
+  const consent = all(root).find((n) => n.attrs?.role === "alertdialog");
+  calls.length = 0;
+  const cancelled = summarize.click();
+  for (let i = 0; i < 10; i += 1) await settle();
+  assert.equal(consent.hidden, false, "asked before sending");
+  assert.match(consent.textContent, /Send the page \(\d+ characters\) to llm\.example\.net\?/);
+  await byText(root, "BUTTON", "Cancel").click();
+  await cancelled;
+  assert.ok(!calls.includes("browser.ai.chat"), "nothing sent after Cancel");
+  const allowed = summarize.click();
+  for (let i = 0; i < 10; i += 1) await settle();
+  await byText(root, "BUTTON", "Allow").click();
+  await allowed;
+  for (let i = 0; i < 10; i += 1) await settle();
+  assert.ok(calls.includes("browser.ai.chat"));
+  // On this computer (Ollama): nothing leaves, so nothing to ask.
+  endpoint = "http://127.0.0.1:11434/v1";
+  await ui.refresh();
+  calls.length = 0;
+  await summarize.click();
+  for (let i = 0; i < 10; i += 1) await settle();
+  assert.ok(calls.includes("browser.ai.chat"));
+});
+
 // --- Agents on real tabs ----------------------------------------------------------
 
 test("agent actions: node ids map to live elements, and only allowed actions touch the page", async () => {

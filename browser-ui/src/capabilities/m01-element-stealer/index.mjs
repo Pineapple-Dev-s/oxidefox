@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * m01 — Element Stealer.
  *

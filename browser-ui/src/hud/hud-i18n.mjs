@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * hud-i18n.mjs
  *
@@ -156,6 +157,7 @@ export const HUD_FR = Object.freeze({
 });
 
 /** Messages with a variable part: pattern → French. */
+/** @type {[RegExp, (m: RegExpExecArray) => string][]} */
 const PATTERNS = [
   [/^Rejected: (.*)$/s, (m) => `Refusé : ${m[1]}`],
   [/^Inserted “(.*)”$/s, (m) => `« ${m[1]} » inséré`],

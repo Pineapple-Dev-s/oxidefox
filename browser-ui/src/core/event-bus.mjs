@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * event-bus.mjs
  *

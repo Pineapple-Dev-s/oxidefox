@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * reading-model.mjs — the reading memory: the text of pages you actually
  * read, kept on this computer for a few days so the command bar finds a page

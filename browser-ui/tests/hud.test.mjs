@@ -257,6 +257,47 @@ test("HudDaemon falls back in-process and retries with back-off", async () => {
   d.stop();
 });
 
+test("H13: a daemon that stays away is tried every 30 s at most, and a call tries again at once", async () => {
+  const scheduled = [];
+  const cleared = [];
+  const timers = { setTimeout: (f, ms) => (scheduled.push({ f, ms }), scheduled.length), clearTimeout: (id) => cleared.push(id) };
+  let sockets = 0;
+  const Refused = fakeSocketClass({ refuse: true });
+  const Counting = class extends Refused {
+    constructor(url) {
+      super(url);
+      sockets += 1;
+    }
+  };
+  const d = new HudDaemon({ url: "ws://127.0.0.1:1/", WebSocketImpl: Counting, timers });
+  d.start();
+  await settle();
+  for (let i = 0; i < 9; i += 1) {
+    scheduled.at(-1).f();
+    await settle();
+  }
+  assert.deepEqual(scheduled.map((s) => s.ms), [250, 500, 1000, 2000, 5000, 10000, 30000, 30000, 30000, 30000]);
+  assert.ok(BACKOFF_MS.every((ms, i) => i === 0 || ms >= BACKOFF_MS[i - 1]), "never shorter");
+  // A call while waiting 30 s: answered in-process, and a connection is tried now.
+  const before = sockets;
+  const { via } = await d.call("capability.list");
+  assert.equal(via, "in-process");
+  await settle();
+  assert.equal(sockets, before + 1, "tried again at once");
+  assert.ok(cleared.length >= 1, "the long wait was cancelled");
+  // Early in the back-off, a call does not add attempts.
+  d.stop();
+  scheduled.length = 0;
+  d.start();
+  await settle();
+  assert.equal(scheduled[0].ms, 250, "start() begins the back-off again");
+  const early = sockets;
+  await d.call("capability.list");
+  await settle();
+  assert.equal(sockets, early);
+  d.stop();
+});
+
 test("localDispatch mirrors the daemon's method table", async () => {
   assert.equal(await localDispatch("ping"), "pong");
   assert.equal((await localDispatch("health.status")).capability_count, slotIds.length);
@@ -1118,4 +1159,126 @@ test("no blocking request listener wakes the extension for every page", async ()
   const { CONTAINER_PATTERNS, CONTAINER_GROUPS, sitePatterns } = await import("../src/hud/container-model.mjs");
   assert.deepEqual(sitePatterns(["paypal.com"]), ["*://paypal.com/*", "*://*.paypal.com/*"]);
   for (const host of [...CONTAINER_GROUPS.bank.hosts, ...CONTAINER_GROUPS.mail.hosts]) assert.ok(CONTAINER_PATTERNS.includes(`*://*.${host}/*`), host);
+});
+
+test("H14: the DevTools console drain slows to 8 s on a quiet page and is back to 1 s on an error", async () => {
+  const { nextDrainDelay, DRAIN_MS } = await import("../src/hud/devtools-bridge.mjs");
+  let delay = DRAIN_MS.min;
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) seen.push((delay = nextDrainDelay(delay, 0)));
+  assert.deepEqual(seen, [2000, 4000, 8000, 8000, 8000, 8000]);
+  assert.equal(nextDrainDelay(8000, 3), 1000);
+  assert.equal(nextDrainDelay(Number.NaN, 0), 1000);
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../devtools/devtools.mjs", import.meta.url), "utf8");
+  assert.ok(!/^\s*import\s/m.test(page) && page.length < 1024, "the page loaded with every DevTools window only registers the panel");
+  const panel = await readFile(new URL("../devtools/panel.mjs", import.meta.url), "utf8");
+  assert.ok(!panel.includes("setInterval("), "no fixed-pace loop in the panel");
+});
+
+test("a HUD page opened before the background page asks again instead of staying broken", async () => {
+  const { untilAnswered, retryDelay } = await import("../src/hud/retry.mjs");
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map((n) => retryDelay(n)), [250, 500, 1000, 2000, 2000, 2000]);
+  const pauses = [];
+  const sleep = async (ms) => void pauses.push(ms);
+  let calls = 0;
+  const misses = [];
+  const got = await untilAnswered(
+    async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("Could not establish connection. Receiving end does not exist.");
+      if (calls === 2) return undefined;
+      return { state: "online" };
+    },
+    { sleep, onMiss: (n) => misses.push(n) },
+  );
+  assert.deepEqual(got, { value: { state: "online" }, tries: 3 });
+  assert.deepEqual(misses, [0, 1]);
+  assert.deepEqual(pauses, [250, 500]);
+  const never = await untilAnswered(async () => null, { tries: 3, sleep });
+  assert.deepEqual(never, { value: null, tries: 3 });
+  const source = await readFile(new URL("../sidebar/sidebar.mjs", import.meta.url), "utf8");
+  assert.match(source, /untilAnswered\(\(\) => send\(\{ type: MSG\.STATUS \}\)/, "the sidebar waits for the background page");
+});
+
+test("no style sheet mixes a CSS-wide keyword into a shorthand (the whole line would be dropped)", async () => {
+  // `font: 12.5px/1.4 inherit` is invalid, so the browser ignored it and the
+  // in-page panel's fields never got their size. `inherit`, `initial`,
+  // `unset` and `revert` must stand alone in a declaration.
+  const { readdir } = await import("node:fs/promises");
+  const root = new URL("..", import.meta.url);
+  const files = [];
+  const walk = async (dir) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === "tests" || e.name === "vendor") continue;
+      const url = new URL(e.name + (e.isDirectory() ? "/" : ""), dir);
+      if (e.isDirectory()) await walk(url);
+      else if (/\.(css|mjs|html)$/.test(e.name)) files.push(url);
+    }
+  };
+  await walk(root);
+  const bad = [];
+  for (const file of files) {
+    const text = await readFile(file, "utf8");
+    for (const m of text.matchAll(/(?<![\w-])([a-z-]+)\s*:\s*([^;{}"'`\n]*?\b(?:inherit|initial|unset|revert)\b[^;{}"'`\n]*);/g)) {
+      const value = m[2].replace(/!important/, "").trim();
+      if (!/^(inherit|initial|unset|revert|revert-layer)$/.test(value) && !/var\(|currentcolor/i.test(value)) bad.push(`${file.pathname.split("browser-ui/")[1]}: ${m[1]}: ${value}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("a failure nobody caught on a HUD page is shown once, in plain words, and goes away", async () => {
+  const { failureText, showUncaughtFailures } = await import("../src/hud/page-errors.mjs");
+  const quota = Object.assign(new Error("QuotaExceededError: storage quota exceeded"), { name: "QuotaExceededError" });
+  assert.match(failureText(quota, "fr-FR"), /stockage du profil est plein/);
+  assert.match(failureText(quota, "en-US"), /storage is full/);
+  assert.match(failureText(new Error("Could not establish connection. Receiving end does not exist."), "en"), /not answering/);
+  assert.equal(failureText(undefined, "fr"), "Une action n'a pas abouti.");
+  assert.equal(failureText("boom", "en"), "Something did not go through: boom");
+  assert.ok(failureText(new Error("x".repeat(5000)), "en").length < 220, "a huge message is cut");
+  // A minimal window: one listener, a body that collects children.
+  const listeners = {};
+  const children = [];
+  const el = () => {
+    const node = { dataset: {}, style: {}, children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener(t, f) { this.onclick = f; }, remove() { children.splice(children.indexOf(node), 1); } };
+    return node;
+  };
+  const win = {
+    navigator: { language: "en-US" },
+    document: { documentElement: { lang: "fr" }, createElement: el, body: { append: (n) => children.push(n) } },
+    addEventListener: (t, f) => { listeners[t] = f; },
+    removeEventListener: (t) => { delete listeners[t]; },
+  };
+  const stop = showUncaughtFailures(/** @type {any} */ (win), { ms: 20 });
+  listeners.unhandledrejection({ reason: quota });
+  listeners.unhandledrejection({ reason: quota });
+  assert.equal(children.length, 1, "the same failure is not stacked");
+  assert.equal(children[0].attrs.role, "status");
+  assert.match(children[0].children[0].textContent, /plein/);
+  children[0].children[1].onclick();
+  assert.equal(children.length, 0, "the button closes it");
+  listeners.unhandledrejection({ reason: new Error("x") });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(children.length, 0, "it closes on its own");
+  stop();
+  assert.equal(listeners.unhandledrejection, undefined);
+});
+
+test("every HUD page shows its uncaught failures", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const pages = (await readdir(new URL("../pages/", import.meta.url))).filter((f) => f.endsWith(".mjs")).map((f) => `../pages/${f}`);
+  for (const file of [...pages, "../sidebar/sidebar.mjs", "../devtools/panel.mjs"]) {
+    const text = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(text, /^showUncaughtFailures\(window\);$/m, file);
+  }
+});
+
+test("m08: a response nested 20,000 levels deep gives code, not a stack overflow", () => {
+  let body = { token: "secret", id: 1 };
+  for (let i = 0; i < 20_000; i++) body = { child: body };
+  const out = generate({ sample: body });
+  assert.ok(out.notes.some((n) => /Nesting deeper than \d+ levels/.test(n)));
+  const mock = Object.entries(out.files ?? {}).find(([name]) => name.endsWith("mock.rs"))?.[1] ?? JSON.stringify(out);
+  assert.ok(!mock.includes("secret"), "the deep secret is not written out");
 });

@@ -1,0 +1,117 @@
+/* The m06 responsive sync wall: a toolbar, then the viewports side by side
+   on the page's dark (or light) ground, each framed like a device screen.
+   The wall takes the rest of the window, so the panes are scaled to it
+   (they were scaled to the wall's own height, which made them tiny). */
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ox-hairline);
+  background: color-mix(in srgb, var(--ox-obsidian) 82%, transparent);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
+.brand img {
+  border-radius: 6px;
+}
+
+.brand b {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.slot-id {
+  font: 700 10.5px var(--ox-font-mono);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--ox-accent-soft);
+  color: var(--ox-accent-text);
+}
+
+.bar input[type="url"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 720px;
+  padding: 7px 12px;
+  font-family: var(--ox-font-mono);
+}
+
+.bar select {
+  width: auto;
+  padding: 6px 10px;
+}
+
+.bar button {
+  min-height: 32px;
+  padding: 4px 16px;
+}
+
+#notes {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--ox-faint);
+}
+
+/* Margins, not padding: the wall scales its panes to the container's
+   inner size, which padding would overstate. */
+#wall {
+  flex: 1;
+  min-height: 0;
+  margin: 4px 16px 36px;
+  overflow: auto;
+}
+
+.oxf-sync-wall {
+  padding-bottom: 20px;
+}
+
+/* Each viewport: its size above, the page in a rounded screen. */
+.oxf-pane-label {
+  color: var(--ox-muted);
+  font-family: var(--ox-font-mono) !important;
+  font-size: 11px !important;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oxf-pane iframe {
+  background: #ffffff;
+}
+
+.oxf-pane::after {
+  content: "";
+  position: absolute;
+  inset: 20px 0 0;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--ox-hairline), 0 10px 24px -14px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.oxf-pane-cursor {
+  background: var(--ox-accent, #c2410c) !important;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.8);
+}

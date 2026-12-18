@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * daemon-bridge.mjs
  *
@@ -72,7 +73,7 @@ export class DaemonBridge {
     const raw = await this._transport.send(frame);
     const response = JSON.parse(raw);
     if (response.error) {
-      const err = new Error(response.error.message || "daemon error");
+      const err = /** @type {Error & { code?: number }} */ (new Error(response.error.message || "daemon error"));
       err.code = response.error.code;
       throw err;
     }

@@ -5,6 +5,7 @@
  * them (what .github/workflows/memory-lab.yml compares from lever to lever).
  *
  *   node scripts/memory-lab.mjs lab.log [--name "lever name"] [--json ROW_ID]
+ *   node scripts/memory-lab.mjs --gate row.json...   (T06, exit 1 on a regression)
  */
 
 import { readFileSync } from "node:fs";
@@ -37,15 +38,29 @@ export function median(values) {
  * commitSettled* the Windows commit once settled; workingSetTrims and
  * workingSetRefused the most background working sets one run emptied (or
  * failed to) on Windows.
- * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[], idleBrave: number[], commitSettledOxidefox: number[], commitSettledBrave: number[], workingSetTrims: number, workingSetRefused: number, largestOxidefox: string, largestBrave: string, passes: number[], lastPasses: string[] }}
+ * @returns {{ oxidefox: number[], idle: number[], brave: number[], processes: number[], blockerStopped: number, diagnosis: string, settledOxidefox: number[], settledBrave: number[], braveTabs: number[], cpuOxidefox: number[], cpuBrave: number[], idleBrave: number[], commitSettledOxidefox: number[], commitSettledBrave: number[], workingSetTrims: number, workingSetRefused: number, largestOxidefox: string, largestBrave: string, passes: number[], lastPasses: string[], against: string }}
  */
 export function parseLab(text) {
+  // The browser OxideFox is measured against (T03: Brave, or Edge, Chrome
+  // or Firefox in a manual run); its figures land in the *Brave fields.
+  const other = (name) => COMPARED.includes(name);
   // PSS on Linux; the private working set on Windows (no PSS there).
   const mb = (usage) => usage?.pssMb ?? usage?.privateMb;
   // Windows also tells the commit: kept apart, it is not what is compared.
   const commit = (usage, list) => Number.isFinite(usage?.commitMb) && list.push(usage.commitMb);
-  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [], idleBrave: [], commitSettledOxidefox: [], commitSettledBrave: [], workingSetTrims: 0, workingSetRefused: 0, largestOxidefox: "", largestBrave: "", passes: [], lastPasses: [] };
+  const out = { oxidefox: [], idle: [], brave: [], processes: [], blockerStopped: 0, diagnosis: "", settledOxidefox: [], settledBrave: [], braveTabs: [], cpuOxidefox: [], cpuBrave: [], idleBrave: [], commitSettledOxidefox: [], commitSettledBrave: [], workingSetTrims: 0, workingSetRefused: 0, largestOxidefox: "", largestBrave: "", passes: [], lastPasses: [], against: "Brave" };
+  const saw = (name) => {
+    if (other(name)) out.against = name;
+    return other(name);
+  };
   for (const line of text.split(/\r?\n/)) {
+    // The row's browser, written by the workflow: named even when that
+    // browser gave no figure (it did not start, or its tabs failed).
+    const row = /^lab: against (\S+)\s*$/.exec(line);
+    if (row) {
+      saw(row[1]);
+      continue;
+    }
     if (/uBlock background diagnosis/.test(line)) {
       if (!/\[[^\]]*warm-up/.test(line)) out.diagnosis = line.replace(/^.*?uBlock background diagnosis /, "");
       continue;
@@ -72,15 +87,16 @@ export function parseLab(text) {
     if (/memory-bench [^[]*\[[^\]]*warm-up[^\]]*\]/.test(line)) continue;
     const cpu = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, idle CPU ([\d.]+)% of one core/.exec(line);
     if (cpu) {
-      (cpu[1] === "Brave" ? out.cpuBrave : out.cpuOxidefox).push(Number(cpu[2]));
+      (saw(cpu[1]) ? out.cpuBrave : out.cpuOxidefox).push(Number(cpu[2]));
       continue;
     }
     const settled = /memory-bench (.+?)(?: \[[^\]]*\])? \d+ sites, settled \d+ s later (\{.*\})\s*$/.exec(line);
     if (settled) {
       const usage = JSON.parse(settled[2]);
-      if (mb(usage)) (settled[1] === "Brave" ? out.settledBrave : out.settledOxidefox).push(mb(usage));
-      commit(usage, settled[1] === "Brave" ? out.commitSettledBrave : out.commitSettledOxidefox);
-      const key = settled[1] === "Brave" ? "largestBrave" : "largestOxidefox";
+      const isOther = saw(settled[1]);
+      if (mb(usage)) (isOther ? out.settledBrave : out.settledOxidefox).push(mb(usage));
+      commit(usage, isOther ? out.commitSettledBrave : out.commitSettledOxidefox);
+      const key = isOther ? "largestBrave" : "largestOxidefox";
       if (!out[key] && Array.isArray(usage.largest)) out[key] = usage.largest.join(", ");
       continue;
     }
@@ -88,7 +104,7 @@ export function parseLab(text) {
     if (loaded) {
       const usage = JSON.parse(loaded[3]);
       if (!mb(usage)) continue;
-      if (loaded[1] === "Brave") {
+      if (saw(loaded[1])) {
         out.brave.push(mb(usage));
         if (loaded[2]) out.braveTabs.push(Number(loaded[2]));
       }
@@ -101,11 +117,14 @@ export function parseLab(text) {
     const idle = /memory-bench (.+?)(?: \[[^\]]*\])? start-up: (?:.* )?idle (\{.*\})\s*$/.exec(line);
     if (idle) {
       const usage = JSON.parse(idle[2]);
-      if (mb(usage)) (idle[1] === "Brave" ? out.idleBrave : out.idle).push(mb(usage));
+      if (mb(usage)) (saw(idle[1]) ? out.idleBrave : out.idle).push(mb(usage));
     }
   }
   return out;
 }
+
+/** The browsers the lab may measure OxideFox against (`--compare-name`). */
+export const COMPARED = Object.freeze(["Brave", "Edge", "Chrome", "Firefox"]);
 
 /** Fewest measured jobs before a lab figure may back a claim. */
 export const MIN_JOBS = 3;
@@ -128,7 +147,7 @@ export const CPU_TARGET_POINTS = 1;
  * @param {number[]} brave
  * @returns {string | null}
  */
-export function cpuTarget(oxidefox, brave) {
+export function cpuTarget(oxidefox, brave, against = "Brave") {
   if (!oxidefox.length || !brave.length) return null;
   const tenth = (v) => Math.round(v * 10) / 10;
   // In tenths of a point: median() rounds an even count to a whole number.
@@ -136,8 +155,8 @@ export function cpuTarget(oxidefox, brave) {
   const ox = mid(oxidefox);
   const limit = tenth(mid(brave) + CPU_TARGET_POINTS);
   return ox <= limit
-    ? `idle CPU target met: OxideFox ${ox}% <= Brave + ${CPU_TARGET_POINTS} point (${limit}%)`
-    : `idle CPU target missed by ${tenth(ox - limit)} point: OxideFox ${ox}% > Brave + ${CPU_TARGET_POINTS} point (${limit}%)`;
+    ? `idle CPU target met: OxideFox ${ox}% <= ${against} + ${CPU_TARGET_POINTS} point (${limit}%)`
+    : `idle CPU target missed by ${tenth(ox - limit)} point: OxideFox ${ox}% > ${against} + ${CPU_TARGET_POINTS} point (${limit}%)`;
 }
 
 /**
@@ -168,19 +187,20 @@ export function claim(lever, shipped) {
  */
 export function summarize(text, name) {
   const lab = parseLab(text);
+  const vs = lab.against;
   const ox = median(lab.oxidefox);
   const brave = median(lab.brave);
   const ratio = ox && brave ? (ox / brave).toFixed(2) : "n/a";
   return [
     `${name}: OxideFox ${ox ?? "n/a"} MB (runs ${lab.oxidefox.join(", ") || "none"}; ${median(lab.processes) ?? "?"} processes; idle ${median(lab.idle) ?? "n/a"} MB)`,
-    `Brave ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}${lab.idleBrave.length ? `; idle ${median(lab.idleBrave)} MB` : ""}); OxideFox/Brave ${ratio}`,
-    ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB (${range(lab.settledOxidefox)}, ${lab.settledOxidefox.length} jobs), Brave ${median(lab.settledBrave) ?? "n/a"} MB (${range(lab.settledBrave)}); OxideFox/Brave ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}${lab.settledOxidefox.length < MIN_JOBS ? ` (under ${MIN_JOBS} jobs: not enough to claim anything)` : ""}`] : []),
+    `${vs} ${brave ?? "n/a"} MB (runs ${lab.brave.join(", ") || "none"}${lab.braveTabs.length ? `; tabs ${lab.braveTabs.join(", ")}` : ""}${lab.idleBrave.length ? `; idle ${median(lab.idleBrave)} MB` : ""}); OxideFox/${vs} ${ratio}`,
+    ...(lab.settledOxidefox.length || lab.settledBrave.length ? [`settled: OxideFox ${median(lab.settledOxidefox) ?? "n/a"} MB (${range(lab.settledOxidefox)}, ${lab.settledOxidefox.length} jobs), ${vs} ${median(lab.settledBrave) ?? "n/a"} MB (${range(lab.settledBrave)}); OxideFox/${vs} ${median(lab.settledOxidefox) && median(lab.settledBrave) ? (median(lab.settledOxidefox) / median(lab.settledBrave)).toFixed(2) : "n/a"}${lab.settledOxidefox.length < MIN_JOBS ? ` (under ${MIN_JOBS} jobs: not enough to claim anything)` : ""}`] : []),
     ...(lab.workingSetTrims || lab.workingSetRefused ? [`Windows: up to ${lab.workingSetTrims} background working sets emptied in a run (${lab.workingSetRefused} refused)`] : []),
-    ...(lab.commitSettledOxidefox.length || lab.commitSettledBrave.length ? [`commit once settled (Windows): OxideFox ${median(lab.commitSettledOxidefox) ?? "n/a"} MB, Brave ${median(lab.commitSettledBrave) ?? "n/a"} MB`] : []),
+    ...(lab.commitSettledOxidefox.length || lab.commitSettledBrave.length ? [`commit once settled (Windows): OxideFox ${median(lab.commitSettledOxidefox) ?? "n/a"} MB, ${vs} ${median(lab.commitSettledBrave) ?? "n/a"} MB`] : []),
     ...(lab.passes.length ? [`memory passes once settled: ${lab.passes.join(", ")} (last: ${lab.lastPasses.join(", ") || "none"})`] : []),
-    ...(lab.largestOxidefox || lab.largestBrave ? [`largest processes, commit/private MB (Windows, settled): OxideFox ${lab.largestOxidefox || "n/a"}; Brave ${lab.largestBrave || "n/a"}`] : []),
-    ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, Brave ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
-    ...(cpuTarget(lab.cpuOxidefox, lab.cpuBrave) ? [cpuTarget(lab.cpuOxidefox, lab.cpuBrave)] : []),
+    ...(lab.largestOxidefox || lab.largestBrave ? [`largest processes, commit/private MB (Windows, settled): OxideFox ${lab.largestOxidefox || "n/a"}; ${vs} ${lab.largestBrave || "n/a"}`] : []),
+    ...(lab.cpuOxidefox.length || lab.cpuBrave.length ? [`idle CPU once settled: OxideFox ${lab.cpuOxidefox.length ? `${median(lab.cpuOxidefox.map((v) => Math.round(v * 10))) / 10}%` : "n/a"}, ${vs} ${lab.cpuBrave.length ? `${median(lab.cpuBrave.map((v) => Math.round(v * 10))) / 10}%` : "n/a"} of one core`] : []),
+    ...(cpuTarget(lab.cpuOxidefox, lab.cpuBrave, vs) ? [cpuTarget(lab.cpuOxidefox, lab.cpuBrave, vs)] : []),
     ...(lab.blockerStopped ? [`WARNING: uBlock's background page was not running in ${lab.blockerStopped} measured run(s): not comparable`] : []),
     ...(lab.diagnosis ? [`diagnosis: ${lab.diagnosis.slice(0, 900)}`] : []),
   ];
@@ -193,7 +213,7 @@ export function summarize(text, name) {
  * @param {string} text
  * @param {string} id the row id
  * @param {string} name the row name
- * @returns {{ id: string, name: string, jobs: number, oxidefox: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, brave: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, ratio: number | null, claimable: boolean, cpuTargetMet: boolean | null, blockerStopped: number }}
+ * @returns {{ id: string, name: string, against: string, jobs: number, oxidefox: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, brave: { median: number | null, min: number | null, max: number | null, cpu: number | null, commit: number | null }, ratio: number | null, claimable: boolean, cpuTargetMet: boolean | null, blockerStopped: number }}
  */
 export function summaryJson(text, id, name) {
   const lab = parseLab(text);
@@ -207,10 +227,11 @@ export function summaryJson(text, id, name) {
   });
   const oxidefox = side(lab.settledOxidefox, lab.cpuOxidefox, lab.commitSettledOxidefox);
   const brave = side(lab.settledBrave, lab.cpuBrave, lab.commitSettledBrave);
-  const target = cpuTarget(lab.cpuOxidefox, lab.cpuBrave);
+  const target = cpuTarget(lab.cpuOxidefox, lab.cpuBrave, lab.against);
   return {
     id,
     name,
+    against: lab.against,
     jobs: lab.settledOxidefox.length,
     oxidefox,
     brave,
@@ -219,6 +240,46 @@ export function summaryJson(text, id, name) {
     cpuTargetMet: target === null ? null : target.startsWith("idle CPU target met"),
     blockerStopped: lab.blockerStopped,
   };
+}
+
+/**
+ * T06: the memory gate's ceilings, OxideFox/Brave, on the median of a
+ * shipped row's three jobs (never one job: they land 100 MB apart). Set
+ * above every median measured so far (docs/MEMORY-LAB.md: six sites 1.62 to
+ * 1.97 x, twenty 1.48 to 1.53 x, browsing 0.87 to 0.92 x), so only a real
+ * regression trips them.
+ */
+export const GATE_RATIOS = Object.freeze({
+  "windows-saver-6": 2.2,
+  "windows-saver-6-r2": 2.2,
+  "windows-saver-6-r3": 2.2,
+  "windows-saver-20": 1.8,
+  "windows-browse": 1.1,
+});
+
+/**
+ * The memory gate over the lab's row summaries ({@link summaryJson}): a
+ * gated row fails when its median ratio passes its ceiling. A row with
+ * fewer than {@link MIN_JOBS} measured jobs is skipped, not failed: a
+ * runner that lost a job says nothing about the browser.
+ * @param {Array<ReturnType<typeof summaryJson>>} rows
+ * @param {Record<string, number>} [ceilings]
+ * @returns {{ failed: string[], passed: string[], skipped: string[] }}
+ */
+export function memoryGate(rows, ceilings = GATE_RATIOS) {
+  const out = { failed: [], passed: [], skipped: [] };
+  for (const row of rows) {
+    const ceiling = ceilings[row?.id];
+    if (ceiling === undefined || row.against !== "Brave") continue;
+    if (row.jobs < MIN_JOBS || row.ratio === null || (row.brave?.median ?? null) === null) {
+      out.skipped.push(`${row.id}: ${row.jobs} job(s) measured, under ${MIN_JOBS}`);
+    } else if (row.ratio > ceiling) {
+      out.failed.push(`${row.id}: OxideFox/Brave ${row.ratio} > ${ceiling} (median of ${row.jobs} jobs, ${row.oxidefox.median} / ${row.brave.median} MB)`);
+    } else {
+      out.passed.push(`${row.id}: ${row.ratio} <= ${ceiling}`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -404,6 +465,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const { verdict, reason } = claim(lever, shipped);
     console.log(`${verdict}: ${reason}`);
     process.exit(0);
+  }
+  // --gate row.json...: the memory gate (T06); exit 1 on a regression.
+  if (args[0] === "--gate") {
+    const rows = args.slice(1).map((f) => JSON.parse(readFileSync(f, "utf8")));
+    const { failed, passed, skipped } = memoryGate(rows);
+    for (const line of passed) console.log(`gate passed: ${line}`);
+    for (const line of skipped) console.log(`gate skipped: ${line}`);
+    for (const line of failed) console.log(`::error title=memory gate::${line}`);
+    process.exit(failed.length ? 1 : 0);
   }
   const nameAt = args.indexOf("--name");
   const name = nameAt >= 0 ? args[nameAt + 1] : "lever";

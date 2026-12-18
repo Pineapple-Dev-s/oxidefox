@@ -1,11 +1,19 @@
+// @ts-check
 /**
  * sync-wall.mjs — the m06 responsive sync wall as an extension page.
  * Opened by the `sync-wall` command with `?url=<the active tab>`.
  */
 
 import { createSyncWall, PRESET_SETS } from "../src/capabilities/m06-responsive-sync-wall/index.mjs";
+import { applyProfileTheme } from "../src/hud/page-theme.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const $ = (sel) => document.querySelector(sel);
+
+// The profile's theme and accent, like the other pages.
+applyProfileTheme(document, globalThis.browser).catch(() => {});
 const params = new URLSearchParams(location.search);
 let wall = null;
 

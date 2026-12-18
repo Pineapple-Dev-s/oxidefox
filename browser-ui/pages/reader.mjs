@@ -1,12 +1,22 @@
+// @ts-check
 // OxideFox offline reader: a page kept by Read Later (offline-model.mjs),
 // shown from the extension's storage without the network. The saved text is
 // turned into DOM nodes, never parsed as HTML.
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
 import { OFFLINE_KEY, READER_STRINGS, parseMarkdown, removeCopy, splitHeader } from "../src/hud/offline-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
+/** @type {(typeof READER_STRINGS)[keyof typeof READER_STRINGS]} */
 let S = READER_STRINGS.en;
 
 /** Inline segments as nodes. */
@@ -64,6 +74,7 @@ function blockNode(block) {
 
 /** Start the page. */
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};
@@ -73,8 +84,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = READER_STRINGS[lang] ?? READER_STRINGS.en;
   root.lang = lang;

@@ -103,6 +103,33 @@ Le niveau paranoïaque coupe aussi les tests de connectivité et WebRTC.
   VPN ou Tor Browser (voir le modèle de menace dans
   [SECURITY.md](../SECURITY.md)).
 
+## Ce qu'OxideFox lit lui-même dans vos pages
+
+Le HUD est une extension intégrée qui a accès à toutes les pages
+(`<all_urls>`) : il le faut pour endormir les onglets, les chercher et les
+piloter pour un agent. Ses scripts peuvent donc lire le texte de toute page
+ouverte. Voici ce qu'il en fait, avec une règle qui vaut partout : **rien de
+ce qu'il lit ne quitte le PC sans que vous pressiez un bouton qui le dit.**
+
+| Ce qui lit le texte des pages | Où va ce texte |
+|---|---|
+| La recherche dans vos onglets (OxideFox Search, la barre de commandes) | en mémoire seulement, environ 3 Mo au plus (plus bas) |
+| La *mémoire de lecture* (désactivée par défaut) et *À lire plus tard* | le stockage du HUD dans le profil, sur ce PC (plus bas) |
+| Un agent que vous avez lancé (un programme qui détient le jeton du démon) | ce programme, sur ce PC ; les mots qui ressemblent à des clés et les champs de mot de passe sont masqués, et un agent ne peut jamais agir sur une page de banque ou de paiement (SECURITY.md) |
+| L'assistant : *Résumer*, *Expliquer*, *Demander* | le fournisseur que vous avez choisi, seulement après l'appui. Un fournisseur distant demande d'abord : avec votre clé d'API, une fois par session de 60 minutes en nommant le fournisseur ; sans clé, avant chaque page ; pour plusieurs onglets, à chaque fois avec leur nombre et leur taille. Un modèle sur ce PC (Ollama, LM Studio) n'envoie rien dehors |
+| *Résumer cette page* depuis le menu de la page | un modèle sur ce PC seulement ; un fournisseur distant y est refusé |
+
+*Résumer* et *Expliquer* ne lisent que l'onglet devant vous ; *Tous les
+onglets de la fenêtre* ne lit jamais les fenêtres privées, les onglets
+endormis, les banques ni les messageries. **La clé d'API** est rangée à côté
+de `config.json` dans `ai-key.bin` : chiffrée avec DPAPI sous Windows (seul
+votre compte Windows sur ce PC peut la lire ; une copie du fichier, une
+sauvegarde ou un autre compte ne le peuvent pas), lisible par votre seul
+utilisateur sous Linux et macOS. Aucune méthode du démon ne la renvoie, et
+`curl` la reçoit sur son entrée standard, jamais sur une ligne de commande.
+La limite : un programme lancé sous votre compte peut aussi interroger
+DPAPI, comme il peut lire votre profil.
+
 ## Voir à quoi une page se connecte
 
 Le panneau **Connexions** du panneau latéral (fermé par défaut) liste, en

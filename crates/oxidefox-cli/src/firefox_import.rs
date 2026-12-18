@@ -93,7 +93,7 @@ pub fn parse_profiles_ini(text: &str, root: &Path) -> Vec<FirefoxProfile> {
         .filter(|(name, _)| name.starts_with("Profile"))
         .filter_map(|(_, entries)| {
             let raw = get(entries, "Path")?;
-            let relative = get(entries, "IsRelative").map_or(true, |v| v != "0");
+            let relative = get(entries, "IsRelative").is_none_or(|v| v != "0");
             let path = if relative {
                 raw.split('/')
                     .fold(root.to_path_buf(), |p, part| p.join(part))

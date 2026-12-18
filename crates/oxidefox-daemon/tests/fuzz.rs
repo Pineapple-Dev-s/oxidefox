@@ -119,7 +119,7 @@ fn mutate(rng: &mut Rng, input: &str) -> String {
                 // Deep nesting, the classic stack overflow.
                 let depth = rng.below(3000);
                 let open = if rng.below(2) == 0 { b'[' } else { b'{' };
-                bytes.splice(at..at, std::iter::repeat(open).take(depth));
+                bytes.splice(at..at, std::iter::repeat_n(open, depth));
             }
         }
     }

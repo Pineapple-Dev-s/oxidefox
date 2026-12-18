@@ -24,9 +24,11 @@ pub use theme::*;
 
 /// Marks the HUD as a distribution add-on (see [`prefs`]).
 pub const DISTRO_PREF: &str = "extensions.installedDistroAddon.oxidefox@oxidefox.dev";
-/// Release feed the start page checks for updates.
+/// Release feed the start page checks for updates. Ten entries: the lab's
+/// frozen-page copies are pre-releases too (`lab-pages-*`, skipped as not
+/// versions), and a few of them must not push the latest real one out.
 pub const RELEASES_API: &str =
-    "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5";
+    "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=10";
 
 /// The release this binary belongs to: the tag the release workflow builds
 /// (`OXIDEFOX_RELEASE`, e.g. `v0.4.0-preview.1`), else the crate version.
@@ -1402,6 +1404,14 @@ mod tests {
             Some(&Pref::Int(262_144))
         );
         assert_eq!(pref(&extreme, "dom.ipc.processCount"), Some(&Pref::Int(2)));
+        // E08: extreme caps repaints at 60 on a faster screen; a chosen rate wins.
+        assert_eq!(pref(&extreme, "layout.frame_rate"), Some(&Pref::Int(60)));
+        let mut slow = c.clone();
+        slow.frame_rate = "30".into();
+        assert_eq!(
+            pref(&prefs(&slow), "layout.frame_rate"),
+            Some(&Pref::Int(30))
+        );
         assert_eq!(
             pref(&extreme, "image.animation_mode"),
             Some(&Pref::Str("once".into()))
@@ -1685,6 +1695,8 @@ mod tests {
     fn palette_follows_theme_and_contrast() {
         assert_eq!(on_accent("#ff4f00"), "#09090b");
         assert_eq!(on_accent("#1e3a8a"), "#ffffff");
+        // Violet: dark text reads at 4.7:1 where white gave 4.2:1 (Y05).
+        assert_eq!(on_accent("#8b5cf6"), "#09090b");
         let mut c = Config::default();
         c.theme = Theme::System;
         c.accent = "#1e3a8a".into();

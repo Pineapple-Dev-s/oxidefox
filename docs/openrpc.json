@@ -1137,8 +1137,8 @@
     },
     {
       "name": "vault.remove",
-      "summary": "{removed, count}",
-      "description": "{removed, count}",
+      "summary": "{removed, count, saved, warnings?}",
+      "description": "{removed, count, saved, warnings?}",
       "tags": [
         {
           "name": "Skills and prompts vault (m09)"
@@ -1183,8 +1183,8 @@
     },
     {
       "name": "vault.upsert",
-      "summary": "{name, count, warnings}",
-      "description": "{name, count, warnings}",
+      "summary": "{name, count, saved, warnings}",
+      "description": "{name, count, saved, warnings}",
       "tags": [
         {
           "name": "Skills and prompts vault (m09)"

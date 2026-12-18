@@ -1,11 +1,22 @@
+// @ts-check
 // OxideFox Compare JSON: two documents, their differences (json-diff-model.mjs).
 // Everything happens in this page; nothing is sent.
 
-import { normalizeSettings, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
-import { JSON_DIFF_STRINGS, countKinds, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
+import { normalizeSettings, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
+import { JSON_DIFF_STRINGS, diffJson, parseJson, preview, report } from "../src/hud/json-diff-model.mjs";
+import { clipText } from "../src/hud/text.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
+/**
+ * An element of this page by id (they are all in the HTML).
+ * @param {string} id
+ * @returns {any}
+ */
 const $ = (id) => document.getElementById(id);
+/** @type {(typeof JSON_DIFF_STRINGS)[keyof typeof JSON_DIFF_STRINGS]} */
 let S = JSON_DIFF_STRINGS.en;
 let lastReport = "";
 
@@ -13,9 +24,14 @@ let lastReport = "";
 function side(id) {
   const parsed = parseJson($(id).value);
   const box = $(`${id}-error`);
-  box.hidden = parsed.ok;
-  box.textContent = parsed.ok ? "" : parsed.empty ? S.empty : S.broken(parsed.line ? S.at(parsed.line, parsed.column) : "");
-  return parsed.ok ? parsed.value : undefined;
+  if (parsed.ok === false) {
+    box.hidden = false;
+    box.textContent = parsed.empty ? S.empty : S.broken(parsed.line ? S.at(parsed.line, parsed.column) : "");
+    return undefined;
+  }
+  box.hidden = true;
+  box.textContent = "";
+  return parsed.value;
 }
 
 /** One line of the list. */
@@ -26,7 +42,9 @@ function changeItem(change) {
   kind.className = "kind";
   kind.textContent = S[change.kind];
   const path = document.createElement("strong");
-  path.textContent = change.path;
+  // A path 20,000 levels deep is 60,000 characters: the start is enough here
+  // (the copied report keeps it whole).
+  path.textContent = clipText(change.path, 300);
   const detail = document.createElement("span");
   detail.textContent = change.kind === "changed" ? ` ${preview(change.before)} → ${preview(change.after)}` : ` ${preview(change.kind === "added" ? change.after : change.before)}`;
   li.append(kind, path, detail);
@@ -46,7 +64,7 @@ function compare() {
   }
   const diff = diffJson(left, right);
   lastReport = report(diff);
-  $("summary").textContent = diff.total ? S.summary(countKinds(diff.changes), diff.total) : S.same;
+  $("summary").textContent = diff.total ? S.summary(diff.counts, diff.total) : S.same;
   $("changes").replaceChildren(...diff.changes.map(changeItem));
   if (diff.total > diff.changes.length) {
     $("more").hidden = false;
@@ -59,7 +77,12 @@ function compare() {
 function wireFile(id) {
   $(`${id}-file`).addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
-    if (!file || file.size > 20 * 1024 * 1024) return;
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      $("summary").textContent = S.tooBig(file.name);
+      event.target.value = "";
+      return;
+    }
     $(id).value = await file.text();
     compare();
   });
@@ -67,6 +90,7 @@ function wireFile(id) {
 
 /** Start the page. */
 async function main() {
+  /** @type {Record<string, unknown>} */
   let managed = {};
   try {
     managed = (await api?.storage?.managed?.get(null)) ?? {};
@@ -76,8 +100,7 @@ async function main() {
   const settings = normalizeSettings(managed, api?.runtime?.getManifest?.().version ?? "");
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
   const lang = pickLanguage(settings.language, api?.i18n?.getUILanguage?.() ?? navigator.language);
   S = JSON_DIFF_STRINGS[lang] ?? JSON_DIFF_STRINGS.en;
   root.lang = lang;

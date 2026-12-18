@@ -243,3 +243,15 @@ test("Free Memory Now sleeps every background tab that may sleep, at once", asyn
   assert.deepEqual(discarded, [1], "tab 2 holds unsent text; the active and pinned tabs stay");
   assert.match(JSON.stringify(reply), /1 tab put to sleep; 3 still loaded/);
 });
+
+test("H05: every site gets only the small loader; the HUD itself loads on first use", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const loader = await readFile(new URL("../src/hud/content-loader.js", import.meta.url), "utf8");
+  assert.ok(Buffer.byteLength(loader) < 8 * 1024, `loader is ${Buffer.byteLength(loader)} bytes`);
+  assert.ok(!/^\s*import\s/m.test(loader), "no static import");
+  const imports = loader.match(/import\(/g) ?? [];
+  assert.equal(imports.length, 1, "one dynamic import");
+  assert.match(loader, /booting \?\?= import\(browser\.runtime\.getURL\("src\/hud\/content\.mjs"\)\)/);
+  // Away from local dev servers, nothing loads before a HUD action or the Alt key.
+  assert.match(loader, /if \(event\.key !== "Alt"\) return;/);
+});

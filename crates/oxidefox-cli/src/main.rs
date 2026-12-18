@@ -236,7 +236,7 @@ fn command_help(command: &str) -> Vec<&'static str> {
             && line[head.len()..]
                 .chars()
                 .next()
-                .map_or(true, char::is_whitespace)
+                .is_none_or(char::is_whitespace)
         {
             inside = true;
             out.push(*line);

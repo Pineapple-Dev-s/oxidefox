@@ -155,10 +155,23 @@ jobs:
         if: steps.gecko-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/gecko
-          curl -sSfL --retry 3 "https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}" \
-            | tar xz -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
+          # To a file, checked whole, then unpacked: a stream cut half-way
+          # used to fail the job as "tar exit 2" (three runs in December
+          # 2026); a cut download is now fetched again, up to three times.
+          url="https://codeload.github.com/mozilla-firefox/firefox/tar.gz/${{ steps.gecko.outputs.sha }}"
+          for attempt in 1 2 3; do
+            if curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/gecko.tgz" "$url" && gzip -t "$RUNNER_TEMP/gecko.tgz"; then
+              break
+            fi
+            echo "::warning title=Gecko source::download $attempt of 3 failed or was cut; trying again"
+            rm -f "$RUNNER_TEMP/gecko.tgz"
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
+          tar xzf "$RUNNER_TEMP/gecko.tgz" -C /tmp/gecko --strip-components=1 --wildcards --no-anchored \
                 --exclude='*/testing/*' --exclude='*/third_party/*' --exclude='*/tests/*' --exclude='*/test/*' \
                 '*.js' '*.mjs' '*.cpp' '*.h' '*.yaml' '*.rs' '*.py' '*.inc' '*.idl' 'browser/config/version.txt'
+          rm -f "$RUNNER_TEMP/gecko.tgz"
 
       - name: Check the prefs
         run: OXIDEFOX_PREFS_REPORT=1 python3 scripts/gecko-prefs.py /tmp/gecko
@@ -187,6 +200,11 @@ jobs:
           npm audit --prefix "$RUNNER_TEMP/eslint" --audit-level=high
           ESLINT_HOME="$RUNNER_TEMP/eslint" "$RUNNER_TEMP/eslint/node_modules/.bin/eslint" -c scripts/eslint.config.mjs browser-ui scripts
 
+      - name: Types from JSDoc (TypeScript, no build step)
+        # JS02: every file that starts with // @ts-check (all the HUD models,
+        # see browser-ui/jsconfig.json); same lock file as ESLint.
+        run: '"$RUNNER_TEMP/eslint/node_modules/.bin/tsc" -p browser-ui/jsconfig.json'
+
       - name: pyflakes and ShellCheck
         run: |
           python3 -m venv "$RUNNER_TEMP/lint"
@@ -195,7 +213,7 @@ jobs:
           "$RUNNER_TEMP/lint/bin/shellcheck" -S warning $(git ls-files '*.sh')
 
   msrv:
-    name: Oldest supported Rust (1.70, from Cargo.toml)
+    name: Oldest supported Rust (1.82, from Cargo.toml)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -203,23 +221,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Rust 1.70
+      - name: Set up Rust 1.82
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
-          toolchain: "1.70"
+          toolchain: "1.82"
 
       # The version announced in Cargo.toml (rust-version) must still build
       # and pass the tests: newer library calls fail here first.
-      - name: Build and test with Rust 1.70
+      - name: Build and test with Rust 1.82
         run: |
-          grep -q '^rust-version = "1.70"' Cargo.toml
-          cargo +1.70 --version
+          grep -q '^rust-version = "1.82"' Cargo.toml
+          cargo +1.82 --version
           # Each compiler error also becomes an annotation (logs are long).
           report() {
-            grep -E '(error|FAILED|panicked|warning: unused manifest key)' "$1" | head -25 | while IFS= read -r line; do echo "::error title=Rust 1.70::$line"; done
+            grep -E '(error|FAILED|panicked|warning: unused manifest key)' "$1" | head -25 | while IFS= read -r line; do echo "::error title=Rust 1.82::$line"; done
           }
-          cargo +1.70 build --workspace --locked --all-targets --message-format=short > msrv.log 2>&1 || { cat msrv.log; report msrv.log; exit 1; }
-          cargo +1.70 test --workspace --locked > msrv-test.log 2>&1 || { tail -60 msrv-test.log; report msrv-test.log; exit 1; }
+          cargo +1.82 build --workspace --locked --all-targets --message-format=short > msrv.log 2>&1 || { cat msrv.log; report msrv.log; exit 1; }
+          cargo +1.82 test --workspace --locked > msrv-test.log 2>&1 || { tail -60 msrv-test.log; report msrv-test.log; exit 1; }
           tail -5 msrv-test.log
 
   # Reproducible build on Windows: the two builds on two runners, side by
@@ -706,6 +724,11 @@ jobs:
           grep -E "browser-e2e: (clipboard guard|error pages|language packs)" engine.log | cut -c1-3500 | while IFS= read -r line; do
             echo "::notice title=engine-key ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
           done
+          # Each failed check as its own error, readable without the log
+          # (the summary above is cut before the end on a long run).
+          grep -E "browser-e2e: (engine checks? failed|FAIL|.*timed out)" engine.log | cut -c1-1500 | while IFS= read -r line; do
+            echo "::error title=engine check ${{ matrix.target }}::$(printf '%s' "$line" | sed -e 's/%/%25/g')"
+          done
           exit $status
 
       - name: Double-click entry point (OxideFox.exe with no subcommand, default data folder)
@@ -747,6 +770,22 @@ jobs:
           echo "::notice title=memory ${{ matrix.target }}::$(sed -e 's/%/%25/g' memory-bench.txt | head -12 | awk '{printf "%s%%0A", $0}')measured in $(( $(date +%s) - started )) s"
           grep -q "memory-bench saver+ublock 6 sites {" memory-bench.txt || { echo "::error title=memory::no figure for six sites"; exit 1; }
           exit $status
+
+      # H11/H12: what OxideFox's own pages cost, against the idle figure:
+      # five start pages, then the HUD sidebar open against closed. A
+      # figure to read, not a gate (one run on a shared runner).
+      - name: Cost of the start page and the sidebar
+        if: matrix.check == 'memory'
+        shell: bash
+        run: |
+          node scripts/browser-e2e.mjs --launcher "$STAGE/oxidefox-cli${{ matrix.exe }}" --memory-bench --adblock on --memory saver \
+            --lab --hud-cost --memory-report 2>&1 | tee hud-cost.log || true
+          line=$(grep -h "browser-e2e: hud-cost " hud-cost.log | head -1 | cut -c1-400)
+          echo "::notice title=HUD pages ${{ matrix.target }}::${line:-no figure}"
+          # Where the start pages' megabytes go: processes and largest items.
+          where=$(grep -h -E "memory-report hud-cost .*: (processes|top 1-12)" hud-cost.log | cut -c1-700)
+          [ -z "$where" ] || echo "::notice title=HUD pages, memory report ${{ matrix.target }}::$(printf '%s' "$where" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          echo "$line" >> memory-bench.txt
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: matrix.check == 'memory'

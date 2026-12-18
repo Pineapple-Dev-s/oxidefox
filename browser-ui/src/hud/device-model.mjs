@@ -1,3 +1,4 @@
+// @ts-check
 // View as Device: the page opens in its own window whose viewport has a
 // phone's or a tablet's size (the sizes of the m06 wall), and that window's
 // requests carry the device's identification (User-Agent). Media queries,
@@ -8,6 +9,7 @@
  * The devices offered, in order; the sizes are the m06 wall's `PRESETS`
  * (a test keeps them equal, without loading m06 in the background page).
  */
+/** @type {[string, string, string, string, number, number][]} */
 const OFFERED = [
   ["iphone-se", "iPhone SE", "phone", "ios", 375, 667],
   ["iphone-15", "iPhone 15", "phone", "ios", 393, 852],

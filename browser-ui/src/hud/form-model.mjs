@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * form-model.mjs
  *
@@ -54,6 +55,7 @@ const TOKENS = Object.freeze({
 });
 
 /** Words in a field's name, id or label → kind; the first match wins. */
+/** @type {[string, RegExp][]} */
 const WORDS = [
   ["email", /e-?mail|courriel|mail\b/],
   ["tel", /phone|t[eé]l[eé]phone|\btel\b|mobile|portable|gsm/],

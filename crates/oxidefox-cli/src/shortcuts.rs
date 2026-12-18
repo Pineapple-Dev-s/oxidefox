@@ -512,10 +512,7 @@ pub fn create_for(
         hide_window(&mut command);
         let status = command.status()?;
         if !status.success() {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("powershell exited with {status}"),
-            ));
+            return Err(io::Error::other(format!("powershell exited with {status}")));
         }
     } else {
         fs::write(&path, desktop_entry_for(exe, icon, user))?;

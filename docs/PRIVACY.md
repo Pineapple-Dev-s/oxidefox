@@ -94,6 +94,32 @@ The paranoid level also turns off the connectivity checks and WebRTC.
   the visits. For that, use a VPN or Tor Browser (see the threat model in
   [SECURITY.md](../SECURITY.md)).
 
+## What OxideFox itself reads in your pages
+
+The HUD is a built-in extension with access to every page (`<all_urls>`):
+it has to, to put tabs to sleep, search them and drive them for an agent.
+Its scripts can therefore read the text of any page you open. What it does
+with it, and the one rule that holds everywhere: **nothing it reads leaves
+the PC unless you press a button that says so.**
+
+| What reads page text | Where the text goes |
+|---|---|
+| Searching your tabs (OxideFox Search, the command bar) | memory only, about 3 MB at most (below) |
+| *Reading memory* (off by default) and *Read later* | the HUD's storage in the profile, on this PC (below) |
+| An agent you started (a program holding the daemon token) | that program, on this PC; key-like words and password fields are masked, and an agent may never act on a bank or payment page (SECURITY.md) |
+| The assistant: *Summarize*, *Explain*, *Ask* | the provider you chose, only after the press. A provider elsewhere asks first: with your API key, once per 60-minute session naming the provider; without a key, before every page; several tabs, every time with their number and size. A model on this PC (Ollama, LM Studio) sends nothing out |
+| *Summarize This Page* from the page's menu | a model on this PC only; a provider elsewhere is refused there |
+
+*Summarize* and *Explain* read only the tab in front of you; *All tabs of
+this window* never reads private windows, sleeping tabs, banks or webmail.
+**The API key** is stored next to `config.json` in `ai-key.bin`:
+encrypted with Windows DPAPI (only your Windows account on this PC can read
+it; a copied file, a backup or another account cannot), readable by your
+user alone on Linux and macOS. No method of the daemon returns it, and
+`curl` receives it on its standard input, never on a command line. The
+limit: a program running under your account can ask DPAPI too, as it can
+read your profile.
+
 ## Seeing what a page connects to
 
 The sidebar's **Connections** panel (closed by default) lists, live, the

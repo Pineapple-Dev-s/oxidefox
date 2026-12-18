@@ -1,3 +1,4 @@
+// @ts-check
 // OxideFox welcome page — pure model (strings, palette, changes to save).
 // The page itself lives in pages/welcome.mjs.
 
@@ -132,7 +133,7 @@ export function blockerChoices(snapshot, lang) {
  * @returns {{ value: string, label: string }[]}
  */
 function optionChoices(snapshot, key) {
-  const keys = Array.isArray(snapshot?.keys) ? snapshot.keys : [];
+  const keys = Array.isArray(/** @type {any} */ (snapshot)?.keys) ? /** @type {any} */ (snapshot).keys : [];
   const doc = keys.find((k) => k?.key === key);
   const options = Array.isArray(doc?.options) ? doc.options : [];
   return options
@@ -147,6 +148,7 @@ function optionChoices(snapshot, key) {
  * @returns {Record<string, string>}
  */
 export function welcomeValues(current, choice) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const key of ["theme", "accent", "search", "language", "privacy", "blocker"]) {
     const value = choice?.[key];

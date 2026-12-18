@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * start-model.mjs — the pure logic behind the OxideFox start page
  * (`pages/start.html`): settings normalisation, omnibox resolution, greetings,
@@ -7,7 +8,16 @@
  * by `browser-ui/tests/start.test.mjs`.
  */
 
-/** Settings used when the profile carries no `storage.managed` block. */
+import { clipText } from "./text.mjs";
+
+/**
+ * @typedef {{ theme: string, accent: string, homepage: string, searchName: string, searchUrl: string, language: string, checkUpdates: boolean, updateChannel: "preview" | "stable", federated: readonly string[], releasesApi: string, version: string }} StartSettings
+ */
+
+/**
+ * Settings used when the profile carries no `storage.managed` block.
+ * @type {Readonly<StartSettings>}
+ */
 export const START_DEFAULTS = Object.freeze({
   theme: "dark",
   accent: "#ff4f00",
@@ -18,7 +28,7 @@ export const START_DEFAULTS = Object.freeze({
   checkUpdates: true,
   updateChannel: "preview",
   federated: Object.freeze(["w", "gh", "so", "mdn", "yt"]),
-  releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=5",
+  releasesApi: "https://api.github.com/repos/Pineapple-Dev-s/oxidefox/releases?per_page=10",
   version: "0.0.0",
 });
 
@@ -278,6 +288,7 @@ let customBangs = Object.freeze({});
  * @returns {{ bangs: Record<string, { name: string, url: string }>, errors: string[] }}
  */
 export function parseCustomBangs(text) {
+  /** @type {Record<string, { name: string, url: string }>} */
   const bangs = {};
   const errors = [];
   const tokens = String(text ?? "").split(/\s+/).filter(Boolean);
@@ -627,6 +638,16 @@ export function pickLanguage(configured, uiLanguage) {
 }
 
 /**
+ * Milliseconds until the clock shows the next minute (plus a small margin
+ * so the repaint lands after the change, never just before it).
+ * @param {number} now  epoch milliseconds
+ * @returns {number}
+ */
+export function msToNextMinute(now) {
+  return 60_000 - (((now % 60_000) + 60_000) % 60_000) + 50;
+}
+
+/**
  * Greeting for the hour of `date`.
  * @param {Date} date
  * @param {"fr" | "en"} lang
@@ -715,7 +736,7 @@ export function releaseHighlights(body, max = 5) {
       .replace(/\s+/g, " ")
       .trim();
     if (!text) continue;
-    out.push(text.length > 140 ? `${text.slice(0, 139)}…` : text);
+    out.push(clipText(text, 140));
     if (out.length >= max) break;
   }
   return out;
@@ -775,23 +796,108 @@ export function downloadText(base, progress) {
 }
 
 /**
- * Readable text colour (`#09090b` or `#ffffff`) on top of a `#rrggbb` accent,
- * matching the Rust side (`personalize::on_accent`).
+ * WCAG 2 relative luminance of a `#rrggbb` colour.
+ * @param {string} hex
+ * @returns {number}
+ */
+export function luminance(hex) {
+  const lin = (i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+}
+
+/**
+ * WCAG 2 contrast ratio between two `#rrggbb` colours (1 to 21).
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function contrastRatio(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Readable text colour (`#09090b` or `#ffffff`) on top of a `#rrggbb` accent:
+ * whichever contrasts more (dark text above a luminance of 0.185), matching
+ * the Rust side (`personalize::on_accent`). Violet #8b5cf6 had white text
+ * at 4.2:1; it now gets dark text at 4.7:1 (Y05).
  * @param {string} hex
  */
 export function onAccent(hex) {
   const c = HEX.test(hex) ? hex : START_DEFAULTS.accent;
-  const lin = (i) => {
-    const v = parseInt(c.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  return luminance(c) > 0.185 ? "#09090b" : "#ffffff";
+}
+
+/**
+ * The text colour and the surfaces of each theme (tokens.css; a test keeps
+ * them equal), for {@link accentText}.
+ */
+export const THEME_INK = Object.freeze({
+  dark: Object.freeze({ text: "#f5f4f8", surfaces: Object.freeze(["#141318", "#1e1d24", "#26252e"]) }),
+  light: Object.freeze({ text: "#1c1a21", surfaces: Object.freeze(["#f6f4f0", "#ffffff"]) }),
+});
+
+/**
+ * The accent as a text colour that reads at 4.5:1 (WCAG AA) on every
+ * surface of a theme: the accent itself when it does, else mixed with the
+ * theme's text colour in 5 % steps until it does. A pale accent on Paper
+ * or a deep blue on Nocturne no longer gives unreadable links (Y05).
+ * @param {string} hex the accent, `#rrggbb`
+ * @param {"dark" | "light"} theme
+ * @returns {string} `#rrggbb`
+ */
+export function accentText(hex, theme) {
+  const accent = HEX.test(hex) ? hex.toLowerCase() : START_DEFAULTS.accent;
+  const ink = THEME_INK[theme] ?? THEME_INK.dark;
+  const channel = (c, i) => parseInt(c.slice(i, i + 2), 16);
+  for (let keep = 100; keep >= 0; keep -= 5) {
+    const mixed = `#${[1, 3, 5]
+      .map((i) => Math.round((channel(accent, i) * keep + channel(ink.text, i) * (100 - keep)) / 100).toString(16).padStart(2, "0"))
+      .join("")}`;
+    if (ink.surfaces.every((s) => contrastRatio(mixed, s) >= 4.5)) return mixed;
+  }
+  return ink.text;
+}
+
+/**
+ * The CSS custom properties a page sets for an accent: the accent, the
+ * text on it, and the accent as text in each theme (tokens.css picks the
+ * one of the current theme).
+ * @param {string} accent `#rrggbb`
+ * @returns {Record<string, string>}
+ */
+export function accentProperties(accent) {
+  return {
+    "--ox-accent": accent,
+    "--ox-on-accent": onAccent(accent),
+    "--ox-accent-text-dark": accentText(accent, "dark"),
+    "--ox-accent-text-light": accentText(accent, "light"),
   };
-  const lum = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
-  return lum > 0.22 ? "#09090b" : "#ffffff";
+}
+
+/**
+ * The letter of a tile without an icon: the first letter or digit of the
+ * title, else of the host, else "?". Never half of an emoji or a markup
+ * sign (`charAt(0)` gave a lone surrogate for "🦊 Fox" and "<" for a title
+ * such as "<b>Shop</b>").
+ * @param {unknown} title
+ * @param {unknown} host
+ * @returns {string}
+ */
+export function tileInitial(title, host) {
+  for (const text of [title, host]) {
+    const m = String(text ?? "").match(/[\p{L}\p{N}]/u);
+    if (m) return m[0].toLocaleUpperCase();
+  }
+  return "?";
 }
 
 /**
  * Top-sites tiles: http(s) only, de-duplicated by host, at most `limit`.
- * @param {Array<{ url?: string, title?: string, favicon?: string }>} sites
+ * @param {Array<{ url?: string, title?: string, favicon?: string, folder?: string }>} sites
  * @param {number} [limit]
  * @returns {Array<{ url: string, title: string, host: string, favicon: string | null }>}
  */
@@ -972,7 +1078,7 @@ export function shortcutKeys(combo, mac = false) {
 export function opensKeySheet(event, target) {
   if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return false;
   const tag = target?.tagName ?? "";
-  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable);
+  return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || /** @type {HTMLElement} */ (target)?.isContentEditable);
 }
 
 /** `storage.local` keys of the start page. */
@@ -1138,6 +1244,10 @@ export function readLayout(text) {
   return readLayoutObject(raw);
 }
 
+/**
+ * @param {any} raw the parsed file
+ * @returns {{ ok: true, layout: { pins: Array<{url: string, title: string, folder?: string}>, hidden: string[], look: ReturnType<typeof normalizeLook> } } | { ok: false, reason: string }}
+ */
 function readLayoutObject(raw) {
   if (!raw || typeof raw !== "object" || raw.format !== LAYOUT_FORMAT) return { ok: false, reason: "not an OxideFox start-page layout" };
   if (raw.version !== 1) return { ok: false, reason: `layout version ${raw.version} is not supported` };
@@ -1194,8 +1304,8 @@ export function mergeTiles(pins, top, hidden = [], limit = 8) {
 
 /**
  * Add `pin` (replacing a pin for the same host), newest last, bounded.
- * @param {Array<{url: string, title: string}>} pins
- * @param {{url: string, title: string}} pin
+ * @param {Array<{url: string, title: string, folder?: string}>} pins
+ * @param {{url: string, title: string, folder?: string}} pin
  */
 export function addPin(pins, pin) {
   const host = (u) => {
@@ -1303,7 +1413,14 @@ export function moveSection(order, id, delta) {
   return list;
 }
 
-/** Defaults of the start-page look. */
+/**
+ * @typedef {{ background: string, image: string, blur: boolean, dim: boolean, showClock: boolean, showSites: boolean, showTools: boolean, showRecent: boolean, showNotes: boolean, searchHistory: boolean, tileSize: string, siteList: boolean, themeByHour: boolean, order: readonly string[] }} StartLook
+ */
+
+/**
+ * Defaults of the start-page look.
+ * @type {Readonly<StartLook>}
+ */
 export const LOOK_DEFAULTS = Object.freeze({
   background: "accent",
   image: "",
@@ -1344,6 +1461,7 @@ export const MAX_IMAGE_CHARS = 4_000_000;
  * @returns {typeof LOOK_DEFAULTS}
  */
 export function normalizeLook(raw) {
+  /** @type {Record<string, any>} */
   const r = raw && typeof raw === "object" ? raw : {};
   const bool = (key) => (typeof r[key] === "boolean" ? r[key] : LOOK_DEFAULTS[key]);
   const image =
@@ -1491,6 +1609,7 @@ export function recentClosed(sessions, limit = 5) {
       return null;
     }
   };
+  /** @type {{ sessionId: string, kind: "tab" | "window", title: string, host: string, count: number }[]} */
   const out = [];
   for (const entry of sessions) {
     if (out.length >= limit) break;

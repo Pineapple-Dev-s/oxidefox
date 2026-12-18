@@ -12,11 +12,14 @@ import { protectionCard } from "../src/hud/protection-model.mjs";
 import { buildExport, exportFileName, parseImport, summarize, MAX_IMPORT_CHARS, IMPORT_TOO_BIG } from "../src/hud/data-export-model.mjs";
 import { AGENT_SHOTS_KEY, AGENT_SHOTS_ON_KEY, shotCaption } from "../src/hud/agent-shots-model.mjs";
 import { buildForm, blockerAddonId, parseField, changes, loweredBy, weakenedKeys, agentLogLine, agentLogEntry, SEARCH_ALIASES, LABELS, CUSTOM, backupRows, exportConfig, importValues, matchesQuery, releasePage, diagnosticReport, validateField, isPreview, aboutLine, memoryLine, networkLine, engineAgeWarning, blockerMissingWarning, blockerLists, ENGINE_PAGES } from "../src/hud/settings-model.mjs";
-import { normalizeSettings, pickLanguage, onAccent, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
+import { normalizeSettings, pickLanguage, accentProperties, LIVE_KEYS, LIVE_LOOK_KEY, withLiveLook, CUSTOM_BANGS_KEY, parseCustomBangs, customBangsText } from "../src/hud/start-model.mjs";
 import { AUTO_CONTAINERS_KEY, AUTO_CONTAINER_MODES, containerMode } from "../src/hud/container-model.mjs";
 import { BATTERY_KEY, BATTERY_MODES, batteryMode } from "../src/hud/power-model.mjs";
 import { READING_DAYS_KEY, READING_CHOICES, readingDays } from "../src/hud/reading-model.mjs";
 import { USAGE_KEY, USAGE_TEXT, shareText, usageSummary } from "../src/hud/usage-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -237,8 +240,7 @@ function control(field) {
 }
 
 function preview(accent) {
-  document.documentElement.style.setProperty("--ox-accent", accent);
-  document.documentElement.style.setProperty("--ox-on-accent", onAccent(accent));
+  for (const [name, value] of Object.entries(accentProperties(accent))) document.documentElement.style.setProperty(name, value);
 }
 
 /**
@@ -883,7 +885,9 @@ function paintJump() {
     a.textContent = set.querySelector("legend")?.textContent ?? set.id;
     a.addEventListener("click", (event) => {
       event.preventDefault();
-      set.scrollIntoView({ behavior: "smooth", block: "start" });
+      // A script's "smooth" outranks the CSS reduced-motion rule: asked here.
+      const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      set.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
       history.replaceState(null, "", `#${set.id}`);
     });
     return a;

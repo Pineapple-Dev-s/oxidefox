@@ -282,7 +282,11 @@ def extract_engine(archive: Path, dest: Path) -> None:
 # the crash-dump analyzer (the launcher starts Gecko with
 # MOZ_CRASHREPORTER_DISABLE=1, so no crash dialog or helper process runs),
 # the Start-menu private-browsing stub (OxideFox opens private windows
-# itself) and the update manifests. Removing them makes the archive smaller.
+# itself), the update manifests, and the animated fox Gecko draws over the
+# Windows settings when Firefox asks to be the default browser (0.8 MB;
+# OxideFox opens those settings itself, default_browser.rs, and Gecko skips
+# the drawing when the picture is missing). Removing them makes the archive
+# smaller.
 UNUSED_ENGINE_FILES = (
     "updater",
     "updater.exe",
@@ -302,6 +306,7 @@ UNUSED_ENGINE_FILES = (
     "private_browsing.exe",
     "precomplete",
     "removed-files",
+    "browser/components/shell/assets/kit.gif",
 )
 
 # Built-in system add-ons (browser/features/*.xpi) that only serve Mozilla:

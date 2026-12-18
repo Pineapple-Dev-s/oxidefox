@@ -1,0 +1,5 @@
+{
+  "_help": "T04: the frozen copy of the lab's six sites (scripts/frozen-pages.mjs). snapshot names the release asset lab-pages-<snapshot>/frozen-pages-<snapshot>.tgz made by .github/workflows/freeze-pages.yml; sha256 pins its bytes (the Memory lab refuses any other). A new copy is a new snapshot, never a replaced one: figures from two snapshots are not compared.",
+  "snapshot": "2026-12",
+  "sha256": "06ca4d5e94864fddc9805afcddc26a95c893df07b18a3d7a9a7bc8a83f8d8aac"
+}

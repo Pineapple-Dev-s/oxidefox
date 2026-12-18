@@ -1,3 +1,4 @@
+// @ts-check
 // What's new in each OxideFox feature release, shown once after an update
 // (`runtime.onInstalled`, reason "update") by `pages/whats-new.html`.
 

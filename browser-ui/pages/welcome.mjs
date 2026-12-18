@@ -5,7 +5,10 @@
 
 import { MSG } from "../src/hud/protocol.mjs";
 import { ACCENTS, THEMES, WELCOME_STRINGS, searchChoices, languageChoices, privacyChoices, blockerChoices, welcomeValues } from "../src/hud/welcome-model.mjs";
-import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, onAccent, pickLanguage } from "../src/hud/start-model.mjs";
+import { BACKGROUNDS, START_KEYS, STRINGS, normalizeLook, accentProperties, pickLanguage } from "../src/hud/start-model.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -46,8 +49,7 @@ function radioGroup(container, items, selected, onPick) {
 
 function preview(theme, accent) {
   document.documentElement.dataset.theme = theme;
-  document.documentElement.style.setProperty("--ox-accent", accent);
-  document.documentElement.style.setProperty("--ox-on-accent", onAccent(accent));
+  for (const [name, value] of Object.entries(accentProperties(accent))) document.documentElement.style.setProperty(name, value);
 }
 
 async function main() {

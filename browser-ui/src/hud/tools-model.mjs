@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * tools-model.mjs — pure rules behind the HUD's everyday tools (command
  * bar, Alt+K): forget a site, a page table as CSV, the page's speed
@@ -5,6 +6,8 @@
  * Zen mode's distraction block. The background page runs them with the
  * WebExtension APIs; everything here is unit-tested in Node.
  */
+
+import { probeCode, tableCells, webVitals, pageSize, fingerprint } from "./page-probes.mjs";
 
 /**
  * The host names to clear when forgetting the site of `url`: its host and
@@ -48,16 +51,7 @@ export const TABLE_LIMITS = Object.freeze({ rows: 5000, cols: 100 });
  * Code run in the page: the cells of the table holding the selection, else
  * of the biggest table, as text (`null` when the page has no table).
  */
-export const TABLE_PROBE = `(() => {
-  const tables = [...document.querySelectorAll("table")];
-  if (!tables.length) return null;
-  const sel = getSelection();
-  const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
-  const picked = (node && node.closest && node.closest("table")) || tables.reduce((a, b) => (b.rows.length * (b.rows[0] ? b.rows[0].cells.length : 0) > a.rows.length * (a.rows[0] ? a.rows[0].cells.length : 0) ? b : a));
-  const caption = picked.caption ? picked.caption.innerText.trim() : "";
-  const rows = [...picked.rows].slice(0, ${TABLE_LIMITS.rows}).map((r) => [...r.cells].slice(0, ${TABLE_LIMITS.cols}).map((c) => c.innerText.replace(/\\s+/g, " ").trim()));
-  return { caption, rows, tables: tables.length };
-})()`;
+export const TABLE_PROBE = probeCode(tableCells, TABLE_LIMITS);
 
 /**
  * Rows as CSV (RFC 4180: quotes doubled, fields with commas, quotes or
@@ -101,23 +95,7 @@ export function fileNameFor(title, ext) {
  * (time to first byte, first and largest contentful paint, layout shift),
  * read from the performance timeline. Resolves within half a second.
  */
-export const VITALS_PROBE = `new Promise((resolve) => {
-  const out = { lcp: null, cls: 0, fcp: null, ttfb: null };
-  const nav = performance.getEntriesByType("navigation")[0];
-  if (nav) out.ttfb = Math.round(nav.responseStart - nav.startTime);
-  const fcp = performance.getEntriesByName("first-contentful-paint")[0];
-  if (fcp) out.fcp = Math.round(fcp.startTime);
-  const watch = (type, f) => {
-    try {
-      new PerformanceObserver((list) => list.getEntries().forEach(f)).observe({ type, buffered: true });
-    } catch (e) {}
-  };
-  watch("largest-contentful-paint", (e) => (out.lcp = Math.round(e.startTime)));
-  watch("layout-shift", (e) => {
-    if (!e.hadRecentInput) out.cls += e.value;
-  });
-  setTimeout(() => resolve({ ...out, cls: Math.round(out.cls * 1000) / 1000 }), 500);
-})`;
+export const VITALS_PROBE = probeCode(webVitals);
 
 /** Google's thresholds: [good up to, poor above]. */
 export const VITALS_LIMITS = Object.freeze({ lcp: [2500, 4000], cls: [0.1, 0.25], fcp: [1800, 3000], ttfb: [800, 1800] });
@@ -131,6 +109,7 @@ export const VITALS_LIMITS = Object.freeze({ lcp: [2500, 4000], cls: [0.1, 0.25]
  */
 export function vitalsVerdict(v, lang = "en") {
   const fr = /^fr\b/i.test(String(lang));
+  /** @type {Record<string, string | null>} */
   const ratings = {};
   const parts = [];
   const words = fr ? { good: "bon", "needs-work": "à améliorer", poor: "mauvais" } : { good: "good", "needs-work": "needs work", poor: "poor" };
@@ -148,7 +127,7 @@ export function vitalsVerdict(v, lang = "en") {
 }
 
 /** Code run in the page: its full size in CSS pixels. */
-export const PAGE_SIZE_PROBE = `({ width: Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0), height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) })`;
+export const PAGE_SIZE_PROBE = probeCode(pageSize);
 
 /** The tallest full-page capture (Gecko's canvas limit is 32767 px). */
 export const MAX_CAPTURE = 16384;
@@ -343,51 +322,7 @@ export function vscodeUrl(dir, file = "", line = 0) {
  * applies to it). The canvas test writes known pixels and reads them back:
  * altered pixels mean the readback is randomized.
  */
-export const FINGERPRINT_PROBE = `(() => {
-  const n = navigator;
-  let canvas = "blocked";
-  try {
-    const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 16;
-    const x = c.getContext("2d");
-    const img = x.createImageData(16, 16);
-    for (let i = 0; i < img.data.length; i += 4) {
-      img.data[i] = (i * 7) % 256;
-      img.data[i + 1] = (i * 13) % 256;
-      img.data[i + 2] = (i * 29) % 256;
-      img.data[i + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-    const back = x.getImageData(0, 0, 16, 16).data;
-    let altered = 0;
-    for (let i = 0; i < back.length; i += 1) if (back[i] !== img.data[i]) altered += 1;
-    canvas = altered ? "randomized" : "exact";
-  } catch (e) {
-    canvas = "blocked";
-  }
-  let webgl = null;
-  try {
-    const g = document.createElement("canvas").getContext("webgl");
-    if (g) {
-      const ext = g.getExtension("WEBGL_debug_renderer_info");
-      webgl = String(g.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : g.RENDERER));
-    }
-  } catch (e) {
-    webgl = null;
-  }
-  return {
-    ua: n.userAgent,
-    languages: Array.from(n.languages || []),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    screen: [screen.width, screen.height],
-    dpr: devicePixelRatio,
-    cores: n.hardwareConcurrency,
-    gpc: n.globalPrivacyControl === true,
-    canvas,
-    webgl,
-  };
-})()`;
+export const FINGERPRINT_PROBE = probeCode(fingerprint);
 
 /**
  * One line out of {@link FINGERPRINT_PROBE}'s answer: what the page can read,

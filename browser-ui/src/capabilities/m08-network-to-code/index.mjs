@@ -773,15 +773,20 @@ export function redactHeaders(headers) {
   return out;
 }
 
-/** Replace sensitive values while keeping their kind (see the Rust twin). */
-function redactBody(value, redacted, seen = new Set()) {
+/**
+ * Replace sensitive values while keeping their kind (see the Rust twin).
+ * Past {@link MAX_DEPTH} levels a branch becomes `null`, as the types do:
+ * a response nested 20,000 levels deep overflowed the stack here.
+ */
+function redactBody(value, redacted, seen = new Set(), depth = 0) {
   if (value === null || typeof value !== "object" || seen.has(value)) {
     return seen.has(value) ? null : value;
   }
+  if (depth > MAX_DEPTH) return null;
   seen.add(value);
   let result;
   if (Array.isArray(value)) {
-    result = value.map((v) => redactBody(v, redacted, seen));
+    result = value.map((v) => redactBody(v, redacted, seen, depth + 1));
   } else {
     result = {};
     for (const key of sortedKeys(value)) {
@@ -794,7 +799,7 @@ function redactBody(value, redacted, seen = new Set()) {
         result[key] = 0;
         redacted.add(key);
       } else {
-        result[key] = redactBody(v, redacted, seen);
+        result[key] = redactBody(v, redacted, seen, depth + 1);
       }
     }
   }

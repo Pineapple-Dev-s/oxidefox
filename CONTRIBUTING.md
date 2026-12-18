@@ -45,6 +45,9 @@ boundary fails verification.
 4. Run `bash scripts/verify.sh`. It must be green. It includes
    `node scripts/lint-js.mjs` (JSDoc on every export, no `eval`, no
    `innerHTML` in the browser UI, no `console.log`, no trailing spaces).
+   CI also type-checks, from the JSDoc, every file that starts with
+   `// @ts-check` (all HUD models must): locally,
+   `npx -y typescript@5.9.3 tsc -p browser-ui/jsconfig.json`.
 5. Open a PR referencing your issue with `Closes #<number>`.
 
 ## Coexisting with AI agents
@@ -55,6 +58,9 @@ Agents work on the same slots using the same contracts. To avoid churn:
 - Keep `execute_sample` deterministic and offline.
 - Do not introduce external dependencies. Rust crates use `std` only; UI code
   uses `node --test` with no `npm install`.
+- The oldest supported Rust is the `rust-version` in `Cargo.toml` (1.82,
+  checked in CI). OxideFox ships binaries, so it is raised when a newer
+  standard-library call is worth it, never above the Rust of Debian stable.
 
 ## Development environment
 
@@ -101,12 +107,13 @@ memory prefs, the lab scripts or the Windows trimmer, and by hand from
 Actions › Memory lab › Run workflow. It stays within five minutes
 (issue #2). What each round found is in `docs/MEMORY-LAB.md`.
 
-**Add a row** (one lever = one row): copy a line of the `row:` matrix,
-**in both the `warm` and the `measure` jobs** (the row's two profiles are
-used once in `warm`, then measured three times), and give it a new `id`:
+**Add a row** (one lever = one row): copy a row of
+`scripts/lab-rows.json` (both the `warm` job, which uses the row's two
+profiles once, and the `measure` job, which measures it three times, read
+that list) and give it a new `id`:
 
-```yaml
-- { id: windows-saver-20-mylever, os: windows, name: "saver, 20 sites, my lever", workload: mixed20, args: "--pref foo.bar=0", admin: "" }
+```json
+{ "id": "windows-saver-20-mylever", "os": "windows", "name": "saver, 20 sites, my lever", "workload": "mixed20", "args": "--pref foo.bar=0", "admin": "", "against": "Brave" }
 ```
 
 - `workload`: `six` (six sites), `mixed20` (twenty) or `browse` (links
@@ -115,6 +122,13 @@ used once in `warm`, then measured three times), and give it a new `id`:
   they win). `admin`: an administrator's policies JSON (another blocker,
   for example). A row with either is a **lever**; a row with neither is a
   **shipped** baseline.
+- `against`: the browser measured beside OxideFox, `Brave` by default;
+  `Edge`, `Chrome` or `Firefox` (already on GitHub's Windows runner, each
+  with its own defaults). `"manual": true` keeps a row out of the usual
+  run: it runs only from Actions › Memory lab › Run workflow with *more
+  browsers* ticked (the Edge, Chrome and Firefox rows, T03). *only* runs
+  just the rows whose id contains a word (`firefox`), manual or not, to
+  measure one browser again without the rest.
 - Remove the row once its verdict is written in `docs/MEMORY-LAB.md`: rows
   cost runner time.
 
@@ -205,6 +219,27 @@ than `packaging/engine-floor.txt`. When Mozilla ships a newer one, the daily
 engine watch opens an issue and a pull request `Engine: Gecko <version>`
 that raises the floor and adds the CHANGELOG line, and starts CI on it:
 merge it when the real-browser jobs are green, then release.
+
+**Versions (PR02).** Tags are SemVer, `vMAJOR.MINOR.PATCH-preview.N`:
+
+| Part | Goes up for | Example |
+|---|---|---|
+| `MINOR` | a feature release: new features, changed defaults (with the *Rétablir* bullet below), a key of `config.json` renamed or removed (announced one minor release before, like the API) | `v0.14.0-preview.1` → `v0.15.0-preview.1` |
+| `PATCH`, or `N` while in preview | fixes only, and engine-only releases (a new Gecko, nothing else: `engine-release.yml` tags it by itself, `scripts/engine-bump.mjs`) | `v0.14.0-preview.1` → `v0.14.0-preview.2` |
+| `MAJOR` | 1.0: the end of the preview | `v1.0.0` |
+
+`-preview` stays until the Windows builds are signed and a release has been
+checked on a real Windows 11 PC (docs/KNOWN_ISSUES.md). Within a version, an
+unknown or old key of `config.json` never stops the browser (it is reported
+and ignored), and the daemon API keeps `api_version` 1.x
+(docs/API.md › Stability promise).
+
+**Calendar.** Mozilla ships a Firefox release every four weeks, with
+security dot releases between. The engine follows that calendar, not ours:
+the daily engine watch opens the pull request the day Mozilla publishes, and
+an engine-only release goes out once its real-browser jobs are green, aimed
+at within three days for a security fix. Feature releases have no date: they
+go out when the changelog is worth it and CI is green, not to fill a slot.
 
 **Releasing, step by step:**
 

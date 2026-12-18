@@ -75,9 +75,9 @@ pub struct Image {
     pub px: Vec<[u8; 4]>,
 }
 
-/// `ceil(a / b)` for `b > 0` (`usize::div_ceil` needs Rust 1.73).
+/// `ceil(a / b)` for `b > 0`.
 fn ceil_div(a: usize, b: usize) -> usize {
-    (a + b - 1) / b
+    a.div_ceil(b)
 }
 
 fn to_u8(v: f64) -> u8 {
@@ -754,7 +754,7 @@ pub fn compare(params: &Json) -> Json {
                 std::array::from_fn(|c| (3 * light + MATCH[c] + 2) / 4)
             }
             (_, Some(true)) if blend == "pixel-diff" => {
-                std::array::from_fn(|c| (mixed[c] + CHANGE[c] + 1) / 2)
+                std::array::from_fn(|c| (mixed[c] + CHANGE[c]).div_ceil(2))
             }
             _ => mixed,
         };

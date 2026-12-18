@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * download-model.mjs — downloads that survive a dropped connection, and a
  * check that a downloaded file is the one the site published.
@@ -10,6 +11,8 @@
  * an extension cannot read files); it is looked for in the page the file
  * came from, where projects publish it (or in the text the user selected).
  */
+
+import { probeCode, hashLines } from "./page-probes.mjs";
 
 /** Waits before each automatic resume; their number is the attempts. */
 export const RESUME_DELAYS_MS = Object.freeze([5_000, 20_000, 60_000]);
@@ -37,7 +40,7 @@ export function resumeDelay(item, attempts) {
 
 /**
  * The newest finished download whose file is still there.
- * @param {{ id: number, state?: string, exists?: boolean, filename?: string, endTime?: string }[] | null | undefined} items
+ * @param {{ id: number, state?: string, exists?: boolean, filename?: string, endTime?: string, referrer?: string }[] | null | undefined} items
  */
 export function latestFinished(items) {
   const done = (items ?? []).filter((d) => d?.state === "complete" && d.exists !== false && d.filename);
@@ -61,18 +64,7 @@ export function baseName(path) {
  * lines instead of megabytes (at most 500 lines; a longer line keeps
  * 2,000 characters on each side of its first SHA-256).
  */
-export const HASH_LINES_PROBE = `(() => {
-  const text = String(getSelection()) || (document.body ? document.body.innerText : "");
-  const out = [];
-  for (const line of text.split(/\\r?\\n/)) {
-    const at = line.search(/[0-9a-fA-F]{64}/);
-    if (at >= 0) {
-      out.push(line.length > 4000 ? line.slice(Math.max(0, at - 2000), at + 2000) : line);
-      if (out.length >= 500) break;
-    }
-  }
-  return out.join("\\n");
-})()`;
+export const HASH_LINES_PROBE = probeCode(hashLines);
 
 /**
  * The SHA-256 values written in a text, lowercase and without duplicates,

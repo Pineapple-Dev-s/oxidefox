@@ -82,7 +82,7 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
 /// Standard base64 (RFC 4648) with padding.
 pub fn base64(data: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b = [
             chunk[0],
@@ -519,9 +519,9 @@ mod tests {
         // Fragments that each fit but add up to more than the limit.
         let half = MAX_MESSAGE / 2 + 1;
         let mut stream = header(false, 0x2, half as u64);
-        stream.extend(std::iter::repeat(0u8).take(half));
+        stream.extend(std::iter::repeat_n(0u8, half));
         stream.extend(header(true, 0x0, half as u64));
-        stream.extend(std::iter::repeat(0u8).take(half));
+        stream.extend(std::iter::repeat_n(0u8, half));
         let err = read_message(&mut &stream[..]).unwrap_err();
         assert_eq!(err.to_string(), "message too large");
     }

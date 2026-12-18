@@ -5,6 +5,115 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Speed lab: try a lever from the run form.** Like the memory lab's, a
+  `lever` input (browser-e2e options, checked to be options only) runs as a
+  fourth column, saver with that lever, beside saver, standard and saver
+  with Gecko's own collector settings. The memory lab's lever check now
+  accepts pref names with underscores (`nursery.max_kb`), the same check
+  as the speed lab's.
+- **Start page: a failed save shows beside the button.** "Add a site" keeps
+  the form open with what was typed and says why (profile full, storage
+  unavailable) instead of closing as if it had worked.
+- **Windows contrast themes: icons and status dots no longer vanish (W05).**
+  Icons drawn as a mask over a background (the search magnifier on the
+  start page and in the Alt+K bar, the tool icons, the sidebar's chevrons)
+  and the daemon and connection dots took the theme's Canvas colour and
+  disappeared; they now use the system text colour, and offline rings are
+  borders. A test fails for a new masked icon without its rule.
+- **Type checking reaches the sidebar, DevTools and seven more pages (JS02).**
+  77 files are now checked from their JSDoc (was 61). `h()` types the
+  element after its tag, which is what most errors needed.
+- **Page probes are real functions (JS03).** The twelve scripts run in tabs
+  and in DevTools' inspected page (accessibility audit, tab text, SHA-256
+  lines, unsent input, table, Web Vitals, page size, fingerprint, console
+  hook and drain) were JavaScript inside template strings, where a lone
+  backslash was silently eaten. They are now functions in
+  `page-probes.mjs`, linted and type checked; `probeCode` sends their
+  source as written with their arguments as JSON. Tests run each in an
+  empty `vm` context to prove it needs nothing from its module.
+- **Memory and speed labs: more runs read.** Eleven Speedometer runs give a
+  median saver/standard ratio of 0.946; a 32 MB nursery tried as a lever
+  neither speeds saver up (0.976) nor changes its memory (739 MB at six
+  sites, as saver); Gecko's heap growth recovers half the gap (0.962) for
+  about 60 MB more at six sites, so saver keeps its slow growth. Recorded in
+  docs/MEMORY-LAB.md.
+- **Vault: a save the launcher could not write is reported.** On a full disk
+  or a read-only folder, `vault.upsert` and `vault.remove` used to answer as
+  if the change were kept for good; they now say `saved: false` with the
+  reason (the change holds until the launcher stops), leave no stray
+  temporary file, and the sidebar's vault says agents see the entry only
+  until then.
+- **background.mjs, two more parts out (JS01).** `reminders.mjs` (tabs back
+  at their reminder, watched pages) and `site-guards.mjs` (look-alike sites,
+  first visits, auto-containers), each tested on its own; no behaviour
+  change.
+
+- **The command bar (Alt+K), the in-page panels and the toasts wear the profile's accent and theme:** they were orange and followed the system's light or dark setting whatever the profile chose. A profile set to Paper or Nocturne now gets that palette on every page, and a profile that follows the system still does; without a profile (an installed Firefox) nothing changes. The search icon is drawn in the accent. The sidebar, the DevTools panel and the sync wall now also follow an accent or theme just saved in the settings without a restart, as the start page did.
+
+- **Robustness pass (bugs found by forcing failures on every HUD page):**
+  - A HUD page opened before the HUD's background page was ready (sidebar at browser start, the DevTools panel) stayed broken: it now asks again, shows "offline" meanwhile and fills in when the answer comes. The DevTools panel no longer throws when the background page does not answer.
+  - A failure nobody caught on a HUD page (a pin not saved because the profile's storage is full, the HUD not answering) now shows a short notice in the page's language instead of doing nothing.
+  - "Save offline" and "Summarise this page" failed on a page whose elements nest thousands of levels deep (stack overflow); deeper than 200 levels, the text is kept as plain text. Network → Code (m08) had the same failure on a deeply nested response.
+  - Compare JSON: a document nested 20,000 levels deep is compared (it overflowed the stack); the summary counts every difference, not only the 2,000 shown, so its figures add up; a preview no longer writes out a whole 50 MB branch to show 160 characters; a file over 20 MB says so instead of being ignored.
+  - `oxidefox doctor --report` crashed when a log line had an e-mail address right after a character such as "«" or an emoji (the redaction cut inside a character).
+  - Start page: a site without an icon shows the first real letter of its name (it showed half an emoji or "<" for a title such as `<b>Shop</b>`); the "your most visited sites appear here" line is centred.
+  - Text cut for a tooltip or a list never keeps half an emoji any more. The in-page panel's fields get their intended 12.5 px size (an invalid `font` shorthand was ignored by the browser), and a test now rejects that kind of rule in every style sheet.
+
+- **Responsive sync wall (m06):** the viewports are now scaled to the window; they were scaled to the wall's own height and came out a few dozen pixels tall. A proper toolbar, each viewport framed like a screen with its size above, the page's theme and accent. The DevTools panel and the sync wall take the profile's theme and accent like the sidebar (one shared `page-theme.mjs`), and the selected request is marked with the accent.
+
+- The bundled language packs no longer update themselves from addons.mozilla.org: on 2026-12-17 a new French pack for the same Firefox replaced OxideFox's within minutes and brought "Firefox" back on the French error pages (seen by the engine checks). They now update with OxideFox (`updates_disabled` in the policies). The settings check of the screenshot tour waits for the page's last sections instead of a fixed 2 s.
+
+- **A new look for the start page and the HUD.** Start page: a bigger greeting whose ink fades into the accent, the time in a small pill, a drawn arrow on the search button (no longer a font glyph), sites as larger app icons in centred rows (a short last row sits in the middle), sites without an icon shown as an initial on the accent's tint, section titles with a fading rule, and the OxideFox tools as a row of icon cards instead of a cloud of pills; the tip closes the page in a quiet box. Sidebar: every block on its own card, labels in small caps, controls in the page's font (they were in the monospace face), check boxes aligned with their labels, quiet buttons with one primary action per card, the selected tab marked with the accent instead of a solid orange bar, a scrolling vault, and the profile's theme and accent instead of the default orange. The header loses its frosted blur, like the start page's panes (H11). The command bar, panels and toasts over web pages use the same palette, rounder corners, a search glass in the field and round status marks.
+
+- The oldest supported Rust goes from 1.70 to 1.82 (OxideFox ships binaries; Debian stable has 1.85): the code drops its work-arounds for `div_ceil`, `Option::is_none_or`, `io::Error::other`, `iter::repeat_n` and trimming with a char array.
+
+- **The HUD's background page parses 494 KB of JavaScript at start instead of 932 KB:** the fifteen tool modules (needed only when the daemon is away) and the release notes (needed only after an update) load when first used. A test holds each always-on page to a budget.
+
+- **Ultra-light caps repaints at 60 a second** on a 120 or 144 Hz screen (Gecko follows the screen otherwise, read in its source); a `frame_rate` setting still wins. Saver keeps the screen's rate.
+
+- CI: the memory job also reads what OxideFox's own pages cost, five start pages and the HUD sidebar open against closed, as a figure to read rather than a gate (`--hud-cost`). First figures: about 17 MB per open start page and 23 to 67 MB for the open sidebar. The first runs opened Firefox's own `about:newtab` instead of the start page, which the harness no longer does.
+
+- Start page: the frosted panes (`backdrop-filter`, one per tile) now appear only over a photo background. Over the default gradient the blur is invisible, yet it cost the compositor an offscreen copy per pane The render targets went from 184 to 152 MB, but the cost per start page did not move measurably: the blur was not the main cost.
+
+- HUD: the page tools (screenshots, checks, CSV, forget this site, download hash, editor and clone) and the download watching left `background.mjs` for `page-tools.mjs` and `download-watch.mjs`, with tests of their own (1,893 lines left, no change in behaviour).
+
+- Speed lab: a third column, saver with Gecko's own garbage collector values, splits saver's cost between the collector and the rest. Three runs give saver against standard ratios of 0.904, 1.039 and 0.943, which prove neither a cost nor parity. The garbage collector column scored like saver both times it ran, so saver's collector prefs cost no measurable speed. The release feed is now read 10 entries deep, so the lab's page copies (pre-releases that are not versions) cannot push the latest release out.
+
+- Memory lab: a `frozen` workload measures the six sites from one pinned copy served locally, every other address cut off in both browsers, so figures stop following the day's news (docs/MEMORY-LAB.md).
+
+- Memory lab: a lever can be tried from the run form (`lever`, `lever_workload`) without committing it; it is measured as one more row beside the shipped ones.
+
+- Speed lab: Speedometer 3.1 at the saver and standard memory levels on the same runner, failing when saver is more than 5 % slower (docs/MEMORY-LAB.md).
+
+- The HUD's background page is split: tab sleep, the Connections panel, local search with the reading memory, and outside agents are now modules of their own (2,590 → 2,062 lines), with no change in behaviour.
+
+- Type checking from JSDoc in CI (TypeScript, no build step): every HUD model and most HUD modules, 48 files. It found and fixed out-of-date documentation of the per-tab connections, the federated search thumbnails and the pin folders.
+
+- **Readable accent text in both themes (WCAG AA):** links and labels written in the accent colour fell under 4.5:1 for most of the eight offered accents (orange on the light theme 3.0:1, amber 2.0:1, blue on the dark one 3.6:1). They now use the accent mixed toward the text colour just enough to reach 4.5:1; text on an accent fill takes whichever of dark or white contrasts more (violet: 4.2 → 4.7:1). Tested for every offered accent and a wheel of 108 hues.
+
+- Fewer wake-ups from pages left open: the start page's clock repaints once a minute and not while hidden (it woke every 10 s), the DevTools panel's console drain slows to 8 s on a quiet page, and the note icon no longer reads storage on every navigation.
+
+- The HUD's reconnection to a daemon that stays away now backs off to one attempt every 30 s instead of every 5 s for ever; any HUD action tries again at once.
+
+- **Sidebar at rest:** left open, it ran a frame loop (the status bar's frame counter, rebuilt four times a second) and a round trip to the daemon every second even with nobody using it. Both now stop 10 s after the last pointer, wheel, key or focus event and start again on the next one.
+
+- **Measured against Chrome, Edge and stock Firefox on Windows** (memory lab, round 33; three jobs per row, each browser as it ships): with six sites OxideFox uses 0.85 × Edge's memory and 0.66 × stock Firefox's in every job (0.84 × Chrome's in the median, one Chrome job too low to claim it); with twenty sites Chrome's median is 1.41 × lighter, stock Firefox stays heavier (0.85 to 0.88 ×), and the Edge ratio is not a claim. Brave stays lighter than OxideFox. The README and COMPARISON.md drop the old Linux single runs for these.
+
+- The engine no longer ships `kit.gif` (0.8 MB), the animated fox Gecko draws over the Windows settings when Firefox asks to be the default browser: OxideFox opens those settings itself.
+
+- **Assistant:** a provider elsewhere that needs no API key now asks before every page leaves the PC, like the tabs already did (it sent the page on the first press). PRIVACY has a new section, *What OxideFox itself reads in your pages*: who reads page text, where it goes, and how the API key is stored (DPAPI, `ai-key.bin`).
+
+- The real-browser check fails when any interface language the settings offer is missing from the engine, not only French (the list is read from the packager, and a test keeps the settings list equal to it).
+
+- **Memory lab against Edge, Chrome and Firefox too** (T03): the rows
+  moved to `scripts/lab-rows.json` (the warm and measure jobs read the same
+  list) and each names the browser measured beside OxideFox. A manual run
+  with *more browsers* adds six rows, six and twenty sites against the
+  Edge, Chrome and Firefox already on GitHub's Windows runner, each with
+  its own defaults (no blocker); the usual lab stays Brave only and within
+  five minutes. Stock Firefox is now measured like the others: a kept
+  profile, every tab opened at once, the settled figure and idle CPU.
+
 - **Fixed: the installer's name keeps the "v" of the tag**
   (`OxideFox-v<version>-windows-x64-setup.exe`). PowerShell variable names
   ignore case, so `build-installer.ps1`'s `$version` (the tag without its

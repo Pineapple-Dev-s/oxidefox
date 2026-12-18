@@ -139,10 +139,7 @@ impl RdpClient {
         )?;
         if let Some(error) = string_field(&reply, "error") {
             let message = string_field(&reply, "message").unwrap_or("");
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("{error}: {message}"),
-            ));
+            return Err(io::Error::other(format!("{error}: {message}")));
         }
         reply
             .get("addon")

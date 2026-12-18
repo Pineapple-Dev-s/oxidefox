@@ -379,7 +379,7 @@ struct Subscriber {
 fn send_bytes(outbox: &Outbox, bytes: &[u8]) -> io::Result<()> {
     let mut stream = outbox
         .lock()
-        .map_err(|_| io::Error::new(io::ErrorKind::Other, "socket lock poisoned"))?;
+        .map_err(|_| io::Error::other("socket lock poisoned"))?;
     stream.write_all(bytes)?;
     stream.flush()
 }
@@ -444,10 +444,12 @@ impl VaultFile {
     }
 
     /// Write the changes (to a temporary file first, so a crash never
-    /// leaves half a vault).
-    fn save(&self) {
+    /// leaves half a vault). An error says why they are not on disk (a
+    /// full disk, a read-only folder): the change still holds until the
+    /// launcher stops, and the caller is told.
+    fn save(&self) -> Result<(), String> {
         let Ok(changes) = self.changes.lock() else {
-            return;
+            return Err("the vault is busy".to_string());
         };
         let doc = Json::obj(vec![
             ("version", Json::Number(1.0)),
@@ -458,22 +460,26 @@ impl VaultFile {
             ("removed", Json::strings(changes.1.clone())),
         ]);
         let tmp = self.path.with_extension("json.tmp");
-        if std::fs::write(&tmp, doc.to_string()).is_ok() {
-            let _ = std::fs::rename(&tmp, &self.path);
-        }
+        let written =
+            std::fs::write(&tmp, doc.to_string()).and_then(|()| std::fs::rename(&tmp, &self.path));
+        written.map_err(|err| {
+            // Half-written or not moved: no stray temporary file left.
+            let _ = std::fs::remove_file(&tmp);
+            format!("not saved to {}: {err}", self.path.display())
+        })
     }
 
-    fn upserted(&self, entry: &m09::Entry) {
+    fn upserted(&self, entry: &m09::Entry) -> Result<(), String> {
         if let Ok(mut changes) = self.changes.lock() {
             let key = entry.name.to_ascii_lowercase();
             changes.0.retain(|e| e.name.to_ascii_lowercase() != key);
             changes.0.push(entry.clone());
             changes.1.retain(|n| n.to_ascii_lowercase() != key);
         }
-        self.save();
+        self.save()
     }
 
-    fn removed(&self, name: &str) {
+    fn removed(&self, name: &str) -> Result<(), String> {
         if let Ok(mut changes) = self.changes.lock() {
             let key = name.to_ascii_lowercase();
             changes.0.retain(|e| e.name.to_ascii_lowercase() != key);
@@ -481,7 +487,7 @@ impl VaultFile {
                 changes.1.push(name.to_string());
             }
         }
-        self.save();
+        self.save()
     }
 }
 
@@ -595,10 +601,15 @@ impl Server {
         let raw = Args::new(params)
             .get("entry")
             .ok_or((ERR_INVALID_PARAMS, "entry is required".to_string()))?;
-        let (entry, warnings) = m09::Entry::from_json(raw).map_err(|e| (ERR_INVALID_PARAMS, e))?;
+        let (entry, mut warnings) =
+            m09::Entry::from_json(raw).map_err(|e| (ERR_INVALID_PARAMS, e))?;
         let name = entry.name.clone();
-        if let Some(file) = &self.vault_file {
-            file.upserted(&entry);
+        let saved = self
+            .vault_file
+            .as_ref()
+            .map_or(Ok(()), |file| file.upserted(&entry));
+        if let Err(why) = &saved {
+            warnings.push(format!("{why}; it lasts until the launcher stops"));
         }
         self.state.vault.upsert(entry);
         self.notify(
@@ -612,6 +623,7 @@ impl Server {
         Ok(Json::obj(vec![
             ("name", Json::String(name)),
             ("count", Json::Number(self.state.vault.len() as f64)),
+            ("saved", Json::Bool(saved.is_ok())),
             ("warnings", Json::strings(warnings)),
         ]))
     }
@@ -622,9 +634,10 @@ impl Server {
             .str("name")
             .ok_or((ERR_INVALID_PARAMS, "name is required".to_string()))?;
         let removed = self.state.vault.remove(name);
+        let mut saved = Ok(());
         if removed {
             if let Some(file) = &self.vault_file {
-                file.removed(name);
+                saved = file.removed(name);
             }
             self.notify(
                 "vault",
@@ -635,10 +648,18 @@ impl Server {
                 ]),
             );
         }
-        Ok(Json::obj(vec![
+        let mut fields = vec![
             ("removed", Json::Bool(removed)),
             ("count", Json::Number(self.state.vault.len() as f64)),
-        ]))
+            ("saved", Json::Bool(saved.is_ok())),
+        ];
+        if let Err(why) = saved {
+            fields.push((
+                "warnings",
+                Json::strings(vec![format!("{why}; it comes back at the next launch")]),
+            ));
+        }
+        Ok(Json::obj(fields))
     }
 
     /// `vault.search { query, kind?, limit? }` over the persistent vault.
@@ -852,9 +873,7 @@ impl Server {
         if self.config.allowed_origins.iter().any(|o| o == origin) {
             return true;
         }
-        self.extension_gate
-            .as_ref()
-            .map_or(true, |gate| gate(origin))
+        self.extension_gate.as_ref().is_none_or(|gate| gate(origin))
     }
 
     /// Add host-provided methods (see [`HostMethods`]).
@@ -1789,6 +1808,61 @@ mod tests {
     }
 
     #[test]
+    fn a_vault_that_cannot_be_written_says_so_and_keeps_working() {
+        let dir = std::env::temp_dir().join(format!("oxidefox-vault-ro-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // The file's place is taken by a folder: every write fails, on
+        // every platform, whoever runs the test.
+        let path = dir.join("vault.json");
+        std::fs::create_dir_all(&path).unwrap();
+        let s = server().with_vault_file(path.clone());
+        let before = s.state().vault.len();
+        let saved = call(
+            &s,
+            "vault.upsert",
+            r#"{"entry":{"name":"Kept in memory","kind":"rule","body":"Still searchable.","tags":[]}}"#,
+        );
+        assert_eq!(saved["result"]["saved"], Json::Bool(false), "{saved}");
+        let warnings = saved["result"]["warnings"].to_string();
+        assert!(
+            warnings.contains("not saved to") && warnings.contains("until the launcher stops"),
+            "{warnings}"
+        );
+        assert_eq!(
+            s.state().vault.len(),
+            before + 1,
+            "the change holds for now"
+        );
+        let found = call(&s, "vault.search", r#"{"query":"kept in memory"}"#)["result"].to_string();
+        assert!(found.contains("Still searchable."), "{found}");
+        let removed = call(&s, "vault.remove", r#"{"name":"Kept in memory"}"#);
+        assert_eq!(removed["result"]["removed"], Json::Bool(true));
+        assert_eq!(removed["result"]["saved"], Json::Bool(false));
+        assert!(removed["result"]["warnings"]
+            .to_string()
+            .contains("next launch"));
+        assert!(
+            !path.with_extension("json.tmp").exists(),
+            "no stray temporary file"
+        );
+        // Without a file, or with one that works, the answer says saved.
+        let plain = call(
+            &server(),
+            "vault.upsert",
+            r#"{"entry":{"name":"Plain","kind":"rule","body":"x","tags":[]}}"#,
+        );
+        assert_eq!(plain["result"]["saved"], Json::Bool(true));
+        assert_eq!(plain["result"]["warnings"], Json::Array(vec![]));
+        let missing = call(&server(), "vault.remove", r#"{"name":"nothing like it"}"#);
+        assert_eq!(missing["result"]["saved"], Json::Bool(true));
+        assert!(
+            !missing["result"].to_string().contains("warnings"),
+            "{missing}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn overlong_lines_are_refused_without_buffering_them() {
         let mut ok = io::Cursor::new(b"short\nnext".to_vec());
         let mut buf = String::new();
@@ -2038,6 +2112,71 @@ mod tests {
             );
         }
         assert!(elapsed < std::time::Duration::from_secs(30), "{elapsed:?}");
+    }
+
+    #[test]
+    fn clients_that_vanish_mid_request_neither_block_others_nor_keep_their_slot() {
+        let (addr, srv) = live();
+        let open = |srv: &Server| srv.health()["open_connections"].as_number().unwrap();
+        // Every way of leaving half-way: half a JSON line, half an HTTP
+        // head, half a WebSocket frame after the upgrade, a request sent
+        // and the socket shut before the answer is read, nothing at all.
+        let upgrade = "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        for round in 0..5 {
+            let mut vanished = Vec::new();
+            for kind in 0..5 {
+                let mut stream = TcpStream::connect(addr).unwrap();
+                match kind {
+                    0 => stream
+                        .write_all(br#"{"jsonrpc":"2.0","id":1,"meth"#)
+                        .unwrap(),
+                    1 => stream
+                        .write_all(b"POST /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Le")
+                        .unwrap(),
+                    2 => {
+                        stream.write_all(upgrade.as_bytes()).unwrap();
+                        // A masked text frame announcing 100 bytes, 3 sent.
+                        stream
+                            .write_all(&[0x81, 0x80 | 100, 1, 2, 3, 4, b'a', b'b', b'c'])
+                            .unwrap();
+                    }
+                    3 => {
+                        stream
+                            .write_all(
+                                b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"health.status\"}\n",
+                            )
+                            .unwrap();
+                        let _ = stream.shutdown(std::net::Shutdown::Both);
+                    }
+                    _ => {}
+                }
+                vanished.push(stream);
+            }
+            // While they hang there, a well-behaved client is answered.
+            let mut good = TcpStream::connect(addr).unwrap();
+            good.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(good.try_clone().unwrap());
+            good.write_all(
+                format!("{{\"jsonrpc\":\"2.0\",\"id\":{round},\"method\":\"ping\"}}\n").as_bytes(),
+            )
+            .unwrap();
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.contains("pong"), "round {round}: {line}");
+            if round == 0 {
+                // The half-open ones (not the one shut at once) hold a slot.
+                assert!(open(&srv) >= 4.0, "{}", srv.health());
+            }
+            drop(vanished);
+        }
+        // Their sockets gone, their slots come back (no thread left waiting
+        // for the rest of a request that will never come).
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while open(&srv) > 0.0 && Instant::now() < deadline {
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(open(&srv), 0.0, "{}", srv.health());
     }
 
     #[test]

@@ -187,3 +187,28 @@ test("the installer is named after the tag, like the zip", () => {
   assert.match(ps, /OxideFox-\$Version-windows-x64-setup\.exe/);
   assert.doesNotMatch(ps.replace(/^\s*#.*$/gm, ""), /\$version\b/);
 });
+
+test("D04: the engine ships without Gecko's default-browser fox, which OxideFox never shows", () => {
+  const packager = read("scripts/package-browser.py");
+  const start = packager.indexOf("UNUSED_ENGINE_FILES = (");
+  const list = packager.slice(start, packager.indexOf(")", start));
+  assert.match(list, /"browser\/components\/shell\/assets\/kit\.gif"/);
+  // Safe only while OxideFox opens the Windows settings itself, not
+  // through Gecko's shell service (which draws the fox).
+  assert.match(read("crates/oxidefox-cli/src/default_browser.rs"), /ms-settings:defaultapps/);
+});
+
+test("PR02: the version policy matches the tags the release tools make", async () => {
+  const contributing = read("CONTRIBUTING.md");
+  const fr = read("docs/CONTRIBUER.fr.md");
+  assert.match(contributing, /\*\*Versions \(PR02\)\.\*\* Tags are SemVer, `vMAJOR\.MINOR\.PATCH-preview\.N`/);
+  assert.match(contributing, /\*\*Calendar\.\*\* Mozilla ships a Firefox release every four weeks/);
+  assert.match(fr, /## Versions et calendrier/);
+  // The example of an engine-only release is the one engine-bump.mjs makes.
+  const bump = read("scripts/engine-bump.mjs");
+  assert.match(bump, /`v0\.13\.0-preview\.1`\s*\n?\s*\*?\s*→ `v0\.13\.0-preview\.2`/);
+  assert.match(contributing, /`v0\.14\.0-preview\.1` → `v0\.14\.0-preview\.2`/);
+  // The current version is written the way the policy says.
+  const version = read("Cargo.toml").match(/^version = "([^"]+)"/m)?.[1] ?? "";
+  assert.match(version, /^\d+\.\d+\.\d+(-preview\.\d+)?$/, version);
+});

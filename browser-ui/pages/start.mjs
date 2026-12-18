@@ -10,7 +10,10 @@
 import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
-import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, onAccent, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection } from "../src/hud/start-model.mjs";
+import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, msToNextMinute, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, accentProperties, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection, tileInitial } from "../src/hud/start-model.mjs";
+import { showUncaughtFailures, failureText } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const api = globalThis.browser;
 const $ = (id) => document.getElementById(id);
@@ -39,15 +42,12 @@ function paintTheme() {
   document.documentElement.dataset.theme = themeOn(currentBackground, themeByHour ? themeAt(new Date().getHours()) : baseTheme);
 }
 
-// A start page left open switches at 7:00 and 19:00.
-setInterval(() => themeByHour && paintTheme(), 5 * 60 * 1000);
 
 function applyLook(settings) {
   const root = document.documentElement;
   baseTheme = settings.theme;
   paintTheme();
-  root.style.setProperty("--ox-accent", settings.accent);
-  root.style.setProperty("--ox-on-accent", onAccent(settings.accent));
+  for (const [name, value] of Object.entries(accentProperties(settings.accent))) root.style.setProperty(name, value);
 }
 
 function paintStatus(status, s) {
@@ -64,6 +64,25 @@ function paintClock(lang) {
   const now = new Date();
   $("greeting").textContent = greeting(now, lang);
   $("clock").textContent = now.toLocaleTimeString(lang === "fr" ? "fr-FR" : undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Repaint the clock (and the theme by the hour, which switches at 7:00 and
+ * 19:00) once a minute, on the minute, and not at all while the tab is
+ * hidden: every open start page used to wake every 10 s (H11).
+ */
+function runClock(lang) {
+  let timer = 0;
+  const tick = () => {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    paintClock(lang);
+    if (themeByHour) paintTheme();
+    timer = setTimeout(tick, msToNextMinute(Date.now()));
+  };
+  document.addEventListener("visibilitychange", tick);
+  paintClock(lang);
+  tick();
 }
 
 async function readStore(key, fallback) {
@@ -143,7 +162,7 @@ async function paintSites(s) {
       } else {
         const letter = document.createElement("span");
         letter.className = "letter";
-        letter.textContent = (t.title.trim().charAt(0) || t.host.charAt(0)).toUpperCase();
+        letter.textContent = tileInitial(t.title, t.host);
         a.append(letter);
       }
       const title = document.createElement("span");
@@ -283,7 +302,13 @@ async function paintSites(s) {
         return;
       }
       const folder = cleanFolder(folderName.value);
-      await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, folder ? { ...pin, folder } : pin) });
+      try {
+        await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, folder ? { ...pin, folder } : pin) });
+      } catch (err) {
+        // Kept open with what was typed: the reason beside the button.
+        error.textContent = failureText(err, document.documentElement.lang);
+        return;
+      }
       paintSites(s);
     });
     const actions = document.createElement("div");
@@ -509,8 +534,7 @@ async function main() {
     }
   });
 
-  paintClock(lang);
-  setInterval(() => paintClock(lang), 10_000);
+  runClock(lang);
   try {
     paintStatus(await api.runtime.sendMessage({ type: MSG.STATUS }), s);
   } catch {
@@ -580,6 +604,8 @@ function paintLook(look) {
   const root = document.documentElement;
   root.style.setProperty("--start-bg", css || "none");
   root.classList.toggle("custom-bg", css !== "");
+  // Frosted panes only over a photo (start.css, H11).
+  root.classList.toggle("photo-bg", /url\(/.test(css));
   // Photos and dark presets need light text, whatever the theme.
   root.classList.toggle("on-photo", css !== "" && look.background !== "none" && !LIGHT_BACKGROUNDS.includes(look.background));
   currentBackground = look.background;

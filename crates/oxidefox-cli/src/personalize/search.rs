@@ -208,7 +208,7 @@ pub fn search_address(words: &[String], default_template: &str) -> String {
     let query: Vec<&str> = words
         .iter()
         .map(String::as_str)
-        .filter(|w| alias.map_or(true, |(_, a, _)| !a.eq_ignore_ascii_case(w)))
+        .filter(|w| alias.is_none_or(|(_, a, _)| !a.eq_ignore_ascii_case(w)))
         .collect();
     let encoded = encode_query(&query.join(" "));
     let template = alias.map_or(default_template, |(_, _, url)| url);

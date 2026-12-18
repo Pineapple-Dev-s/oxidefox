@@ -22,6 +22,11 @@ import { mountLibrary } from "./library.mjs";
 import { mountConnections } from "./connections.mjs";
 import { mountVault } from "./vault.mjs";
 import { translateTree } from "../src/hud/sidebar-i18n.mjs";
+import { applyProfileTheme } from "../src/hud/page-theme.mjs";
+import { untilAnswered } from "../src/hud/retry.mjs";
+import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+
+showUncaughtFailures(window);
 
 const browser = globalThis.browser;
 const $ = (sel) => document.querySelector(sel);
@@ -34,11 +39,17 @@ let lastOutput = null;
  * and the French pass follow it). */
 const uiLanguage = browser?.i18n?.getUILanguage?.() ?? navigator.language;
 
+// --- theme and accent -----------------------------------------------------------
+// The sidebar wears the profile's theme and accent, like every other page
+// (it used to keep the default rust whatever the user had chosen).
+applyProfileTheme(document, browser).catch(() => {});
+
 // --- AI assistant -------------------------------------------------------------
 const assistant = mountAssistant($("#panel-ai"), { send, lang: uiLanguage });
-mountLibrary($("#panel-library"), { send, browser });
+const library = mountLibrary($("#panel-library"), { send, browser });
 mountConnections($("#panel-connections"), { send, browser });
-mountVault($("#panel-vault"), { send, browser }).refresh();
+const vault = mountVault($("#panel-vault"), { send, browser });
+vault.refresh();
 assistant.refresh();
 
 // --- French ---------------------------------------------------------------------
@@ -76,6 +87,8 @@ let zen = null;
 let lastVia = null;
 
 function paintStatus(status) {
+  // No answer (the background page is starting or restarting): offline.
+  if (!status || typeof status !== "object") status = { state: "offline", url: "", lastError: "no answer from the HUD's background page" };
   const pill = $("#daemon");
   pill.className = `pill ${status.state}`;
   pill.textContent = status.state === "online" ? `daemon · ${status.latencyMs ?? "…"} ms` : status.state === "connecting" ? "connecting…" : "in-process";
@@ -181,11 +194,12 @@ async function paintProtection() {
 
 /**
  * Feed m15's telemetry bar with a real round trip every second: sidebar →
- * background hub → daemon (WebSocket) → back. Paused while hidden, so the
- * bar honestly turns "stale" if the hub stops answering.
+ * background hub → daemon (WebSocket) → back. Paused while hidden or while
+ * nobody uses the sidebar (m15 asleep), so the bar honestly turns "stale"
+ * if the hub stops answering while it is in use.
  */
 async function pulse() {
-  if (document.hidden || !zen) return;
+  if (document.hidden || !zen?.active()) return;
   const started = performance.now();
   const reply = await send({ type: MSG.RPC, method: "ping" }).catch(() => null);
   if (!reply?.ok) return;
@@ -575,14 +589,24 @@ $("#port").addEventListener("change", async (e) => {
 // --- boot -------------------------------------------------------------------------------
 
 async function boot() {
-  paintStatus(await send({ type: MSG.STATUS }));
+  // Opened before the background page listens (a sidebar restored at
+  // Firefox's start): ask again, then redraw the panels that asked too early.
+  const first = await untilAnswered(() => send({ type: MSG.STATUS }), { onMiss: () => paintStatus(null) });
+  if (!first.value) throw new Error("the HUD's background page did not answer; close and reopen the sidebar");
+  paintStatus(first.value);
+  if (first.tries > 1) {
+    for (const panel of [assistant, library, vault]) Promise.resolve(panel?.refresh?.()).catch(() => {});
+  }
   const settings = await send({ type: MSG.SETTINGS });
-  if (settings?.ok) $("#port").value = String(settings.settings.daemonPort);
+  const port = settings?.ok ? settings.settings?.daemonPort : null;
+  if (Number.isInteger(port)) $("#port").value = String(port);
   await paintTabs();
-  zen = createZenChrome(document, { zen: false, collapsed: false, fps: 120 });
+  // The frame loop and the round trips run while the sidebar is used (10 s
+  // after the last input), not every second of a sidebar left open.
+  zen = createZenChrome(document, { zen: false, collapsed: false, fps: 120, activeMs: 10_000, onWake: () => pulse() });
   await pulse();
   setInterval(pulse, 1000);
-  paintStatus(await send({ type: MSG.STATUS }));
+  paintStatus(await send({ type: MSG.STATUS }).catch(() => null));
   await paintSlots();
   const captures = await send({ type: MSG.CAPTURES });
   if (captures?.ok) paintCaptures(captures.captures);

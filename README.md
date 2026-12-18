@@ -238,6 +238,29 @@ core, six sites 5 to 11.5 % against 1 to 1.6 %). The 0.14 changes that cut
 background work (uBlock's list checks, Firefox's hidden new-tab feeds) are
 **not claimed as a memory or CPU gain**: the runs disagree.
 
+**Against Chrome, Edge and stock Firefox, on Windows** (round 33, the same
+lab and runners; each browser as it ships, a used profile, no blocker
+added, OxideFox *saver* with uBlock Origin; three jobs per row; the
+runner's own Chrome, Edge and Firefox 161.0.1):
+
+| Workload | OxideFox | Chrome | Edge | Firefox |
+|---|---|---|---|---|
+| 6 sites open | 739–828 MB | 894 MB | 977 MB | 1,111–1,156 MB |
+| OxideFox / that browser, 6 sites | — | 0.84 × | 0.85 × | 0.66–0.68 × |
+| 20 sites open | 1,540–2,003 MB | 1,406 MB | 1,735 MB | 2,098–2,268 MB |
+| OxideFox / that browser, 20 sites | — | **1.41 ×** | 0.89 × | 0.85–0.88 × |
+
+**With six tabs OxideFox uses less memory than Edge and stock Firefox** in
+every job (ranges 616–841 MB against Edge's 913–1,046; against Firefox,
+three runs, never an overlap). Against Chrome the six-site median is lower
+too, but one Chrome job settled at 419 MB, so that one is not a claim.
+**With twenty tabs Chrome's median is lighter by 1.4 ×**, stock Firefox
+stays heavier than OxideFox (no overlap in two runs of three), and the Edge
+ratio is not a claim: in each twenty-site row one OxideFox job of three
+fell to about 1,000 MB, which widens its range. Brave stays the lightest of all (table above). Part
+of OxideFox's lead with six sites is uBlock Origin, which keeps ads out of
+the pages; the others ran without a blocker, as they ship.
+
 Failures are published as plainly as gains: [MEMORY-LAB.md › Every lever
 at a glance](docs/MEMORY-LAB.md#every-lever-at-a-glance) lists every lever
 tried, including the many that gained nothing.
@@ -270,27 +293,11 @@ GPU-less CI machine), six site processes 280 MB, uBlock Origin's own process
   2 MB nursery, no optimising JIT, one WebRender thread, smaller WebRender
   tiles or surfaces, site isolation off.
 
-The first CI bench (December 2026, OxideFox 0.10, one GitHub
-`ubuntu-latest` runner without GPU, one run; proportional memory, PSS, of
-every browser process; 6 real sites, then minimised, then idle tabs slept),
-before that work, so you can judge for yourself:
-
-| Configuration | Idle | 6 sites | After the trim | Idle tabs slept |
-|---|---|---|---|---|
-| OxideFox, *saver* + uBlock, first launch | 1,012 MB | 1,277 MB | 969 MB | 739 MB |
-| OxideFox, *saver* + uBlock, second launch (uBlock's background page did not run in this one, a bench bug since fixed) | 486 MB | 943 MB | 793 MB | 580 MB |
-| Chrome 158, same sites | — | 1,146 MB | — | — |
-| Firefox 162 (stock profile), same sites, driven the same way | — | 1,413 MB | — | — |
-| Edge 158 · Brave (Chromium 159), same sites | — | 1,207 MB · 771 MB | — | — |
-
-With 20 sites (same bench, one run), Chrome used **1,662 MB** and OxideFox *saver* + uBlock
-**2,405 MB** (2,047 MB after its automatic trim): Chrome is lighter there,
-and we say so. Stock Firefox 162 on those 20 sites, opened the same way
-(tab by tab over Marionette): **2,853 MB** in 62 processes, against
-OxideFox's **2,398 MB** in 28 in the same run; Edge 1,759 MB, Brave
-1,574 MB (CI 48434517734, OxideFox 0.12, one Linux runner, one run). uBlock blocked or neutralised 5 of 5 test ad servers. The
-complete, dated measurements are in the [CHANGELOG](CHANGELOG.md) and the
-CI logs.
+The first Linux CI bench (December 2026, OxideFox 0.10 to 0.12, one run
+per browser) also compared Chrome, Edge and stock Firefox; those single
+runs are replaced by round 33 above and kept, dated, in the
+[CHANGELOG](CHANGELOG.md) (0.10 to 0.12 entries) and the CI logs.
+uBlock blocked or neutralised 5 of 5 test ad servers there.
 
 ## How OxideFox compares
 
@@ -386,7 +393,7 @@ runs the real modules against the same in-process daemon bridge.
 
 ## Build from source
 
-You need Rust 1.70 or newer and Node.js (CI uses 22); nothing is downloaded
+You need Rust 1.82 or newer and Node.js (CI uses 22); nothing is downloaded
 at build time.
 
 ```bash

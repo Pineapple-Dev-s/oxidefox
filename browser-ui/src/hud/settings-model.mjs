@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * settings-model.mjs — pure logic for the OxideFox settings page
  * (`pages/settings.html`): field descriptions from the daemon's
@@ -305,7 +306,7 @@ export const LABELS = Object.freeze({
       autoplay: "Les vidéos qui démarrent seules : autorisées, muettes jusqu'au clic, ou bloquées.",
       downloads_ask: "Sinon, tout va dans le dossier Téléchargements.",
       pip_button: "Regarder une vidéo dans une petite fenêtre qui reste au premier plan.",
-      memory: "Économe : retire ce qui consomme sans servir (processus de réserve, préchargements, IA locale…) ; les images animées (GIF) jouent une fois puis s'arrêtent. Ultra-léger : la plus petite empreinte possible (moins de processus, isolation réservée aux sites sensibles : un peu moins de sécurité contre plus de mémoire ; moteur d'accessibilité coupé, à éviter avec un lecteur d'écran ; animations réduites, sites compris). Standard : réglages de Firefox. Mesuré en CI (Linux, onglets tous chargés) : Économe ≈ −3 % au chargement, puis son nettoyage automatique rend ≈ −20 % avec 20 onglets ; Ultra-léger ≈ −13 % de plus avec uBlock. Les sites eux-mêmes restent l'essentiel.",
+      memory: "Économe : retire ce qui consomme sans servir (processus de réserve, préchargements, IA locale…) ; les images animées (GIF) jouent une fois puis s'arrêtent. Ultra-léger : la plus petite empreinte possible (moins de processus, isolation réservée aux sites sensibles : un peu moins de sécurité contre plus de mémoire ; moteur d'accessibilité coupé, à éviter avec un lecteur d'écran ; animations réduites, sites compris ; 60 images par seconde au plus sur un écran plus rapide). Standard : réglages de Firefox. Mesuré en CI (Linux, onglets tous chargés) : Économe ≈ −3 % au chargement, puis son nettoyage automatique rend ≈ −20 % avec 20 onglets ; Ultra-léger ≈ −13 % de plus avec uBlock. Les sites eux-mêmes restent l'essentiel.",
       tab_sleep: "« Jamais » par défaut : aucun onglet n'est déchargé. Sinon, les onglets inutilisés libèrent leur mémoire et se rechargent au clic (jamais les épinglés, ceux qui jouent du son ou partagent la caméra).",
       awake_tabs: "« Sans limite » par défaut. Sinon, au-delà de ce nombre d'onglets chargés, les moins récemment utilisés se mettent en veille en premier (jamais un onglet épinglé, qui joue du son, partage la caméra ou contient un texte non envoyé).",
       doh: "Quad9 par défaut : les noms des sites sont chiffrés et les domaines malveillants connus bloqués. Derrière un VPN, le DNS chiffré contourne le résolveur du VPN ; choisissez « Désactivé » seulement si votre VPN l'exige.",
@@ -640,7 +641,7 @@ export const LABELS = Object.freeze({
       autoplay: "Videos that start by themselves: allowed, silent until clicked, or blocked.",
       downloads_ask: "Otherwise everything goes to the Downloads folder.",
       pip_button: "Watch a video in a small window that stays on top.",
-      memory: "Saver: removes what costs memory for nothing (spare processes, preloading, local AI…); animated images (GIFs) play once, then stop. Ultra-light: the smallest footprint (fewer processes, isolation for sensitive sites only: a little less security for more memory; accessibility engine off, avoid it with a screen reader; reduced motion, sites included). Standard: Firefox's defaults. Measured in CI (Linux, every tab loaded): Saver ≈ −3% at load, then its automatic trim gives back ≈ −20% with 20 tabs; Ultra-light ≈ −13% more with uBlock. The sites themselves remain most of it.",
+      memory: "Saver: removes what costs memory for nothing (spare processes, preloading, local AI…); animated images (GIFs) play once, then stop. Ultra-light: the smallest footprint (fewer processes, isolation for sensitive sites only: a little less security for more memory; accessibility engine off, avoid it with a screen reader; reduced motion, sites included; at most 60 frames a second on a faster screen). Standard: Firefox's defaults. Measured in CI (Linux, every tab loaded): Saver ≈ −3% at load, then its automatic trim gives back ≈ −20% with 20 tabs; Ultra-light ≈ −13% more with uBlock. The sites themselves remain most of it.",
       tab_sleep: "\"Never\" by default: no tab is unloaded. Otherwise unused tabs free their memory and reload when clicked (never pinned tabs, tabs playing sound or sharing the camera).",
       awake_tabs: "\"No limit\" by default. Otherwise, past this many loaded tabs, the least recently used ones go to sleep first (never a pinned tab, one playing sound, sharing the camera or holding unsent text).",
       doh: "Quad9 by default: site names are encrypted and known malicious domains blocked. Behind a VPN, encrypted DNS bypasses the VPN's resolver; choose \"Off\" only if your VPN requires it.",
@@ -1228,6 +1229,7 @@ export const LITE_COST = Object.freeze({
  * @returns {Record<string, unknown>}
  */
 export function changes(before, after) {
+  /** @type {Record<string, unknown>} */
   const out = {};
   for (const [key, value] of Object.entries(after ?? {})) {
     if (JSON.stringify(canonical(value)) !== JSON.stringify(canonical(before?.[key]))) out[key] = value;
@@ -1262,7 +1264,7 @@ export function humanSize(bytes, lang) {
 
 /**
  * Rows for the backups list, newest first as the launcher returns them.
- * @param {unknown} list `browser.backup.list` result
+ * @param {any} list `browser.backup.list` result (unchecked)
  * @param {"fr" | "en"} lang
  * @returns {{ name: string, title: string, detail: string, pending: boolean }[]}
  */
@@ -1315,6 +1317,7 @@ export function exportConfig(config) {
 export function importValues(text, knownKeys) {
   const doc = JSON.parse(String(text ?? "").replace(/^\uFEFF/, ""));
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("not an object");
+  /** @type {Record<string, unknown>} */
   const values = {};
   const ignored = [];
   for (const [key, value] of Object.entries(doc)) {

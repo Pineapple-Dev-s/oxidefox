@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * agent-act.mjs
  *
@@ -197,7 +198,7 @@ export async function httpRpc(fetchImpl, port, method, params) {
   });
   const reply = await response.json();
   if (reply?.error) {
-    const error = new Error(String(reply.error.message ?? "launcher error"));
+    const error = /** @type {Error & { code?: number }} */ (new Error(String(reply.error.message ?? "launcher error")));
     error.code = reply.error.code;
     throw error;
   }

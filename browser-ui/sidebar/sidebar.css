@@ -675,6 +675,24 @@ details[open] > summary::before {
   transform: rotate(90deg);
 }
 
+/* Contrast themes paint backgrounds in Canvas: masked icons, the section
+   marks and the connection dot keep the system's text colour (W05), and
+   the offline ring is a border, since box shadows are dropped too. */
+@media (forced-colors: active) {
+  details > summary::before,
+  h2::before,
+  .pill.online::before,
+  .pill.connecting::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .pill.offline::before {
+    forced-color-adjust: none;
+    border: 1.5px solid CanvasText;
+  }
+}
+
 /* AI assistant */
 #panel-ai details {
   margin-bottom: 8px;

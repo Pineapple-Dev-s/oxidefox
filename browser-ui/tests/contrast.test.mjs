@@ -74,6 +74,29 @@ test("contrast themes (forced colours): every page marks the selection with a sy
   assert.match(await read("src/hud/overlay.mjs"), /@media \(forced-colors: active\) \{\n {2}\.bar li\.active, ul\.list li\.active \{ outline: 2px solid Highlight/);
 });
 
+test("W05: an icon drawn as a mask keeps the system's text colour in contrast themes", async () => {
+  // Contrast themes paint backgrounds in Canvas: a masked icon's background
+  // is its ink, so without a forced-colours rule it vanishes.
+  const files = ["pages/start.css", "sidebar/sidebar.css", "pages/settings.css", "src/hud/overlay.mjs"];
+  let icons = 0;
+  for (const file of files) {
+    const css = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    const forced = [...css.matchAll(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
+    // Each rule whose mask is an image (not a fade-out gradient).
+    for (const [, selectors] of css.matchAll(/(?:^|\n|\} ?)([^{}\n][^{}]*?)\s*\{[^{}]*?\bmask:\s*(?:url|var)\(/g)) {
+      for (const selector of selectors.split(",").map((x) => x.trim())) {
+        icons += 1;
+        const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        assert.match(forced, new RegExp(`${escaped}[^{]*\\{[^}]*(?:CanvasText|ButtonText)`), `${file}: ${selector} has a masked icon with no forced-colours ink`);
+      }
+    }
+  }
+  assert.ok(icons >= 5, `only ${icons} masked icons found`);
+  // Status dots too: their state is their background.
+  const start = await readFile(new URL("../pages/start.css", import.meta.url), "utf8");
+  assert.match(start, /@media \(forced-colors: active\) \{[\s\S]*?\.dot \{\n {4}forced-color-adjust: none;\n {4}background: CanvasText;/);
+});
+
 test("Y05: the accent as text reads at 4.5:1 in both themes, whatever the accent", async () => {
   const { accentText, accentProperties, onAccent, contrastRatio, THEME_INK, START_DEFAULTS } = await import("../src/hud/start-model.mjs");
   const { ACCENTS } = await import("../src/hud/welcome-model.mjs");

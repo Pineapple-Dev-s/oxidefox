@@ -111,6 +111,7 @@ ul.list li.active { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-so
 @media (forced-colors: active) {
   .bar li.active, ul.list li.active { outline: 2px solid Highlight; outline-offset: -2px; }
   .hl { outline-color: Highlight; }
+  .bar::before { forced-color-adjust: none; background: CanvasText; }
 }
 ${lightTheme(".root.theme-light")}
 @media (prefers-color-scheme: light) {

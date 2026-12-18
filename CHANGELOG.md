@@ -14,6 +14,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Start page: a failed save shows beside the button.** "Add a site" keeps
   the form open with what was typed and says why (profile full, storage
   unavailable) instead of closing as if it had worked.
+- **Windows contrast themes: icons and status dots no longer vanish (W05).**
+  Icons drawn as a mask over a background (the search magnifier on the
+  start page and in the Alt+K bar, the tool icons, the sidebar's chevrons)
+  and the daemon and connection dots took the theme's Canvas colour and
+  disappeared; they now use the system text colour, and offline rings are
+  borders. A test fails for a new masked icon without its rule.
 - **Page probes are real functions (JS03).** The twelve scripts run in tabs
   and in DevTools' inspected page (accessibility audit, tab text, SHA-256
   lines, unsent input, table, Web Vitals, page size, fingerprint, console

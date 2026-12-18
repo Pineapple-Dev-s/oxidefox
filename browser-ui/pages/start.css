@@ -218,6 +218,30 @@ h1 {
   }
 }
 
+/* Contrast themes paint every background in the system's Canvas colour, so
+   an icon drawn as a mask over a background, or a status dot, would vanish:
+   they keep the system's text colour instead (W05). Rings stay rings, with
+   a border, since box shadows are dropped too. */
+@media (forced-colors: active) {
+  #search-form::before,
+  .tools button::before,
+  .profile::before,
+  .dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  #search-form button[type="submit"]::before {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .pill[data-up="false"] .dot {
+    background: transparent;
+    border: 2px solid CanvasText;
+  }
+}
+
 .clock {
   font-family: var(--ox-font-sans);
   font-size: var(--ox-text-sm);

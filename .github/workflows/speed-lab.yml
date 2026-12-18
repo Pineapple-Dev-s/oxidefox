@@ -22,6 +22,12 @@ on:
         description: "Speedometer iterations per run (its default is 10)"
         required: false
         default: "5"
+      lever:
+        # Like the memory lab's: a change to try against saver without a
+        # commit, run as a fourth column (saver-lever) beside the others.
+        description: "A lever to try on top of saver: browser-e2e options, e.g. --pref javascript.options.mem.nursery.max_kb=32768"
+        required: false
+        default: ""
 
 concurrency:
   group: speed-lab-${{ github.ref }}
@@ -105,6 +111,7 @@ jobs:
         shell: bash
         env:
           ITERATIONS: ${{ inputs.iterations || '5' }}
+          LEVER: ${{ inputs.lever || '' }}
         run: |
           tar -xzf lab-package.tgz
           stage=dist/OxideFox-ci-windows-x64
@@ -114,12 +121,21 @@ jobs:
           # saver-gc: saver with Gecko's own garbage collector settings, to
           # tell the collector's share of a gap from the rest.
           read -r -a gc_args <<< "$(node scripts/speed-lab.mjs gc-args)"
+          levels="saver standard saver-gc"
+          lever_args=()
+          if [ -n "$LEVER" ]; then
+            # The same shape as the memory lab's levers: options and values only.
+            node scripts/speed-lab.mjs check-lever "$LEVER"
+            read -r -a lever_args <<< "$LEVER"
+            levels="$levels saver-lever"
+          fi
           for round in warm-up 1 2 3; do
-            for level in saver standard saver-gc; do
+            for level in $levels; do
               label="run $round"; [ "$round" = warm-up ] && label=warm-up
               its=$ITERATIONS; [ "$round" = warm-up ] && its=1
               extra=(); memory=$level
               [ "$level" = saver-gc ] && { extra=("${gc_args[@]}"); memory=saver; }
+              [ "$level" = saver-lever ] && { extra=("${lever_args[@]}"); memory=saver; }
               node scripts/browser-e2e.mjs --launcher "$stage/oxidefox-cli.exe" --memory-bench --adblock on --memory "$memory" --speed-label "$level" "${extra[@]}" \
                 --profile-dir "$RUNNER_TEMP/speed-$level" --speedometer "$its" --run-label "$label" > run.log 2>&1 || true
               grep -h "speedometer" run.log | tee -a speed.log || true
@@ -129,9 +145,12 @@ jobs:
 
       - name: Summary
         shell: bash
+        env:
+          LEVER: ${{ inputs.lever || '' }}
         run: |
           verdict=$(node scripts/speed-lab.mjs speed.log) && status=0 || status=$?
           echo "::notice title=Speed lab::$verdict"
+          [ -n "$LEVER" ] && echo "::notice title=Speed lab lever::$LEVER"
           { echo "## Speed lab (Speedometer 3.1)"; echo; echo "$verdict"; echo; echo '```'; cat speed.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 

@@ -76,7 +76,7 @@ export function parseSpeed(text) {
  * GECKO_GC), the line says how much of the gap the collector explains;
  * the verdict stays saver against standard.
  * @param {Record<string, { scores: number[], failed: string[] }>} levels
- * @returns {{ saver: number | null, standard: number | null, ratio: number | null, gc: number | null, runs: { saver: number, standard: number }, verdict: "same" | "slower" | "faster" | "unmeasured", line: string }}
+ * @returns {{ saver: number | null, standard: number | null, ratio: number | null, gc: number | null, lever?: number | null, runs: { saver: number, standard: number }, verdict: "same" | "slower" | "faster" | "unmeasured", line: string }}
  */
 export function speedVerdict(levels) {
   const saver = median(levels.saver?.scores ?? []);
@@ -92,10 +92,32 @@ export function speedVerdict(levels) {
   const gcScores = levels["saver-gc"]?.scores ?? [];
   const gc = gcScores.length >= 2 ? Math.round(((median(gcScores) ?? 0) / standard) * 1000) / 1000 : null;
   const gcLine = gc === null ? "" : `; saver with Gecko's own garbage collector settings ${(median(gcScores) ?? 0).toFixed(1)}, ratio ${gc.toFixed(3)}`;
-  return { saver, standard, ratio, gc, runs, verdict, line: `Speedometer 3.1: saver ${saver.toFixed(1)}, standard ${standard.toFixed(1)} (medians of ${runs.saver} and ${runs.standard} runs), ratio ${ratio.toFixed(3)}: ${words[verdict]}${gcLine}` };
+  const leverScores = levels["saver-lever"]?.scores ?? [];
+  const lever = leverScores.length >= 2 ? Math.round(((median(leverScores) ?? 0) / standard) * 1000) / 1000 : null;
+  const leverLine = lever === null ? "" : `; saver with the tried lever ${(median(leverScores) ?? 0).toFixed(1)}, ratio ${lever.toFixed(3)}`;
+  return { saver, standard, ratio, gc, lever, runs, verdict, line: `Speedometer 3.1: saver ${saver.toFixed(1)}, standard ${standard.toFixed(1)} (medians of ${runs.saver} and ${runs.standard} runs), ratio ${ratio.toFixed(3)}: ${words[verdict]}${gcLine}${leverLine}` };
+}
+
+/**
+ * Whether `text` is a lever the speed lab may try: browser-e2e options
+ * (`--name` and an optional plain value), as the memory lab accepts.
+ * @param {string} text
+ */
+export function isLever(text) {
+  return /^--[a-z][a-z0-9-]*( [A-Za-z0-9._=:,]+)?( --[a-z][a-z0-9-]*( [A-Za-z0-9._=:,]+)?)*$/.test(String(text));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === "check-lever") {
+    // A tried lever: browser-e2e options and plain values, nothing a shell
+    // could read as more than words (it comes from the run form).
+    const lever = String(process.argv[3] ?? "").trim();
+    if (!isLever(lever)) {
+      console.error(`not a lever: ${lever}`);
+      process.exit(2);
+    }
+    process.exit(0);
+  }
   if (process.argv[2] === "gc-args") {
     // The browser-e2e arguments of a saver-gc run.
     console.log(Object.entries(GECKO_GC).map(([name, value]) => `--pref ${name}=${value}`).join(" "));

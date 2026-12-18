@@ -38,7 +38,8 @@ test("the workflow alternates the two levels on one runner and gates on the summ
   assert.match(yml, /workflow_dispatch:/);
   assert.doesNotMatch(yml, /^\s+(push|schedule):/m, "about 10 minutes of runner: never on every push");
   assert.match(yml, /pull_request:\n {4}paths:\n( {6}- .+\n)* {6}- crates\/oxidefox-cli\/src\/personalize\/memory\.rs\n/, "when the memory levels change");
-  assert.match(yml, /for level in saver standard saver-gc/);
+  assert.match(yml, /levels="saver standard saver-gc"/);
+  assert.match(yml, /for level in \$levels/);
   assert.match(yml, /--speed-label "\$level"/);
   assert.match(yml, /--speedometer "\$its"/);
   assert.match(yml, /node scripts\/speed-lab\.mjs speed\.log/);
@@ -58,4 +59,19 @@ test("saver-gc sets back every garbage collector pref saver changes, and the lin
   assert.equal(v.gc, 0.994);
   assert.match(v.line, /; saver with Gecko's own garbage collector settings 15\.6, ratio 0\.994$/);
   assert.equal(speedVerdict({ saver: { scores: [15, 15], failed: [] }, standard: { scores: [15, 15], failed: [] } }).gc, null);
+});
+
+test("a lever can be tried from the speed lab's run form, as a fourth column", async () => {
+  const { isLever, speedVerdict, parseSpeed } = await import("../../scripts/speed-lab.mjs");
+  assert.ok(isLever("--pref javascript.options.mem.nursery.max_kb=32768"));
+  assert.ok(isLever("--pref a.b=1 --trim off"));
+  for (const bad of ["", "rm -rf /", "--pref a=$(id)", "--pref a;b", "--pref `x`", "--pref a b c", "--Pref x"]) assert.ok(!isLever(bad), bad);
+  const line = (level, score) => `browser-e2e: speedometer ${level} ${JSON.stringify({ score })}`;
+  const log = [line("saver", 12), line("saver", 12.2), line("standard", 12.6), line("standard", 12.4), line("saver-lever", 12.6), line("saver-lever", 12.6)].join("\n");
+  const v = speedVerdict(parseSpeed(log));
+  assert.equal(v.lever, 1.008);
+  assert.match(v.line, /saver with the tried lever 12\.6, ratio 1\.008$/);
+  assert.equal(speedVerdict(parseSpeed(log.split("\n").slice(0, 4).join("\n"))).lever, null);
+  const wf = await readFile(new URL("../../.github/workflows/speed-lab.yml", import.meta.url), "utf8");
+  assert.match(wf, /node scripts\/speed-lab\.mjs check-lever "\$LEVER"/, "checked before it reaches the command line");
 });

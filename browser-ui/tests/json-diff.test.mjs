@@ -171,7 +171,7 @@ test("the summary counts every difference, also those past the ones shown", asyn
 
 test("a preview writes out only the start of a huge or deep value", async () => {
   const { preview, jsonStart, MAX_PREVIEW } = await import("../src/hud/json-diff-model.mjs");
-  for (const v of [null, 1, -0, "é\"\n", [1, "a", { b: null }], { "two words": [true, false] }, []]) assert.equal(preview(v), JSON.stringify(v));
+  for (const v of [null, 1, -0, "é\"\n", [1, "a", { b: null }], { "two words": [true, false] }, [], {}, { a: 1, b: { c: [2, 3], d: "x" }, e: null }]) assert.equal(preview(v), JSON.stringify(v));
   const big = { blob: "x".repeat(5_000_000), list: Array.from({ length: 100_000 }, (_, i) => i) };
   const t = performance.now();
   const p = preview(big);
@@ -181,5 +181,10 @@ test("a preview writes out only the start of a huge or deep value", async () => 
   for (let i = 0; i < 50_000; i++) deep = [deep];
   assert.equal(preview(deep), `${"[".repeat(MAX_PREVIEW - 1)}…`);
   assert.ok(jsonStart(deep, 10).length <= 11);
+  let deepObject = { leaf: 1 };
+  for (let i = 0; i < 50_000; i++) deepObject = { k: deepObject };
+  assert.equal(jsonStart(deepObject, 10), '{"k":{"k":{');
+  assert.equal(jsonStart({ k: deepObject, after: 1 }, 10), '{"k":{"k":{');
+  assert.equal(jsonStart({ a: "x".repeat(20), b: 1 }, 10), `{"a":"${"x".repeat(11)}"`);
   assert.equal(preview(`${"a".repeat(157)}🦊🦊`), `"${"a".repeat(157)}🦊…`, "never half an emoji");
 });

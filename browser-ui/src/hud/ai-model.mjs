@@ -11,6 +11,7 @@
  * holds the encrypted API key; this module never sees the key.
  */
 
+import { probeCode, tabText } from "./page-probes.mjs";
 import { INJECTION_PHRASES, hasPhrase, isSecretWord } from "../capabilities/m10-agent-tab-pilot/index.mjs";
 import { containerGroupOf } from "./container-model.mjs";
 
@@ -23,13 +24,9 @@ export const TAB_TEXT_MAX = 30000;
 /**
  * Page script for "ask your tabs": the main text of a page, or the
  * selection, cut. Run with `tabs.executeScript` (no HUD loaded in the tab).
- * No backslash in it (JS03): the template would eat it.
+ * The function is `tabText` in page-probes.mjs (JS03).
  */
-export const TAB_TEXT_PROBE = `(() => {
-  const root = document.querySelector("main, article, [role=main]") || document.body;
-  const nl = String.fromCharCode(10);
-  return { text: String((root && root.innerText) || "").replace(new RegExp(nl + "{3,}", "g"), nl + nl).slice(0, ${TAB_TEXT_MAX}) };
-})()`;
+export const TAB_TEXT_PROBE = probeCode(tabText, TAB_TEXT_MAX);
 /** Minutes a session authorization lasts. */
 export const SESSION_MINUTES = 60;
 /** What replaces a secret-looking word in page text. */

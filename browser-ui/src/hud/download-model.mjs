@@ -12,6 +12,8 @@
  * came from, where projects publish it (or in the text the user selected).
  */
 
+import { probeCode, hashLines } from "./page-probes.mjs";
+
 /** Waits before each automatic resume; their number is the attempts. */
 export const RESUME_DELAYS_MS = Object.freeze([5_000, 20_000, 60_000]);
 
@@ -62,19 +64,7 @@ export function baseName(path) {
  * lines instead of megabytes (at most 500 lines; a longer line keeps
  * 2,000 characters on each side of its first SHA-256).
  */
-export const HASH_LINES_PROBE = `(() => {
-  const text = String(getSelection()) || (document.body ? document.body.innerText : "");
-  const nl = String.fromCharCode(10);
-  const out = [];
-  for (const line of text.split(nl).map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l))) {
-    const at = line.search(/[0-9a-fA-F]{64}/);
-    if (at >= 0) {
-      out.push(line.length > 4000 ? line.slice(Math.max(0, at - 2000), at + 2000) : line);
-      if (out.length >= 500) break;
-    }
-  }
-  return out.join(nl);
-})()`;
+export const HASH_LINES_PROBE = probeCode(hashLines);
 
 /**
  * The SHA-256 values written in a text, lowercase and without duplicates,

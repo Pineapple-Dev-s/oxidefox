@@ -141,13 +141,27 @@ First results (December 2026, Windows runners with software rendering,
 | 1 | 14.2 | 15.7 | (not yet) | 0.904, gate failed |
 | 2 | 10.0 | 9.6 | 9.8 | 1.039 |
 | 3 | 8.7 | 9.3 | 8.7 | 0.943, gate failed |
+| 4 | 11.6 | 12.5 | 12.3 | 0.928, gate failed |
+| 5 | 12.2 | 12.3 | 12.8 | 0.992 |
+| 6 | 12.2 | 12.9 | 13.0 | 0.946, gate failed |
+| 7 | 12.0 | 13.1 | 12.4 | 0.916, gate failed |
+| 8 | 9.9 | 9.4 | 9.8 | 1.047 |
+| 9 | 12.2 | 12.5 | 12.4 | 0.976 |
+| 10 | 12.5 | 12.4 | 12.5 | 1.008 |
 
 The runners differ by up to 60 % between runs, and the gap between the
-levels changes sign: three runs prove neither a cost nor parity (median
-ratio 0.943). One thing is clear, though. `saver-gc` scores like saver
-both times it ran (9.8 against 10.0, then 8.7 against 8.7), so the 8 MB
-nursery and the slower heap growth, worth about 100 MB at six sites, are
-not where a cost would come from. Nothing in saver changes on these
+levels changes sign. After ten runs the median ratio is 0.961: saver may
+cost about 4 %, under the 5 % gate, and no single run settles it.
+`saver-gc` (median ratio 1.008 over its last seven runs) scores at or
+above saver in six of those seven, by 0.4 points at the median: the
+collector settings are the likely share of whatever saver costs, the
+caches and frame rate cost nothing measurable.
+
+Run 10 also tried, through the run form's `lever`, a 32 MB nursery on top
+of saver (`saver-lever`): 12.1, ratio 0.976, no faster than saver itself,
+and the same 739 MB at six sites in the memory lab (row `windows-try`). The
+nursery is not the cost; if there is one it is the heap growth settings,
+which are tried next the same way. Nothing in saver changes on these
 figures. The gate stays at 5 %, and its failures are read against this
 spread.
 

@@ -15,22 +15,15 @@
  *   keyboard shortcuts and menu entries).
  */
 
+import { probeCode, unsentInput } from "./page-probes.mjs";
+
 /**
  * Code run in a sleep candidate (`tabs.executeScript`): `true` when the page
  * holds text the user typed and has not sent — a text field whose value
  * differs from the page's own, ignoring what the browser auto-filled, or a
  * focused rich-text editor with content.
  */
-export const UNSENT_INPUT_PROBE = `(() => {
-  const fields = document.querySelectorAll("textarea, input:not([type]), input[type=text], input[type=email], input[type=search], input[type=url], input[type=tel], input[type=number]");
-  for (const el of fields) {
-    let filled = false;
-    try { filled = el.matches(":autofill"); } catch {}
-    if (!filled && el.value.trim() && el.value !== el.defaultValue) return true;
-  }
-  const active = document.activeElement;
-  return Boolean(active && active.isContentEditable && active.textContent.trim());
-})()`;
+export const UNSENT_INPUT_PROBE = probeCode(unsentInput);
 
 /** Match patterns of local dev servers (ports are ignored by patterns). */
 export const LOCAL_MATCHES = Object.freeze([

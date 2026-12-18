@@ -14,6 +14,18 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Start page: a failed save shows beside the button.** "Add a site" keeps
   the form open with what was typed and says why (profile full, storage
   unavailable) instead of closing as if it had worked.
+- **Page probes are real functions (JS03).** The twelve scripts run in tabs
+  and in DevTools' inspected page (accessibility audit, tab text, SHA-256
+  lines, unsent input, table, Web Vitals, page size, fingerprint, console
+  hook and drain) were JavaScript inside template strings, where a lone
+  backslash was silently eaten. They are now functions in
+  `page-probes.mjs`, linted and type checked; `probeCode` sends their
+  source as written with their arguments as JSON. Tests run each in an
+  empty `vm` context to prove it needs nothing from its module.
+- **Memory and speed labs: more runs read.** Ten Speedometer runs give a
+  median saver/standard ratio of 0.961; a 32 MB nursery tried as a lever
+  neither speeds saver up (0.976) nor changes its memory (739 MB at six
+  sites, as saver). Recorded in docs/MEMORY-LAB.md.
 - **Vault: a save the launcher could not write is reported.** On a full disk
   or a read-only folder, `vault.upsert` and `vault.remove` used to answer as
   if the change were kept for good; they now say `saved: false` with the

@@ -103,6 +103,8 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
     and checks watched pages; `site-guards.mjs` warns about look-alike
     sites, answers the password hint's "first visit" and reopens bank and
     webmail pages in their container.
+    The scripts it runs in tabs are plain functions in `page-probes.mjs`,
+    turned into code by `probeCode` (source as written, arguments as JSON).
   - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
     root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
     into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05

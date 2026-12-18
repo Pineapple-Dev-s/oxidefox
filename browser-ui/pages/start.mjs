@@ -11,7 +11,7 @@ import { MSG } from "../src/hud/protocol.mjs";
 import { searchPageQuery, SOURCES } from "../src/hud/search-model.mjs";
 import { loweredBanner } from "../src/hud/protection-model.mjs";
 import { normalizeSettings, resolveInput, STRINGS, pickLanguage, greeting, msToNextMinute, newerRelease, updateSize, downloadText, LIVE_LOOK_KEY, withLiveLook, tipOfTheDay, recentDownloads, profileChoices, accentProperties, mergeTiles, makePin, addPin, movePin, groupTiles, setPinFolder, cleanFolder, layoutFile, readLayout, START_KEYS, BACKGROUNDS, WALLPAPER_THUMBS, LIGHT_BACKGROUNDS, themeOn, normalizeLook, backgroundCss, fitWithin, MAX_IMAGE_CHARS, recentClosed, cleanNote, bangTarget, KEY_SHEET, shortcutKeys, opensKeySheet, diskNotice, rememberSearch, TILE_SIZES, themeAt, clockNotice, searchSuggestions, loadCustomBangs, moveSection, tileInitial } from "../src/hud/start-model.mjs";
-import { showUncaughtFailures } from "../src/hud/page-errors.mjs";
+import { showUncaughtFailures, failureText } from "../src/hud/page-errors.mjs";
 
 showUncaughtFailures(window);
 
@@ -302,7 +302,13 @@ async function paintSites(s) {
         return;
       }
       const folder = cleanFolder(folderName.value);
-      await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, folder ? { ...pin, folder } : pin) });
+      try {
+        await api.storage.local.set({ [START_KEYS.pins]: addPin(pins, folder ? { ...pin, folder } : pin) });
+      } catch (err) {
+        // Kept open with what was typed: the reason beside the button.
+        error.textContent = failureText(err, document.documentElement.lang);
+        return;
+      }
       paintSites(s);
     });
     const actions = document.createElement("div");

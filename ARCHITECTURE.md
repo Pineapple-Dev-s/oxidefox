@@ -99,7 +99,10 @@ A Gecko WebExtension (Manifest V2, Firefox 115+) plus a standalone workbench.
     the repository in an editor or a local clone) before the hub's own
     switch. `download-watch.mjs` resumes downloads cut by the network
     and notifies finished ones (programs always, the rest when OxideFox is
-    in the background).
+    in the background). `reminders.mjs` brings back tabs at their reminder
+    and checks watched pages; `site-guards.mjs` warns about look-alike
+    sites, answers the password hint's "first visit" and reopens bank and
+    webmail pages in their container.
   - `content-loader.js` → `content.mjs` — the in-page HUD in a closed shadow
     root (`overlay.mjs`): m01 Alt+Click stealing, m02 skill extraction (saved
     into the m09 vault via `vault-store.mjs`), the m03 error pipe, m05

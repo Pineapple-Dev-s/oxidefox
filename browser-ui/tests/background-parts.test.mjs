@@ -5,6 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPageTools, PAGE_TOOLS } from "../src/hud/page-tools.mjs";
 import { createConnectionWatch } from "../src/hud/connections-watch.mjs";
+import { createSiteGuards } from "../src/hud/site-guards.mjs";
+import { createReminders, REMINDERS_EVERY_MS } from "../src/hud/reminders.mjs";
+import { AUTO_CONTAINERS_KEY } from "../src/hud/container-model.mjs";
 
 const daemonDown = { call: async () => null };
 
@@ -204,4 +207,111 @@ test("agent hub: unblocking an agent needs OxideFox's own engine and its launche
   assert.deepEqual(calls.at(-1), ["browser.agent.unblock", { secret, agent: "claude" }]);
   const listing = await make(secret, "daemon").agents({});
   assert.deepEqual(listing, { ok: true, status: { blocked: [] }, onlyListed: listing.onlyListed, sites: listing.sites });
+});
+
+function memoryStorage(initial = {}) {
+  const data = { ...initial };
+  return {
+    data,
+    get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((k) => k in data).map((k) => [k, data[k]])),
+    set: async (items) => Object.assign(data, items),
+  };
+}
+
+test("site guards: one warning per look-alike host, never for the real site or a non-web address", async () => {
+  const notes = [];
+  const browser = {
+    topSites: { get: async () => [{ url: "https://www.mybank-example.com/" }] },
+    notifications: { create: async (id, n) => notes.push([id, n]) },
+    i18n: { getUILanguage: () => "fr-FR" },
+    runtime: { getURL: (p) => p },
+  };
+  const guards = createSiteGuards(browser, { now: () => 1e12 });
+  assert.equal(await guards.guardLookalike("about:blank"), null);
+  assert.equal(await guards.guardLookalike("not a url"), null);
+  assert.equal(await guards.guardLookalike("https://paypal.com/"), null, "the real site");
+  const like = await guards.guardLookalike("https://paypa1.com/login");
+  assert.equal(like, "paypal.com");
+  assert.equal(notes.length, 1);
+  assert.match(notes[0][1].message, /ressemble à paypal\.com/);
+  assert.equal(await guards.guardLookalike("https://paypa1.com/other"), null, "once per host");
+  assert.equal(notes.length, 1);
+});
+
+test("site guards: a first visit only for a site with no visit over a day old, never in private", async () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  let pages = [];
+  const browser = { history: { search: async ({ text }) => (text ? pages : [{ url: "https://x.test/" }]), getVisits: async () => [] } };
+  const guards = createSiteGuards(browser, { now: () => now });
+  const sender = (url, incognito = false) => ({ tab: { url, incognito } });
+  assert.deepEqual(await guards.passwordFirstVisit(sender("https://shop.test/login", true)), { ok: true, firstVisit: false });
+  pages = [{ url: "https://shop.test/a", lastVisitTime: now - 2 * day }];
+  assert.deepEqual(await guards.passwordFirstVisit(sender("https://shop.test/login")), { ok: true, firstVisit: false });
+  pages = [{ url: "https://new.test/a", lastVisitTime: now - 1000 }];
+  assert.deepEqual(await guards.passwordFirstVisit(sender("https://new.test/login")), { ok: true, firstVisit: true, domain: "new.test" });
+  assert.deepEqual(await guards.passwordFirstVisit(sender("https://new.test/login")), { ok: true, firstVisit: false }, "once per site");
+});
+
+test("site guards: auto-containers off lets everything through, and the setting is followed live", async () => {
+  let listener = null;
+  const browser = {
+    storage: { local: { get: async () => ({}) }, onChanged: { addListener: (fn) => (listener = fn) } },
+    tabs: { get: async () => ((touched = true), null) },
+    contextualIdentities: { query: async () => [{ cookieStoreId: "firefox-container-9" }] },
+  };
+  let touched = false;
+  const guards = createSiteGuards(browser, {});
+  const mode = await guards.loadAutoContainers();
+  assert.equal(typeof mode, "string");
+  assert.ok(listener, "follows its changes");
+  listener({ [AUTO_CONTAINERS_KEY]: { newValue: "all" } }, "local");
+  await guards.isolateSensitive({ url: "https://www.paypal.com/", tabId: 1, type: "main_frame" });
+  assert.equal(touched, true, "on: a bank page you open is looked at");
+  touched = false;
+  listener({ [AUTO_CONTAINERS_KEY]: { newValue: "off" } }, "local");
+  assert.deepEqual(await guards.isolateSensitive({ url: "https://www.paypal.com/", tabId: 1, type: "main_frame" }), {});
+  assert.equal(touched, false, "off: no tab looked at");
+});
+
+test("reminders: due tabs come back once, the check is armed only while there is something to check", async () => {
+  const local = memoryStorage({ r: [{ url: "https://a.test/", title: "A", due: 50 }, { url: "https://b.test/", due: 500 }] });
+  const opened = [];
+  let armed = null;
+  const timers = { setInterval: (fn, ms) => ((armed = ms), 9), clearInterval: () => (armed = null) };
+  const browser = { storage: { local }, tabs: { create: async (p) => opened.push(p.url) }, notifications: { create: async () => {} }, runtime: {} };
+  const keys = { reminders: "r", watches: "w" };
+  const rem = createReminders(browser, { now: () => 100, timers }, { keys, fetchImpl: async () => ({ ok: false }), batteryNow: () => ({}) });
+  assert.equal(await rem.armReminders(), true);
+  assert.equal(armed, REMINDERS_EVERY_MS);
+  assert.equal(await rem.checkReminders(), 1);
+  assert.deepEqual(opened, ["https://a.test/"]);
+  assert.deepEqual(local.data.r.map((x) => x.url), ["https://b.test/"]);
+  assert.equal(await rem.checkReminders(), 0, "not twice");
+  local.data.r = [];
+  assert.equal(await rem.armReminders(), false);
+  assert.equal(armed, null, "stopped when nothing is left");
+});
+
+test("reminders: a watched page that changed is told once; a failed fetch is not a change; battery waits", async () => {
+  const local = memoryStorage({ w: [{ url: "https://news.test/", title: "News", fingerprint: "old", checked: 0 }] });
+  const notes = [];
+  let body = "<p>new</p>";
+  let fetchOk = true;
+  let battery = {};
+  const browser = { storage: { local }, notifications: { create: async (id) => notes.push(id) }, runtime: {} };
+  const fetchImpl = async () => ({ ok: fetchOk, text: async () => body });
+  let now = 10 * 86_400_000;
+  const rem = createReminders(browser, { now: () => now }, { keys: { reminders: "r", watches: "w" }, fetchImpl, batteryNow: () => battery });
+  battery = { pauseWatches: true };
+  assert.deepEqual(await rem.checkWatches(), [], "on battery, waits for the mains");
+  battery = {};
+  assert.deepEqual(await rem.checkWatches(), ["https://news.test/"]);
+  assert.deepEqual(notes, ["watch:https://news.test/"]);
+  assert.equal(await rem.checkWatches().then((c) => c.length), 0, "checked just now: not fetched again");
+  now += 30 * 86_400_000;
+  fetchOk = false;
+  assert.deepEqual(await rem.checkWatches(), [], "a failed fetch is not a change");
+  assert.notEqual(local.data.w[0].fingerprint, "", "the last good fingerprint is kept");
+  assert.equal(await rem.fetchFingerprint("https://x.test/"), "");
 });

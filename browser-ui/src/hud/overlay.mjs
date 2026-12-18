@@ -52,6 +52,10 @@ const LIGHT_RULES = `
   button:focus-visible { outline-color: var(--acc-ink); }
 `;
 
+/**
+ * The HUD's styles, inside its closed shadow root: the profile's accent
+ * comes in through `--oxhud-*` (set by `setLook`), orange when none.
+ */
 export const OVERLAY_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }

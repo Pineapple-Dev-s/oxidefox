@@ -5,6 +5,20 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Speed lab: try a lever from the run form.** Like the memory lab's, a
+  `lever` input (browser-e2e options, checked to be options only) runs as a
+  fourth column, saver with that lever, beside saver, standard and saver
+  with Gecko's own collector settings. The memory lab's lever check now
+  accepts pref names with underscores (`nursery.max_kb`), the same check
+  as the speed lab's.
+- **Start page: a failed save shows beside the button.** "Add a site" keeps
+  the form open with what was typed and says why (profile full, storage
+  unavailable) instead of closing as if it had worked.
+- **background.mjs, two more parts out (JS01).** `reminders.mjs` (tabs back
+  at their reminder, watched pages) and `site-guards.mjs` (look-alike sites,
+  first visits, auto-containers), each tested on its own; no behaviour
+  change.
+
 - **The command bar (Alt+K), the in-page panels and the toasts wear the profile's accent and theme:** they were orange and followed the system's light or dark setting whatever the profile chose. A profile set to Paper or Nocturne now gets that palette on every page, and a profile that follows the system still does; without a profile (an installed Firefox) nothing changes. The search icon is drawn in the accent. The sidebar, the DevTools panel and the sync wall now also follow an accent or theme just saved in the settings without a restart, as the start page did.
 
 - **Robustness pass (bugs found by forcing failures on every HUD page):**

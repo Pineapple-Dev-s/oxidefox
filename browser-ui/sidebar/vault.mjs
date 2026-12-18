@@ -84,7 +84,10 @@ export function mountVault(root, { send, browser }) {
       return;
     }
     const shared = await mirror("vault.upsert", { entry: draft.entry });
-    status.textContent = `Saved “${draft.entry.name}”${shared?.ok ? " (agents see it too)" : ""}.`;
+    // The launcher answers saved: false when its copy could not be written
+    // (full disk, read-only folder): agents see it only until it stops.
+    const agents = !shared?.ok ? "" : shared.result?.saved === false ? " (agents see it until the launcher stops: its copy could not be written)" : " (agents see it too)";
+    status.textContent = `Saved “${draft.entry.name}”${agents}.`;
     close();
     await paint();
   });

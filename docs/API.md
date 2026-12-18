@@ -163,13 +163,16 @@ load; a broken file is set aside as `errors.json.broken`).
 
 | Method | Params | Result |
 |---|---|---|
-| `vault.upsert` | `{entry}` (an m02 `vaultEntry` works as is) | `{name, count, warnings}` |
-| `vault.remove` | `{name}` | `{removed, count}` |
+| `vault.upsert` | `{entry}` (an m02 `vaultEntry` works as is) | `{name, count, saved, warnings}` |
+| `vault.remove` | `{name}` | `{removed, count, saved, warnings?}` |
 | `vault.search` | `{query, kind?, limit?, pinned?, recent?}` | ranked entries |
 
 Inside the launcher, saved and removed entries are kept between launches in
 `vault.json` next to `config.json` (a broken file is set aside as
-`vault.json.broken`); `oxidefox serve` keeps them in memory only.
+`vault.json.broken`); `oxidefox serve` keeps them in memory only. When the
+file cannot be written (full disk, read-only folder), the change still holds
+until the launcher stops and the answer says so: `saved: false`, and a
+warning with the reason.
 
 ### Browser (only when the daemon runs inside the launcher)
 

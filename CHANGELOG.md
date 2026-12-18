@@ -14,6 +14,12 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 - **Start page: a failed save shows beside the button.** "Add a site" keeps
   the form open with what was typed and says why (profile full, storage
   unavailable) instead of closing as if it had worked.
+- **Vault: a save the launcher could not write is reported.** On a full disk
+  or a read-only folder, `vault.upsert` and `vault.remove` used to answer as
+  if the change were kept for good; they now say `saved: false` with the
+  reason (the change holds until the launcher stops), leave no stray
+  temporary file, and the sidebar's vault says agents see the entry only
+  until then.
 - **background.mjs, two more parts out (JS01).** `reminders.mjs` (tabs back
   at their reminder, watched pages) and `site-guards.mjs` (look-alike sites,
   first visits, auto-containers), each tested on its own; no behaviour

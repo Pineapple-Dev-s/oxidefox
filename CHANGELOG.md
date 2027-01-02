@@ -5,6 +5,7 @@ for each one is on the [Releases page](https://github.com/Pineapple-Dev-s/oxidef
 
 ## Unreleased
 
+- **Engine:** Gecko 162.0.2 (Firefox 162.0.2, Mozilla's latest release, with its security fixes; raised by the engine watch).
 - **Fixed: the installer's name keeps the "v" of the tag**
   (`OxideFox-v<version>-windows-x64-setup.exe`). PowerShell variable names
   ignore case, so `build-installer.ps1`'s `$version` (the tag without its
